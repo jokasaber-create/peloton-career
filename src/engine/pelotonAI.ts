@@ -337,6 +337,10 @@ function getTerrainRatingAverage(pr: ProRider, stage: StageDefinition): number {
   return s.flat * 0.42 + s.cobbles * 0.32 + s.sprint * 0.16 + s.stamina * 0.1;
 }
 
+/** Metres ahead of the bunch before the player counts as bridging, and metres from the break that count as joined. */
+const BRIDGE_CLEAR_M = 25;
+const BRIDGE_JOINED_M = 12;
+
 export interface PelotonStepMetrics {
   breakawayCount: number;
   breakawayGapSec: number;
@@ -345,6 +349,8 @@ export interface PelotonStepMetrics {
   maxBreakDist: number;
   pelotonPaceLabel?: 'Steady' | 'Tempo' | 'Chasing' | 'Finale';
   activeAttackerName?: string;
+  /** Metres from the player to the nearest breakaway rider ahead; null unless the player is bridging across. */
+  playerToBreakM?: number | null;
 }
 
 export interface PelotonStepContext {
@@ -528,6 +534,11 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const chaseCount = nextLeadoutSlot;
   const chaseLeadA = chaseCount > 0 ? Math.floor(elapsedSec / 10) % chaseCount : 0;
   const chaseLeadB = chaseCount > 1 ? (chaseLeadA + 1) % chaseCount : chaseLeadA;
+  for (let i = 0; i < riders.length; i++) {
+    const slot = _leadoutSlots[i];
+    riders[i].isChasePulling =
+      isPlayerOrderedChase && slot >= 0 && (slot === chaseLeadA || slot === chaseLeadB);
+  }
   const rotLead = breakSlotCount > 0 ? Math.floor(elapsedSec / 12) % breakSlotCount : 0;
   let rotLeadDist = 0;
   if (breakSlotCount > 0) {
@@ -779,8 +790,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         // PCM Tactical Team Radio orders for active teammates
         if (r.isTeammate) {
           if (isPlayerOrderedChase && !r.isStar) {
-            const slot = _leadoutSlots[i];
-            const isPulling = slot === chaseLeadA || slot === chaseLeadB;
+            const isPulling = r.isChasePulling;
             const pullPct = ctx.playerRole === 'leader' ? 1.24 : 1.20;
             const supportPct = ctx.playerRole === 'leader' ? 1.06 : 1.02;
             targetPct = Math.max(targetPct, isPulling ? pullPct : supportPct);
@@ -1046,5 +1056,22 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         : 0;
     ctx.outMetrics.pelotonPaceLabel = pelotonPaceLabel;
     ctx.outMetrics.activeAttackerName = attackerName;
+
+    // Bridging: player is clear of the bunch with the break still up the road. Prefer the original
+    // break riders so someone sitting on the player's wheel isn't mistaken for the break.
+    let toBreakM = Infinity;
+    let toOtherM = Infinity;
+    if (!isTT && playerRef && !playerRef.finished && playerRef.distanceM > pelDistOut + BRIDGE_CLEAR_M) {
+      for (let i = 0; i < riders.length; i++) {
+        const r = riders[i];
+        if (r.isPlayer || r.finished || r.groupLabel !== 'Breakaway') continue;
+        const d = r.distanceM - playerRef.distanceM;
+        if (d <= 0) continue;
+        if (r.isBreakawayRider) toBreakM = Math.min(toBreakM, d);
+        else toOtherM = Math.min(toOtherM, d);
+      }
+    }
+    const bridgeM = toBreakM < Infinity ? toBreakM : toOtherM;
+    ctx.outMetrics.playerToBreakM = bridgeM < Infinity && bridgeM > BRIDGE_JOINED_M ? bridgeM : null;
   }
 }

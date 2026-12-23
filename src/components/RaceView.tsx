@@ -30,6 +30,7 @@ import {
 import { getDistanceScaleFactor } from '../data/stages';
 import { CourseSpline } from '../engine/CourseSpline';
 import { buildStartList, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
+import { GapTrend } from '../engine/gapTrend';
 import { evaluateObjectives, generateStageObjectives } from '../engine/objectives';
 import {
   buildCalibration,
@@ -42,6 +43,14 @@ import { NAMEPLATE_POOL_SIZE, RaceSceneController } from '../renderer/RaceScene'
 import { AudioEngine } from '../renderer/AudioEngine';
 import { ElevationProfile } from './ElevationProfile';
 import { formatClockGap, formatGap, formatKm, formatSurname, formatTime, getPowerZone } from '../utils/format';
+
+// Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
+const isCapturedRaceKey = (key: string) => key === ' ' || key.startsWith('Arrow');
+
+const formatClosingRate = (secPerKm: number): string =>
+  Math.abs(secPerKm) < 0.5
+    ? 'HOLDING'
+    : `${secPerKm > 0 ? 'CLOSING' : 'GROWING'} ${Math.abs(secPerKm).toFixed(1)} s/km`;
 
 interface RaceViewProps {
   mode: 'race' | 'workout' | 'calibration';
@@ -118,6 +127,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
     objectives: CoachObjective[];
     breakawayCount: number;
     gapToBreakSec: number;
+    closingSecPerKm: number | null;
+    playerToBreakM: number | null;
     pelotonPaceLabel?: 'Steady' | 'Tempo' | 'Chasing' | 'Finale';
     nearestAheadM: number | null;
     windArrowDeg: number;
@@ -128,6 +139,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       lastName: string;
       isPlayer: boolean;
       isTeammate: boolean;
+      isPulling: boolean;
       relGapSec: number;
       wkg: number;
       position: number;
@@ -191,6 +203,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
   }, [paused, loading, controlsDisabled]);
 
   useEffect(() => {
+    if (paused) audioRef.current?.fadeAmbient();
+  }, [paused]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     let alive = true;
@@ -241,7 +257,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
       maxBreakDist: initMaxBreakDist,
       pelotonPaceLabel: 'Steady',
       activeAttackerName: undefined,
+      playerToBreakM: null,
     };
+    const gapTrend = new GapTrend();
+    let wasBridging = false;
 
     const getBreakawayContext = () => {
       if (stepMetrics.breakawayCount === 0) {
@@ -331,6 +350,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         return;
       }
       if (pausedRef.current) return;
+      if (isCapturedRaceKey(e.key)) e.preventDefault();
       if (k === 'c') {
         const next = sceneCtrl.cycleCameraMode();
         setCameraMode(next);
@@ -351,9 +371,23 @@ export const RaceView: React.FC<RaceViewProps> = ({
       }
       virtualRef.current.onKeyDown(e);
     };
-    const onKeyUp = (e: KeyboardEvent) => virtualRef.current.onKeyUp(e);
+    const onKeyUp = (e: KeyboardEvent) => {
+      // Firefox activates a focused button on Space keyup, so it has to be stopped here too
+      if (
+        isCapturedRaceKey(e.key) &&
+        !pausedRef.current &&
+        !loadingRef.current &&
+        !controlsDisabledRef.current
+      ) {
+        e.preventDefault();
+      }
+      virtualRef.current.onKeyUp(e);
+    };
+    // Alt-Tab swallows the keyup, which would leave steering held down
+    const onBlur = () => virtualRef.current.clearInputs();
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
 
     const handleCompleteRace = () => {
       if (ended) return;
@@ -771,19 +805,22 @@ export const RaceView: React.FC<RaceViewProps> = ({
             lastName: string;
             isPlayer: boolean;
             isTeammate: boolean;
+            isPulling: boolean;
             relGapSec: number;
             wkg: number;
             position: number;
           }> = [];
           for (let i = 0; i < activeRiders.length; i++) {
             const r = activeRiders[i];
-            if (r.position >= minPos && r.position <= maxPos) {
+            // Teammates pulling in 2 Chase are usually well up the road, so list them even outside the 5-row window
+            if ((r.position >= minPos && r.position <= maxPos) || r.isChasePulling) {
               nearbyRiders.push({
                 id: r.id,
                 teamCode: r.teamCode,
                 lastName: formatSurname(r.name),
                 isPlayer: r.isPlayer,
                 isTeammate: r.isTeammate,
+                isPulling: !!r.isChasePulling,
                 relGapSec: r.gapToLeaderSec - player.gapToLeaderSec,
                 wkg: (r.isPlayer ? power3sW : r.powerW) / Math.max(1, r.weightKg),
                 position: r.position,
@@ -856,6 +893,19 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
           }
 
+          // Closing rate: player → break while bridging, otherwise peloton → break
+          const playerToBreakM = stepMetrics.playerToBreakM ?? null;
+          const isBridging = playerToBreakM !== null;
+          if (isBridging !== wasBridging || stepMetrics.breakawayCount === 0) gapTrend.reset();
+          wasBridging = isBridging;
+          if (stepMetrics.breakawayCount > 0) {
+            gapTrend.sample(
+              elapsedSec,
+              isBridging ? player.distanceM : stepMetrics.pelotonDist,
+              isBridging ? playerToBreakM / stepMetrics.pelotonSpeedMs : stepMetrics.breakawayGapSec
+            );
+          }
+
           setHud({
             elapsedSec,
             distanceTotalM: spline.totalLengthM,
@@ -868,6 +918,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             objectives: objectives.map((o) => ({ ...o })),
             breakawayCount: stepMetrics.breakawayCount,
             gapToBreakSec: stepMetrics.breakawayGapSec,
+            closingSecPerKm: gapTrend.closingSecPerKm(),
+            playerToBreakM,
             pelotonPaceLabel: stepMetrics.pelotonPaceLabel,
             nearestAheadM,
             windArrowDeg,
@@ -893,6 +945,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       resizeObs?.disconnect();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
       audio.dispose();
       sceneCtrl.dispose();
     };
@@ -1192,6 +1245,19 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 <span className={hud.gapToBreakSec < 10 ? 'text-slate-900' : 'text-yellow-400'}>
                   PELOTON
                 </span>
+                {hud.playerToBreakM === null && hud.closingSecPerKm !== null && (
+                  <span className="pl-3 border-l border-current/30">
+                    {formatClosingRate(hud.closingSecPerKm)}
+                  </span>
+                )}
+              </div>
+            )}
+            {stage.format === 'road' && hud.playerToBreakM !== null && (
+              <div className="px-3 py-1 rounded-full border border-yellow-400/50 bg-slate-950/92 shadow-xl flex items-center gap-2 text-[11px] font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap text-yellow-300">
+                <span>YOU ▶ BREAK {Math.round(hud.playerToBreakM)} m</span>
+                {hud.closingSecPerKm !== null && (
+                  <span className="text-white">{formatClosingRate(hud.closingSecPerKm)}</span>
+                )}
               </div>
             )}
           </div>
@@ -1373,6 +1439,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
                           <span className="text-[9px] opacity-70 w-4 shrink-0">P{nr.position}</span>
                           <span className="text-[9px] font-bold opacity-85 shrink-0">{nr.teamCode}</span>
                           <span className="truncate">{nr.isPlayer ? 'YOU' : nr.lastName}</span>
+                          {nr.isPulling && (
+                            <span className="shrink-0 px-1 rounded bg-emerald-400 text-slate-950 text-[8px] font-extrabold leading-tight">
+                              PULL
+                            </span>
+                          )}
                         </span>
                         <span className="flex items-center gap-2 shrink-0 whitespace-nowrap">
                           <span className={nr.relGapSec < -0.5 ? 'text-sky-300' : nr.relGapSec > 0.5 ? 'text-slate-400' : 'text-yellow-300'}>

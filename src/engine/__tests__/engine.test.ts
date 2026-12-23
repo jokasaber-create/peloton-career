@@ -24,6 +24,7 @@ import {
   startNextSeason,
   upgradeAbility,
 } from '../career';
+import { GapTrend } from '../gapTrend';
 import { careerStorage } from '../../storage/careerStorage';
 import { evaluateObjectives, generateStageObjectives } from '../objectives';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
@@ -1858,3 +1859,78 @@ describe('iteration 8 BLE steering, rotating 2-rider chase train & live star att
   });
 });
 
+
+describe('iteration 9 breakaway closing rate, bridging distance & chase pull markers', () => {
+  it('reports closing speed in s/km, waits for enough data, and resets when the reference rider changes', () => {
+    const t = new GapTrend();
+    // 10 m/s chaser taking 0.03 s back every second = 3 s/km
+    for (let s = 0; s < 5; s++) t.sample(s, s * 10, 30 - s * 0.03);
+    expect(t.closingSecPerKm()).toBeNull();
+    for (let s = 5; s < 40; s++) t.sample(s, s * 10, 30 - s * 0.03);
+    expect(t.closingSecPerKm()).toBeCloseTo(3, 3);
+    t.sample(40, 400, 12); // front break rider caught: gap jumps
+    expect(t.closingSecPerKm()).toBeNull();
+    for (let s = 41; s < 60; s++) t.sample(s, s * 10, 12 + (s - 40) * 0.02);
+    expect(t.closingSecPerKm()).toBeCloseTo(-2, 3);
+  });
+
+  const stepOnce = (opts: { playerAheadM: number; teamOrder: 'sit_in' | 'chase'; elapsedSec?: number }) => {
+    const career = createInitialCareer('Bridge Test', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 0.25);
+    const list = buildStartList({ stage, career, spline, seed: 42 });
+    const metrics: PelotonStepMetrics = {
+      breakawayCount: 0,
+      breakawayGapSec: 0,
+      pelotonDist: 0,
+      pelotonSpeedMs: 10,
+      maxBreakDist: 0,
+    };
+    const player = list.find((r) => r.isPlayer)!;
+    const sorted = [...list].sort((a, b) => b.distanceM - a.distanceM);
+    const anchor = sorted[Math.floor(sorted.length * 0.42)].distanceM;
+    if (opts.playerAheadM > 0) player.distanceM = player.prevDistanceM = anchor + opts.playerAheadM;
+    stepPelotonSimulation({
+      riders: list,
+      spline,
+      stage,
+      calibration: career.calibration,
+      abilitiesMult: computeAbilityMultipliers(career.abilities),
+      equipmentStats: computeEquipmentStats(career.equipped),
+      freshness: 95,
+      elapsedSec: opts.elapsedSec ?? 0,
+      dtSec: 1 / 60,
+      playerRawWatts: career.calibration.ftp,
+      playerCadenceRpm: 90,
+      playerHrBpm: 150,
+      playerLateralSteer: 0,
+      teamOrder: opts.teamOrder,
+      playerRole: 'free_role',
+      linesCrossed: new Set<string>(),
+      lineCrossCounts: {},
+      outMetrics: metrics,
+    });
+    return { list, player, metrics };
+  };
+
+  it('exposes metres to the break only while the player is bridging between bunch and break', () => {
+    expect(stepOnce({ playerAheadM: 0, teamOrder: 'sit_in' }).metrics.playerToBreakM).toBeNull();
+
+    const { list, player, metrics } = stepOnce({ playerAheadM: 100, teamOrder: 'sit_in' });
+    const nearest = Math.min(
+      ...list.filter((r) => r.isBreakawayRider && r.distanceM > player.distanceM).map((r) => r.distanceM)
+    );
+    expect(metrics.playerToBreakM).toBeCloseTo(nearest - player.distanceM, 5);
+    expect(metrics.playerToBreakM!).toBeGreaterThan(12);
+  });
+
+  it('flags exactly the 2 teammates on the front during 2 Chase and nobody otherwise', () => {
+    const pulling = (l: ReturnType<typeof stepOnce>) => l.list.filter((r) => r.isChasePulling).map((r) => r.id);
+    const t0 = pulling(stepOnce({ playerAheadM: 0, teamOrder: 'chase' }));
+    const t20 = pulling(stepOnce({ playerAheadM: 0, teamOrder: 'chase', elapsedSec: 20 }));
+    expect(t0).toHaveLength(2);
+    expect(t20).toHaveLength(2);
+    expect(t20.some((id) => t0.includes(id))).toBe(false);
+    expect(pulling(stepOnce({ playerAheadM: 0, teamOrder: 'sit_in' }))).toHaveLength(0);
+  });
+});

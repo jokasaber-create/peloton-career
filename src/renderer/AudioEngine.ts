@@ -124,6 +124,15 @@ export class AudioEngine {
     }
   }
 
+  /** Eases wind, road and crowd to silence while paused; the next update() brings them back. */
+  fadeAmbient() {
+    if (!this.enabled || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.windGain?.gain.setTargetAtTime(0, t, 0.15);
+    this.roadGain?.gain.setTargetAtTime(0, t, 0.15);
+    this.crowdGain?.gain.setTargetAtTime(0, t, 0.15);
+  }
+
   playBeep(freq = 660, duration = 0.12, gainVal = 0.16) {
     if (!this.enabled || !this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;

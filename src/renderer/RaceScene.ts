@@ -445,9 +445,9 @@ export class RaceSceneController {
             const sx = (this.projScratch.x * 0.5 + 0.5) * w;
             const sy = (-this.projScratch.y * 0.5 + 0.5) * h;
             if (sx < 40 || sx > w - 40 || sy < 40 || sy > h - 165) continue;
-            if (sy < 110 && Math.abs(sx - w * 0.5) < 220) continue;
+            if (sy < 140 && Math.abs(sx - w * 0.5) < 220) continue;
             if (sy < 210 && sx < 300) continue;
-            if (sy < 335 && sx > w - 280) continue;
+            if (sy < 335 && sx > w - 320) continue;
 
             let overlaps = false;
             for (let p = 0; p < used; p++) {
