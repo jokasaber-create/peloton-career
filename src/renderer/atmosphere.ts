@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { StageWeather } from '../data/weather';
+import { StageBiome } from '../types/game';
 
 export interface AtmosphereTargets {
   scene: THREE.Scene;
@@ -15,8 +16,8 @@ const LOOK: Record<StageWeather, { sun: string; sunI: number; hemiI: number; env
   rain: { sun: '#d5e0ec', sunI: 0.62, hemiI: 1.0, env: 1.7, sky: 1.05, fogMul: 2.6, fogTint: '#98a5b2', fogMix: 0.9 },
 };
 
-/** Closed cloud cover as a full panorama: soft layered banks, brighter towards the horizon. */
-function createCloudSky(dark: boolean): THREE.CanvasTexture {
+/** Painted sky panorama: scattered clouds in fair weather, a closed layered deck otherwise. */
+function createCloudSky(kind: StageWeather): THREE.CanvasTexture {
   const W = 1024;
   const H = 512;
   const c = document.createElement('canvas');
@@ -26,6 +27,12 @@ function createCloudSky(dark: boolean): THREE.CanvasTexture {
   const img = ctx.createImageData(W, H);
   const N = 64;
   const grid = new Float32Array(N * N);
+  const dark = kind === 'rain';
+  const closed = dark || kind === 'overcast';
+  const [zenith, mid, horizon, cloudLit, cloudShade] =
+    kind === 'golden'
+      ? [[70, 104, 158], [150, 160, 182], [250, 205, 150], [255, 226, 190], [176, 150, 156]]
+      : [[42, 98, 176], [110, 164, 218], [205, 225, 240], [255, 255, 255], [186, 200, 216]];
   let seed = dark ? 11 : 29;
   for (let i = 0; i < grid.length; i++) {
     seed = (seed * 16807) % 2147483647;
@@ -48,11 +55,22 @@ function createCloudSky(dark: boolean): THREE.CanvasTexture {
       // Clouds flatten into bands near the horizon
       const v = 7 / (up * 3 + 0.9);
       const n = noise(u * 8, v * 1.1, 8) * 0.5 + noise(u * 16, v * 2.3 + 7, 16) * 0.28 + noise(u * 32, v * 4.7 + 3, 32) * 0.15 + noise(u * 64, v * 9 + 5, 64) * 0.07;
-      const lum = (dark ? 96 : 150) + (n - 0.5) * (dark ? 95 : 105) + (1 - up) ** 3 * (dark ? 44 : 50);
       const i = (y * W + x) * 4;
-      img.data[i] = lum * 0.95;
-      img.data[i + 1] = lum * 0.99;
-      img.data[i + 2] = lum * 1.06;
+      if (closed) {
+        const lum = (dark ? 96 : 150) + (n - 0.5) * (dark ? 95 : 105) + (1 - up) ** 3 * (dark ? 44 : 50);
+        img.data[i] = lum * 0.95;
+        img.data[i + 1] = lum * 0.99;
+        img.data[i + 2] = lum * 1.06;
+      } else {
+        const cover = Math.max(0, Math.min(1, (n - 0.53) * 6.5)) * Math.min(1, up * 9);
+        const body = Math.max(0, Math.min(1, (n - 0.56) * 5));
+        const t = Math.pow(1 - up, 3.2);
+        for (let ch = 0; ch < 3; ch++) {
+          const base = up > 0.45 ? zenith[ch] + (mid[ch] - zenith[ch]) * ((1 - up) / 0.55) : mid[ch] + (horizon[ch] - mid[ch]) * ((0.45 - up) / 0.45);
+          const cloud = cloudShade[ch] + (cloudLit[ch] - cloudShade[ch]) * (1 - body * 0.55);
+          img.data[i + ch] = base + (cloud - base) * cover * (1 - t * 0.35);
+        }
+      }
       img.data[i + 3] = 255;
     }
   }
@@ -69,7 +87,7 @@ export function getSunOffset(weather: StageWeather): THREE.Vector3 {
 }
 
 /** Tunes light, haze and road surface to the weather. Returns a per-frame updater for falling rain, if any. */
-export function applyWeather(weather: StageWeather, t: AtmosphereTargets): { update: (camera: THREE.Camera, elapsed: number) => void; dispose: () => void } {
+export function applyWeather(weather: StageWeather, biome: StageBiome, t: AtmosphereTargets): { update: (camera: THREE.Camera, elapsed: number) => void; dispose: () => void } {
   const L = LOOK[weather];
   t.sun.color.set(L.sun);
   t.sun.intensity *= L.sunI;
@@ -81,10 +99,14 @@ export function applyWeather(weather: StageWeather, t: AtmosphereTargets): { upd
     t.scene.fog.color.lerp(new THREE.Color(L.fogTint), L.fogMix);
   }
   let sky: THREE.CanvasTexture | null = null;
-  if (weather === 'overcast' || weather === 'rain') {
-    sky = createCloudSky(weather === 'rain');
+  const closed = weather === 'overcast' || weather === 'rain';
+  // The hill and city photo skies carry blurred trees and haze on the horizon, so those biomes get a painted one
+  if (closed || biome === 'hills' || biome === 'boulevard') {
+    sky = createCloudSky(weather);
     t.scene.background = sky;
-    t.scene.environment = sky;
+    t.scene.backgroundIntensity = closed ? L.sky : 1;
+    if (closed || biome === 'boulevard') t.scene.environment = sky;
+    if (!closed && biome === 'boulevard') t.scene.environmentIntensity = 1.5;
   }
   if (weather !== 'rain') return { update: () => {}, dispose: () => sky?.dispose() };
 

@@ -197,10 +197,10 @@ export class RaceSceneController {
       this.prevCameraMode = this.cameraMode;
       this.modeBlend = 1;
       this.pPos.copy(s.position).addScaledVector(s.right, this.smoothPlayerLat);
-      this.camPos.copy(this.pPos).addScaledVector(s.tangent, -6.8).addScaledVector(s.right, 0.25);
-      this.camPos.y += 3.25;
+      this.camPos.copy(this.pPos).addScaledVector(s.tangent, -7.4).addScaledVector(s.right, 0.25);
+      this.camPos.y += 3.5;
       this.camLook.copy(this.pPos).addScaledVector(s.tangent, 16);
-      this.camLook.y += 0.55;
+      this.camLook.y -= 0.25;
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
     }
@@ -380,11 +380,11 @@ export class RaceSceneController {
         if (this.cameraMode === 'chase') {
           this.modeOffset
             .copy(this.smoothTangent)
-            .multiplyScalar(-6.8)
+            .multiplyScalar(-7.4)
             .addScaledVector(this.smoothRight, 0.25);
-          this.modeOffset.y += 3.25 + cobbleShake;
+          this.modeOffset.y += 3.5 + cobbleShake;
           this.modeLookOffset.copy(this.smoothTangent).multiplyScalar(16);
-          this.modeLookOffset.y += 0.55;
+          this.modeLookOffset.y -= 0.25;
         } else if (this.cameraMode === 'peloton') {
           this.modeOffset
             .copy(this.smoothTangent)

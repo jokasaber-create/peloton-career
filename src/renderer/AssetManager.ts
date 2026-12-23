@@ -67,8 +67,13 @@ function makeLeafy(mat: THREE.MeshStandardMaterial, isGreen: boolean) {
         float leafRim = abs(dot(normalize(vViewPosition), normal));
         if (leafRim < 0.42 * leafFade && leafFine > 0.3 + leafRim * 1.3) discard;
         vec3 leafBump = vec3(leafFine, leafNoise(vLeafPos * 7.0 + 31.0), leafNoise(vLeafPos * 7.0 + 67.0)) - 0.5;
-        normal = normalize(normal + leafBump * 1.5 * leafFade);
-        diffuseColor.rgb *= mix(1.0, 0.5 + leafFine * 0.95, leafFade) * (0.72 + leafBig * 0.56);`
+        normal = normalize(normal + leafBump * 0.95 * leafFade);
+        diffuseColor.rgb *= mix(1.0, 0.62 + leafFine * 0.76, leafFade) * (0.78 + leafBig * 0.44);`
+      )
+      // Light filtering through the crown keeps the shaded side green
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.13, 0.15, 0.09);'
       );
   };
   mat.customProgramCacheKey = () => 'leafy';

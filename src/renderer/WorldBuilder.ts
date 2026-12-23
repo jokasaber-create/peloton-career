@@ -465,6 +465,7 @@ export async function buildRaceWorld(
   ]);
 
   // Road and ground carry on past the finish so riders can roll out
+  const cityFromM = stage.biome === 'boulevard' ? spline.totalLengthM * 0.68 : Infinity;
   const groundLengthM = spline.totalLengthM + 170;
   const segs = Math.min(1500, Math.max(180, Math.floor(groundLengthM / 10)));
 
@@ -653,7 +654,7 @@ export async function buildRaceWorld(
   terrGeo.setIndex(terrainIdx);
   terrGeo.computeVertexNormals();
 
-  const terrMat = createTerrainMaterial(stage.biome, grassTex, cliffTex, 1450 * spline.scaleFactor);
+  const terrMat = createTerrainMaterial(stage.biome, grassTex, cliffTex, 1450 * spline.scaleFactor, cityFromM);
   const terrMesh = new THREE.Mesh(terrGeo, terrMat);
   terrMesh.receiveShadow = true;
   root.add(terrMesh);
@@ -736,6 +737,7 @@ export async function buildRaceWorld(
     offsetY: (lat, distM, elev) => computeTerrainOffsetY(stage.biome, lat, distM, elev),
     time,
     reach,
+    cityFromM,
   };
   const followHorizon = addHorizon(detail);
   spectatorAnimators.push((t, playerDistM) => {
@@ -831,7 +833,7 @@ export async function buildRaceWorld(
     const prog = d / spline.totalLengthM;
     const isFinishZone = prog > 0.88;
     const isVillage = d > spline.totalLengthM - 240;
-    const isBoulevardCity = stage.biome === 'boulevard' && prog > 0.68;
+    const isBoulevardCity = d > cityFromM;
 
     for (const side of [-1, 1]) {
       seedIdx++;
@@ -1116,6 +1118,7 @@ export async function buildRaceWorld(
     { fromM: L + 2, toM: L + 42, density: 1.1, lat: 5.7, rows: 2 },
     { fromM: L - 900, toM: barrierFromM, density: 0.35, lat: 6.1 },
   ];
+  if (cityFromM < L) zones.push({ fromM: cityFromM + 10, toM: Math.min(L - 900, barrierFromM), density: 0.3, lat: 6.0 });
   for (const line of stage.lines) {
     if (line.type === 'flamme') continue;
     const ld = line.distKm * 1000 * spline.scaleFactor;
@@ -1131,7 +1134,7 @@ export async function buildRaceWorld(
   addBarriers(detail, barrierFromM, L + 45, stage.name);
   addFinishVillage(detail);
 
-  const atmosphere = applyWeather(weather, { scene, sun: sunLight, hemi, roadMats });
+  const atmosphere = applyWeather(weather, stage.biome, { scene, sun: sunLight, hemi, roadMats });
 
   scene.add(root);
   onProgress?.(100, 'Course ready');

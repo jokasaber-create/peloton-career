@@ -22,6 +22,8 @@ export interface DetailContext {
   time: { value: number };
   /** How far the ground reaches on a side before it would fold into the next bend. */
   reach: (distM: number, side: number) => number;
+  /** Where the course enters town; Infinity when it never does. */
+  cityFromM: number;
 }
 
 const CHUNK_M = 300;
@@ -121,7 +123,8 @@ export function createTerrainMaterial(
   biome: StageBiome,
   grass: { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture },
   cliff: { map: THREE.Texture },
-  snowFromM: number
+  snowFromM: number,
+  cityFromM: number
 ): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -136,11 +139,12 @@ export function createTerrainMaterial(
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.wdCliff = { value: cliff.map };
     shader.uniforms.wdSnowFrom = { value: snowFromM };
+    shader.uniforms.wdCityFrom = { value: cityFromM };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 wdPos;\nvarying vec3 wdUpN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdPos = position;\nwdUpN = normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 wdPos;\nvarying vec3 wdUpN;\nuniform sampler2D wdCliff;\nuniform float wdSnowFrom;\n${NOISE_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 wdPos;\nvarying vec3 wdUpN;\nuniform sampler2D wdCliff;\nuniform float wdSnowFrom;\nuniform float wdCityFrom;\n${NOISE_GLSL}`)
       .replace(
         '#include <color_fragment>',
         `
@@ -177,6 +181,13 @@ export function createTerrainMaterial(
         // Gravel shoulder
         float wdGravel = 1.0 - smoothstep(5.3, 6.6, wdAbs + (wdMid - 0.5) * 1.6);
         wdGround = mix(wdGround, vec3(0.25, 0.235, 0.2) * (0.45 + wdLum * 1.5), wdGravel);
+        // City streets: kerb stones, then flagstone pavement up to the house fronts
+        float wdCity = smoothstep(wdCityFrom - 6.0, wdCityFrom + 6.0, wdD) * (1.0 - smoothstep(46.0, 60.0, wdAbs));
+        vec2 wdFlag = abs(fract(vec2(wdLat / 1.2, wdD / 0.8 + floor(wdLat / 1.2) * 0.5)) - 0.5);
+        float wdJoint = smoothstep(0.44, 0.49, max(wdFlag.x, wdFlag.y));
+        vec3 wdPave = vec3(0.36, 0.35, 0.34) * (0.86 + wdHash(floor(vec2(wdLat / 1.2, wdD / 0.8 + floor(wdLat / 1.2) * 0.5))) * 0.24) * (1.0 - wdJoint * 0.4);
+        wdPave = mix(wdPave, vec3(0.5, 0.49, 0.47), step(4.75, wdAbs) * step(wdAbs, 5.05));
+        wdGround = mix(wdGround, wdPave, wdCity);
         diffuseColor.rgb = wdGround;`
       );
   };
@@ -188,7 +199,7 @@ export function createTerrainMaterial(
 export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
   const { biome } = ctx;
   const alpine = biome === 'alpine';
-  const SEG = 220;
+  const SEG = biome === 'alpine' ? 560 : 260;
   const layers = alpine
     ? [
         { r: 880, base: -190, amp: 520, min: 270, rough: 1, low: '#5c7183', high: '#eef3fb', snow: 0.66 },
@@ -215,8 +226,18 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
     }
     return Math.max(0, h / norm);
   };
+  // Smooth value noise, wrapped around the ring, for buttresses and gullies
+  const crag = (x: number, y: number, seed: number) => {
+    const n = Math.round(SEG / 5);
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const g = (a: number, b: number) => rand((a % n) * 17.3 + b * 91.7 + seed * 7.1) - 0.5;
+    const u = THREE.MathUtils.smoothstep(x - xi, 0, 1);
+    const v = THREE.MathUtils.smoothstep(y - yi, 0, 1);
+    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(g(xi, yi), g(xi + 1, yi), u), THREE.MathUtils.lerp(g(xi, yi + 1), g(xi + 1, yi + 1), u), v);
+  };
   layers.forEach((L, li) => {
-    const rows = alpine ? 18 : 9;
+    const rows = alpine ? 34 : 9;
     const pos: number[] = [];
     const col: number[] = [];
     const idx: number[] = [];
@@ -231,7 +252,7 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
       const top = (L.min + ridge(a, 2.3 + li * 4.1, L.rough) * L.amp) * (1 - sea) - sea * 40;
       for (let r = 0; r < rows; r++) {
         const t = r / (rows - 1);
-        const jag = alpine && r > 0 && r < rows - 1 ? (rand(i * 7.7 + r * 31.1 + li) - 0.5) * 34 : 0;
+        const jag = alpine && r > 0 && r < rows - 1 ? crag(i / 5, r / 3.2, li) * 46 + (rand(i * 7.7 + r * 31.1 + li) - 0.5) * 6 : 0;
         const rad = L.r - (1 - t) * 90 + jag;
         const y = L.base + top * Math.pow(t, alpine ? 1.15 : 0.8) + jag * 0.4;
         pos.push(Math.cos(a) * rad, y, Math.sin(a) * rad);
@@ -328,6 +349,7 @@ export function addVerge(ctx: DetailContext) {
   let k = 0;
   for (let d = 5; d < spline.totalLengthM - 5; d += step) {
     k++;
+    if (d > ctx.cityFromM - 4) break;
     for (const side of [-1, 1]) {
       const r = rand(k * 2 + (side > 0 ? 1 : 0));
       const lat = side * (ctx.roadHalfWidth + 0.75 + r * r * 8.5);
