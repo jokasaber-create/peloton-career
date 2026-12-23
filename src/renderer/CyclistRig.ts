@@ -198,6 +198,11 @@ export class CyclistRig {
   private isNearDetail = true;
 
   private wheelAngle = 0;
+  /** Metres rolled beyond the simulated position: riders coasting on after the line. */
+  coastM = 0;
+  /** Hands off the bars, arms in the air. */
+  celebrating = false;
+  private armsUp = 0;
   private lifeSec = 0;
   private lifePhase = 0;
   private tmpHip = new THREE.Vector3();
@@ -211,6 +216,7 @@ export class CyclistRig {
   private shR = new THREE.Vector3();
   private hdR = new THREE.Vector3();
   private elR = new THREE.Vector3();
+  private raised = new THREE.Vector3();
   private upAxis = new THREE.Vector3(0, 1, 0);
 
   constructor(
@@ -501,7 +507,7 @@ export class CyclistRig {
 
     const torsoTargetLean = isTuck ? -1.22 : effort === 'sprint' ? -1.08 : effort === 'standing' ? -0.74 : -0.92;
     const lerpF = Math.min(1, dtSec * 8);
-    this.torsoGroup.rotation.x += (torsoTargetLean - this.torsoGroup.rotation.x) * lerpF;
+    this.torsoGroup.rotation.x += ((this.celebrating ? -0.12 : torsoTargetLean) - this.torsoGroup.rotation.x) * lerpF;
     this.bodyPivot.position.y += (standingAmt * 0.13 - this.bodyPivot.position.y) * lerpF;
     this.bodyPivot.position.z += (standingAmt * -0.14 - this.bodyPivot.position.z) * lerpF;
 
@@ -527,18 +533,28 @@ export class CyclistRig {
     this.headGroup.rotation.x = -lean - 0.12 + Math.sin(this.lifeSec * 0.5 + this.lifePhase) * 0.04; // eyes stay on the road
     const shY = 1.02 + Math.cos(lean) * 0.4;
     const shZ = 0.16 + Math.sin(lean) * 0.4;
+    this.armsUp += ((this.celebrating ? 1 : 0) - this.armsUp) * Math.min(1, dtSec * 5);
+    const up = this.armsUp;
     const handY = (isTuck || effort === 'sprint' ? 0.79 : 0.905) - this.bodyPivot.position.y;
     const handZ = -0.53 - this.bodyPivot.position.z;
 
     this.shL.set(-0.168, shY, shZ);
     this.hdL.set(-0.2, handY, handZ);
     this.elL.set(-0.22, (shY + handY) * 0.5 - 0.06, (shZ + handZ) * 0.5 + 0.04);
+    if (up > 0.01) {
+      this.hdL.lerp(this.raised.set(-0.44, shY + 0.5, shZ - 0.06), up);
+      this.elL.lerp(this.raised.set(-0.36, shY + 0.22, shZ - 0.02), up);
+    }
     this.alignSegment(this.armLUpper, this.shL, this.elL, 0.31);
     this.alignSegment(this.armLLower, this.elL, this.hdL, 0.29);
 
     this.shR.set(0.168, shY, shZ);
     this.hdR.set(0.2, handY, handZ);
     this.elR.set(0.22, (shY + handY) * 0.5 - 0.06, (shZ + handZ) * 0.5 + 0.04);
+    if (up > 0.01) {
+      this.hdR.lerp(this.raised.set(0.44, shY + 0.5, shZ - 0.06), up);
+      this.elR.lerp(this.raised.set(0.36, shY + 0.22, shZ - 0.02), up);
+    }
     this.alignSegment(this.armRUpper, this.shR, this.elR, 0.31);
     this.alignSegment(this.armRLower, this.elR, this.hdR, 0.29);
   }

@@ -464,8 +464,9 @@ export async function buildRaceWorld(
     assetManager.loadPbrSet('cliff', 1, 1, maxAniso),
   ]);
 
-  const segLenM = Math.max(12, spline.totalLengthM / 380);
-  const segs = Math.min(480, Math.max(180, Math.floor(spline.totalLengthM / segLenM)));
+  // Road and ground carry on past the finish so riders can roll out
+  const groundLengthM = spline.totalLengthM + 170;
+  const segs = Math.min(1500, Math.max(180, Math.floor(groundLengthM / 10)));
 
   const roadPositions: number[] = [];
   const roadNormals: number[] = [];
@@ -486,7 +487,7 @@ export async function buildRaceWorld(
 
   // On the inside of a bend the ground may only reach the centre of the curve, or it folds over itself
   const reachStepM = 12;
-  const reachN = Math.ceil(spline.totalLengthM / reachStepM) + 1;
+  const reachN = Math.ceil(groundLengthM / reachStepM) + 1;
   const reachBySide = [new Float32Array(reachN).fill(180), new Float32Array(reachN).fill(180)];
   for (let i = 0; i < reachN; i++) {
     const d = i * reachStepM;
@@ -519,7 +520,7 @@ export async function buildRaceWorld(
   const cTmp = new THREE.Color();
 
   for (let i = 0; i <= segs; i++) {
-    const d = (i / segs) * spline.totalLengthM;
+    const d = (i / segs) * groundLengthM;
     const s = spline.sampleAtDistance(d);
     const vUv = d / 10;
 
@@ -536,7 +537,7 @@ export async function buildRaceWorld(
     }
 
     if (s.surface === 'cobbles' && i < segs) {
-      const sNext = spline.sampleAtDistance(((i + 1) / segs) * spline.totalLengthM);
+      const sNext = spline.sampleAtDistance(((i + 1) / segs) * groundLengthM);
       const b = cobblePositions.length / 3;
       const cL0 = s.position.clone().addScaledVector(s.right, -ROAD_HALF_WIDTH + 0.15);
       const cR0 = s.position.clone().addScaledVector(s.right, ROAD_HALF_WIDTH - 0.15);
@@ -686,7 +687,7 @@ export async function buildRaceWorld(
     const shoreUvs: number[] = [];
     const shoreIdx: number[] = [];
     for (let i = 0; i <= shoreSegs; i++) {
-      const d = (i / shoreSegs) * spline.totalLengthM;
+      const d = (i / shoreSegs) * groundLengthM;
       const ss = spline.sampleAtDistance(d);
       const inner = ss.position.clone().addScaledVector(ss.right, 24);
       const outer = ss.position.clone().addScaledVector(ss.right, 52);
@@ -1112,6 +1113,7 @@ export async function buildRaceWorld(
     { fromM: 2, toM: 46, density: 0.7, lat: 6.6, rows: 1 },
     { fromM: barrierFromM, toM: L - 62, density: 1.15, lat: 5.7, rows: 2 },
     { fromM: L - 62, toM: L - 1, density: 1.3, lat: 5.7, rows: 3 },
+    { fromM: L + 2, toM: L + 42, density: 1.1, lat: 5.7, rows: 2 },
     { fromM: L - 900, toM: barrierFromM, density: 0.35, lat: 6.1 },
   ];
   for (const line of stage.lines) {
@@ -1126,7 +1128,7 @@ export async function buildRaceWorld(
     zones.push({ fromM: at, toM: at + len, density: 0.5, lat: 6.2 });
   }
   addCrowd(detail, zones);
-  addBarriers(detail, barrierFromM, L, stage.name);
+  addBarriers(detail, barrierFromM, L + 45, stage.name);
   addFinishVillage(detail);
 
   const atmosphere = applyWeather(weather, { scene, sun: sunLight, hemi, roadMats });

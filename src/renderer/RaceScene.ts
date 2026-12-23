@@ -9,6 +9,7 @@ import { CourseSample, CourseSpline } from '../engine/CourseSpline';
 import { CyclistRig } from './CyclistRig';
 import { getStageWeather } from '../data/weather';
 import { getSunOffset } from './atmosphere';
+import { Confetti } from './confetti';
 import { RaceVehicles } from './raceVehicles';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { assetManager } from './AssetManager';
@@ -90,6 +91,9 @@ export class RaceSceneController {
   private sunOffset = new THREE.Vector3(55, 85, 35);
   private vehicles: RaceVehicles | null = null;
 
+  /** Slow-motion orbit around the player as they cross the line. */
+  private finish: { t: number; won: boolean; confetti: Confetti | null } | null = null;
+
   // Adaptive quality: sharpness first gives way, then the roadside grass, until the ride is smooth
   private pixelRatio = 1;
   private slowWindows = 0;
@@ -119,6 +123,10 @@ export class RaceSceneController {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  startFinishMoment(won: boolean) {
+    this.finish = { t: 0, won, confetti: null };
   }
 
   private adaptQuality() {
@@ -221,7 +229,9 @@ export class RaceSceneController {
     if (!this.spline) return { crowdIntensity: 0, fps: this.currentFps };
 
     const a = Math.max(0, Math.min(1, interpAlpha));
-    const safeDt = Math.max(0, dtSec);
+    const realDt = Math.max(0, dtSec);
+    // Everything but the camera runs in slow motion on the line
+    const safeDt = this.finish ? realDt * 0.07 : realDt;
     const player = riders.find((r) => r.isPlayer) ?? riders[0];
     const playerDist = player
       ? (player.prevDistanceM ?? player.distanceM) + (player.distanceM - (player.prevDistanceM ?? player.distanceM)) * a
@@ -245,8 +255,12 @@ export class RaceSceneController {
       if (!rig) continue;
       if (r.distanceM > leaderDist) leaderDist = r.distanceM;
 
-      const rDist = (r.prevDistanceM ?? r.distanceM) + (r.distanceM - (r.prevDistanceM ?? r.distanceM)) * a;
-      if (!r.isPlayer && this.cameraMode === 'chase' && rDist < playerDist - 3.0) {
+      let rDist = (r.prevDistanceM ?? r.distanceM) + (r.distanceM - (r.prevDistanceM ?? r.distanceM)) * a;
+      if (r.finished || this.finish) {
+        rig.coastM = Math.min(120, rig.coastM + r.speedMs * safeDt);
+        rDist += rig.coastM;
+      }
+      if (!r.isPlayer && this.cameraMode === 'chase' && !this.finish && rDist < playerDist - 3.0) {
         rig.root.visible = false;
         continue;
       }
@@ -518,6 +532,31 @@ export class RaceSceneController {
       }
     }
 
+    const playerRig = player ? this.rigs.get(player.id) : undefined;
+    if (this.finish && playerRig) {
+      const f = this.finish;
+      f.t += realDt;
+      if (f.won) {
+        playerRig.celebrating = true;
+        playerRig.updatePose(player.crankAngleRad, 0, 'seated', realDt);
+        if (!f.confetti) f.confetti = new Confetti(this.scene, playerRig.root.position);
+        f.confetti.update(f.t);
+      }
+      const k = Math.min(1, f.t / 4.5);
+      const ease = k * k * (3 - 2 * k);
+      const ang = 0.75 - ease * 1.15;
+      const rad = 4.9 - ease * 1.2;
+      const at = playerRig.root.position;
+      this.camera.position
+        .copy(at)
+        .addScaledVector(this.smoothTangent, Math.cos(ang) * rad)
+        .addScaledVector(this.smoothRight, Math.sin(ang) * rad);
+      this.camera.position.y += 1.05 + ease * 0.35;
+      this.camLook.copy(at);
+      this.camLook.y += f.won ? 1.35 : 1.1;
+      this.camera.lookAt(this.camLook);
+    }
+
     this.vehicles?.update(leaderDist, playerDist, this.elapsed, safeDt);
     this.world?.updateWeather(this.camera, this.elapsed);
     this.renderer.render(this.scene, this.camera);
@@ -525,6 +564,8 @@ export class RaceSceneController {
   }
 
   private clearRigs() {
+    this.finish?.confetti?.dispose();
+    this.finish = null;
     for (const rig of this.rigs.values()) {
       rig.disposeMutableMaterials();
       this.scene.remove(rig.root);

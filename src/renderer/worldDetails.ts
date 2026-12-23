@@ -383,7 +383,7 @@ export function addCrowd(ctx: DetailContext, zones: CrowdZone[]) {
   let k = 0;
   for (const z of zones) {
     const from = Math.max(3, z.fromM);
-    const to = Math.min(ctx.spline.totalLengthM - 1, z.toM);
+    const to = Math.min(ctx.spline.totalLengthM + 60, z.toM);
     for (let row = 0; row < (z.rows ?? 1); row++) {
       for (let d = from; d < to; d += 1 / z.density) {
         for (const side of [-1, 1]) {

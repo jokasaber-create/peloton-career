@@ -49,7 +49,7 @@ import { RaceStoryRecorder } from '../engine/raceTracker';
 import { getHudLayout } from '../utils/hudLayout';
 import { getRaceDirector, MOVE_ATTACK } from '../engine/raceDirector';
 import { energyState, riderEnergyPct, teammateJob } from '../engine/teamEnergy';
-import { formatClockGap, formatSurname } from '../utils/format';
+import { formatClockGap, formatSurname, formatOrdinal } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
 const isCapturedRaceKey = (key: string) => key === ' ' || key.startsWith('Arrow');
@@ -104,6 +104,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const [loadPct, setLoadPct] = useState(0);
   const [loadLabel, setLoadLabel] = useState('Initializing 3D world...');
   const [paused, setPaused] = useState(false);
+  const [finishPlace, setFinishPlace] = useState<number | null>(null);
   const [muted, setMuted] = useState(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
   const [teamOrder, setTeamOrder] = useState<TeamOrder>('sit_in');
@@ -285,6 +286,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const playerSampleOut = spline.sampleAtDistance(0);
     const climbSampleScratch = spline.sampleAtDistance(0);
     let ended = false;
+    let skipFinish: (() => void) | null = null;
 
     virtualRef.current.setWatts(Math.round(career.calibration.ftp * 0.68));
 
@@ -358,6 +360,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
     }
 
     const onKey = (e: KeyboardEvent) => {
+      if (ended) {
+        skipFinish?.();
+        return;
+      }
       const k = e.key.toLowerCase();
       if (loadingRef.current || controlsDisabledRef.current) return;
       if (k === 'p' || k === 'escape') {
@@ -426,7 +432,19 @@ export const RaceView: React.FC<RaceViewProps> = ({
           turns: director?.playerTurns ?? 0,
         }),
       };
-      onFinishRace(results, finalObj, maxPlayerWatts, rideSummary);
+      // Hold the moment on the line before the results
+      sceneCtrl.startFinishMoment(playerObj.position === 1);
+      setFinishPlace(playerObj.position);
+      let shown = false;
+      const showResults = () => {
+        if (shown || !alive) return;
+        shown = true;
+        onFinishRace(results, finalObj, maxPlayerWatts, rideSummary);
+      };
+      window.setTimeout(showResults, 4600);
+      window.setTimeout(() => {
+        skipFinish = showResults;
+      }, 900);
     };
 
     // Time trials: who set the best time at each check, and the one who took it off or behind the player
@@ -1181,7 +1199,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-40 bg-[#070b12] overflow-hidden select-none">
+    <div
+      className={`fixed inset-0 z-40 bg-[#070b12] overflow-hidden select-none ${
+        finishPlace !== null ? '[&>*:not(canvas):not([data-finish])]:invisible' : ''
+      }`}
+    >
+      {finishPlace !== null && (
+        <div data-finish className="absolute left-0 bottom-0 z-30 pl-[5vw] pb-[7vh] pointer-events-none">
+          <div className="inline-block bg-yellow-400 text-slate-950 font-display font-extrabold leading-none px-[2vw] py-[1.6vh] text-[clamp(3rem,7.5vw,9rem)]">
+            {finishPlace === 1 ? 'Winner' : formatOrdinal(finishPlace)}
+          </div>
+          <div className="bg-slate-950 text-white font-display font-bold px-[2vw] py-[1.2vh] text-[clamp(1.25rem,2.4vw,2.5rem)] w-fit">
+            {stage.name}
+          </div>
+        </div>
+      )}
       {/* 3D WebGL2 Canvas */}
       <canvas ref={canvasRef} className="w-full h-full block" />
 

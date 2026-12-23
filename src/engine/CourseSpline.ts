@@ -158,6 +158,8 @@ export class CourseSpline {
     out.headingRad = Math.atan2(-out.tangent.x, -out.tangent.z);
     out.surface = this.lutSurfaces[alpha < 0.5 ? lo : hi] ?? 'asphalt';
     out.distanceM = d;
+    // Past the line the road runs straight on, for riders rolling out
+    if (distM > this.totalLengthM) out.position.addScaledVector(out.tangent, distM - this.totalLengthM);
     return out;
   }
 
