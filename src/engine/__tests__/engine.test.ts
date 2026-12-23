@@ -1027,7 +1027,7 @@ describe('iteration 5 live race drama, leadout train & sprint sync', () => {
     expect(mate.powerW).toBeLessThan(powerBehind - 10);
   });
 
-  it('surges early breakaway riders harder when gapAhead < 110m than when gapAhead > 250m', () => {
+  it('surges active breakaway leader harder at 100m gap than at 260m and 400m', () => {
     const career = createInitialCareer('Break Watcher', 'DEN');
     const stage = getStageById('nordic-coastal-classic');
     const spline = new CourseSpline(stage, 1.0);
@@ -1036,17 +1036,10 @@ describe('iteration 5 live race drama, leadout train & sprint sync', () => {
 
     const sampleBreakPower = (gapAheadM: number) => {
       const list = buildStartList({ stage, career, spline, seed: 303 });
-      const breakRider = list.find(
-        (r) =>
-          !r.isPlayer &&
-          !r.isStar &&
-          !r.isTeammate &&
-          r.role !== 'sprinter' &&
-          (r.bibNumber % 11 === 4 || r.bibNumber % 13 === 7)
-      )!;
+      const breakRider = list.find((r) => r.isBreakawayRider)!;
       expect(breakRider).toBeDefined();
 
-      // Anchor pack at 1000m flat asphalt (progress ~0.05, well inside 0.015..0.65)
+      // Anchor pack at 1000m flat asphalt (progress ~0.05, well inside 0..0.88)
       for (const r of list) {
         r.distanceM = r.id === breakRider.id ? 1000 + gapAheadM : 1000;
         r.speedMs = 10.5;
@@ -1074,9 +1067,9 @@ describe('iteration 5 live race drama, leadout train & sprint sync', () => {
       return { intent: breakRider.aiIntent, powerW: breakRider.powerW };
     };
 
-    const closeGap = sampleBreakPower(50);
-    const midGap = sampleBreakPower(170);
-    const farGap = sampleBreakPower(290);
+    const closeGap = sampleBreakPower(100);
+    const midGap = sampleBreakPower(260);
+    const farGap = sampleBreakPower(400);
 
     expect(closeGap.intent).toBe('break');
     expect(midGap.intent).toBe('break');
@@ -1277,7 +1270,7 @@ describe('iteration 5.1 surgical fixes', () => {
     expect(formatSurname('Jonas Vingegaard')).toBe('Vingegaard');
   });
 
-  it('ramps breakaway surge smoothly without step jumps across 110 m and 230 m', () => {
+  it('ramps breakaway surge smoothly without step jumps across 140 m and 380 m', () => {
     const career = createInitialCareer('Smooth Break', 'DEN');
     const stage = getStageById('nordic-coastal-classic');
     const spline = new CourseSpline(stage, 1.0);
@@ -1286,14 +1279,7 @@ describe('iteration 5.1 surgical fixes', () => {
 
     const sampleAtGap = (gapAheadM: number) => {
       const list = buildStartList({ stage, career, spline, seed: 303 });
-      const br = list.find(
-        (r) =>
-          !r.isPlayer &&
-          !r.isStar &&
-          !r.isTeammate &&
-          r.role !== 'sprinter' &&
-          (r.bibNumber % 11 === 4 || r.bibNumber % 13 === 7)
-      )!;
+      const br = list.find((r) => r.isBreakawayRider)!;
       for (const r of list) {
         r.distanceM = r.id === br.id ? 1000 + gapAheadM : 1000;
         r.speedMs = 10.5;
@@ -1319,13 +1305,204 @@ describe('iteration 5.1 surgical fixes', () => {
       return br.powerW;
     };
 
-    const g109 = sampleAtGap(109);
-    const g111 = sampleAtGap(111);
-    const g229 = sampleAtGap(229);
-    const g231 = sampleAtGap(231);
-    expect(Math.abs(g109 - g111) / g109).toBeLessThan(0.015);
-    expect(Math.abs(g229 - g231) / g229).toBeLessThan(0.015);
-    expect(sampleAtGap(80)).toBeGreaterThan(sampleAtGap(170));
-    expect(sampleAtGap(170)).toBeGreaterThan(sampleAtGap(250));
+    const g139 = sampleAtGap(139);
+    const g141 = sampleAtGap(141);
+    const g379 = sampleAtGap(379);
+    const g381 = sampleAtGap(381);
+    expect(Math.abs(g139 - g141) / g139).toBeLessThan(0.015);
+    expect(Math.abs(g379 - g381) / g379).toBeLessThan(0.015);
+    expect(sampleAtGap(100)).toBeGreaterThan(sampleAtGap(260));
+    expect(sampleAtGap(260)).toBeGreaterThan(sampleAtGap(400));
   });
 });
+
+describe('iteration 6 easy flat drafting, dynamic tempo & pre-established breakaways', () => {
+  it('lets player sit comfortably in Peloton draft at 65% FTP (Z2) on flat Quick stage for 20s', () => {
+    const career = createInitialCareer('Z2 Drafter', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 0.25);
+    const list = buildStartList({ stage, career, spline, seed: 42 });
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+    const crossed = new Set<string>();
+    const counts: Record<string, number> = {};
+    const metrics = {
+      breakawayCount: 0,
+      breakawayGapSec: 0,
+      pelotonDist: 0,
+      pelotonSpeedMs: 10,
+      maxBreakDist: 0,
+    };
+
+    const dt = 1 / 60;
+    for (let i = 0; i < 1200; i++) {
+      stepPelotonSimulation({
+        riders: list,
+        spline,
+        stage,
+        calibration: career.calibration,
+        abilitiesMult: mults,
+        equipmentStats: eq,
+        freshness: 95,
+        elapsedSec: i * dt,
+        dtSec: dt,
+        playerRawWatts: career.calibration.ftp * 0.65,
+        playerCadenceRpm: 88,
+        playerHrBpm: 138,
+        playerLateralSteer: 0,
+        teamOrder: 'sit_in',
+        linesCrossed: crossed,
+        lineCrossCounts: counts,
+        outMetrics: metrics,
+      });
+    }
+
+    const player = list.find((r) => r.isPlayer)!;
+    expect(player.groupLabel).toBe('Peloton');
+    expect(player.draftFactor).toBeGreaterThanOrEqual(0.3);
+    expect(Math.abs(player.distanceM - metrics.pelotonDist)).toBeLessThanOrEqual(18);
+  });
+
+  it('spawns 4-rider breakaway >= 180m ahead on nordic-coastal-classic and closes >= 4s in 35s under active chase', () => {
+    const career = createInitialCareer('Chase Captain', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 0.25);
+    const list = buildStartList({ stage, career, spline, seed: 42 });
+    const player = list.find((r) => r.isPlayer)!;
+    const preBreak = list.filter((r) => r.groupLabel === 'Breakaway' && !r.isPlayer);
+    expect(preBreak.length).toBe(4);
+    expect(preBreak.every((r) => r.isBreakawayRider)).toBe(true);
+    expect(preBreak.every((r) => r.distanceM - player.distanceM >= 180)).toBe(true);
+
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+    const crossed = new Set<string>();
+    const counts: Record<string, number> = {};
+    const metrics: {
+      breakawayCount: number;
+      breakawayGapSec: number;
+      pelotonDist: number;
+      pelotonSpeedMs: number;
+      maxBreakDist: number;
+      pelotonPaceLabel?: 'Steady' | 'Tempo' | 'Chasing' | 'Finale';
+    } = {
+      breakawayCount: 0,
+      breakawayGapSec: 0,
+      pelotonDist: 0,
+      pelotonSpeedMs: 10,
+      maxBreakDist: 0,
+    };
+
+    const dt = 1 / 60;
+    let startGapSec = 0;
+    for (let i = 0; i < 2100; i++) {
+      stepPelotonSimulation({
+        riders: list,
+        spline,
+        stage,
+        calibration: career.calibration,
+        abilitiesMult: mults,
+        equipmentStats: eq,
+        freshness: 95,
+        elapsedSec: i * dt,
+        dtSec: dt,
+        playerRawWatts: career.calibration.ftp * 1.05,
+        playerCadenceRpm: 94,
+        playerHrBpm: 168,
+        playerLateralSteer: 0,
+        teamOrder: 'chase',
+        linesCrossed: crossed,
+        lineCrossCounts: counts,
+        outMetrics: metrics,
+      });
+      if (i === 0) {
+        startGapSec = metrics.breakawayGapSec;
+        expect(metrics.breakawayCount).toBe(4);
+        expect(startGapSec).toBeGreaterThanOrEqual(15);
+      }
+    }
+
+    expect(metrics.pelotonPaceLabel).toBe('Chasing');
+    expect(startGapSec - metrics.breakawayGapSec).toBeGreaterThanOrEqual(4);
+  });
+
+  it('produces dynamic speed rhythm (+4 km/h faster in final 1.2 km Finale than calm cruise)', () => {
+    const career = createInitialCareer('Tempo Meter', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 1.0);
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+
+    const measureSpeedKmh = (startDistM: number, wattsPct: number) => {
+      const list = buildStartList({ stage, career, spline, seed: 42 });
+      for (const r of list) {
+        if (!r.isBreakawayRider) {
+          r.distanceM = startDistM + (r.distanceM - 12);
+          r.prevDistanceM = r.distanceM;
+        } else {
+          r.distanceM = startDistM + 220;
+          r.prevDistanceM = r.distanceM;
+        }
+      }
+      const metrics: {
+        breakawayCount: number;
+        breakawayGapSec: number;
+        pelotonDist: number;
+        pelotonSpeedMs: number;
+        maxBreakDist: number;
+        pelotonPaceLabel?: 'Steady' | 'Tempo' | 'Chasing' | 'Finale';
+      } = {
+        breakawayCount: 0,
+        breakawayGapSec: 0,
+        pelotonDist: 0,
+        pelotonSpeedMs: 10,
+        maxBreakDist: 0,
+      };
+      const dt = 1 / 60;
+      const crossed = new Set<string>();
+      const counts: Record<string, number> = {};
+      for (let i = 0; i < 1200; i++) {
+        stepPelotonSimulation({
+          riders: list,
+          spline,
+          stage,
+          calibration: career.calibration,
+          abilitiesMult: mults,
+          equipmentStats: eq,
+          freshness: 95,
+          elapsedSec: 10 + i * dt,
+          dtSec: dt,
+          playerRawWatts: career.calibration.ftp * wattsPct,
+          playerCadenceRpm: 90,
+          playerHrBpm: 150,
+          playerLateralSteer: 0,
+          teamOrder: 'sit_in',
+          linesCrossed: crossed,
+          lineCrossCounts: counts,
+          outMetrics: metrics,
+        });
+      }
+      return { kmh: metrics.pelotonSpeedMs * 3.6, label: metrics.pelotonPaceLabel };
+    };
+
+    const calm = measureSpeedKmh(5800, 0.65);
+    const finale = measureSpeedKmh(19800, 0.9);
+    expect(calm.label).toBe('Steady');
+    expect(finale.label).toBe('Finale');
+    expect(calm.kmh).toBeGreaterThanOrEqual(32);
+    expect(calm.kmh).toBeLessThanOrEqual(41);
+    expect(finale.kmh - calm.kmh).toBeGreaterThanOrEqual(4);
+  });
+
+  it('rolls out hills and alpine stages together with 0 pre-established breakaway riders at t=0', () => {
+    const career = createInitialCareer('Climber', 'DEN');
+    for (const id of ['ardennes-vejle-hills', 'tdf-alpe-dhuez'] as const) {
+      const stage = getStageById(id);
+      const spline = new CourseSpline(stage, 1.0);
+      const list = buildStartList({ stage, career, spline, seed: 42 });
+      expect(list.filter((r) => r.groupLabel === 'Breakaway').length).toBe(0);
+      expect(list.filter((r) => r.isBreakawayRider).length).toBe(4);
+    }
+  });
+});
+

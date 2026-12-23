@@ -96,7 +96,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     Array(NAMEPLATE_POOL_SIZE).fill(null)
   );
   const fpsElRef = useRef<HTMLSpanElement>(null);
-  const [simWatts, setSimWatts] = useState(Math.round(career.calibration.ftp * 0.82));
+  const [simWatts, setSimWatts] = useState(Math.round(career.calibration.ftp * 0.68));
   const [ergFollow, setErgFollow] = useState(mode !== 'race');
   const [banner, setBanner] = useState<string | null>(null);
 
@@ -113,6 +113,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     objectives: CoachObjective[];
     breakawayCount: number;
     gapToBreakSec: number;
+    pelotonPaceLabel?: 'Steady' | 'Tempo' | 'Chasing' | 'Finale';
     nearestAheadM: number | null;
     windArrowDeg: number;
     windRelLabel: 'HEAD' | 'TAIL' | 'CROSS';
@@ -204,18 +205,28 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const lineCrossCounts: Record<string, number> = {};
     let komBestRank: number | null = null;
     let sprintBestRank: number | null = null;
-    let breakawayFormed = false;
-    let minBreakGapAfterFormed = 999;
-    let announcedBreak = false;
+    const initBreakRiders = activeRiders.filter((r) => r.groupLabel === 'Breakaway' && !r.isPlayer);
+    const initSorted = [...activeRiders].sort((a, b) => b.distanceM - a.distanceM);
+    const initPelAnchor = initSorted[Math.min(initSorted.length - 1, Math.floor(initSorted.length * 0.42))];
+    const initPelDist = initPelAnchor?.distanceM ?? 0;
+    const initPelSpeed = Math.max(5, initPelAnchor?.speedMs ?? 10);
+    const initMaxBreakDist = initBreakRiders.reduce((m, r) => Math.max(m, r.distanceM), 0);
+    const initBreakGapSec =
+      initBreakRiders.length > 0 ? Math.max(0, (initMaxBreakDist - initPelDist) / initPelSpeed) : 0;
+
+    let breakawayFormed = initBreakRiders.length > 0;
+    let minBreakGapAfterFormed = breakawayFormed ? initBreakGapSec : 999;
+    let announcedBreak = breakawayFormed;
     let announcedBreakClosing = false;
     let announcedFlamme = false;
 
     const stepMetrics: PelotonStepMetrics = {
-      breakawayCount: 0,
-      breakawayGapSec: 0,
-      pelotonDist: 0,
-      pelotonSpeedMs: 10,
-      maxBreakDist: 0,
+      breakawayCount: initBreakRiders.length,
+      breakawayGapSec: initBreakGapSec,
+      pelotonDist: initPelDist,
+      pelotonSpeedMs: initPelSpeed,
+      maxBreakDist: initMaxBreakDist,
+      pelotonPaceLabel: 'Steady',
     };
 
     const getBreakawayContext = () => {
@@ -261,7 +272,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const climbSampleScratch = spline.sampleAtDistance(0);
     let ended = false;
 
-    virtualRef.current.setWatts(Math.round(career.calibration.ftp * 0.82));
+    virtualRef.current.setWatts(Math.round(career.calibration.ftp * 0.68));
 
     const audio = new AudioEngine();
     audioRef.current = audio;
@@ -393,6 +404,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
       if (!alive) return;
       setLoading(false);
       audio.start();
+      if (mode === 'race' && breakawayFormed) {
+        showToast('RADIO: 4-rider breakaway is up the road — reel them in!');
+      }
 
       let lastTime = performance.now();
       let accumulator = 0;
@@ -801,6 +815,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             objectives: objectives.map((o) => ({ ...o })),
             breakawayCount: stepMetrics.breakawayCount,
             gapToBreakSec: stepMetrics.breakawayGapSec,
+            pelotonPaceLabel: stepMetrics.pelotonPaceLabel,
             nearestAheadM,
             windArrowDeg,
             windRelLabel,
@@ -979,8 +994,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
             </div>
 
             {mode === 'race' && (
-              <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono">
-                <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">{hud.player.groupLabel}</span>
+              <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-mono whitespace-nowrap">
+                <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">
+                  {hud.player.groupLabel === 'Peloton' && hud.pelotonPaceLabel
+                    ? `Peloton · ${hud.pelotonPaceLabel}`
+                    : hud.player.groupLabel}
+                </span>
                 <span className="text-yellow-300">Gap: {formatGap(hud.player.gapToLeaderSec)}</span>
                 <span className="text-slate-400">{formatTime(hud.elapsedSec)}</span>
               </div>

@@ -8,7 +8,7 @@ import {
   TeamOrder,
   TeamTier,
 } from '../types/game';
-import { getRidersByTeam, getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
+import { getRidersByTeam, getTeamById, getTeamsByTier, TEAMS_2026 } from '../data/teamsAndRiders';
 import { CourseSample, CourseSpline } from './CourseSpline';
 import { computeDraftFactor, stepRiderPhysics } from './physics';
 import {
@@ -43,6 +43,16 @@ const _aiSample: CourseSample = {
 
 const _sortedRiders: LiveRiderSimState[] = [];
 let _leadoutSlots = new Int16Array(64);
+let _breakSlots = new Int16Array(64);
+
+const _teamTierMap = new Map<string, TeamTier>();
+for (let i = 0; i < TEAMS_2026.length; i++) {
+  _teamTierMap.set(TEAMS_2026[i].id, TEAMS_2026[i].tier);
+}
+
+function stageHasPreBreakaway(stage: StageDefinition): boolean {
+  return stage.format !== 'tt' && stage.biome !== 'alpine' && stage.lines.some((l) => l.type === 'sprint');
+}
 
 function compareByDistDesc(a: LiveRiderSimState, b: LiveRiderSimState): number {
   return b.distanceM - a.distanceM;
@@ -224,8 +234,72 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
         aiIntent: 'cruise',
         aiScale: Math.max(0.84, Math.min(1.32, riderScale)),
         aiFatigue: 0,
+        isBreakawayRider: false,
         splitsSec: {},
       });
+    }
+  }
+
+  if (!isTT) {
+    const hasPreBreakaway = stageHasPreBreakaway(stage);
+    const preferred = riders.filter(
+      (r) => !r.isPlayer && !r.isTeammate && !r.isStar && r.role !== 'sprinter'
+    );
+    const fallback = riders.filter((r) => !r.isPlayer && !r.isTeammate && !r.isStar);
+    const breakSelected: LiveRiderSimState[] = [];
+    const seenTeams = new Set<string>();
+
+    // Prefer 4 riders from distinct rival teams first for realistic breakaway representation
+    for (const cand of preferred) {
+      if (breakSelected.length >= 4) break;
+      if (!seenTeams.has(cand.teamId)) {
+        seenTeams.add(cand.teamId);
+        breakSelected.push(cand);
+      }
+    }
+    for (const cand of preferred) {
+      if (breakSelected.length >= 4) break;
+      if (!breakSelected.includes(cand)) {
+        breakSelected.push(cand);
+      }
+    }
+    for (const cand of fallback) {
+      if (breakSelected.length >= 4) break;
+      if (!breakSelected.includes(cand)) {
+        breakSelected.push(cand);
+      }
+    }
+
+    const breakLeadM = Math.min(360, Math.max(210, cfg.spline.totalLengthM * 0.045));
+    for (let k = 0; k < breakSelected.length; k++) {
+      const br = breakSelected[k];
+      br.isBreakawayRider = true;
+      if (hasPreBreakaway) {
+        const bDist = playerStartDist + breakLeadM - k * 2.2;
+        const bLat = -0.35 + (k % 2) * 0.3;
+        br.distanceM = bDist;
+        br.prevDistanceM = bDist;
+        br.lateralOffsetM = bLat;
+        br.prevLateralOffsetM = bLat;
+        br.targetLateralM = bLat;
+        br.speedMs = 10.6;
+        br.groupLabel = 'Breakaway';
+        br.aiIntent = 'break';
+        br.draftFactor = k === 0 ? 0 : 0.36;
+      }
+    }
+
+    if (hasPreBreakaway && breakSelected.length > 0) {
+      const ranked = [...riders].sort(compareByDistDesc);
+      const leadDist = ranked[0]?.distanceM ?? 0;
+      const leadSpeed = Math.max(5, ranked[0]?.speedMs ?? startSpeed);
+      for (let i = 0; i < ranked.length; i++) {
+        ranked[i].position = i + 1;
+        ranked[i].gapToLeaderSec =
+          i === 0
+            ? 0
+            : Math.max(0, (leadDist - ranked[i].distanceM) / Math.max(4.5, ranked[i].speedMs * 0.65 + leadSpeed * 0.35));
+      }
     }
   }
 
@@ -267,6 +341,7 @@ export interface PelotonStepMetrics {
   pelotonDist: number;
   pelotonSpeedMs: number;
   maxBreakDist: number;
+  pelotonPaceLabel?: 'Steady' | 'Tempo' | 'Chasing' | 'Finale';
 }
 
 export interface PelotonStepContext {
@@ -330,13 +405,17 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const pelotonSpeedMs = _sortedRiders[pelotonAnchorIdx]?.speedMs ?? 10.0;
 
   let breakawayCountPre = 0;
+  let maxBreakDistPre = 0;
   for (let i = 0; i < _sortedRiders.length; i++) {
     const r = _sortedRiders[i];
     if (isTT) {
       r.groupLabel = 'Solo';
     } else if (r.distanceM > pelotonDist + 55 && i < 7) {
       r.groupLabel = 'Breakaway';
-      if (!r.isPlayer) breakawayCountPre++;
+      if (!r.isPlayer) {
+        breakawayCountPre++;
+        if (r.distanceM > maxBreakDistPre) maxBreakDistPre = r.distanceM;
+      }
     } else if (r.distanceM > pelotonDist + 22 && i < 12) {
       r.groupLabel = 'Chase';
     } else if (r.distanceM < pelotonDist - 42) {
@@ -346,31 +425,106 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     }
   }
 
+  const breakawayGapSecPre =
+    breakawayCountPre > 0
+      ? Math.max(0, (maxBreakDistPre - pelotonDist) / Math.max(5, pelotonSpeedMs))
+      : 0;
   const raceProgress = Math.min(1, leaderDist / Math.max(1, totalDist));
+  const hasPreBreakaway = stageHasPreBreakaway(stage);
+
+  // Dynamic Peloton Tempo Director (zero-GC scalar math)
+  let pelotonTempoMult =
+    0.86 +
+    Math.sin(elapsedSec * 0.045) * 0.065 +
+    0.12 * Math.pow(Math.max(0, Math.sin(elapsedSec * 0.028 - 0.6)), 4);
+
   let upcomingLine: StageDefinition['lines'][number] | undefined;
+  let distToNextActiveLine = Infinity;
+  let justCrossedLine = false;
   for (let lIdx = 0; lIdx < stage.lines.length; lIdx++) {
     const l = stage.lines[lIdx];
+    if (l.type !== 'sprint' && l.type !== 'kom') continue;
     const lineDistM = l.distKm * 1000 * spline.scaleFactor;
-    if (
-      (l.type === 'sprint' || l.type === 'kom') &&
-      lineDistM > leaderDist - 50 &&
-      lineDistM - leaderDist < 420
-    ) {
+    if (!upcomingLine && lineDistM > leaderDist - 50 && lineDistM - leaderDist < 420) {
       upcomingLine = l;
-      break;
+    }
+    const deltaAhead = lineDistM - pelotonDist;
+    if (deltaAhead > 0 && deltaAhead < 750 && deltaAhead < distToNextActiveLine) {
+      distToNextActiveLine = deltaAhead;
+    } else if (deltaAhead <= 0 && deltaAhead >= -180) {
+      justCrossedLine = true;
     }
   }
+  if (!isTT) {
+    if (distToNextActiveLine < 750) {
+      const rampT = 1 - distToNextActiveLine / 750;
+      pelotonTempoMult = Math.max(pelotonTempoMult, 0.92 + rampT * 0.24);
+    } else if (justCrossedLine) {
+      pelotonTempoMult = Math.min(pelotonTempoMult, 0.82);
+    }
+  }
+
+  const isChasing =
+    !isTT &&
+    ((teamOrder === 'chase' && breakawayCountPre > 0) ||
+      (raceProgress > 0.48 && breakawayGapSecPre > 12));
+  if (isChasing) {
+    pelotonTempoMult = Math.max(pelotonTempoMult, teamOrder === 'chase' ? 1.16 : 1.05);
+  }
+
+  const distToFinish = totalDist - pelotonDist;
+  const isFinale = !isTT && distToFinish < 2500;
+  if (isFinale) {
+    const finT = Math.max(0, Math.min(1, 1 - distToFinish / 2500));
+    pelotonTempoMult = Math.max(pelotonTempoMult, 1.02 + finT * 0.16);
+  }
+
+  if (
+    !isTT &&
+    playerRef &&
+    playerRef.distanceM > pelotonDist + 5 &&
+    ctx.playerRawWatts >= calibration.ftp * 0.88
+  ) {
+    pelotonTempoMult += 0.08;
+  }
+
+  const pelotonPaceLabel: NonNullable<PelotonStepMetrics['pelotonPaceLabel']> = isFinale
+    ? 'Finale'
+    : isChasing
+    ? 'Chasing'
+    : pelotonTempoMult >= 0.96
+    ? 'Tempo'
+    : 'Steady';
 
   if (_leadoutSlots.length < riders.length) {
     _leadoutSlots = new Int16Array(riders.length);
   }
+  if (_breakSlots.length < riders.length) {
+    _breakSlots = new Int16Array(riders.length);
+  }
   let nextLeadoutSlot = 0;
+  let breakSlotCount = 0;
   for (let i = 0; i < riders.length; i++) {
     const ri = riders[i];
     if (ri.isTeammate && !ri.isStar && !ri.finished) {
       _leadoutSlots[i] = nextLeadoutSlot++;
     } else {
       _leadoutSlots[i] = -1;
+    }
+    if (ri.isBreakawayRider && !ri.finished && ri.distanceM >= pelotonDist + 20) {
+      _breakSlots[i] = breakSlotCount++;
+    } else {
+      _breakSlots[i] = -1;
+    }
+  }
+  const rotLead = breakSlotCount > 0 ? Math.floor(elapsedSec / 12) % breakSlotCount : 0;
+  let rotLeadDist = 0;
+  if (breakSlotCount > 0) {
+    for (let i = 0; i < riders.length; i++) {
+      if (_breakSlots[i] === rotLead) {
+        rotLeadDist = riders[i].distanceM;
+        break;
+      }
     }
   }
 
@@ -507,9 +661,14 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     } else {
       const aiScale = r.aiScale ?? 1.0;
       const baseAiFtp = playerFtpWkg * r.weightKg * aiScale;
-      // Realistic steady peloton cruising tempo (draft lets players sit in comfortably at ~72-82% FTP)
-      let targetPct = 0.80;
+      const frontBasePct = 0.88 * pelotonTempoMult;
+      // Sheltered AI riders modulate effort so the pack cruises cleanly at Z2/low Z3 in the draft
+      let targetPct =
+        !isTT && r.draftFactor >= 0.14
+          ? frontBasePct * (1 - r.draftFactor * 0.48)
+          : frontBasePct;
       let intent: LiveRiderSimState['aiIntent'] = 'cruise';
+      let isBreakActive = false;
 
       const grade = sample.gradePct;
       const myDistToFinish = totalDist - r.distanceM;
@@ -520,18 +679,40 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         if (grade > 4) targetPct += 0.04;
         intent = 'cruise';
       } else {
-        // Real early breakaway: 3-4 aggressive riders launch to build 12-28s gap!
-        const isBreakRider = !r.isStar && !r.isTeammate && r.role !== 'sprinter' && (r.bibNumber % 11 === 4 || r.bibNumber % 13 === 7);
-        if (isBreakRider && raceProgress > 0.015 && raceProgress < 0.65 && r.wPrimeJ > r.wPrimeMaxJ * 0.25) {
+        // Rotating 4-rider breakaway paceline (or organic mid-stage launch on hills/alpine stages)
+        if (r.isBreakawayRider && raceProgress < 0.88) {
           const gapAhead = r.distanceM - pelotonDist;
-          if (gapAhead <= 80) {
-            targetPct = 1.14;
-          } else if (gapAhead >= 250) {
-            targetPct = 0.94; // maintain an exciting catchable lead (~20s)
-          } else {
-            targetPct = 1.14 - ((gapAhead - 80) / 170) * 0.20;
+          if (gapAhead >= 20) {
+            isBreakActive = true;
+            intent = 'break';
+            const gapBias =
+              gapAhead <= 140
+                ? 1.0
+                : gapAhead >= 380
+                ? 0.88
+                : 1.0 - ((gapAhead - 140) / 240) * 0.12;
+            const fatigueBias = raceProgress > 0.55 ? 0.92 : 1.0;
+            const frontPct = 0.90 * gapBias * fatigueBias;
+            const mySlot = _breakSlots[i];
+            if (mySlot === rotLead) {
+              targetPct = frontPct;
+            } else {
+              const relSlot = (mySlot - rotLead + breakSlotCount) % breakSlotCount;
+              const slotTargetDist = rotLeadDist - relSlot * 2.2;
+              const slotDelta = slotTargetDist - r.distanceM;
+              const slotAdj = Math.max(-0.22, Math.min(0.18, slotDelta * 0.045));
+              targetPct = Math.max(0.5, frontPct * (1 - r.draftFactor * 0.42) + slotAdj);
+            }
+          } else if (
+            !hasPreBreakaway &&
+            raceProgress > 0.03 &&
+            raceProgress < 0.5 &&
+            r.wPrimeJ > r.wPrimeMaxJ * 0.35
+          ) {
+            isBreakActive = true;
+            intent = 'break';
+            targetPct = 1.28 + laneHash(r.bibNumber) * 0.06;
           }
-          intent = 'break';
         }
 
         if (grade >= 5.0) {
@@ -583,7 +764,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         // PCM Tactical Team Radio orders for active teammates
         if (r.isTeammate) {
           if (teamOrder === 'chase' && !r.isStar && breakawayCountPre > 0) {
-            targetPct = Math.max(targetPct, 1.05);
+            targetPct = Math.max(targetPct, 1.16);
             intent = 'chase';
           } else if (teamOrder === 'leadout' && !r.isStar && playerRef && !isTT && myDistToFinish >= 450) {
             const slotIdx = _leadoutSlots[i];
@@ -609,10 +790,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         }
 
         // Keep non-break peloton cohesive with realistic gentle elastic spacing
-        if (r.groupLabel === 'Peloton' && intent === 'cruise') {
+        if (!isBreakActive && r.groupLabel === 'Peloton' && intent === 'cruise') {
           const offset = r.distanceM - pelotonDist;
-          if (offset < -14) targetPct += 0.08;
-          else if (offset > 16) targetPct -= 0.09;
+          if (offset < -12) targetPct += 0.07;
+          else if (offset > 14) targetPct -= 0.08;
         }
       }
 
@@ -660,7 +841,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         let desiredLat = (baseLane + weave) * 2.9 * widthScale;
         const isLeadoutTrainRider =
           r.isTeammate && !r.isStar && teamOrder === 'leadout' && Boolean(playerRef) && myDistToFinish >= 450;
-        if (isLeadoutTrainRider && playerRef) {
+        const isBreakPacelineRider = isBreakActive && r.distanceM >= pelotonDist + 20;
+        if (isBreakPacelineRider) {
+          desiredLat = -0.35;
+        } else if (isLeadoutTrainRider && playerRef) {
           desiredLat = playerRef.lateralOffsetM;
         } else if (r.isTeammate && teamOrder === 'chase' && intent === 'chase') {
           desiredLat = (baseLane * 0.9) * widthScale;
@@ -673,7 +857,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           const dx = Math.abs(o.distanceM - r.distanceM);
           const dy = r.lateralOffsetM - o.lateralOffsetM;
           if (dx < 2.2 && Math.abs(dy) < 0.85) {
-            if (isLeadoutTrainRider && o.isTeammate && !o.isStar) {
+            if (isBreakPacelineRider && o.isBreakawayRider) {
+              desiredLat += dy >= 0 ? 0.08 : -0.08;
+            } else if (isLeadoutTrainRider && o.isTeammate && !o.isStar) {
               desiredLat += dy >= 0 ? 0.08 : -0.08;
             } else {
               desiredLat += dy >= 0 ? 0.52 : -0.52;
@@ -688,13 +874,28 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       }
     }
 
+    const aiTier = _teamTierMap.get(r.teamId) ?? stage.tier;
     const bikeWeight = r.isPlayer
       ? equipmentStats.bikeWeightKg
-      : r.teamCode === 'UAD' || r.teamCode === 'TVL' || r.teamCode === 'RBH'
+      : aiTier === 'worldtour'
       ? 6.9
-      : 7.5;
-    const cdaDelta = r.isPlayer ? equipmentStats.totalCdaDelta : -0.008;
-    const crr = r.isPlayer ? equipmentStats.crr : 0.0033;
+      : aiTier === 'proteam'
+      ? 7.4
+      : 8.1;
+    const cdaDelta = r.isPlayer
+      ? equipmentStats.totalCdaDelta
+      : aiTier === 'worldtour'
+      ? -0.013
+      : aiTier === 'proteam'
+      ? -0.007
+      : -0.002;
+    const crr = r.isPlayer
+      ? equipmentStats.crr
+      : aiTier === 'worldtour'
+      ? 0.0029
+      : aiTier === 'proteam'
+      ? 0.0033
+      : 0.0037;
 
     const phys = stepRiderPhysics({
       speedMs: r.speedMs,
@@ -721,8 +922,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       r.isPlayer &&
       !isTT &&
       r.draftFactor >= 0.25 &&
-      ctx.playerRawWatts >= calibration.ftp * 0.68 &&
-      ctx.playerRawWatts <= calibration.ftp * 1.02
+      ctx.playerRawWatts >= calibration.ftp * 0.55 &&
+      ctx.playerRawWatts <= calibration.ftp * 0.92
     ) {
       const diff = pelotonSpeedMs - nextSpeed;
       if (diff > 0 && diff < 1.8) {
@@ -803,5 +1004,6 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     ctx.outMetrics.pelotonSpeedMs = refSpeed;
     ctx.outMetrics.breakawayGapSec =
       breakawayCount > 0 ? Math.max(0, (maxBreakDist - pelDistOut) / refSpeed) : 0;
+    ctx.outMetrics.pelotonPaceLabel = pelotonPaceLabel;
   }
 }

@@ -396,6 +396,7 @@ export interface LiveRiderSimState {
   aiIntent?: 'cruise' | 'break' | 'chase' | 'leadout' | 'sprint' | 'attack' | 'protect' | 'recover';
   aiScale?: number;
   aiFatigue?: number;
+  isBreakawayRider?: boolean;
   breakawayTimeSec?: number;
   splitsSec?: Record<string, number>;
 }
