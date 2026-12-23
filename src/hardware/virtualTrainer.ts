@@ -12,9 +12,25 @@ export class VirtualTrainerState {
   pointerSteer = 0;
   private keys = new Set<string>();
 
+  private syncLateralSteer() {
+    let steer = this.pointerSteer;
+    if (steer === 0) {
+      if (this.keys.has('a') || this.keys.has('arrowleft')) steer -= 1;
+      if (this.keys.has('d') || this.keys.has('arrowright')) steer += 1;
+    }
+    this.lateralSteer = steer;
+  }
+
+  clearInputs() {
+    this.keys.clear();
+    this.pointerSteer = 0;
+    this.lateralSteer = 0;
+  }
+
   onKeyDown = (e: KeyboardEvent) => {
     const k = e.key.toLowerCase();
     this.keys.add(k);
+    this.syncLateralSteer();
     if (k === 'arrowup' || k === 'w') {
       this.ergFollow = false;
       this.targetWatts = Math.min(1600, this.targetWatts + 20);
@@ -28,6 +44,7 @@ export class VirtualTrainerState {
 
   onKeyUp = (e: KeyboardEvent) => {
     this.keys.delete(e.key.toLowerCase());
+    this.syncLateralSteer();
   };
 
   triggerSprint(durationSec = 6.0) {
@@ -41,23 +58,11 @@ export class VirtualTrainerState {
 
   setPointerSteer(dir: number) {
     this.pointerSteer = dir;
-    if (dir !== 0) {
-      this.lateralSteer = dir;
-    } else {
-      let steer = 0;
-      if (this.keys.has('a') || this.keys.has('arrowleft')) steer -= 1;
-      if (this.keys.has('d') || this.keys.has('arrowright')) steer += 1;
-      this.lateralSteer = steer;
-    }
+    this.syncLateralSteer();
   }
 
   step(dtSec: number, ftp: number, peak6s: number) {
-    let steer = this.pointerSteer;
-    if (steer === 0) {
-      if (this.keys.has('a') || this.keys.has('arrowleft')) steer -= 1;
-      if (this.keys.has('d') || this.keys.has('arrowright')) steer += 1;
-    }
-    this.lateralSteer = steer;
+    this.syncLateralSteer();
 
     let desired = this.ergFollow ? this.ergWatts : this.targetWatts;
     if (this.sprintTimerSec > 0) {

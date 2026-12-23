@@ -68,8 +68,10 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
           </h1>
           <div className="text-sm text-slate-300 tabular-nums">
             Time <span className="font-mono text-white font-semibold">{formatTime(player.timeSec)}</span> · Gap{' '}
-            <span className="font-mono text-yellow-400 font-semibold">{formatGap(player.gapSec)}</span> · Avg Power{' '}
-            <span className="font-mono text-emerald-400 font-semibold">{player.avgWatts} W</span>
+            <span className="font-mono text-yellow-400 font-semibold">{formatGap(player.gapSec)}</span> · Avg W/kg{' '}
+            <span className="font-mono text-emerald-400 font-semibold">
+              {(player.avgWatts / Math.max(1, career.calibration.weightKg)).toFixed(2)} W/kg
+            </span>
           </div>
         </div>
 

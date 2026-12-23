@@ -240,7 +240,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             }`}
           >
             <div className="flex items-center justify-between gap-1.5">
-              <div className="text-[11px] uppercase text-slate-500">Upgrades Ready</div>
+              <div className="text-[11px] uppercase text-slate-500">Skill Points</div>
               {hasAffordableSkill && (
                 <span className="px-1.5 py-0.5 rounded bg-sky-400/20 border border-sky-400/50 text-[9px] font-bold uppercase tracking-wide text-sky-300 leading-none whitespace-nowrap">
                   Upgrade Ready

@@ -186,7 +186,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
   useEffect(() => {
     if (paused || loading || controlsDisabled) {
-      virtualRef.current.setPointerSteer(0);
+      virtualRef.current.clearInputs();
     }
   }, [paused, loading, controlsDisabled]);
 
@@ -230,6 +230,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let announcedBreak = breakawayFormed;
     let announcedBreakClosing = false;
     let announcedFlamme = false;
+    const announcedAttackers = new Set<string>();
+    const announcedObjectives = new Set<string>();
 
     const stepMetrics: PelotonStepMetrics = {
       breakawayCount: initBreakRiders.length,
@@ -238,6 +240,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       pelotonSpeedMs: initPelSpeed,
       maxBreakDist: initMaxBreakDist,
       pelotonPaceLabel: 'Steady',
+      activeAttackerName: undefined,
     };
 
     const getBreakawayContext = () => {
@@ -510,9 +513,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               rawWatts = bleTrainer.powerW;
               cadenceRpm = bleTrainer.cadenceRpm;
               hrBpm = bleTrainer.hrBpm;
-              steer = virtualRef.current.pointerSteer !== 0
-                ? virtualRef.current.pointerSteer
-                : virtualRef.current.lateralSteer;
+              steer = virtualRef.current.lateralSteer;
             } else {
               const vs = virtualRef.current.step(FIXED_DT, career.calibration.ftp, career.calibration.power6s);
               rawWatts = vs.powerW;
@@ -559,6 +560,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               playerHrBpm: hrBpm,
               playerLateralSteer: steer,
               teamOrder: teamOrderRef.current,
+              playerRole: career.role,
               linesCrossed,
               lineCrossCounts,
               outMetrics: stepMetrics,
@@ -622,6 +624,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 handleCompleteRace();
                 break;
               }
+              for (let oi = 0; oi < objectives.length; oi++) {
+                const o = objectives[oi];
+                if (o.completed && !announcedObjectives.has(o.id)) {
+                  announcedObjectives.add(o.id);
+                  audio.playObjectiveChime();
+                  showToast(`OBJECTIVE COMPLETE: ${o.title}!`);
+                }
+              }
               if (stage.format === 'road') {
                 if (!announcedBreak && stepMetrics.breakawayCount > 0 && stepMetrics.breakawayGapSec >= 8) {
                   announcedBreak = true;
@@ -633,6 +643,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 } else if (!announcedBreakClosing && breakawayFormed && stepMetrics.breakawayGapSec < 10) {
                   announcedBreakClosing = true;
                   showToast('PELOTON CLOSING — Breakaway under 10s!');
+                }
+                if (
+                  stepMetrics.activeAttackerName &&
+                  !announcedAttackers.has(stepMetrics.activeAttackerName)
+                ) {
+                  announcedAttackers.add(stepMetrics.activeAttackerName);
+                  audio.playBeep(760, 0.12, 0.14);
+                  showToast(`RADIO: ${stepMetrics.activeAttackerName} attacks off the front!`);
                 }
               }
               if (!announcedFlamme && spline.totalLengthM > 1000 && spline.totalLengthM - player.distanceM <= 1000) {
@@ -674,7 +692,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
           }
         }
         if (!pausedRef.current) {
-          audio.update(player.speedMs, player.surface === 'cobbles', player.powerW < 20, crowdIntensity, frameDt);
+          audio.update(
+            player.speedMs,
+            player.surface === 'cobbles',
+            player.powerW < 20,
+            crowdIntensity,
+            frameDt,
+            player.draftFactor
+          );
         }
 
         // Push HUD React snapshot at ~6 Hz (zero inner-loop sorts/filters!)
@@ -1566,22 +1591,49 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
       {/* Pause Overlay */}
       {paused && !loading && (
-        <div className="absolute inset-0 z-40 bg-black/70 flex items-center justify-center">
-          <div className="rounded-2xl bg-[#0e1522] border border-slate-700 p-8 text-center space-y-4 w-80 shadow-2xl">
+        <div className="absolute inset-0 z-40 bg-black/70 flex items-center justify-center px-4">
+          <div className="rounded-2xl bg-[#0e1522] border border-slate-700 p-6 text-center space-y-4 w-80 shadow-2xl">
             <Flag className="w-8 h-8 text-yellow-400 mx-auto" />
             <h2 className="font-display text-3xl font-extrabold text-white">PAUSED</h2>
-            <button
-              onClick={() => setPaused(false)}
-              className="w-full py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-bold"
-            >
-              Resume Riding
-            </button>
-            <button
-              onClick={onExit}
-              className="w-full py-2.5 rounded-xl bg-slate-800 text-rose-300 font-semibold border border-slate-700"
-            >
-              Exit to Calendar
-            </button>
+            <div className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 text-left space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 pb-0.5">
+                Controls
+              </div>
+              <div className="flex items-center justify-between text-[11px] gap-2">
+                <span className="font-mono text-yellow-300 font-semibold whitespace-nowrap">A / D · ◀ / ▶</span>
+                <span className="text-slate-300">Steer</span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] gap-2">
+                <span className="font-mono text-sky-300 font-semibold whitespace-nowrap">1 / 2 / 3</span>
+                <span className="text-slate-300">Team Radio</span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] gap-2">
+                <span className="font-mono text-slate-200 font-semibold whitespace-nowrap">C</span>
+                <span className="text-slate-300">Camera</span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] gap-2">
+                <span className="font-mono text-slate-200 font-semibold whitespace-nowrap">P / Esc</span>
+                <span className="text-slate-300">Pause</span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] gap-2">
+                <span className="font-mono text-emerald-300 font-semibold whitespace-nowrap">W / S / Space</span>
+                <span className="text-slate-300">Sim Power &amp; Sprint</span>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <button
+                onClick={() => setPaused(false)}
+                className="w-full py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-bold"
+              >
+                Resume Riding
+              </button>
+              <button
+                onClick={onExit}
+                className="w-full py-2.5 rounded-xl bg-slate-800 text-rose-300 font-semibold border border-slate-700"
+              >
+                Exit to Calendar
+              </button>
+            </div>
           </div>
         </div>
       )}

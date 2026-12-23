@@ -92,13 +92,21 @@ export class AudioEngine {
     }
   }
 
-  update(speedMs: number, isCobbles: boolean, coasting: boolean, crowdIntensity: number, dtSec: number) {
+  update(
+    speedMs: number,
+    isCobbles: boolean,
+    coasting: boolean,
+    crowdIntensity: number,
+    dtSec: number,
+    draftFactor = 0
+  ) {
     if (!this.enabled || !this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
     const spNorm = Math.min(1, speedMs / 18);
+    const windExposure = Math.max(0.25, 1 - Math.max(0, Math.min(0.6, draftFactor)) * 1.2);
 
-    this.windFilter?.frequency.setTargetAtTime(220 + spNorm * 680, t, 0.12);
-    this.windGain?.gain.setTargetAtTime(spNorm * spNorm * 0.24, t, 0.12);
+    this.windFilter?.frequency.setTargetAtTime(200 + spNorm * 680 * (0.45 + 0.55 * windExposure), t, 0.12);
+    this.windGain?.gain.setTargetAtTime(spNorm * spNorm * 0.26 * windExposure, t, 0.12);
 
     this.roadFilter?.frequency.setTargetAtTime(isCobbles ? 260 : 115, t, 0.06);
     this.roadGain?.gain.setTargetAtTime(spNorm * (isCobbles ? 0.34 : 0.07), t, 0.08);
@@ -128,6 +136,31 @@ export class AudioEngine {
     osc.connect(g).connect(this.masterGain);
     osc.start(now);
     osc.stop(now + duration);
+  }
+
+  playObjectiveChime() {
+    if (!this.enabled || !this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+
+    const osc1 = this.ctx.createOscillator();
+    const g1 = this.ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(660, now);
+    g1.gain.setValueAtTime(0.14, now);
+    g1.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc1.connect(g1).connect(this.masterGain);
+    osc1.start(now);
+    osc1.stop(now + 0.19);
+
+    const osc2 = this.ctx.createOscillator();
+    const g2 = this.ctx.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(880, now + 0.11);
+    g2.gain.setValueAtTime(0.16, now + 0.11);
+    g2.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    osc2.connect(g2).connect(this.masterGain);
+    osc2.start(now + 0.11);
+    osc2.stop(now + 0.37);
   }
 
   private playClick(freq: number, vol: number) {

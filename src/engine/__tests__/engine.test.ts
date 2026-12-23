@@ -12,7 +12,7 @@ import {
 import { computeDraftFactor, stepRiderPhysics } from '../physics';
 import { CourseSpline } from '../CourseSpline';
 import { getStageById } from '../../data/stages';
-import { buildStartList, stepPelotonSimulation } from '../pelotonAI';
+import { buildStartList, PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
 import {
   applyRaceCompletion,
   applyRestDay,
@@ -38,6 +38,7 @@ import {
   parseFtmsIndoorBikeData,
   parseHeartRateMeasurement,
 } from '../../hardware/bleTrainer';
+import { VirtualTrainerState } from '../../hardware/virtualTrainer';
 
 describe('physiology calibration (20m + 6s)', () => {
   it('computes FTP as 95% of 20-min power and scales W prime with sprint ratio', () => {
@@ -1678,6 +1679,182 @@ describe('iteration 7 teammate-led chase, steady speed curve, line scaling & rid
     expect(legacyRes.record.avgSpeedKmh).toBeUndefined();
     expect(legacyRes.record.workKj).toBeUndefined();
     expect(legacyRes.record.avgDraftPct).toBeUndefined();
+  });
+});
+
+describe('iteration 8 BLE steering, rotating 2-rider chase train & live star attack radio', () => {
+  it('updates lateralSteer immediately on key events without step(), honors pointerSteer priority, and clears cleanly', () => {
+    const vt = new VirtualTrainerState();
+    const keyEvt = (key: string) => ({ key } as KeyboardEvent);
+
+    vt.onKeyDown(keyEvt('a'));
+    expect(vt.lateralSteer).toBe(-1);
+
+    vt.onKeyDown(keyEvt('d'));
+    expect(vt.lateralSteer).toBe(0);
+
+    vt.onKeyUp(keyEvt('a'));
+    expect(vt.lateralSteer).toBe(1);
+
+    vt.onKeyUp(keyEvt('d'));
+    expect(vt.lateralSteer).toBe(0);
+
+    vt.onKeyDown(keyEvt('ArrowLeft'));
+    expect(vt.lateralSteer).toBe(-1);
+
+    // pointerSteer overrides held keys while non-zero
+    vt.setPointerSteer(1);
+    expect(vt.lateralSteer).toBe(1);
+
+    // Releasing pointerSteer falls back to held key
+    vt.setPointerSteer(0);
+    expect(vt.lateralSteer).toBe(-1);
+
+    // ArrowRight cancels ArrowLeft
+    vt.onKeyDown(keyEvt('ArrowRight'));
+    expect(vt.lateralSteer).toBe(0);
+
+    // clearInputs resets keys, pointerSteer, and lateralSteer
+    vt.setPointerSteer(1);
+    vt.clearInputs();
+    expect(vt.pointerSteer).toBe(0);
+    expect(vt.lateralSteer).toBe(0);
+    vt.step(1 / 60, 250, 900);
+    expect(vt.lateralSteer).toBe(0);
+  });
+
+  it('rotates a 2-rider teammate chase train every 10s and applies the Protected Leader power perk', () => {
+    const career = createInitialCareer('Leader Chase', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 0.25);
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+
+    const runChase = (elapsedSec: number, playerRole: 'leader' | 'free_role') => {
+      const list = buildStartList({ stage, career, spline, seed: 42 });
+      const metrics: PelotonStepMetrics = {
+        breakawayCount: 0,
+        breakawayGapSec: 0,
+        pelotonDist: 0,
+        pelotonSpeedMs: 10,
+        maxBreakDist: 0,
+      };
+      stepPelotonSimulation({
+        riders: list,
+        spline,
+        stage,
+        calibration: career.calibration,
+        abilitiesMult: mults,
+        equipmentStats: eq,
+        freshness: 95,
+        elapsedSec,
+        dtSec: 1 / 60,
+        playerRawWatts: career.calibration.ftp * 0.85,
+        playerCadenceRpm: 90,
+        playerHrBpm: 150,
+        playerLateralSteer: 0,
+        teamOrder: 'chase',
+        playerRole,
+        linesCrossed: new Set<string>(),
+        lineCrossCounts: {},
+        outMetrics: metrics,
+      });
+      const mates = list.filter((r) => r.isTeammate && !r.isStar);
+      return { mates, metrics };
+    };
+
+    const freeT0 = runChase(0, 'free_role');
+    expect(freeT0.mates.length).toBe(4);
+    expect(freeT0.mates.every((m) => m.aiIntent === 'chase')).toBe(true);
+    expect(freeT0.metrics.pelotonPaceLabel).toBe('Chasing');
+
+    // Slots 0 & 1 pull at t=0; slots 2 & 3 support
+    const freePullT0 = freeT0.mates.slice(0, 2);
+    const freeSupportT0 = freeT0.mates.slice(2, 4);
+    const minPullW = Math.min(...freePullT0.map((m) => m.powerW));
+    const maxSupportW = Math.max(...freeSupportT0.map((m) => m.powerW));
+    expect(minPullW).toBeGreaterThan(maxSupportW);
+
+    // At t=20s, slots 2 & 3 rotate to the front
+    const freeT20 = runChase(20, 'free_role');
+    const freePullT20 = freeT20.mates.slice(2, 4);
+    const freeSupportT20 = freeT20.mates.slice(0, 2);
+    expect(Math.min(...freePullT20.map((m) => m.powerW))).toBeGreaterThan(
+      Math.max(...freeSupportT20.map((m) => m.powerW))
+    );
+
+    // Protected leader perk raises both pulling and support watts
+    const leaderT0 = runChase(0, 'leader');
+    const avgLeaderPullW = (leaderT0.mates[0].powerW + leaderT0.mates[1].powerW) / 2;
+    const avgFreePullW = (freeT0.mates[0].powerW + freeT0.mates[1].powerW) / 2;
+    const avgLeaderSupportW = (leaderT0.mates[2].powerW + leaderT0.mates[3].powerW) / 2;
+    const avgFreeSupportW = (freeT0.mates[2].powerW + freeT0.mates[3].powerW) / 2;
+    expect(avgLeaderPullW).toBeGreaterThan(avgFreePullW);
+    expect(avgLeaderSupportW).toBeGreaterThan(avgFreeSupportW);
+  });
+
+  it('populates outMetrics.activeAttackerName when a star rival attacks ahead on tdf-alpe-dhuez', () => {
+    const career = { ...createInitialCareer('WT Contender', 'DEN'), teamId: 'visma', reputation: 500 };
+    const stage = getStageById('tdf-alpe-dhuez');
+    const spline = new CourseSpline(stage, 0.25);
+    const list = buildStartList({ stage, career, spline, seed: 42 });
+
+    // Locate a steep (>= 7%) point past 42% race progress
+    let attackDist = spline.totalLengthM * 0.6;
+    for (let frac = 0.48; frac <= 0.9; frac += 0.02) {
+      const d = spline.totalLengthM * frac;
+      if (spline.sampleAtDistance(d).gradePct >= 7.0) {
+        attackDist = d;
+        break;
+      }
+    }
+    expect(spline.sampleAtDistance(attackDist).gradePct).toBeGreaterThanOrEqual(7.0);
+
+    const starRival = list.find((r) => !r.isPlayer && !r.isTeammate && r.isStar)!;
+    expect(starRival).toBeDefined();
+
+    for (const r of list) {
+      const baseD = r.id === starRival.id ? attackDist + 22 : attackDist;
+      r.distanceM = baseD;
+      r.prevDistanceM = baseD;
+      r.wPrimeJ = r.wPrimeMaxJ;
+    }
+
+    const metrics: PelotonStepMetrics = {
+      breakawayCount: 0,
+      breakawayGapSec: 0,
+      pelotonDist: 0,
+      pelotonSpeedMs: 10,
+      maxBreakDist: 0,
+    };
+
+    stepPelotonSimulation({
+      riders: list,
+      spline,
+      stage,
+      calibration: career.calibration,
+      abilitiesMult: computeAbilityMultipliers(career.abilities),
+      equipmentStats: computeEquipmentStats(career.equipped),
+      freshness: 95,
+      elapsedSec: 120,
+      dtSec: 1 / 60,
+      playerRawWatts: career.calibration.ftp * 0.9,
+      playerCadenceRpm: 72,
+      playerHrBpm: 168,
+      playerLateralSteer: 0,
+      teamOrder: 'sit_in',
+      playerRole: career.role,
+      linesCrossed: new Set<string>(),
+      lineCrossCounts: {},
+      outMetrics: metrics,
+    });
+
+    expect(starRival.aiIntent).toBe('attack');
+    expect(metrics.activeAttackerName).toBeDefined();
+    const attacker = list.find((r) => r.name === metrics.activeAttackerName)!;
+    expect(attacker.isStar).toBe(true);
+    expect(attacker.isTeammate).toBe(false);
+    expect(attacker.isPlayer).toBe(false);
   });
 });
 

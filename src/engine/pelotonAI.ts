@@ -4,6 +4,7 @@ import {
   LiveRiderSimState,
   ProRider,
   RiderCalibration,
+  RiderRole,
   StageDefinition,
   TeamOrder,
   TeamTier,
@@ -343,6 +344,7 @@ export interface PelotonStepMetrics {
   pelotonSpeedMs: number;
   maxBreakDist: number;
   pelotonPaceLabel?: 'Steady' | 'Tempo' | 'Chasing' | 'Finale';
+  activeAttackerName?: string;
 }
 
 export interface PelotonStepContext {
@@ -361,6 +363,7 @@ export interface PelotonStepContext {
   playerHrBpm: number;
   playerLateralSteer: number; // -1..1
   teamOrder?: TeamOrder;
+  playerRole?: RiderRole;
   linesCrossed: Set<string>;
   onLineCrossed?: (lineId: string, label: string, type: string, rider: LiveRiderSimState, rankAtLine: number) => void;
   lineCrossCounts: Record<string, number>;
@@ -426,9 +429,12 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     }
   }
 
+  const preRefSpeed = _sortedRiders[pelotonAnchorIdx]?.finished
+    ? Math.max(9.5, pelotonSpeedMs)
+    : Math.max(5, pelotonSpeedMs);
   const breakawayGapSecPre =
     breakawayCountPre > 0
-      ? Math.max(0, (maxBreakDistPre - pelotonDist) / Math.max(5, pelotonSpeedMs))
+      ? Math.max(0, (maxBreakDistPre - pelotonDist) / preRefSpeed)
       : 0;
   const raceProgress = Math.min(1, leaderDist / Math.max(1, totalDist));
   const hasPreBreakaway = stageHasPreBreakaway(stage);
@@ -519,6 +525,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       _breakSlots[i] = -1;
     }
   }
+  const chaseCount = nextLeadoutSlot;
+  const chaseLeadA = chaseCount > 0 ? Math.floor(elapsedSec / 10) % chaseCount : 0;
+  const chaseLeadB = chaseCount > 1 ? (chaseLeadA + 1) % chaseCount : chaseLeadA;
   const rotLead = breakSlotCount > 0 ? Math.floor(elapsedSec / 12) % breakSlotCount : 0;
   let rotLeadDist = 0;
   if (breakSlotCount > 0) {
@@ -529,6 +538,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       }
     }
   }
+
+  let attackerName: string | undefined;
+  let attackerDist = -Infinity;
 
   for (let i = 0; i < riders.length; i++) {
     const r = riders[i];
@@ -611,8 +623,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             }
           }
           if (bestTarget) {
-            const followRate =
-              pelotonPaceLabel === 'Tempo' || pelotonPaceLabel === 'Chasing' ? 2.6 : 2.0;
+            const followRate = pelotonPaceLabel !== 'Steady' ? 2.6 : 2.0;
             r.targetLateralM += (bestTarget.lateralOffsetM - r.targetLateralM) * Math.min(1, dtSec * followRate);
           }
         }
@@ -767,8 +778,12 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
         // PCM Tactical Team Radio orders for active teammates
         if (r.isTeammate) {
-          if (teamOrder === 'chase' && !r.isStar && breakawayCountPre > 0) {
-            targetPct = Math.max(targetPct, 1.20);
+          if (isPlayerOrderedChase && !r.isStar) {
+            const slot = _leadoutSlots[i];
+            const isPulling = slot === chaseLeadA || slot === chaseLeadB;
+            const pullPct = ctx.playerRole === 'leader' ? 1.24 : 1.20;
+            const supportPct = ctx.playerRole === 'leader' ? 1.06 : 1.02;
+            targetPct = Math.max(targetPct, isPulling ? pullPct : supportPct);
             intent = 'chase';
           } else if (teamOrder === 'leadout' && !r.isStar && playerRef && !isTT && myDistToFinish >= 450) {
             const slotIdx = _leadoutSlots[i];
@@ -813,6 +828,18 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       effectivePower = aiWatts;
       r.powerW = Math.round(aiWatts);
       r.aiIntent = intent;
+      if (
+        !isTT &&
+        !r.isPlayer &&
+        !r.isTeammate &&
+        r.isStar &&
+        intent === 'attack' &&
+        r.distanceM > pelotonDist + 10 &&
+        r.distanceM > attackerDist
+      ) {
+        attackerDist = r.distanceM;
+        attackerName = r.name;
+      }
       r.staminaPct = stepStamina(
         r.staminaPct,
         aiWatts,
@@ -850,8 +877,13 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           desiredLat = -0.35;
         } else if (isLeadoutTrainRider && playerRef) {
           desiredLat = playerRef.lateralOffsetM;
-        } else if (r.isTeammate && !r.isStar && teamOrder === 'chase' && intent === 'chase') {
-          desiredLat = baseLane * 0.65 * widthScale;
+        } else if (isPlayerOrderedChase && r.isTeammate && !r.isStar && intent === 'chase') {
+          const slot = _leadoutSlots[i];
+          if (slot === chaseLeadA || slot === chaseLeadB) {
+            desiredLat = (slot === chaseLeadA ? -0.35 : 0.35) * widthScale;
+          } else {
+            desiredLat = baseLane * 0.65 * widthScale;
+          }
         } else if (intent === 'sprint' || intent === 'attack') {
           desiredLat = (baseLane >= 0 ? 1.55 : -1.55) * Math.max(0.7, widthScale) + Math.sin(elapsedSec * 0.4 + r.bibNumber) * 0.35;
         }
@@ -1013,5 +1045,6 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         ? (maxBreakDist - pelDistOut) / refSpeed
         : 0;
     ctx.outMetrics.pelotonPaceLabel = pelotonPaceLabel;
+    ctx.outMetrics.activeAttackerName = attackerName;
   }
 }
