@@ -9,6 +9,7 @@ import { CourseSample, CourseSpline } from '../engine/CourseSpline';
 import { CyclistRig } from './CyclistRig';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { assetManager } from './AssetManager';
+import { formatSurname } from '../utils/format';
 
 export const NAMEPLATE_POOL_SIZE = 6;
 
@@ -65,6 +66,9 @@ export class RaceSceneController {
   private prevCameraMode: CameraMode = 'chase';
   private placedPlateX = new Float32Array(NAMEPLATE_POOL_SIZE);
   private placedPlateY = new Float32Array(NAMEPLATE_POOL_SIZE);
+  private nameplateOrder = new Int16Array(64);
+  private nameplateDist = new Float32Array(64);
+  private nameplateScore = new Float32Array(64);
 
   // Zero-GC top-8 nearest non-player shadow casters
   private prevShadowRigs: Array<CyclistRig | null> = Array(8).fill(null);
@@ -151,9 +155,9 @@ export class RaceSceneController {
       this.modeBlend = 1;
       this.pPos.copy(s.position).addScaledVector(s.right, this.smoothPlayerLat);
       this.camPos.copy(this.pPos).addScaledVector(s.tangent, -6.8).addScaledVector(s.right, 0.25);
-      this.camPos.y += 3.15;
+      this.camPos.y += 3.25;
       this.camLook.copy(this.pPos).addScaledVector(s.tangent, 16);
-      this.camLook.y += 0.68;
+      this.camLook.y += 0.55;
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
     }
@@ -326,9 +330,9 @@ export class RaceSceneController {
             .copy(this.smoothTangent)
             .multiplyScalar(-6.8)
             .addScaledVector(this.smoothRight, 0.25);
-          this.modeOffset.y += 3.15 + cobbleShake;
+          this.modeOffset.y += 3.25 + cobbleShake;
           this.modeLookOffset.copy(this.smoothTangent).multiplyScalar(16);
-          this.modeLookOffset.y += 0.68;
+          this.modeLookOffset.y += 0.55;
         } else if (this.cameraMode === 'peloton') {
           this.modeOffset
             .copy(this.smoothTangent)
@@ -389,22 +393,60 @@ export class RaceSceneController {
           const w = this.renderer.domElement.clientWidth || 1280;
           const h = this.renderer.domElement.clientHeight || 720;
 
-          for (let i = 0; i < riders.length && used < nameplateEls.length; i++) {
+          const minDistDiff = this.cameraMode === 'chase' || this.cameraMode === 'peloton' ? 0.5 : -4;
+          if (this.nameplateOrder.length < riders.length) {
+            this.nameplateOrder = new Int16Array(riders.length);
+            this.nameplateDist = new Float32Array(riders.length);
+            this.nameplateScore = new Float32Array(riders.length);
+          }
+
+          let candCount = 0;
+          for (let i = 0; i < riders.length; i++) {
             const r = riders[i];
             if (r.isPlayer) continue;
             const rDistInterp = (r.prevDistanceM ?? r.distanceM) + (r.distanceM - (r.prevDistanceM ?? r.distanceM)) * a;
             const distDiff = rDistInterp - playerDist;
-            if (distDiff < -4 || distDiff > 38) continue;
+            if (distDiff < minDistDiff || distDiff > 38) continue;
             if (!r.isStar && !r.isTeammate && r.position > 6 && distDiff > 14) continue;
+            // Tier 0: stars & teammates ahead (then behind); Tier 1: pack riders ahead (then behind)
+            const tierBias = r.isStar || r.isTeammate ? 0 : 1000;
+            const dirScore = distDiff >= 0 ? distDiff : 50 + Math.abs(distDiff);
+            this.nameplateOrder[candCount] = i;
+            this.nameplateDist[candCount] = distDiff;
+            this.nameplateScore[candCount] = tierBias + dirScore;
+            candCount++;
+          }
 
+          // Zero-GC in-place insertion sort on prioritized candidate index array
+          for (let p = 1; p < candCount; p++) {
+            const ord = this.nameplateOrder[p];
+            const dst = this.nameplateDist[p];
+            const scr = this.nameplateScore[p];
+            let q = p - 1;
+            while (q >= 0 && this.nameplateScore[q] > scr) {
+              this.nameplateOrder[q + 1] = this.nameplateOrder[q];
+              this.nameplateDist[q + 1] = this.nameplateDist[q];
+              this.nameplateScore[q + 1] = this.nameplateScore[q];
+              q--;
+            }
+            this.nameplateOrder[q + 1] = ord;
+            this.nameplateDist[q + 1] = dst;
+            this.nameplateScore[q + 1] = scr;
+          }
+
+          for (let c = 0; c < candCount && used < nameplateEls.length; c++) {
+            const r = riders[this.nameplateOrder[c]];
+            const distDiff = this.nameplateDist[c];
             const rig = this.rigs.get(r.id);
-            if (!rig) continue;
+            if (!rig || !rig.root.visible) continue;
             this.projScratch.set(rig.root.position.x, rig.root.position.y + 2.05, rig.root.position.z);
             this.projScratch.project(this.camera);
             if (this.projScratch.z < 0 || this.projScratch.z > 1) continue;
             const sx = (this.projScratch.x * 0.5 + 0.5) * w;
             const sy = (-this.projScratch.y * 0.5 + 0.5) * h;
-            if (sx < 40 || sx > w - 40 || sy < 40 || sy > h - 148) continue;
+            if (sx < 40 || sx > w - 40 || sy < 40 || sy > h - 165) continue;
+            if (sy < 110 && Math.abs(sx - w * 0.5) < 220) continue;
+            if (sy < 210 && sx < 300) continue;
 
             let overlaps = false;
             for (let p = 0; p < used; p++) {
@@ -425,7 +467,7 @@ export class RaceSceneController {
               el.style.display = 'flex';
               el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
               el.dataset.tone = r.isTeammate ? 'mate' : r.isStar ? 'star' : 'pack';
-              const lastName = r.name.split(' ').slice(-1)[0];
+              const lastName = formatSurname(r.name);
               const nextTxt = `${r.teamCode} ${lastName} ${distDiff >= 0 ? '+' : ''}${Math.round(distDiff)}m`;
               if (el.textContent !== nextTxt) el.textContent = nextTxt;
             }
@@ -445,6 +487,7 @@ export class RaceSceneController {
 
   private clearRigs() {
     for (const rig of this.rigs.values()) {
+      rig.disposeMutableMaterials();
       this.scene.remove(rig.root);
     }
     this.rigs.clear();
@@ -579,6 +622,7 @@ export class GarageTurntableController {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('pointerup', this.onUp);
     window.removeEventListener('pointermove', this.onMove);
+    this.rig?.disposeMutableMaterials();
     this.renderer.dispose();
   }
 }

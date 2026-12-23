@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Activity,
+  AlertTriangle,
   Award,
   BatteryCharging,
   Calendar,
@@ -19,7 +20,7 @@ import {
 import { CareerState, StageDefinition, WorkoutDefinition } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { WORKOUT_CATALOG } from '../data/workouts';
-import { getTeamById } from '../data/teamsAndRiders';
+import { getRiderById, getTeamById } from '../data/teamsAndRiders';
 import { getNextTierProgress, TIER_THRESHOLDS } from '../engine/career';
 import { getDistanceScaleFactor } from '../data/stages';
 import { ElevationProfile } from './ElevationProfile';
@@ -74,6 +75,28 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
     return { text: `${diff} pts behind ${leaderEntry.name}`, isLeader: false };
   })();
 
+  const isClimbingStage =
+    activeStage.format !== 'tt' && (activeStage.biome === 'alpine' || activeStage.biome === 'hills');
+  const recommendedPreset: 'aero' | 'climbing' = isClimbingStage ? 'climbing' : 'aero';
+  const presetMatches = career.activePreset === recommendedPreset;
+  const isLightKitColor = (hex: string): boolean => {
+    const c = hex.toLowerCase();
+    return (
+      c === '#06b6d4' ||
+      c === '#f59e0b' ||
+      c === '#facc15' ||
+      c === '#eab308' ||
+      c === '#f8fafc' ||
+      c === '#ffffff' ||
+      c === '#38bdf8'
+    );
+  };
+  const rivalsToWatch = activeEvent.featuredRivals
+    .map((id) => getRiderById(id))
+    .filter((r): r is NonNullable<typeof r> => r !== undefined && r.teamId !== career.teamId)
+    .slice(0, 5)
+    .map((rider) => ({ rider, team: getTeamById(rider.teamId) }));
+
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
       {/* Hero Dashboard Card */}
@@ -84,7 +107,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               className="px-2.5 py-1 rounded-md text-xs font-extrabold uppercase tracking-wider border border-white/10"
               style={{
                 backgroundColor: team.kit.primary,
-                color: team.kit.primary === '#f8fafc' ? '#0f172a' : '#ffffff',
+                color: isLightKitColor(team.kit.primary) ? '#0f172a' : '#ffffff',
               }}
             >
               {team.code}
@@ -299,10 +322,41 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               {activeEvent.name.toUpperCase()}
             </h2>
             <p className="text-xs text-slate-300 max-w-2xl">{activeEvent.description}</p>
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950/90 border border-emerald-500/30 text-xs">
-              <Target className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="text-slate-400 font-semibold uppercase text-[10px]">Today&apos;s Objectives:</span>
-              <span className="text-emerald-300 font-semibold">{activeEvent.objectivePreview}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950/90 border border-emerald-500/30 text-xs">
+                <Target className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span className="text-slate-400 font-semibold uppercase text-[10px]">Today&apos;s Objectives:</span>
+                <span className="text-emerald-300 font-semibold">{activeEvent.objectivePreview}</span>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold ${
+                  isClimbingStage
+                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                    : 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                }`}
+              >
+                {isClimbingStage ? <Mountain className="w-3.5 h-3.5" /> : <Zap className="w-3.5 h-3.5" />}
+                {isClimbingStage ? 'Climbing Setup Recommended' : 'Aero Setup Recommended'}
+                <span
+                  className={`inline-flex items-center gap-0.5 pl-1.5 ml-0.5 border-l ${
+                    presetMatches
+                      ? 'border-emerald-400/40 text-emerald-300'
+                      : 'border-amber-400/40 text-amber-300'
+                  }`}
+                >
+                  {presetMatches ? (
+                    <>
+                      <CheckCircle2 className="w-3 h-3 shrink-0" />
+                      Active
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle className="w-3 h-3 shrink-0" />
+                      Switch to {isClimbingStage ? 'Climb' : 'Aero'}
+                    </>
+                  )}
+                </span>
+              </span>
             </div>
           </div>
 
@@ -510,8 +564,43 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           </div>
           <div className="rounded-2xl bg-[#0e1522] border border-slate-800 divide-y divide-slate-800/80 overflow-hidden tabular-nums">
             {topStandings.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-400">
-                Complete your first race to populate the Season UCI Standings.
+              <div>
+                <div className="px-4 py-3 text-center text-xs text-slate-400 bg-slate-950/40">
+                  Complete your first race to populate the Season UCI Standings.
+                </div>
+                {rivalsToWatch.length > 0 && (
+                  <div className="divide-y divide-slate-800/80 border-t border-slate-800/80">
+                    <div className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-sky-400 bg-slate-950/70">
+                      Top {rivalsToWatch.length} Tier Rivals to Watch
+                    </div>
+                    {rivalsToWatch.map(({ rider, team: rivalTeam }) => {
+                      const lightBg = isLightKitColor(rivalTeam.kit.primary);
+                      return (
+                        <div
+                          key={rider.id}
+                          className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-slate-300"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border border-white/10 shrink-0"
+                              style={{
+                                backgroundColor: rivalTeam.kit.primary,
+                                color: lightBg ? '#0f172a' : '#ffffff',
+                              }}
+                            >
+                              {rivalTeam.code}
+                            </span>
+                            <span className="truncate font-medium text-white">{rider.name}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-300 font-semibold shrink-0">
+                              Favorite
+                            </span>
+                          </div>
+                          <span className="font-mono font-bold text-slate-400 w-14 text-right shrink-0">0 pts</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             ) : (
               <>

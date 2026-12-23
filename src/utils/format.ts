@@ -95,3 +95,26 @@ export function formatClockGap(sec: number, prefix: '+' | '-' = '+'): string {
   const r = s % 60;
   return `${prefix}${m}:${String(r).padStart(2, '0')}`;
 }
+
+const SURNAME_PREFIXES = new Set([
+  'van',
+  'der',
+  'den',
+  'de',
+  'la',
+  'le',
+  'von',
+  'da',
+  'del',
+]);
+
+export function formatSurname(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length <= 1) return fullName.trim();
+  let startIdx = parts.length - 1;
+  while (startIdx > 1 && SURNAME_PREFIXES.has(parts[startIdx - 1].toLowerCase())) {
+    startIdx--;
+  }
+  return parts.slice(startIdx).join(' ');
+}
+

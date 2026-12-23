@@ -252,6 +252,7 @@ export class CyclistRig {
   private rearCarbonMesh: THREE.Mesh;
   private shadowMeshes: THREE.Mesh[] = [];
   private detailParts: THREE.Object3D[] = [];
+  private ownedMaterials: THREE.Material[] = [];
   private isCastingShadow = false;
   private isNearDetail = true;
 
@@ -350,6 +351,9 @@ export class CyclistRig {
       });
       if (!useDedicatedMats) helmetMatCache.set(resolvedHelmetColor, this.helmetMat);
     }
+    if (useDedicatedMats) {
+      this.ownedMaterials.push(this.frameMat, jerseyMat, shortsMat, this.helmetMat);
+    }
 
     const frameMesh = new THREE.Mesh(sharedGeo.frameGeo, this.frameMat);
     const cockpitMesh = new THREE.Mesh(sharedGeo.cockpitGeo, carbonMat);
@@ -443,6 +447,7 @@ export class CyclistRig {
       marker.rotation.x = -Math.PI / 2;
       marker.position.y = 0.032;
       this.root.add(marker);
+      this.ownedMaterials.push(markerMat);
     }
 
     this.updatePose(0, 0, 'seated', 0.016);
@@ -471,6 +476,13 @@ export class CyclistRig {
       rimDepthMm >= 55 ? sharedGeo.wheelDeep : rimDepthMm >= 38 ? sharedGeo.wheelMid : sharedGeo.wheelShallow;
     this.frontCarbonMesh.geometry = wSet.carbonGeo;
     this.rearCarbonMesh.geometry = wSet.carbonGeo;
+  }
+
+  disposeMutableMaterials() {
+    for (let i = 0; i < this.ownedMaterials.length; i++) {
+      this.ownedMaterials[i].dispose();
+    }
+    this.ownedMaterials.length = 0;
   }
 
   private alignSegment(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, baseLen: number) {

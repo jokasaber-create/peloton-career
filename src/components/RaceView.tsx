@@ -41,7 +41,7 @@ import { VirtualTrainerState } from '../hardware/virtualTrainer';
 import { NAMEPLATE_POOL_SIZE, RaceSceneController } from '../renderer/RaceScene';
 import { AudioEngine } from '../renderer/AudioEngine';
 import { ElevationProfile } from './ElevationProfile';
-import { formatClockGap, formatGap, formatKm, formatTime, getPowerZone } from '../utils/format';
+import { formatClockGap, formatGap, formatKm, formatSurname, formatTime, getPowerZone } from '../utils/format';
 
 interface RaceViewProps {
   mode: 'race' | 'workout' | 'calibration';
@@ -49,6 +49,7 @@ interface RaceViewProps {
   career: CareerState;
   workout?: WorkoutDefinition;
   useVirtualTrainer: boolean;
+  controlsDisabled?: boolean;
   onExit: () => void;
   onOpenTrainer: () => void;
   onFinishRace: (results: RaceResultEntry[], objectives: CoachObjective[], maxWatts: number) => void;
@@ -71,6 +72,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
   career,
   workout,
   useVirtualTrainer,
+  controlsDisabled = false,
   onExit,
   onOpenTrainer,
   onFinishRace,
@@ -125,7 +127,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
       position: number;
     }>;
     nextLineLabel: string | null;
+    nextLineType: 'sprint' | 'kom' | 'split' | 'flamme' | null;
     nextLineDistM: number;
+    climbAheadPct: number | null;
     woInfo?: {
       label: string;
       cue: string;
@@ -152,6 +156,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
+  const controlsDisabledRef = useRef(controlsDisabled);
+  controlsDisabledRef.current = controlsDisabled;
   const useVirtualRef = useRef(useVirtualTrainer);
   useVirtualRef.current = useVirtualTrainer;
   const ergFollowRef = useRef(ergFollow);
@@ -198,6 +206,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let sprintBestRank: number | null = null;
     let breakawayFormed = false;
     let minBreakGapAfterFormed = 999;
+    let announcedBreak = false;
+    let announcedBreakClosing = false;
+    let announcedFlamme = false;
 
     const stepMetrics: PelotonStepMetrics = {
       breakawayCount: 0,
@@ -247,6 +258,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let powerBufCount = 0;
     let powerBufSum = 0;
     const playerSampleOut = spline.sampleAtDistance(0);
+    const climbSampleScratch = spline.sampleAtDistance(0);
     let ended = false;
 
     virtualRef.current.setWatts(Math.round(career.calibration.ftp * 0.82));
@@ -286,11 +298,15 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
+      if (loadingRef.current || controlsDisabledRef.current) return;
+      if (k === 'p' || k === 'escape') {
+        setPaused((p) => !p);
+        return;
+      }
+      if (pausedRef.current) return;
       if (k === 'c') {
         const next = sceneCtrl.cycleCameraMode();
         setCameraMode(next);
-      } else if (k === 'p' || k === 'escape') {
-        setPaused((p) => !p);
       } else if (mode === 'race' && stage.format === 'road') {
         if (k === '1') {
           setTeamOrder('sit_in');
@@ -518,6 +534,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                     showToast(`SPRINT ${label} — Crossed P${rank}!`);
                     audio.playBeep(880, 0.2, 0.22);
                   } else if (type === 'flamme') {
+                    announcedFlamme = true;
                     showToast('FLAMME ROUGE — 1 KM TO GO!');
                     audio.playBeep(660, 0.35, 0.24);
                   } else if (type === 'split') {
@@ -562,6 +579,24 @@ export const RaceView: React.FC<RaceViewProps> = ({
               if (player.finished) {
                 handleCompleteRace();
                 break;
+              }
+              if (stage.format === 'road') {
+                if (!announcedBreak && stepMetrics.breakawayCount > 0 && stepMetrics.breakawayGapSec >= 8) {
+                  announcedBreak = true;
+                  showToast(
+                    stepMetrics.breakawayCount === 1
+                      ? 'BREAKAWAY! 1 rider attacks off the front'
+                      : `BREAKAWAY! ${stepMetrics.breakawayCount} riders attack off the front`
+                  );
+                } else if (!announcedBreakClosing && breakawayFormed && stepMetrics.breakawayGapSec < 10) {
+                  announcedBreakClosing = true;
+                  showToast('PELOTON CLOSING — Breakaway under 10s!');
+                }
+              }
+              if (!announcedFlamme && spline.totalLengthM > 1000 && spline.totalLengthM - player.distanceM <= 1000) {
+                announcedFlamme = true;
+                showToast('FLAMME ROUGE — 1 KM TO GO!');
+                audio.playBeep(660, 0.35, 0.24);
               }
             }
 
@@ -631,8 +666,24 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
           }
 
-          // Wind relative angle arrow & label
+          // Wind relative angle arrow & label + zero-GC climb lookahead ([120, 240, 350] m ahead)
           spline.sampleAtDistanceInto(player.distanceM, playerSampleOut);
+          let maxAheadGradePct = -999;
+          if (spline.totalLengthM - player.distanceM > 50) {
+            const maxSampleDist = Math.max(0, spline.totalLengthM - 10);
+            spline.sampleAtDistanceInto(Math.min(maxSampleDist, player.distanceM + 120), climbSampleScratch);
+            if (climbSampleScratch.gradePct > maxAheadGradePct) maxAheadGradePct = climbSampleScratch.gradePct;
+            spline.sampleAtDistanceInto(Math.min(maxSampleDist, player.distanceM + 240), climbSampleScratch);
+            if (climbSampleScratch.gradePct > maxAheadGradePct) maxAheadGradePct = climbSampleScratch.gradePct;
+            spline.sampleAtDistanceInto(Math.min(maxSampleDist, player.distanceM + 350), climbSampleScratch);
+            if (climbSampleScratch.gradePct > maxAheadGradePct) maxAheadGradePct = climbSampleScratch.gradePct;
+          }
+          const climbAheadPct =
+            maxAheadGradePct >= 3.5 &&
+            player.gradePct < 3.0 &&
+            player.distanceM < spline.totalLengthM - 50
+              ? Math.round(maxAheadGradePct * 10) / 10
+              : null;
           const windRad = (stage.windDirectionDeg * Math.PI) / 180;
           const relRad = windRad - playerSampleOut.headingRad;
           const cosRel = Math.cos(relRad);
@@ -660,11 +711,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
           for (let i = 0; i < activeRiders.length; i++) {
             const r = activeRiders[i];
             if (r.position >= minPos && r.position <= maxPos) {
-              const parts = r.name.split(' ');
               nearbyRiders.push({
                 id: r.id,
                 teamCode: r.teamCode,
-                lastName: parts[parts.length - 1] ?? r.name,
+                lastName: formatSurname(r.name),
                 isPlayer: r.isPlayer,
                 isTeammate: r.isTeammate,
                 relGapSec: r.gapToLeaderSec - player.gapToLeaderSec,
@@ -756,7 +806,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
             windRelLabel,
             nearbyRiders,
             nextLineLabel: nextLineObj?.label ?? null,
+            nextLineType: nextLineObj?.type ?? null,
             nextLineDistM: nextLineObj ? nextLineObj.distKm * 1000 * spline.scaleFactor - player.distanceM : 0,
+            climbAheadPct,
             woInfo,
             calInfo,
           });
@@ -790,7 +842,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const rideBadge = hud
     ? hud.player.effortState === 'tuck'
       ? { label: 'AERO TUCK', cls: 'bg-indigo-500/25 border-indigo-400/50 text-indigo-300' }
-      : hud.player.powerW > ftp * 1.35 && career.abilities.sprintExplosiveness > 1
+      : hud.player.effortState === 'sprint' && career.abilities.sprintExplosiveness > 1
       ? { label: 'SPRINT BOOST', cls: 'bg-emerald-500/25 border-emerald-400/50 text-emerald-300' }
       : hud.player.effortState === 'sprint'
       ? { label: 'SPRINT', cls: 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300' }
@@ -804,6 +856,31 @@ export const RaceView: React.FC<RaceViewProps> = ({
       ? { label: 'STANDING', cls: 'bg-amber-500/20 border-amber-400/40 text-amber-300' }
       : { label: 'SEATED', cls: 'bg-slate-800/90 border-slate-700 text-slate-300' }
     : { label: 'SEATED', cls: 'bg-slate-800/90 border-slate-700 text-slate-300' };
+
+  const remainingM = hud ? Math.max(0, hud.distanceTotalM - hud.player.distanceM) : 0;
+  const countdownPill =
+    hud && mode === 'race'
+      ? remainingM > 0 && remainingM <= 500
+        ? {
+            text: `FINISH LINE · ${Math.max(0, Math.round(remainingM))} m`,
+            cls: 'bg-yellow-400 border-yellow-200 text-slate-950',
+          }
+        : hud.nextLineDistM > 0 &&
+          hud.nextLineDistM <= 500 &&
+          hud.nextLineLabel &&
+          hud.nextLineType !== 'flamme' &&
+          (hud.nextLineType === 'sprint' || hud.nextLineType === 'kom')
+        ? hud.nextLineType === 'sprint'
+          ? {
+              text: `SPRINT · ${hud.nextLineLabel} · ${Math.max(0, Math.round(hud.nextLineDistM))} m`,
+              cls: 'bg-emerald-400 border-emerald-200 text-slate-950',
+            }
+          : {
+              text: `KOM · ${hud.nextLineLabel} · ${Math.max(0, Math.round(hud.nextLineDistM))} m`,
+              cls: 'bg-rose-500 border-rose-200 text-white',
+            }
+        : null
+      : null;
 
   return (
     <div className="fixed inset-0 z-40 bg-[#070b12] overflow-hidden select-none">
@@ -846,9 +923,16 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
       {/* Event Banner Toast */}
       {banner && !loading && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-30 px-6 py-2 rounded-full bg-yellow-400 text-slate-950 font-display text-2xl font-extrabold tracking-wide shadow-2xl">
-          {banner}
-        </div>
+        banner.startsWith('RADIO:') ? (
+          <div className="absolute top-24 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full bg-slate-950/92 border border-sky-400/50 text-sky-200 font-semibold text-xs tracking-wide shadow-xl whitespace-nowrap flex items-center gap-1.5">
+            <Radio className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span>{banner}</span>
+          </div>
+        ) : (
+          <div className="absolute top-24 left-1/2 -translate-x-1/2 z-30 px-6 py-2 rounded-full bg-yellow-400 text-slate-950 font-display text-2xl font-extrabold tracking-wide shadow-2xl whitespace-nowrap">
+            {banner}
+          </div>
+        )
       )}
 
       {/* Top Left: Broadcast Position & Gaps + Coach Objectives */}
@@ -867,10 +951,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] uppercase text-slate-400 block">To Finish</span>
-                    <span className="font-mono text-2xl font-bold text-white leading-none">
-                      {formatKm(hud.distanceTotalM - hud.player.distanceM)}
-                      <span className="text-xs text-slate-400 ml-0.5">km</span>
-                    </span>
+                    {remainingM < 999.5 ? (
+                      <span
+                        className={`font-mono text-2xl font-bold leading-none ${
+                          remainingM < 300 ? 'text-rose-400' : 'text-yellow-400'
+                        }`}
+                      >
+                        {Math.max(0, Math.round(remainingM))}
+                        <span className="text-xs opacity-80 ml-0.5">m</span>
+                      </span>
+                    ) : (
+                      <span className="font-mono text-2xl font-bold text-white leading-none">
+                        {formatKm(remainingM)}
+                        <span className="text-xs text-slate-400 ml-0.5">km</span>
+                      </span>
+                    )}
                   </div>
                 </>
               ) : (
@@ -894,7 +989,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
             {hud.nextLineLabel && mode === 'race' && (
               <div className="mt-1.5 text-[10px] text-emerald-300 font-semibold flex items-center justify-between">
                 <span>Next: {hud.nextLineLabel}</span>
-                <span className="font-mono">{formatKm(hud.nextLineDistM)} km</span>
+                <span className="font-mono">
+                  {hud.nextLineDistM < 999.5
+                    ? `${Math.max(0, Math.round(hud.nextLineDistM))} m`
+                    : `${formatKm(hud.nextLineDistM)} km`}
+                </span>
               </div>
             )}
           </div>
@@ -954,25 +1053,39 @@ export const RaceView: React.FC<RaceViewProps> = ({
         </div>
       )}
 
-      {/* Top Center: TV Broadcast Group Gap Ticker (Road Race Breakaway) */}
-      {!loading && hud && mode === 'race' && stage.format === 'road' && hud.breakawayCount > 0 && (
-        <div
-          className={`absolute top-4 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full border shadow-xl flex items-center gap-3 text-[11px] font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap ${
-            hud.gapToBreakSec < 10
-              ? 'bg-emerald-500/95 border-emerald-200 text-slate-950'
-              : 'bg-slate-950/92 border-slate-700/80 text-white'
-          }`}
-        >
-          <span className={hud.gapToBreakSec < 10 ? 'text-slate-950' : 'text-sky-400'}>
-            BREAKAWAY ({hud.breakawayCount})
-          </span>
-          <span className="text-sm leading-none">{formatClockGap(hud.gapToBreakSec)}</span>
-          <span className="opacity-70">◀</span>
-          <span className={hud.gapToBreakSec < 10 ? 'text-slate-900' : 'text-yellow-400'}>
-            PELOTON
-          </span>
-        </div>
-      )}
+      {/* Top Center: Broadcast Countdown Pill + Group Gap Ticker */}
+      {!loading &&
+        hud &&
+        mode === 'race' &&
+        (countdownPill || (stage.format === 'road' && hud.breakawayCount > 0)) && (
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 pointer-events-none">
+            {countdownPill && (
+              <div
+                className={`px-4 py-1 rounded-full border shadow-xl text-xs font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap ${countdownPill.cls}`}
+              >
+                {countdownPill.text}
+              </div>
+            )}
+            {stage.format === 'road' && hud.breakawayCount > 0 && (
+              <div
+                className={`px-4 py-1.5 rounded-full border shadow-xl flex items-center gap-3 text-[11px] font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap ${
+                  hud.gapToBreakSec < 10
+                    ? 'bg-emerald-500/95 border-emerald-200 text-slate-950'
+                    : 'bg-slate-950/92 border-slate-700/80 text-white'
+                }`}
+              >
+                <span className={hud.gapToBreakSec < 10 ? 'text-slate-950' : 'text-sky-400'}>
+                  BREAKAWAY ({hud.breakawayCount})
+                </span>
+                <span className="text-sm leading-none">{formatClockGap(hud.gapToBreakSec)}</span>
+                <span className="opacity-70">◀</span>
+                <span className={hud.gapToBreakSec < 10 ? 'text-slate-900' : 'text-yellow-400'}>
+                  PELOTON
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
       {/* Top Center: Workout / Calibration Interval HUD */}
       {!loading && hud?.woInfo && (
@@ -1092,6 +1205,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
           {mode === 'race' && (
             <>
               <div className="hidden sm:block w-64 rounded-xl bg-slate-950/92 border border-slate-800 p-2">
+                <div className="h-4 mb-1 flex items-center justify-end">
+                  {hud.climbAheadPct !== null && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[9px] font-mono font-bold uppercase tracking-wide leading-none">
+                      CLIMB AHEAD +{hud.climbAheadPct.toFixed(1)}%
+                    </span>
+                  )}
+                </div>
                 <ElevationProfile
                   stage={stage}
                   scaleFactor={getDistanceScaleFactor(career.distanceScale)}
@@ -1268,8 +1388,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
           {/* Main Slim Telemetry Bar */}
           <div className="w-full rounded-2xl bg-slate-950/92 border border-slate-700/80 px-3.5 py-2 shadow-2xl grid grid-cols-4 sm:grid-cols-7 items-center gap-2.5 tabular-nums">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1 text-[9px] uppercase text-slate-400">
+            <div className="min-w-0 overflow-hidden">
+              <div className="flex items-center gap-1 text-[9px] uppercase text-slate-400 whitespace-nowrap">
                 <span>3s Pwr</span>
                 <span className={`px-1 rounded text-[9px] font-bold leading-tight ${pZone.badgeClass}`}>
                   {pZone.zone}
@@ -1280,6 +1400,15 @@ export const RaceView: React.FC<RaceViewProps> = ({
               </div>
               <div className="text-[10px] font-mono text-slate-300 truncate">
                 {(hud.power3sW / career.calibration.weightKg).toFixed(1)} W/kg
+                {Math.abs(hud.player.powerW - hud.power3sW) >= 25 && (
+                  <span
+                    className={`ml-1 font-bold ${
+                      hud.player.powerW > hud.power3sW ? 'text-emerald-300' : 'text-sky-300'
+                    }`}
+                  >
+                    · LIVE {hud.player.powerW}W
+                  </span>
+                )}
               </div>
             </div>
 
@@ -1331,16 +1460,16 @@ export const RaceView: React.FC<RaceViewProps> = ({
             </div>
 
             {/* Bike-Computer Telemetry: AVG / WORK + Live State / Boost Badge */}
-            <div className="hidden sm:flex flex-col items-end justify-center gap-0.5 min-w-0">
-              <div className="text-[9px] uppercase text-slate-400 leading-none">Avg / Work</div>
-              <div className="font-mono text-sm font-bold text-white leading-tight whitespace-nowrap">
+            <div className="hidden sm:flex flex-col items-end justify-center gap-0.5 min-w-0 overflow-hidden">
+              <div className="text-[9px] uppercase text-slate-400 leading-none truncate max-w-full">Avg / Work</div>
+              <div className="font-mono text-sm font-bold text-white leading-tight whitespace-nowrap truncate max-w-full">
                 AVG {hud.avgPowerW}<span className="text-emerald-400">W</span>
               </div>
-              <div className="font-mono text-[10px] text-slate-300 leading-none whitespace-nowrap">
+              <div className="font-mono text-[10px] text-slate-300 leading-none whitespace-nowrap truncate max-w-full">
                 {hud.workKj} kJ
               </div>
               <span
-                className={`mt-0.5 px-1.5 py-0.5 rounded border text-[8px] font-bold uppercase tracking-wide leading-none whitespace-nowrap ${rideBadge.cls}`}
+                className={`mt-0.5 px-1.5 py-0.5 rounded border text-[8px] font-bold uppercase tracking-wide leading-none whitespace-nowrap truncate max-w-full ${rideBadge.cls}`}
               >
                 {rideBadge.label}
               </span>

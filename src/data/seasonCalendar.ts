@@ -257,6 +257,23 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
  */
 export function buildStageFromCalendarEvent(ev: CalendarEvent): StageDefinition {
   const base = getStageById(ev.baseStageId);
+  const baseDistanceKm = ev.distanceKmOverride ?? base.baseDistanceKm;
+  let lines = base.lines;
+  if (ev.distanceKmOverride !== undefined) {
+    lines = base.lines.filter(
+      (line) => line.type !== 'flamme' && line.distKm < baseDistanceKm - 0.1
+    );
+    if (baseDistanceKm > 2) {
+      lines.push({
+        id: 'flamme',
+        type: 'flamme',
+        label: 'Flamme Rouge',
+        distKm: baseDistanceKm - 1.0,
+        points: [],
+      });
+    }
+    lines.sort((a, b) => a.distKm - b.distKm);
+  }
   return {
     ...base,
     id: ev.id,
@@ -265,7 +282,8 @@ export function buildStageFromCalendarEvent(ev: CalendarEvent): StageDefinition 
     region: ev.region,
     tier: ev.tier,
     format: ev.format,
-    baseDistanceKm: ev.distanceKmOverride ?? base.baseDistanceKm,
+    baseDistanceKm,
+    lines,
     description: ev.description,
     featuredRivals: ev.featuredRivals,
     isTourStage: ev.isTourStage,

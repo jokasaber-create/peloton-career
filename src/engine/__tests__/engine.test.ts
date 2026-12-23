@@ -26,7 +26,8 @@ import {
 } from '../career';
 import { careerStorage } from '../../storage/careerStorage';
 import { evaluateObjectives, generateStageObjectives } from '../objectives';
-import { getSeasonCalendar } from '../../data/seasonCalendar';
+import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
+import { formatSurname } from '../../utils/format';
 import { getTeamsByTier } from '../../data/teamsAndRiders';
 import { computeTerrainOffsetY } from '../../renderer/WorldBuilder';
 import { getWorkoutById } from '../../data/workouts';
@@ -885,4 +886,446 @@ describe('iteration 4 uncapped player power, threshold efficiency & polish', () 
   });
 });
 
+describe('iteration 5 live race drama, leadout train & sprint sync', () => {
+  it('switches player effortState to sprint at 1.40x FTP (aligned with > 1.35x FTP) and stays seated at 1.30x FTP', () => {
+    const career = createInitialCareer('Sprint Sync', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 1.0);
+    const list = buildStartList({ stage, career, spline, seed: 7 });
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+    const baseCtx = {
+      riders: list,
+      spline,
+      stage,
+      calibration: career.calibration,
+      abilitiesMult: mults,
+      equipmentStats: eq,
+      freshness: 95,
+      fitness: 62,
+      elapsedSec: 10,
+      dtSec: 1 / 60,
+      playerCadenceRpm: 104,
+      playerHrBpm: 175,
+      playerLateralSteer: 0,
+      linesCrossed: new Set<string>(),
+      lineCrossCounts: {},
+    };
 
+    stepPelotonSimulation({ ...baseCtx, playerRawWatts: career.calibration.ftp * 1.30 });
+    expect(list.find((r) => r.isPlayer)!.effortState).toBe('seated');
+
+    stepPelotonSimulation({ ...baseCtx, playerRawWatts: career.calibration.ftp * 1.40 });
+    expect(list.find((r) => r.isPlayer)!.effortState).toBe('sprint');
+  });
+
+  it('pulls active teammate ahead with leadout train power and aligns lateral offset toward player', () => {
+    const career = createInitialCareer('Leadout Leader', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 1.0);
+    const list = buildStartList({ stage, career, spline, seed: 101 });
+    const player = list.find((r) => r.isPlayer)!;
+    const mate = list.find((r) => r.isTeammate && !r.isStar)!;
+
+    // Place player on a flat asphalt section with a single isolated teammate slightly behind and laterally offset
+    player.distanceM = 1200;
+    player.lateralOffsetM = 1.4;
+    player.targetLateralM = 1.4;
+    player.speedMs = 11.2;
+
+    for (const r of list) {
+      if (!r.isPlayer && r.id !== mate.id) {
+        r.distanceM = 1050;
+        r.lateralOffsetM = -2.2;
+        r.targetLateralM = -2.2;
+      }
+    }
+
+    // Case 1: Teammate behind slot (player + 2.4m = 1202.4m, leadDelta = 4.4 > 3.0 => 1.14 targetPct)
+    mate.distanceM = 1198;
+    mate.lateralOffsetM = -1.0;
+    mate.targetLateralM = -1.0;
+    mate.speedMs = 11.2;
+
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+    const crossed = new Set<string>();
+    const counts: Record<string, number> = {};
+
+    stepPelotonSimulation({
+      riders: list,
+      spline,
+      stage,
+      calibration: career.calibration,
+      abilitiesMult: mults,
+      equipmentStats: eq,
+      freshness: 95,
+      elapsedSec: 5,
+      dtSec: 1 / 60,
+      playerRawWatts: career.calibration.ftp * 0.85,
+      playerCadenceRpm: 90,
+      playerHrBpm: 150,
+      playerLateralSteer: 0,
+      teamOrder: 'leadout',
+      linesCrossed: crossed,
+      lineCrossCounts: counts,
+    });
+
+    const baseAiFtp = (career.calibration.ftp / career.calibration.weightKg) * mate.weightKg * (mate.aiScale ?? 1.0);
+    const powerBehind = mate.powerW;
+    expect(mate.aiIntent).toBe('leadout');
+    expect(powerBehind).toBeGreaterThanOrEqual(Math.round(baseAiFtp * 1.11));
+    expect(mate.targetLateralM).toBeCloseTo(player.lateralOffsetM, 1);
+
+    // Step multiple ticks and verify lateralOffsetM converges toward player's lane
+    const startLatGap = Math.abs(mate.lateralOffsetM - player.lateralOffsetM);
+    for (let i = 0; i < 40; i++) {
+      stepPelotonSimulation({
+        riders: list,
+        spline,
+        stage,
+        calibration: career.calibration,
+        abilitiesMult: mults,
+        equipmentStats: eq,
+        freshness: 95,
+        elapsedSec: 5 + i * (1 / 60),
+        dtSec: 1 / 60,
+        playerRawWatts: career.calibration.ftp * 0.85,
+        playerCadenceRpm: 90,
+        playerHrBpm: 150,
+        playerLateralSteer: 0,
+        teamOrder: 'leadout',
+        linesCrossed: crossed,
+        lineCrossCounts: counts,
+      });
+    }
+    expect(Math.abs(mate.lateralOffsetM - player.lateralOffsetM)).toBeLessThan(startLatGap);
+
+    // Case 2: Teammate well ahead of player + 3.5m (leadDelta <= 0 => 1.04 targetPct, lower than 1.14)
+    mate.distanceM = 1220;
+    mate.speedMs = 11.2;
+    player.distanceM = 1200;
+    stepPelotonSimulation({
+      riders: list,
+      spline,
+      stage,
+      calibration: career.calibration,
+      abilitiesMult: mults,
+      equipmentStats: eq,
+      freshness: 95,
+      elapsedSec: 5,
+      dtSec: 1 / 60,
+      playerRawWatts: career.calibration.ftp * 0.85,
+      playerCadenceRpm: 90,
+      playerHrBpm: 150,
+      playerLateralSteer: 0,
+      teamOrder: 'leadout',
+      linesCrossed: crossed,
+      lineCrossCounts: counts,
+    });
+    expect(mate.aiIntent).toBe('leadout');
+    expect(mate.powerW).toBeLessThan(powerBehind - 10);
+  });
+
+  it('surges early breakaway riders harder when gapAhead < 110m than when gapAhead > 250m', () => {
+    const career = createInitialCareer('Break Watcher', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 1.0);
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+
+    const sampleBreakPower = (gapAheadM: number) => {
+      const list = buildStartList({ stage, career, spline, seed: 303 });
+      const breakRider = list.find(
+        (r) =>
+          !r.isPlayer &&
+          !r.isStar &&
+          !r.isTeammate &&
+          r.role !== 'sprinter' &&
+          (r.bibNumber % 11 === 4 || r.bibNumber % 13 === 7)
+      )!;
+      expect(breakRider).toBeDefined();
+
+      // Anchor pack at 1000m flat asphalt (progress ~0.05, well inside 0.015..0.65)
+      for (const r of list) {
+        r.distanceM = r.id === breakRider.id ? 1000 + gapAheadM : 1000;
+        r.speedMs = 10.5;
+        r.wPrimeJ = r.wPrimeMaxJ;
+      }
+
+      stepPelotonSimulation({
+        riders: list,
+        spline,
+        stage,
+        calibration: career.calibration,
+        abilitiesMult: mults,
+        equipmentStats: eq,
+        freshness: 95,
+        elapsedSec: 12,
+        dtSec: 1 / 60,
+        playerRawWatts: career.calibration.ftp * 0.8,
+        playerCadenceRpm: 88,
+        playerHrBpm: 145,
+        playerLateralSteer: 0,
+        linesCrossed: new Set<string>(),
+        lineCrossCounts: {},
+      });
+
+      return { intent: breakRider.aiIntent, powerW: breakRider.powerW };
+    };
+
+    const closeGap = sampleBreakPower(50);
+    const midGap = sampleBreakPower(170);
+    const farGap = sampleBreakPower(290);
+
+    expect(closeGap.intent).toBe('break');
+    expect(midGap.intent).toBe('break');
+    expect(farGap.intent).toBe('break');
+    expect(closeGap.powerW).toBeGreaterThan(midGap.powerW);
+    expect(midGap.powerW).toBeGreaterThan(farGap.powerW);
+  });
+});
+
+describe('iteration 5.1 surgical fixes', () => {
+  it('staggers multiple leadout teammates ahead, eases off when far ahead, and preserves final-450m sprints', () => {
+    const career = createInitialCareer('Train Captain', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 1.0);
+    const list = buildStartList({ stage, career, spline, seed: 51 });
+    const player = list.find((r) => r.isPlayer)!;
+    const mates = list.filter((r) => r.isTeammate && !r.isStar);
+    expect(mates.length).toBeGreaterThanOrEqual(3);
+
+    player.distanceM = 1500;
+    player.lateralOffsetM = 0.8;
+    player.targetLateralM = 0.8;
+    player.speedMs = 11;
+
+    for (const r of list) {
+      if (!r.isPlayer && !mates.includes(r)) {
+        r.distanceM = 1300;
+        r.lateralOffsetM = -2.2;
+        r.targetLateralM = -2.2;
+      }
+    }
+
+    // Slot 0 targets 1502.4 (place at 1497 => leadDelta +5.4 => 1.14)
+    // Slot 1 targets 1504.7 (place at 1503 => leadDelta +1.7 => 1.07)
+    // Slot 2 targets 1507.0 (place at 1515 => leadDelta -8.0 => 0.86 ease-off)
+    mates[0].distanceM = 1497;
+    mates[1].distanceM = 1503;
+    mates[2].distanceM = 1515;
+    for (const m of mates) {
+      m.lateralOffsetM = 0.8;
+      m.targetLateralM = 0.8;
+      m.speedMs = 11;
+    }
+
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+    stepPelotonSimulation({
+      riders: list,
+      spline,
+      stage,
+      calibration: career.calibration,
+      abilitiesMult: mults,
+      equipmentStats: eq,
+      freshness: 95,
+      elapsedSec: 12,
+      dtSec: 1 / 60,
+      playerRawWatts: career.calibration.ftp * 0.9,
+      playerCadenceRpm: 90,
+      playerHrBpm: 150,
+      playerLateralSteer: 0,
+      teamOrder: 'leadout',
+      linesCrossed: new Set<string>(),
+      lineCrossCounts: {},
+    });
+
+    const ftpRatio = (r: (typeof mates)[number]) => {
+      const baseAiFtp =
+        (career.calibration.ftp / career.calibration.weightKg) * r.weightKg * (r.aiScale ?? 1.0);
+      return r.powerW / baseAiFtp;
+    };
+
+    expect(mates[0].aiIntent).toBe('leadout');
+    expect(mates[1].aiIntent).toBe('leadout');
+    expect(mates[2].aiIntent).toBe('leadout');
+    expect(ftpRatio(mates[0])).toBeGreaterThan(1.10);
+    expect(ftpRatio(mates[1])).toBeGreaterThan(1.03);
+    expect(ftpRatio(mates[1])).toBeLessThan(ftpRatio(mates[0]));
+    expect(ftpRatio(mates[2])).toBeLessThan(0.90);
+
+    // Reduced teammate-to-teammate lateral shoving keeps train aligned on player lane
+    mates[0].distanceM = 1502;
+    mates[1].distanceM = 1503.2;
+    mates[0].lateralOffsetM = player.lateralOffsetM;
+    mates[1].lateralOffsetM = player.lateralOffsetM + 0.1;
+    stepPelotonSimulation({
+      riders: list,
+      spline,
+      stage,
+      calibration: career.calibration,
+      abilitiesMult: mults,
+      equipmentStats: eq,
+      freshness: 95,
+      elapsedSec: 12,
+      dtSec: 1 / 60,
+      playerRawWatts: career.calibration.ftp * 0.9,
+      playerCadenceRpm: 90,
+      playerHrBpm: 150,
+      playerLateralSteer: 0,
+      teamOrder: 'leadout',
+      linesCrossed: new Set<string>(),
+      lineCrossCounts: {},
+    });
+    expect(Math.abs(mates[1].targetLateralM - player.lateralOffsetM)).toBeLessThanOrEqual(0.15);
+
+    // Final 450m sprint protection: 3 Leadout must never overwrite sprint effort downward
+    const finishDist = spline.totalLengthM;
+    player.distanceM = finishDist - 310;
+    mates[0].distanceM = finishDist - 300;
+    mates[0].wPrimeJ = mates[0].wPrimeMaxJ;
+    stepPelotonSimulation({
+      riders: list,
+      spline,
+      stage,
+      calibration: career.calibration,
+      abilitiesMult: mults,
+      equipmentStats: eq,
+      freshness: 95,
+      elapsedSec: 12,
+      dtSec: 1 / 60,
+      playerRawWatts: career.calibration.ftp * 1.4,
+      playerCadenceRpm: 105,
+      playerHrBpm: 180,
+      playerLateralSteer: 0,
+      teamOrder: 'leadout',
+      linesCrossed: new Set<string>(),
+      lineCrossCounts: {},
+    });
+    expect(mates[0].aiIntent).toBe('sprint');
+    expect(ftpRatio(mates[0])).toBeGreaterThanOrEqual(1.35);
+  });
+
+  it('keeps breakawayGapSec anchored to peloton when player bridges solo to the breakaway', () => {
+    const career = createInitialCareer('Solo Bridge', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 1.0);
+    const list = buildStartList({ stage, career, spline, seed: 77 });
+    const player = list.find((r) => r.isPlayer)!;
+    const breakRiders = list.filter((r) => !r.isPlayer && !r.isTeammate).slice(0, 3);
+
+    for (const r of list) {
+      r.distanceM = 1000;
+      r.speedMs = 10.0;
+    }
+    for (const br of breakRiders) {
+      br.distanceM = 1180;
+      br.speedMs = 10.0;
+    }
+    // Player bridges solo right onto the breakaway wheels while peloton remains at 1000m
+    player.distanceM = 1179;
+    player.speedMs = 10.0;
+
+    const metrics = { breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 0, pelotonSpeedMs: 10, maxBreakDist: 0 };
+    stepPelotonSimulation({
+      riders: list,
+      spline,
+      stage,
+      calibration: career.calibration,
+      abilitiesMult: computeAbilityMultipliers(career.abilities),
+      equipmentStats: computeEquipmentStats(career.equipped),
+      freshness: 95,
+      elapsedSec: 25,
+      dtSec: 1 / 60,
+      playerRawWatts: career.calibration.ftp * 1.1,
+      playerCadenceRpm: 94,
+      playerHrBpm: 165,
+      playerLateralSteer: 0,
+      linesCrossed: new Set<string>(),
+      lineCrossCounts: {},
+      outMetrics: metrics,
+    });
+
+    expect(metrics.breakawayCount).toBeGreaterThan(0);
+    expect(metrics.breakawayGapSec).toBeGreaterThan(14);
+    expect(metrics.maxBreakDist - metrics.pelotonDist).toBeGreaterThan(150);
+  });
+
+  it('filters past-finish lines and places flamme at 15.0 km on conti-5-isere', () => {
+    const contiCal = getSeasonCalendar('continental');
+    const isereEv = contiCal.find((ev) => ev.id === 'conti-5-isere')!;
+    expect(isereEv).toBeDefined();
+    const stage = buildStageFromCalendarEvent(isereEv);
+    expect(stage.baseDistanceKm).toBe(16.0);
+    expect(stage.lines.every((l) => l.distKm < 16.0)).toBe(true);
+    const flamme = stage.lines.find((l) => l.type === 'flamme');
+    expect(flamme).toBeDefined();
+    expect(flamme!.distKm).toBeCloseTo(15.0, 5);
+    expect(stage.lines.some((l) => l.id === 'kom-1' && l.distKm === 10.3)).toBe(true);
+  });
+
+  it('preserves multi-word European surname prefixes in formatSurname', () => {
+    expect(formatSurname('Mathieu van der Poel')).toBe('van der Poel');
+    expect(formatSurname('Wout van Aert')).toBe('van Aert');
+    expect(formatSurname('David de la Cruz')).toBe('de la Cruz');
+    expect(formatSurname('Arvid de Kleijn')).toBe('de Kleijn');
+    expect(formatSurname('Max von Berg')).toBe('von Berg');
+    expect(formatSurname('Pieter den Boer')).toBe('den Boer');
+    expect(formatSurname('Juan del Toro')).toBe('del Toro');
+    expect(formatSurname('Jonas Vingegaard')).toBe('Vingegaard');
+  });
+
+  it('ramps breakaway surge smoothly without step jumps across 110 m and 230 m', () => {
+    const career = createInitialCareer('Smooth Break', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 1.0);
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+
+    const sampleAtGap = (gapAheadM: number) => {
+      const list = buildStartList({ stage, career, spline, seed: 303 });
+      const br = list.find(
+        (r) =>
+          !r.isPlayer &&
+          !r.isStar &&
+          !r.isTeammate &&
+          r.role !== 'sprinter' &&
+          (r.bibNumber % 11 === 4 || r.bibNumber % 13 === 7)
+      )!;
+      for (const r of list) {
+        r.distanceM = r.id === br.id ? 1000 + gapAheadM : 1000;
+        r.speedMs = 10.5;
+        r.wPrimeJ = r.wPrimeMaxJ;
+      }
+      stepPelotonSimulation({
+        riders: list,
+        spline,
+        stage,
+        calibration: career.calibration,
+        abilitiesMult: mults,
+        equipmentStats: eq,
+        freshness: 95,
+        elapsedSec: 12,
+        dtSec: 1 / 60,
+        playerRawWatts: career.calibration.ftp * 0.8,
+        playerCadenceRpm: 88,
+        playerHrBpm: 145,
+        playerLateralSteer: 0,
+        linesCrossed: new Set<string>(),
+        lineCrossCounts: {},
+      });
+      return br.powerW;
+    };
+
+    const g109 = sampleAtGap(109);
+    const g111 = sampleAtGap(111);
+    const g229 = sampleAtGap(229);
+    const g231 = sampleAtGap(231);
+    expect(Math.abs(g109 - g111) / g109).toBeLessThan(0.015);
+    expect(Math.abs(g229 - g231) / g229).toBeLessThan(0.015);
+    expect(sampleAtGap(80)).toBeGreaterThan(sampleAtGap(170));
+    expect(sampleAtGap(170)).toBeGreaterThan(sampleAtGap(250));
+  });
+});

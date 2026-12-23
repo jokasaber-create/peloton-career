@@ -50,6 +50,8 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
   }, [stage, career.teamId, career.role, career.calibration.ftp, scaleFactor]);
 
   const eq = computeEquipmentStats(career.equipped);
+  const recommendedPreset: 'aero' | 'climbing' =
+    stage.format !== 'tt' && (stage.biome === 'alpine' || stage.biome === 'hills') ? 'climbing' : 'aero';
   const favorites = stage.featuredRivals
     .map((id) => getRiderById(id))
     .filter((r): r is NonNullable<typeof r> => Boolean(r));
@@ -198,23 +200,49 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
               <div className="flex gap-1.5">
                 <button
                   onClick={() => onSwitchPreset('aero')}
-                  className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                  className={`flex-1 py-2 px-2 rounded-lg text-xs font-semibold border transition-colors flex flex-col items-center justify-center gap-0.5 ${
                     career.activePreset === 'aero'
                       ? 'bg-sky-500 text-slate-950 border-sky-500'
+                      : recommendedPreset === 'aero'
+                      ? 'bg-slate-900 text-slate-200 border-sky-500/60 hover:border-sky-400'
                       : 'bg-slate-900 text-slate-300 border-slate-700'
                   }`}
                 >
-                  Aero Setup
+                  <span>Aero Setup</span>
+                  {recommendedPreset === 'aero' && (
+                    <span
+                      className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-px rounded leading-tight ${
+                        career.activePreset === 'aero'
+                          ? 'bg-slate-950/20 text-slate-950'
+                          : 'bg-sky-500/20 text-sky-300'
+                      }`}
+                    >
+                      Recommended
+                    </span>
+                  )}
                 </button>
                 <button
                   onClick={() => onSwitchPreset('climbing')}
-                  className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                  className={`flex-1 py-2 px-2 rounded-lg text-xs font-semibold border transition-colors flex flex-col items-center justify-center gap-0.5 ${
                     career.activePreset === 'climbing'
                       ? 'bg-rose-500 text-white border-rose-500'
+                      : recommendedPreset === 'climbing'
+                      ? 'bg-slate-900 text-slate-200 border-rose-500/60 hover:border-rose-400'
                       : 'bg-slate-900 text-slate-300 border-slate-700'
                   }`}
                 >
-                  Climbing Setup
+                  <span>Climbing Setup</span>
+                  {recommendedPreset === 'climbing' && (
+                    <span
+                      className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-px rounded leading-tight ${
+                        career.activePreset === 'climbing'
+                          ? 'bg-white/25 text-white'
+                          : 'bg-rose-500/20 text-rose-300'
+                      }`}
+                    >
+                      Recommended
+                    </span>
+                  )}
                 </button>
               </div>
             </div>

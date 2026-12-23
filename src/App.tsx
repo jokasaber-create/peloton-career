@@ -311,6 +311,7 @@ export function App() {
             career={career}
             workout={activeWorkout}
             useVirtualTrainer={useVirtualTrainer}
+            controlsDisabled={trainerModalOpen}
             onExit={() => setView('hub')}
             onOpenTrainer={() => setTrainerModalOpen(true)}
             onFinishRace={handleFinishRace}
