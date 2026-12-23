@@ -174,7 +174,10 @@ const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOf
           </div>
           <div>
             <Terms role={offer.role} fee={offer.salaryPerRace} bonus={offer.winBonusPct} />
-            <p className="text-mid mt-2">{ROLE_TEXT[offer.role] ?? ''}</p>
+            <p className="text-mid mt-2">
+              {ROLE_TEXT[offer.role] ?? ''}
+              {career.seasonNumber > 1 && offer.teamId !== career.teamId && ' A new manager has to get to know you, so trust starts again.'}
+            </p>
           </div>
           <div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -16,6 +16,21 @@ export function formatGap(sec: number): string {
   return `+${r}s`;
 }
 
+/**
+ * The gap between two finish times as every screen shows it: the difference of the whole seconds,
+ * so times and gaps always add up.
+ */
+export function wholeGapSec(timeSec: number, aheadTimeSec: number): number {
+  return Math.round(timeSec) - Math.round(aheadTimeSec);
+}
+
+/** A time gap in words: "22 seconds", "1 min 05 s". */
+export function formatSeconds(sec: number): string {
+  const s = Math.round(sec);
+  if (s < 60) return `${s} second${s === 1 ? '' : 's'}`;
+  return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
+}
+
 export function formatKm(meters: number): string {
   return (meters / 1000).toFixed(1);
 }
@@ -31,6 +46,12 @@ export function formatTierLabel(tier: 'continental' | 'proteam' | 'worldtour'): 
   if (tier === 'worldtour') return 'UCI WorldTour';
   if (tier === 'proteam') return 'UCI ProTeam';
   return 'UCI Continental';
+}
+
+/** "Continental team", "ProTeam" or "WorldTour team", with an s when there are more. */
+export function formatTierTeam(tier: 'continental' | 'proteam' | 'worldtour', plural = false): string {
+  const name = tier === 'worldtour' ? 'WorldTour team' : tier === 'proteam' ? 'ProTeam' : 'Continental team';
+  return plural ? `${name}s` : name;
 }
 
 export type PowerZoneCode = 'Z1' | 'Z2' | 'Z3' | 'Z4' | 'Z5' | 'Z6';

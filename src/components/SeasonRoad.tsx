@@ -19,7 +19,7 @@ export const SeasonRoad: React.FC<{ career: CareerState }> = ({ career }) => {
         const done = career.calendarResults[ev.id];
         const isNext = !career.seasonCompleted && !done && idx === career.calendarIndex;
         const stage = buildStageFromCalendarEvent(ev);
-        const kind = RACE_KIND_TEXT[getRaceKind(stage, getCourse(stage, 1).finalKmGradePct)].label;
+        const kind = RACE_KIND_TEXT[getRaceKind(stage, getCourse(stage, 1))].label;
         return (
           <li key={ev.id} className="relative flex flex-col items-center text-center px-1.5" aria-current={isNext ? 'step' : undefined}>
             <div className={cx('stone w-20 h-24 flex flex-col', isNext && 'stone-next', !done && !isNext && 'stone-later')}>

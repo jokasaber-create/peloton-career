@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
 import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, RaceStory, StageDefinition } from '../types/game';
-import { rankTourGc } from '../engine/career';
+import { getNextTierProgress, objectiveReward, rankTourGc } from '../engine/career';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { buildRaceStory } from '../engine/raceStory';
-import { formatGap, formatOrdinal, formatTime } from '../utils/format';
+import { formatGap, formatOrdinal, formatTierTeam, formatTime, wholeGapSec } from '../utils/format';
 import { GoalList } from './GoalList';
 import { cx, DoneMark, formatEuro, Page, Panel } from './ui';
 
@@ -32,15 +32,17 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
   const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration, ride), [stage, results, record, career.calibration, ride]);
 
   // Whole-second times and gaps that add up in the table
-  const winnerSec = Math.round(results[0].timeSec);
-  const gapTo = (r: RaceResultEntry) => (r === results[0] ? '' : formatGap(Math.round(r.timeSec) - winnerSec));
+  const gapTo = (r: RaceResultEntry) => (r === results[0] ? '' : formatGap(wholeGapSec(r.timeSec, results[0].timeSec)));
 
   const gc = career.miniTour?.stageIds.includes(stage.id) ? rankTourGc(career.miniTour) : [];
   const gcRows = gc.map((s, idx) => ({ s, idx })).filter(({ s, idx }) => idx < 8 || s.isPlayer);
   const unlocked = ACHIEVEMENTS.filter((a) => record.newAchievements?.includes(a.id) && !(a.id === 'leader' && record.promotedToLeader));
   const bests = record.newBests ?? [];
   const meeting = record.rivalMeeting;
-  const highlights = bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.jerseyEarned);
+  const { nextTier, nextReq } = getNextTierProgress(career);
+  const openedTier = nextTier && career.reputation >= nextReq && career.reputation - record.earnedRep < nextReq ? nextTier : null;
+  const extraGoal = record.promotedToLeader ? career.seasonGoals.find((g) => g.isExtra) : undefined;
+  const highlights = Boolean(openedTier) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.jerseyEarned);
 
   const facts: [string, string][] = [
     ['Time', formatTime(player.timeSec)],
@@ -76,7 +78,16 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
           {record.promotedToLeader && (
             <div className="rounded-md px-5 py-4 bg-good text-print">
               <div className="font-display text-title font-bold">You are now protected leader</div>
-              <div>Teammates ride for you, and your race fee is 15% higher.</div>
+              <div>
+                Teammates ride for you, and your race fee is 15% higher.
+                {extraGoal && ` New goal: ${extraGoal.title.toLowerCase()}.`}
+              </div>
+            </div>
+          )}
+          {openedTier && (
+            <div className="rounded-md px-5 py-4 bg-good text-print">
+              <div className="font-display text-title font-bold">{formatTierTeam(openedTier)} contracts are open</div>
+              <div>Your reputation is high enough to sign one next season.</div>
             </div>
           )}
           {bests.map((b) => (
@@ -128,8 +139,8 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
                   <div className="font-semibold">{o.title}</div>
                   <p className="text-meta text-mid">
                     {o.completed
-                      ? `Done. ${formatEuro(o.rewardCash)}, ${o.rewardSp} skill points, ${o.rewardRep} reputation`
-                      : `Missed. It was worth ${formatEuro(o.rewardCash)}.`}
+                      ? `Done. ${formatEuro(objectiveReward(o).cash)}, ${objectiveReward(o).sp} skill points, ${objectiveReward(o).rep} reputation`
+                      : `Missed. It was worth ${formatEuro(objectiveReward(o).cash)}.`}
                   </p>
                 </div>
               </li>
@@ -168,7 +179,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
       </div>
 
       <Panel title="Your ride">
-        <dl className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-x-6 gap-y-3">
+        <dl className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-6 gap-y-3">
           {facts.map(([k, v]) => (
             <div key={k}>
               <dt className="text-meta text-mid">{k}</dt>

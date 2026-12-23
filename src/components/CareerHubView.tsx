@@ -5,17 +5,18 @@ import { getDistanceScaleFactor } from '../data/stages';
 import { ABILITY_META } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { WORKOUT_CATALOG } from '../data/workouts';
-import { getNextTierProgress, getSeasonYear } from '../engine/career';
+import { getNextTierProgress, getSeasonYear, LEADER_TRUST } from '../engine/career';
 import { afterRestDay, afterWorkout, formatFormEffect, formEffectPct, recommendDay } from '../engine/condition';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { planStageObjectives } from '../engine/objectives';
 import { sortStandings } from '../engine/seasonGoals';
-import { formatOrdinal, formatTierLabel } from '../utils/format';
+import { raceStakes } from '../engine/stakes';
+import { formatOrdinal, formatTierLabel, formatTierTeam } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { GoalList } from './GoalList';
 import { SeasonRoad } from './SeasonRoad';
 import { SetupSteps } from './SetupSteps';
-import { Change, ConditionBar, cx, Empty, Page, Panel, ProgressLine, Tip } from './ui';
+import { Change, ConditionBar, cx, Empty, Page, Panel, ProgressLine, Stakes, Tip } from './ui';
 
 interface CareerHubViewProps {
   career: CareerState;
@@ -40,7 +41,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const event = calendar[Math.min(calendar.length - 1, career.calendarIndex)];
   const stage = useMemo(() => buildStageFromCalendarEvent(event), [event]);
   const course = useMemo(() => getCourse(stage, getDistanceScaleFactor(career.distanceScale)), [stage, career.distanceScale]);
-  const kind = RACE_KIND_TEXT[getRaceKind(stage, course.finalKmGradePct)];
+  const kind = RACE_KIND_TEXT[getRaceKind(stage, course)];
   const minutes = estimateMinutes(stage, career.distanceScale, career);
   const objectives = planStageObjectives(stage, career);
   const advice = recommendDay(career, stage);
@@ -49,6 +50,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
     advice.kind === 'rest' ? afterRestDay(career) : advice.kind === 'workout' ? afterWorkout(career, advice.workout) : undefined;
   const skillReady = ABILITY_META.some((a) => career.abilities[a.key] < 5 && career.skillPoints >= a.costs[career.abilities[a.key] - 1]);
   const progress = getNextTierProgress(career);
+  const stakes = raceStakes(career, stage);
   const firstRace = career.totals.races === 0;
 
   return (
@@ -58,7 +60,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         <Tip title="Between races you decide how to prepare" onClose={() => onSeenTip('condition')}>
           <p>
             <b className="text-hi">Freshness</b> is how rested you are. Races and hard workouts use it up, rest brings it back.{' '}
-            <b className="text-hi">Fitness</b> is your base. It grows slowly with every race and workout.
+            <b className="text-hi">Fitness</b> is your base. Workouts build it, races hold it, and each step is harder than the last.
           </p>
           <p>You have two days before each race. Train on the first if you are fresh, and rest on the last.</p>
         </Tip>
@@ -85,6 +87,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             <p className="text-lead mt-2">
               <b>{kind.label}.</b> {kind.summary}
             </p>
+            {stakes && <Stakes text={stakes} />}
             <div className="mt-auto pt-3">
               <CourseProfile stage={stage} course={course} height={128} />
             </div>
@@ -170,7 +173,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               hint={
                 career.role === 'leader'
                   ? 'You are protected leader. Below 35 you lose that place.'
-                  : 'From 75, a top-10 finish makes you protected leader. Race objectives raise it.'
+                  : `From ${LEADER_TRUST}, a top-10 finish makes you protected leader. Race objectives raise it.`
               }
             />
             {progress.nextTier && (
@@ -184,8 +187,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                 </div>
                 <p className="text-meta text-mid">
                   {progress.pct >= 100
-                    ? `${formatTierLabel(progress.nextTier)} teams are open to you next season.`
-                    : `Opens ${formatTierLabel(progress.nextTier)} contracts next season.`}
+                    ? `${formatTierTeam(progress.nextTier, true)} are open to you next season.`
+                    : `Opens ${formatTierTeam(progress.nextTier)} contracts next season.`}
                 </p>
               </div>
             )}

@@ -139,6 +139,11 @@ export const Tip: React.FC<{ title: string; onClose?: () => void; children: Reac
   </aside>
 );
 
+/** What hangs on the next race, on roadbook paper. Shown only when something does. */
+export const Stakes: React.FC<{ text: string }> = ({ text }) => (
+  <p className="mt-3 self-start border-l-[6px] border-maillot pl-3 font-semibold">{text}</p>
+);
+
 export const Page: React.FC<{ children: React.ReactNode; narrow?: boolean }> = ({ children, narrow }) => (
   <div className={cx('mx-auto px-5 sm:px-8 py-7 space-y-7', narrow ? 'max-w-[1120px]' : 'max-w-[1480px]')}>{children}</div>
 );

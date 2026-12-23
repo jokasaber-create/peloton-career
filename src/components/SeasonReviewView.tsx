@@ -4,7 +4,7 @@ import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview, goalReputation } from '../engine/careerDepth';
 import { getNextTierProgress } from '../engine/career';
 import { sortStandings } from '../engine/seasonGoals';
-import { formatOrdinal, formatTierLabel } from '../utils/format';
+import { formatOrdinal, formatTierLabel, formatTierTeam } from '../utils/format';
 import { goalRewardText } from './GoalList';
 import { SeasonRoad } from './SeasonRoad';
 import { cx, DoneMark, formatEuro, Page, Panel, TeamBadge } from './ui';
@@ -23,7 +23,6 @@ export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason
   const team = getTeamById(career.teamId);
   const progress = getNextTierProgress({ reputation: entry.reputation, seasonTier: career.seasonTier });
   const outlook = goalReputation({ seasonNumber: career.seasonNumber + 1, seasonHistory: [entry] });
-  const nextLabel = formatTierLabel(review.nextTier);
 
   const headline =
     entry.rank === 1
@@ -80,7 +79,7 @@ export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason
                   <DoneMark done={met} />
                   <div>
                     <div className="font-semibold">{goal.title}</div>
-                    <p className="text-meta text-mid">{met ? goalRewardText(goal) : 'Not met'}</p>
+                    <p className="text-meta text-mid">{met ? goalRewardText(goal) : goal.isExtra ? 'Not met. It was an extra goal.' : 'Not met'}</p>
                   </div>
                 </li>
               ))}
@@ -95,7 +94,7 @@ export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason
 
         <Panel title="What opens up">
           <div className="font-display text-lead font-bold">
-            {review.promoted ? `${nextLabel} contracts are open` : `You stay at ${nextLabel} level`}
+            {review.promoted ? `${formatTierTeam(review.nextTier)} contracts are open` : `Next season you race with ${formatTierTeam(review.nextTier, true)} again`}
           </div>
           <p className="text-mid">
             {review.promoted
@@ -103,7 +102,7 @@ export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason
                 ? 'The biggest races are on the calendar, the Tour de France among them.'
                 : 'Faster racing, better pay and stronger opponents.'
               : progress.nextTier
-              ? `You need ${Math.max(0, progress.nextReq - entry.reputation)} more reputation to reach ${formatTierLabel(progress.nextTier)}.`
+              ? `You need ${Math.max(0, progress.nextReq - entry.reputation)} more reputation for a ${formatTierTeam(progress.nextTier)} contract.`
               : 'You are already at the top level.'}
           </p>
           {outlook.text && <p className="mt-3">{outlook.text.replace('last season', 'this season')}</p>}

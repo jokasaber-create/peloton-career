@@ -1,0 +1,103 @@
+import React from 'react';
+import { CareerState, WorkoutDefinition } from '../types/game';
+import { ABILITY_META } from '../data/equipmentAndSkills';
+import { WorkoutRewards } from '../engine/career';
+import { recommendDay } from '../engine/condition';
+import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { formatTime } from '../utils/format';
+import { Change, Page, Panel, ProgressLine } from './ui';
+
+export interface WorkoutResult {
+  workout: WorkoutDefinition;
+  before: CareerState;
+  rewards: WorkoutRewards;
+  avgWatts: number;
+  compliancePct: number;
+  durationSec: number;
+}
+
+const verdict = (pct: number) =>
+  pct >= 85 ? 'You rode it as planned.' : pct >= 60 ? 'Mostly on target.' : 'Often off target. Easier efforts and harder ones both count less then.';
+
+/** After a workout: how well it was ridden, what it changed and what comes next. */
+export const WorkoutResultView: React.FC<{
+  result: WorkoutResult;
+  career: CareerState;
+  onNext: (to: 'hub' | 'briefing') => void;
+}> = ({ result, career, onNext }) => {
+  const { workout, before, rewards, compliancePct, durationSec } = result;
+  const skill = ABILITY_META.find((a) => a.key === workout.targetSkill)!;
+  const level = career.abilities[workout.targetSkill];
+  const xp = career.skillXp[workout.targetSkill];
+  const isDone = rewards.completedPct >= 99;
+  const calendar = getSeasonCalendar(career.seasonTier);
+  const event = calendar[Math.min(calendar.length - 1, career.calendarIndex)];
+  const advice = recommendDay(career, buildStageFromCalendarEvent(event));
+  const isRaceNext = career.trainingDaysLeft <= 0;
+  const next = isRaceNext ? event.name : advice.kind === 'workout' ? advice.workout.name : advice.kind === 'rest' ? 'a rest day' : event.name;
+
+  return (
+    <Page narrow>
+      <section className="paper on-paper px-6 sm:px-9 py-7 grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-x-10 gap-y-6 items-end">
+        <div>
+          <p className="font-semibold text-print-mid">{workout.name}</p>
+          <h1 className="font-display text-hero font-extrabold mt-1">
+            {isDone ? 'Workout done' : `Stopped at ${rewards.completedPct}%`}
+          </h1>
+          <p className="text-lead mt-3 max-w-[60ch]">
+            {isDone ? verdict(compliancePct) : 'You keep the share you rode. The day is used either way.'}
+          </p>
+        </div>
+        <button type="button" onClick={() => onNext(isRaceNext ? 'briefing' : 'hub')} className="btn btn-primary w-full !min-h-18 border-2 border-print">
+          {isRaceNext ? 'Race briefing' : 'Plan the next day'}
+        </button>
+      </section>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
+        <Panel title="How you rode it">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="font-semibold">In the target zone</span>
+            <span className="font-display text-title font-bold">{Math.round(compliancePct)}%</span>
+          </div>
+          <div className="my-1.5">
+            <ProgressLine pct={compliancePct} done={compliancePct >= 85} label={`${Math.round(compliancePct)}% in the target zone`} />
+          </div>
+          <p className="text-meta text-mid">
+            {formatTime((durationSec * compliancePct) / 100)} of {formatTime(durationSec)}. You averaged {Math.round(result.avgWatts)} W.
+          </p>
+        </Panel>
+
+        <Panel title="What it changed">
+          <div className="space-y-1.5">
+            <div><Change label="Fitness" from={before.fitness} to={career.fitness} /></div>
+            <div><Change label="Freshness" from={before.freshness} to={career.freshness} /></div>
+            <div><Change label="Skill points" from={before.skillPoints} to={career.skillPoints} /></div>
+          </div>
+        </Panel>
+
+        <Panel title={`${skill.shortName} skill`}>
+          {rewards.leveledUp ? (
+            <p className="text-good font-semibold">Free level earned. You are now at level {level} of 5.</p>
+          ) : level >= 5 ? (
+            <p className="text-mid">Already at the highest level.</p>
+          ) : (
+            <>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold">Towards a free level</span>
+                <span>{xp} of 100</span>
+              </div>
+              <div className="my-1.5">
+                <ProgressLine pct={xp} label={`${xp} of 100 towards a free level`} />
+              </div>
+              <p className="text-meta text-mid">This workout added {rewards.skillXp}.</p>
+            </>
+          )}
+        </Panel>
+      </div>
+
+      <p className="text-lead">
+        <b>Next: {next}.</b> <span className="text-mid">{advice.reason}</span>
+      </p>
+    </Page>
+  );
+};

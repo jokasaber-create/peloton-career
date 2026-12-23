@@ -11,11 +11,11 @@ import {
 import { getTeamById } from '../data/teamsAndRiders';
 import { getSeasonCalendar } from '../data/seasonCalendar';
 import { getStageById } from '../data/stages';
-import { formatTierLabel } from '../utils/format';
+import { formatTierTeam } from '../utils/format';
 import { getNextSeasonTier } from './career';
 import { addNews, raceNews } from './news';
 import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
-import { updateRival } from './rival';
+import { rivalForSeason, updateRival } from './rival';
 import { generateSeasonGoals, getSeasonRank, isGoalMet } from './seasonGoals';
 
 export function withAchievements(career: CareerState): { career: CareerState; ids: string[] } {
@@ -79,6 +79,7 @@ export interface SeasonReview {
 export function buildSeasonReview(career: CareerState): SeasonReview {
   const goals = career.seasonGoals.map((goal) => ({ goal, met: isGoalMet(goal, career) }));
   const met = goals.filter((g) => g.met);
+  const judged = goals.filter((g) => g.met || !g.goal.isExtra);
   const sum = (f: (g: SeasonGoal) => number) => met.reduce((s, g) => s + f(g.goal), 0);
   const rewardRep = sum((g) => g.rewardRep);
   const results = Object.values(career.calendarResults);
@@ -98,7 +99,7 @@ export function buildSeasonReview(career: CareerState): SeasonReview {
       podiums: results.filter((r) => r.position <= 3).length,
       top10s: results.filter((r) => r.position <= 10).length,
       goalsMet: met.length,
-      goalsTotal: goals.length,
+      goalsTotal: judged.length,
       reputation,
       reputationGained: Math.max(0, reputation - career.seasonStartReputation),
     },
@@ -106,7 +107,7 @@ export function buildSeasonReview(career: CareerState): SeasonReview {
     rewardSp: sum((g) => g.rewardSp),
     rewardCash: sum((g) => g.rewardCash),
     rewardRep,
-    trustDelta: goals.length > 0 ? Math.round((met.length / goals.length - 0.5) * 20) : 0,
+    trustDelta: judged.length > 0 ? Math.round((met.length / judged.length - 0.5) * 20) : 0,
     nextTier,
     promoted: nextTier !== career.seasonTier,
   };
@@ -129,7 +130,7 @@ export function closeSeason(career: CareerState): { career: CareerState; review:
     {
       kind: 'team',
       headline: `${entry.year} season closed: ${entry.goalsTotal > 0 ? `${entry.goalsMet} of ${entry.goalsTotal} team goals met` : `${entry.races} races finished`}`,
-      body: review.promoted ? `You can sign with a ${formatTierLabel(review.nextTier).replace('UCI ', '')} team for ${entry.year + 1}.` : undefined,
+      body: review.promoted ? `You can sign with a ${formatTierTeam(review.nextTier)} for ${entry.year + 1}.` : undefined,
     },
   ]);
   return { career: withAchievements(news).career, review };
@@ -206,6 +207,8 @@ export function migrateCareerDepth(career: CareerState, saved: Partial<CareerSta
   if (!Array.isArray(saved.seasonGoals) && next.contract && !next.seasonCompleted) {
     next.seasonGoals = newSeasonGoals(next);
   }
+  // A rider from another level of racing is no rival any more
+  next.rival = next.contract ? rivalForSeason(next) : next.rival;
   // Milestones reached before they were counted are marked quietly, without news
   return unlockAchievements(next).career;
 }
