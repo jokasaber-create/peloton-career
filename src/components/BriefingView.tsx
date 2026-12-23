@@ -18,7 +18,7 @@ import { getDistanceScaleFactor } from '../data/stages';
 import { getRiderById, getTeamById } from '../data/teamsAndRiders';
 import { buildStartList } from '../engine/pelotonAI';
 import { CourseSpline } from '../engine/CourseSpline';
-import { generateStageObjectives } from '../engine/objectives';
+import { planStageObjectives } from '../engine/objectives';
 import { computeEquipmentStats } from '../engine/physiology';
 import { ElevationProfile } from './ElevationProfile';
 import { formatRole, formatTierLabel } from '../utils/format';
@@ -45,7 +45,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
   const preview = useMemo(() => {
     const spline = new CourseSpline(stage, scaleFactor);
     const list = buildStartList({ stage, career, spline });
-    const objs = generateStageObjectives(stage, career.role, career.teamId, list);
+    const objs = planStageObjectives(stage, career);
     return { list, objs };
   }, [stage, career.teamId, career.role, career.calibration.ftp, scaleFactor]);
 
@@ -54,7 +54,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     stage.format !== 'tt' && (stage.biome === 'alpine' || stage.biome === 'hills') ? 'climbing' : 'aero';
   const favorites = stage.featuredRivals
     .map((id) => getRiderById(id))
-    .filter((r): r is NonNullable<typeof r> => Boolean(r));
+    .filter((r): r is NonNullable<typeof r> => preview.list.some((s) => s.id === r?.id));
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">

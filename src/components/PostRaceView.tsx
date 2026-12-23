@@ -51,6 +51,10 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
 }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
 
+  // Whole-second times and gaps that add up in the table
+  const winnerSec = Math.round(results[0].timeSec);
+  const gapTo = (r: RaceResultEntry) => formatGap(Math.round(r.timeSec) - winnerSec);
+
   const tourStandings = career.miniTour
     ? Object.values(career.miniTour.standings).sort((a, b) => a.gcTimeSec - b.gcTimeSec)
     : [];
@@ -68,7 +72,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
           </h1>
           <div className="text-sm text-slate-300 tabular-nums">
             Time <span className="font-mono text-white font-semibold">{formatTime(player.timeSec)}</span> · Gap{' '}
-            <span className="font-mono text-yellow-400 font-semibold">{formatGap(player.gapSec)}</span> · Avg{' '}
+            <span className="font-mono text-yellow-400 font-semibold">{gapTo(player)}</span> · Avg{' '}
             <span className="font-mono text-emerald-400 font-semibold">
               {(player.avgWatts / Math.max(1, career.calibration.weightKg)).toFixed(2)} W/kg
             </span>
@@ -271,7 +275,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
                     <td className="py-2 px-3">{r.name} {r.isPlayer && <span className="text-[10px] text-yellow-400 ml-1">(YOU)</span>}</td>
                     <td className="py-2 px-3 font-mono text-slate-400">{r.teamCode}</td>
                     <td className="py-2 px-3 text-right font-mono">{formatTime(r.timeSec)}</td>
-                    <td className="py-2 px-4 text-right font-mono text-slate-400">{formatGap(r.gapSec)}</td>
+                    <td className="py-2 px-4 text-right font-mono text-slate-400">{gapTo(r)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -297,7 +301,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
                       {s.name}
                     </span>
                     <span className="font-mono">
-                      {idx === 0 ? formatTime(s.gcTimeSec) : formatGap(s.gcTimeSec - tourStandings[0].gcTimeSec)}
+                      {idx === 0 ? formatTime(s.gcTimeSec) : formatGap(Math.round(s.gcTimeSec) - Math.round(tourStandings[0].gcTimeSec))}
                     </span>
                   </div>
                 ))}

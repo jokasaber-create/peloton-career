@@ -30,8 +30,11 @@ import {
 import { getDistanceScaleFactor } from '../data/stages';
 import { CourseSpline } from '../engine/CourseSpline';
 import { buildStartList, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
+import { computeWorkoutRewards, getWorkoutPlannedSec } from '../engine/career';
+import { GapClock } from '../engine/gapClock';
 import { GapTrend } from '../engine/gapTrend';
-import { evaluateObjectives, generateStageObjectives } from '../engine/objectives';
+import { evaluateObjectives, planStageObjectives } from '../engine/objectives';
+import { buildRaceResults } from '../engine/raceResults';
 import {
   buildCalibration,
   computeAbilityMultipliers,
@@ -157,6 +160,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       idx: number;
       count: number;
       compliancePct: number;
+      rewardText: string;
       inZone: boolean;
       progressPct: number;
     };
@@ -221,9 +225,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
         ? riders
         : riders.filter((r, i) => r.isPlayer || i <= 4);
 
+    // Workout and calibration loop the road and show no gaps, so only races keep passage times
+    const gapClock = mode === 'race' ? new GapClock(activeRiders, spline.totalLengthM) : undefined;
+
     let objectives: CoachObjective[] =
       mode === 'race'
-        ? generateStageObjectives(stage, career.role, career.teamId, activeRiders)
+        ? planStageObjectives(stage, career)
         : [];
 
     const abilitiesMult = computeAbilityMultipliers(career.abilities);
@@ -239,7 +246,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const initPelSpeed = Math.max(5, initPelAnchor?.speedMs ?? 10);
     const initMaxBreakDist = initBreakRiders.reduce((m, r) => Math.max(m, r.distanceM), 0);
     const initBreakGapSec =
-      initBreakRiders.length > 0 ? Math.max(0, (initMaxBreakDist - initPelDist) / initPelSpeed) : 0;
+      initBreakRiders.length > 0 && gapClock ? gapClock.lead.secondsSincePassage(initPelDist, 0) : 0;
 
     let breakawayFormed = initBreakRiders.length > 0;
     let minBreakGapAfterFormed = breakawayFormed ? initBreakGapSec : 999;
@@ -258,6 +265,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       pelotonPaceLabel: 'Steady',
       activeAttackerName: undefined,
       playerToBreakM: null,
+      playerToBreakSec: null,
     };
     const gapTrend = new GapTrend();
     let wasBridging = false;
@@ -390,24 +398,15 @@ export const RaceView: React.FC<RaceViewProps> = ({
     window.addEventListener('blur', onBlur);
 
     const handleCompleteRace = () => {
-      if (ended) return;
+      if (ended || !gapClock) return;
       ended = true;
-      const ranked = [...activeRiders].sort((a, b) => a.position - b.position);
-      const results: RaceResultEntry[] = ranked.map((r) => ({
-        riderId: r.id,
-        name: r.name,
-        teamId: r.teamId,
-        teamCode: r.teamCode,
-        nationality: r.isPlayer ? career.nationality : 'PRO',
-        position: r.position,
-        timeSec: r.finished ? r.finishTimeSec : elapsedSec + r.gapToLeaderSec,
-        gapSec: r.gapToLeaderSec,
-        avgWatts: r.isPlayer ? Math.round(wattSum / Math.max(1, wattSamples)) : r.powerW,
-        sprintPoints: r.sprintPoints,
-        komPoints: r.komPoints,
-        isPlayer: r.isPlayer,
-        isTeammate: r.isTeammate,
-      }));
+      const results = buildRaceResults({
+        riders: activeRiders,
+        gapClock,
+        elapsedSec,
+        playerNationality: career.nationality,
+        playerAvgWatts: Math.round(wattSum / Math.max(1, wattSamples)),
+      });
       const playerObj = activeRiders.find((x) => x.isPlayer)!;
       const finalObj = evaluateObjectives(
         objectives,
@@ -427,12 +426,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
       onFinishRace(results, finalObj, maxPlayerWatts, rideSummary);
     };
 
+    const workoutPlannedSec = workout ? getWorkoutPlannedSec(workout) : 0;
+    const getCompliancePct = () => (wattSamples > 0 ? Math.round((inZoneSamples / wattSamples) * 100) : 100);
+
     const handleCompleteWorkout = () => {
       if (ended) return;
       ended = true;
       const avg = wattSamples > 0 ? wattSum / wattSamples : career.calibration.ftp * 0.7;
-      const comp = wattSamples > 0 ? (inZoneSamples / wattSamples) * 100 : 85;
-      onFinishWorkout(avg, Math.min(100, Math.round(comp)), elapsedSec);
+      onFinishWorkout(avg, getCompliancePct(), elapsedSec);
     };
 
     const handleCompleteCalibration = () => {
@@ -505,8 +506,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 audio.playBeep(820, 0.14, 0.18);
                 showToast(`${iv.label} — Target ${targetErgWatts} W`);
               }
-              const totalWoDur = workout.intervals.reduce((a, b) => a + b.durationSec, 0);
-              if (elapsedSec >= totalWoDur) {
+              if (elapsedSec >= workoutPlannedSec) {
                 handleCompleteWorkout();
                 break;
               }
@@ -598,6 +598,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               linesCrossed,
               lineCrossCounts,
               outMetrics: stepMetrics,
+              gapClock,
               onLineCrossed: (_id, label, type, rider, rank) => {
                 if (rider.isPlayer) {
                   if (type === 'kom') {
@@ -842,7 +843,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
             const iv = workout.intervals[idx];
             const tw = Math.round(career.calibration.ftp * iv.targetFtpPct);
-            const totalDur = workout.intervals.reduce((a, b) => a + b.durationSec, 0);
+            const compliancePct = getCompliancePct();
+            const rewards = computeWorkoutRewards(career, workout, compliancePct, elapsedSec);
             woInfo = {
               label: iv.label,
               cue: iv.cue,
@@ -851,9 +853,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
               targetCadence: iv.targetCadence,
               idx,
               count: workout.intervals.length,
-              compliancePct: wattSamples > 0 ? Math.round((inZoneSamples / wattSamples) * 100) : 100,
+              compliancePct,
+              rewardText: `+${rewards.skillXp} XP · +${rewards.skillPoints} SP · +${rewards.fitnessDelta} Fit · ${
+                rewards.freshnessDelta > 0 ? '+' : ''
+              }${rewards.freshnessDelta}% Fresh`,
               inZone: Math.abs(player.powerW - tw) <= Math.max(25, tw * 0.12),
-              progressPct: Math.min(100, (elapsedSec / totalDur) * 100),
+              progressPct: Math.min(100, (elapsedSec / workoutPlannedSec) * 100),
             };
           }
 
@@ -902,7 +907,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             gapTrend.sample(
               elapsedSec,
               isBridging ? player.distanceM : stepMetrics.pelotonDist,
-              isBridging ? playerToBreakM / stepMetrics.pelotonSpeedMs : stepMetrics.breakawayGapSec
+              isBridging ? stepMetrics.playerToBreakSec ?? 0 : stepMetrics.breakawayGapSec
             );
           }
 
@@ -1283,13 +1288,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
           <div className="mt-2 h-1.5 rounded-full bg-slate-800 overflow-hidden">
             <div className="h-full bg-emerald-400 transition-all" style={{ width: `${hud.woInfo.progressPct}%` }} />
           </div>
-          <div className="mt-2 flex items-center justify-between text-[11px]">
-            <span className="text-slate-400 font-mono">Compliance: {hud.woInfo.compliancePct}%</span>
+          <div className="mt-2 flex items-center justify-between gap-3 text-[11px]">
+            <span className="text-slate-400 font-mono whitespace-nowrap">Compliance: {hud.woInfo.compliancePct}%</span>
             <button
               onClick={() => finishWorkoutNowRef.current?.()}
-              className="text-emerald-300 hover:underline font-semibold"
+              className="text-emerald-300 hover:underline font-semibold text-right"
             >
-              Finish & Save Workout
+              Finish now ·{' '}
+              <span className="font-mono tabular-nums">{hud.woInfo.rewardText}</span>
             </button>
           </div>
         </div>

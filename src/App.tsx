@@ -20,6 +20,7 @@ import {
   applyRaceCompletion,
   applyRestDay,
   applyWorkoutCompletion,
+  computeWorkoutRewards,
   createInitialCareer,
   purchaseEquipment,
   startMiniTour,
@@ -65,10 +66,6 @@ export function App() {
   };
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-  }, [view]);
-
-  useEffect(() => {
     bleTrainer.setListener(() => {
       setBleName(bleTrainer.connectedTrainerName);
     });
@@ -80,6 +77,19 @@ export function App() {
       }
     });
   }, []);
+
+  // A new season starts unsigned: no calendar, training or racing until a contract is in place
+  const needsContract = !career.contract;
+  const shownView: ScreenView = needsContract && (view === 'hub' || view === 'briefing') ? 'contracts' : view;
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [shownView]);
+
+  const handleNavigate = (next: ScreenView) => {
+    if (needsContract && next === 'hub') notify('Sign a contract to open the season calendar.');
+    setView(next);
+  };
 
   const updateCareer = (next: CareerState) => {
     setCareer(next);
@@ -189,18 +199,18 @@ export function App() {
       setView('hub');
       return;
     }
-    const { career: next, leveledUp } = applyWorkoutCompletion(
+    const { completedPct, skillXp, skillPoints, leveledUp } = computeWorkoutRewards(
       career,
       activeWorkout,
-      avgWatts,
       compliancePct,
       durationSec
     );
+    const { career: next } = applyWorkoutCompletion(career, activeWorkout, avgWatts, compliancePct, durationSec);
     updateCareer(next);
     notify(
-      leveledUp
-        ? `Workout complete (${compliancePct}%) — LEVEL UP!`
-        : `Workout complete (${compliancePct}%) — +Skill XP saved.`
+      `${completedPct >= 100 ? 'Workout complete' : `Workout stopped at ${completedPct}%`} — +${skillXp} XP · +${skillPoints} SP${
+        leveledUp ? ' · LEVEL UP!' : ''
+      }`
     );
     setView('hub');
   };
@@ -251,9 +261,9 @@ export function App() {
       {view !== 'race' && (
         <HeaderBar
           career={career}
-          activeView={view}
+          activeView={shownView}
           bleConnectedName={bleName}
-          onNavigate={(v) => setView(v)}
+          onNavigate={handleNavigate}
           onOpenTrainer={() => setTrainerModalOpen(true)}
           onExportSave={handleExportSave}
           onImportSave={handleImportSave}
@@ -261,7 +271,7 @@ export function App() {
       )}
 
       <main className="flex-1">
-        {view === 'hub' && (
+        {shownView === 'hub' && (
           <CareerHubView
             career={career}
             onSelectStage={(s) => {
@@ -283,11 +293,11 @@ export function App() {
           />
         )}
 
-        {view === 'contracts' && (
+        {shownView === 'contracts' && (
           <ContractView career={career} onSignContract={handleSignContract} />
         )}
 
-        {view === 'briefing' && (
+        {shownView === 'briefing' && (
           <BriefingView
             stage={selectedStage}
             career={career}

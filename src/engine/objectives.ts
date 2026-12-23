@@ -1,5 +1,29 @@
-import { CoachObjective, LiveRiderSimState, RiderRole, StageDefinition, TeamTier } from '../types/game';
+import { CareerState, CoachObjective, LiveRiderSimState, RiderRole, StageDefinition, TeamTier } from '../types/game';
 import { getRiderById } from '../data/teamsAndRiders';
+import { selectStartListEntries } from './pelotonAI';
+
+type ObjectiveRival = Pick<
+  LiveRiderSimState,
+  'id' | 'name' | 'teamId' | 'teamCode' | 'isPlayer' | 'isTeammate' | 'isStar' | 'ratings'
+>;
+
+/** The objectives the rider will race for. Every screen that shows them must get them from here. */
+export function planStageObjectives(
+  stage: StageDefinition,
+  career: Pick<CareerState, 'role' | 'teamId'>
+): CoachObjective[] {
+  const rivals = selectStartListEntries(stage, career.teamId).map(({ team, rider, isTeammate }) => ({
+    id: rider.id,
+    name: rider.name,
+    teamId: team.id,
+    teamCode: team.code,
+    isPlayer: false,
+    isTeammate,
+    isStar: Boolean(rider.isStar),
+    ratings: rider.ratings,
+  }));
+  return generateStageObjectives(stage, career.role, career.teamId, rivals);
+}
 
 function tierScaleRewards(tier: TeamTier): number {
   if (tier === 'worldtour') return 2.4;
@@ -11,7 +35,7 @@ export function generateStageObjectives(
   stage: StageDefinition,
   role: RiderRole,
   playerTeamId: string | null,
-  availableRivals: LiveRiderSimState[]
+  availableRivals: ObjectiveRival[]
 ): CoachObjective[] {
   const mult = tierScaleRewards(stage.tier);
   const objectives: CoachObjective[] = [];
@@ -32,9 +56,10 @@ export function generateStageObjectives(
       completed: false,
       currentDisplay: `Target Top ${targetTop}`,
     });
-    const rival =
-      availableRivals.find((r) => !r.isPlayer && r.teamId !== playerTeamId && r.isStar) ??
-      availableRivals.find((r) => !r.isPlayer && r.teamId !== playerTeamId);
+    // Strongest featured time trialist on the start list
+    const opponents = availableRivals.filter((r) => !r.isPlayer && r.teamId !== playerTeamId);
+    const featured = opponents.filter((r) => stage.featuredRivals.includes(r.id));
+    const rival = [...(featured.length > 0 ? featured : opponents)].sort((a, b) => b.ratings.tt - a.ratings.tt)[0];
     if (rival) {
       objectives.push({
         id: `obj-bonus-${stage.id}`,
@@ -181,10 +206,15 @@ export function evaluateObjectives(
     } else if (obj.type === 'beat_rival') {
       const rival = allRiders.find((r) => r.id === obj.rivalId);
       if (rival) {
-        const ahead = player.distanceM >= rival.distanceM;
+        // Everyone who has finished sits at the same distance, so go by the classification from there
+        const ahead = rival.finished ? player.position < rival.position : player.distanceM >= rival.distanceM;
         next.progress = ahead ? 1 : Math.max(0, 1 - (rival.distanceM - player.distanceM) / 400);
         next.completed = finished && player.position < rival.position;
-        next.currentDisplay = ahead ? 'Ahead' : `${Math.round(rival.distanceM - player.distanceM)}m behind`;
+        next.currentDisplay = ahead
+          ? 'Ahead'
+          : finished
+          ? 'Beaten'
+          : `${Math.round(rival.distanceM - player.distanceM)}m behind`;
       }
     } else if (obj.type === 'kom_top') {
       if (komBestRank !== null) {

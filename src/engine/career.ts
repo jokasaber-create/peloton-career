@@ -10,6 +10,7 @@ import {
   RiderCalibration,
   RiderRole,
   StageDefinition,
+  Team,
   TeamTier,
   WorkoutDefinition,
   WorkoutLogRecord,
@@ -25,6 +26,8 @@ export const TIER_THRESHOLDS: Record<TeamTier, number> = {
   proteam: 140,
   worldtour: 380,
 };
+
+const TIER_ORDER: TeamTier[] = ['continental', 'proteam', 'worldtour'];
 
 export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DEN'): CareerState {
   const starterLoadout: EquippedLoadout = {
@@ -99,19 +102,43 @@ export function getUnlockedTier(reputation: number): TeamTier {
   return 'continental';
 }
 
+/** Tier the rider can race next season: reputation decides, but only one step up at a time. */
+export function getNextSeasonTier(career: Pick<CareerState, 'reputation' | 'seasonTier'>): TeamTier {
+  const current = TIER_ORDER.indexOf(career.seasonTier);
+  const unlocked = TIER_ORDER.indexOf(getUnlockedTier(career.reputation));
+  return TIER_ORDER[Math.max(current, Math.min(unlocked, current + 1))];
+}
+
+/** Calendar year of a season. Season 1 is 2026. */
+export function getSeasonYear(seasonNumber: number): number {
+  return 2025 + seasonNumber;
+}
+
+/**
+ * Offers for an unsigned rider, highest tier first. `seasonTier` is the ceiling until a contract is signed.
+ */
 export function generateContractOffers(career: CareerState): ContractOffer[] {
   const offers: ContractOffer[] = [];
-  const tiers: TeamTier[] = ['continental'];
-  if (career.reputation >= 120) tiers.push('proteam');
-  if (career.reputation >= 340) tiers.push('worldtour');
+  const tiers = TIER_ORDER.slice(0, TIER_ORDER.indexOf(career.seasonTier) + 1).reverse();
 
   for (const tier of tiers) {
     const teams = getTeamsByTier(tier);
-    // Offer a diverse mix of Danish, Norwegian, German, Dutch, Belgian, and French Continental teams
+    const isOpen = (t: Team) => career.reputation >= t.minReputation;
+    // Continental: a diverse mix of Danish, Norwegian, German, Dutch, Belgian, and French teams.
+    // Above that: the most prestigious teams that want the rider, then the nearest ones out of reach.
     const pickIds =
       tier === 'continental'
         ? ['coloquick', 'coop-repsol', 'rembe-radnet', 'groupama-conti', 'visma-dev', 'bhs-bornholm']
-        : teams.slice(0, 4).map((t) => t.id);
+        : [
+            ...teams.filter(isOpen).sort((a, b) => b.minReputation - a.minReputation),
+            ...teams.filter((t) => !isOpen(t)).sort((a, b) => a.minReputation - b.minReputation),
+          ]
+            .slice(0, 4)
+            .map((t) => t.id);
+    // The current team can always be renewed
+    if (career.teamId && !pickIds.includes(career.teamId) && teams.some((t) => t.id === career.teamId)) {
+      pickIds.push(career.teamId);
+    }
 
     for (const id of pickIds) {
       const team = teams.find((t) => t.id === id) ?? getTeamById(id);
@@ -215,7 +242,9 @@ export function negotiateContractOffer(
   };
 }
 
+/** Signs for the season. A signed contract is binding until the next season starts. */
 export function applyContract(career: CareerState, offer: ContractOffer): CareerState {
+  if (career.contract) return career;
   const isFreshSeason =
     (career.calendarIndex ?? 0) === 0 &&
     Object.keys(career.calendarResults ?? {}).length === 0;
@@ -226,6 +255,39 @@ export function applyContract(career: CareerState, offer: ContractOffer): Career
     contract: offer,
     seasonTier: isFreshSeason ? getTeamById(offer.teamId).tier : career.seasonTier,
   };
+}
+
+/**
+ * Repairs the contract of a loaded save. A season under way always has one (older saves may lack it),
+ * and a contract from an earlier season has run out if the new season has not been raced yet.
+ */
+export function normalizeSeasonContract(career: CareerState): CareerState {
+  const seasonUnderWay =
+    career.calendarIndex > 0 || Object.keys(career.calendarResults).length > 0 || career.seasonCompleted;
+  const contract = career.contract?.teamId ? career.contract : null;
+
+  if (seasonUnderWay) {
+    if (contract) return career;
+    const team = getTeamById(career.teamId);
+    return {
+      ...career,
+      teamId: team.id,
+      contract: {
+        id: `offer-${team.id}-s${career.seasonNumber}`,
+        teamId: team.id,
+        role: career.role,
+        winBonusPct: 15,
+        salaryPerRace: team.baseSalary,
+        racesPerSeason: 5,
+        minReputation: team.minReputation,
+        summary: `${team.shortName} (${team.country}) season contract.`,
+        negotiated: false,
+      },
+    };
+  }
+
+  const signedSeason = Number(contract?.id?.match(/-s(\d+)$/)?.[1] ?? career.seasonNumber);
+  return { ...career, contract: signedSeason < career.seasonNumber ? null : contract };
 }
 
 export function applyCalibration(career: CareerState, cal: RiderCalibration): CareerState {
@@ -294,6 +356,43 @@ export function applyRestDay(career: CareerState): CareerState {
   };
 }
 
+/** Length of the workout as ridden, i.e. the sum of its blocks. */
+export function getWorkoutPlannedSec(workout: WorkoutDefinition): number {
+  return workout.intervals.reduce((sum, iv) => sum + iv.durationSec, 0);
+}
+
+export interface WorkoutRewards {
+  completedPct: number;
+  skillXp: number;
+  skillPoints: number;
+  fitnessDelta: number;
+  freshnessDelta: number;
+  leveledUp: boolean;
+}
+
+/** What the rider banks if the workout stops after `durationSec`. Everything scales with the share ridden. */
+export function computeWorkoutRewards(
+  career: CareerState,
+  workout: WorkoutDefinition,
+  compliancePct: number,
+  durationSec: number
+): WorkoutRewards {
+  const share = Math.max(0, Math.min(1, durationSec / Math.max(1, getWorkoutPlannedSec(workout))));
+  const fitness = career.fitness ?? 62;
+  const skillXp = Math.round(Math.max(8, workout.skillXp * Math.max(0.4, compliancePct / 100)) * share);
+  const leveledUp =
+    career.skillXp[workout.targetSkill] + skillXp >= 100 && career.abilities[workout.targetSkill] < 5;
+  return {
+    completedPct: Math.floor(share * 100),
+    skillXp,
+    skillPoints: Math.round(Math.max(2, (compliancePct / 100) * 6) * share) + (leveledUp ? 4 : 0),
+    fitnessDelta: Math.min(100, fitness + Math.round((workout.category === 'recovery' ? 2 : 5) * share)) - fitness,
+    freshnessDelta:
+      Math.max(25, Math.min(100, career.freshness + Math.round(workout.freshnessDelta * share))) - career.freshness,
+    leveledUp,
+  };
+}
+
 export function applyWorkoutCompletion(
   career: CareerState,
   workout: WorkoutDefinition,
@@ -320,22 +419,10 @@ export function applyWorkoutCompletion(
     };
   }
 
-  const earnedXp = Math.max(8, Math.round(workout.skillXp * Math.max(0.4, compliancePct / 100)));
-  const currentXp = career.skillXp[workout.targetSkill] + earnedXp;
-  let nextLevel = career.abilities[workout.targetSkill];
-  let remXp = currentXp;
-  let leveledUp = false;
-  let bonusSp = Math.max(2, Math.round((compliancePct / 100) * 6));
-
-  if (remXp >= 100 && nextLevel < 5) {
-    remXp -= 100;
-    nextLevel += 1;
-    leveledUp = true;
-    bonusSp += 4;
-  }
-
-  const fitnessGain = workout.category === 'recovery' ? 2 : 5;
-  const nextFitness = Math.min(100, (career.fitness ?? 62) + fitnessGain);
+  const rewards = computeWorkoutRewards(career, workout, compliancePct, durationSec);
+  const { leveledUp } = rewards;
+  const nextLevel = career.abilities[workout.targetSkill] + (leveledUp ? 1 : 0);
+  const remXp = career.skillXp[workout.targetSkill] + rewards.skillXp - (leveledUp ? 100 : 0);
 
   const log: WorkoutLogRecord = {
     id: `wo-${Date.now()}`,
@@ -345,8 +432,8 @@ export function applyWorkoutCompletion(
     targetSkill: workout.targetSkill,
     avgWatts: Math.round(avgWatts),
     compliancePct: Math.round(compliancePct),
-    skillXpGained: earnedXp,
-    freshnessDelta: workout.freshnessDelta,
+    skillXpGained: rewards.skillXp,
+    freshnessDelta: rewards.freshnessDelta,
     durationSec: Math.round(durationSec),
   };
 
@@ -357,9 +444,9 @@ export function applyWorkoutCompletion(
       ...career,
       seasonDay: career.seasonDay + 1,
       trainingDaysLeft: Math.max(0, (career.trainingDaysLeft ?? 0) - 1),
-      freshness: Math.max(25, Math.min(100, career.freshness + workout.freshnessDelta)),
-      fitness: nextFitness,
-      skillPoints: career.skillPoints + bonusSp,
+      freshness: career.freshness + rewards.freshnessDelta,
+      fitness: (career.fitness ?? 62) + rewards.fitnessDelta,
+      skillPoints: career.skillPoints + rewards.skillPoints,
       abilities: { ...career.abilities, [workout.targetSkill]: nextLevel },
       skillXp: { ...career.skillXp, [workout.targetSkill]: remXp },
       workoutLogs: [log, ...career.workoutLogs].slice(0, 40),
@@ -639,11 +726,11 @@ export function applyRaceCompletion(
 }
 
 export function startNextSeason(career: CareerState): CareerState {
-  const nextTier = getUnlockedTier(career.reputation);
   return {
     ...career,
     seasonNumber: career.seasonNumber + 1,
-    seasonTier: nextTier,
+    seasonTier: getNextSeasonTier(career),
+    contract: null, // last season's deal has run out, so a new one must be signed
     calendarIndex: 0,
     trainingDaysLeft: 2,
     calendarResults: {},
@@ -656,22 +743,12 @@ export function startNextSeason(career: CareerState): CareerState {
   };
 }
 
-export function getNextTierProgress(reputation: number): {
-  currentTier: TeamTier;
-  nextTier: TeamTier | null;
-  currentReq: number;
-  nextReq: number;
-  pct: number;
-} {
-  if (reputation >= TIER_THRESHOLDS.worldtour) {
-    return { currentTier: 'worldtour', nextTier: null, currentReq: TIER_THRESHOLDS.worldtour, nextReq: TIER_THRESHOLDS.worldtour, pct: 100 };
-  }
-  if (reputation >= TIER_THRESHOLDS.proteam) {
-    const pct = Math.round(
-      ((reputation - TIER_THRESHOLDS.proteam) / (TIER_THRESHOLDS.worldtour - TIER_THRESHOLDS.proteam)) * 100
-    );
-    return { currentTier: 'proteam', nextTier: 'worldtour', currentReq: TIER_THRESHOLDS.proteam, nextReq: TIER_THRESHOLDS.worldtour, pct };
-  }
-  const pct = Math.round((reputation / TIER_THRESHOLDS.proteam) * 100);
-  return { currentTier: 'continental', nextTier: 'proteam', currentReq: 0, nextReq: TIER_THRESHOLDS.proteam, pct };
+/** Reputation progress towards the tier above the one the rider races in now. */
+export function getNextTierProgress(
+  career: Pick<CareerState, 'reputation' | 'seasonTier'>
+): { nextTier: TeamTier | null; nextReq: number; pct: number } {
+  const nextTier = TIER_ORDER[TIER_ORDER.indexOf(career.seasonTier) + 1] ?? null;
+  if (!nextTier) return { nextTier, nextReq: TIER_THRESHOLDS.worldtour, pct: 100 };
+  const nextReq = TIER_THRESHOLDS[nextTier];
+  return { nextTier, nextReq, pct: Math.min(100, Math.round((career.reputation / nextReq) * 100)) };
 }

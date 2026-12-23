@@ -1,5 +1,5 @@
 import { CareerState } from '../types/game';
-import { createInitialCareer } from '../engine/career';
+import { createInitialCareer, normalizeSeasonContract } from '../engine/career';
 
 const STORAGE_KEY = 'peloton-career-save-v1';
 const DB_NAME = 'peloton_career_idb';
@@ -35,7 +35,7 @@ function openDb(): Promise<IDBDatabase | null> {
 
 function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
   const base = createInitialCareer(partial.riderName, partial.nationality);
-  return {
+  return normalizeSeasonContract({
     ...base,
     ...partial,
     seasonTier: partial.seasonTier ?? 'continental',
@@ -56,7 +56,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     ownedEquipment: Array.isArray(partial.ownedEquipment) ? partial.ownedEquipment : base.ownedEquipment,
     history: Array.isArray(partial.history) ? partial.history : [],
     workoutLogs: Array.isArray(partial.workoutLogs) ? partial.workoutLogs : [],
-  };
+  });
 }
 
 class LocalCareerStorage implements CareerStorageAdapter {

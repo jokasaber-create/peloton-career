@@ -21,7 +21,14 @@ import { CareerState, StageDefinition, WorkoutDefinition } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { WORKOUT_CATALOG } from '../data/workouts';
 import { getRiderById, getTeamById } from '../data/teamsAndRiders';
-import { getNextTierProgress, TIER_THRESHOLDS } from '../engine/career';
+import {
+  getNextSeasonTier,
+  getNextTierProgress,
+  getSeasonYear,
+  TIER_THRESHOLDS,
+} from '../engine/career';
+import { planStageObjectives } from '../engine/objectives';
+import { selectStartListEntries } from '../engine/pelotonAI';
 import { getDistanceScaleFactor } from '../data/stages';
 import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
 import { ElevationProfile } from './ElevationProfile';
@@ -45,7 +52,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   onNavigate,
 }) => {
   const team = getTeamById(career.teamId);
-  const progress = getNextTierProgress(career.reputation);
+  const progress = getNextTierProgress(career);
   const scaleFactor = getDistanceScaleFactor(career.distanceScale);
   const seasonTier = career.seasonTier ?? 'continental';
   const calendar = getSeasonCalendar(seasonTier);
@@ -53,7 +60,10 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const activeEvent = calendar[activeIdx];
   const activeStage = buildStageFromCalendarEvent(activeEvent);
   const nextTierUnlocked = career.reputation >= TIER_THRESHOLDS.proteam;
-  const wtUnlocked = career.reputation >= TIER_THRESHOLDS.worldtour;
+  const wtReached = career.reputation >= TIER_THRESHOLDS.worldtour;
+  const wtUnlocked = wtReached && seasonTier !== 'continental';
+  const upcomingTier = getNextSeasonTier(career);
+  const objectivesFor = (s: StageDefinition) => planStageObjectives(s, career).map((o) => o.title).join(' · ');
   const fitness = Math.round(career.fitness ?? 62);
   const freshness = Math.round(career.freshness);
   const form = Math.round(freshness * 0.6 + fitness * 0.4);
@@ -99,7 +109,9 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
       c === '#38bdf8'
     );
   };
+  const starters = new Set(selectStartListEntries(activeStage, career.teamId).map((e) => e.rider.id));
   const rivalsToWatch = activeEvent.featuredRivals
+    .filter((id) => starters.has(id))
     .map((id) => getRiderById(id))
     .filter((r): r is NonNullable<typeof r> => r !== undefined && r.teamId !== career.teamId)
     .slice(0, 5)
@@ -121,7 +133,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               {team.code}
             </div>
             <span className="text-xs font-semibold text-slate-400">
-              Season {career.seasonNumber} · {formatTierLabel(seasonTier)} Calendar · Day {career.seasonDay}
+              Season {career.seasonNumber} ({getSeasonYear(career.seasonNumber)}) · Age {career.age} · {formatTierLabel(seasonTier)} Calendar · Day {career.seasonDay}
             </span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-medium">
               {formatRole(career.role)}
@@ -141,9 +153,11 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-300">
-                  {progress.nextTier
-                    ? `Road to ${formatTierLabel(progress.nextTier)}`
-                    : 'UCI WorldTour License Unlocked — Tour de France Ready'}
+                  {!progress.nextTier
+                    ? 'UCI WorldTour — Tour de France Ready'
+                    : progress.pct >= 100
+                    ? `${formatTierLabel(progress.nextTier)} Unlocked for ${getSeasonYear(career.seasonNumber + 1)}`
+                    : `Road to ${formatTierLabel(progress.nextTier)}`}
                 </span>
                 <span className="font-mono text-yellow-400 font-semibold">
                   {career.reputation} / {progress.nextReq} REP
@@ -284,11 +298,15 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               READY FOR SEASON {career.seasonNumber + 1}
             </h2>
             <p className="text-sm text-slate-300">
-              {wtUnlocked
+              {seasonTier === 'worldtour'
+                ? 'Another WorldTour season awaits. Sign your next contract and line up for the Tour de France again.'
+                : upcomingTier === 'worldtour'
                 ? 'You have unlocked the UCI WorldTour & Tour de France! Advance to negotiate top-tier contracts.'
-                : nextTierUnlocked
+                : upcomingTier !== seasonTier
                 ? 'Great results! UCI ProTeam contracts and ProSeries races are now unlocked for next season.'
-                : 'Solid rookie season. Keep earning UCI Reputation in Continental racing to step up to ProTeam offers.'}
+                : `Solid ${career.seasonNumber === 1 ? 'rookie ' : ''}season. Keep earning UCI Reputation to step up to ${
+                    seasonTier === 'proteam' ? 'WorldTour' : 'ProTeam'
+                  } offers.`}
             </p>
           </div>
           <button
@@ -356,7 +374,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950/90 border border-emerald-500/30 text-xs">
                 <Target className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span className="text-slate-400 font-semibold uppercase text-[10px]">Today&apos;s Objectives:</span>
-                <span className="text-emerald-300 font-semibold">{activeEvent.objectivePreview}</span>
+                <span className="text-emerald-300 font-semibold">{objectivesFor(activeStage)}</span>
               </div>
               <span
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold ${
@@ -452,7 +470,13 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                 <div>
                   <div className="text-[10px] uppercase font-semibold text-slate-500">{ev.categoryLabel}</div>
                   <div className="font-display text-lg font-bold text-white leading-tight mt-0.5">{ev.name}</div>
-                  <div className="text-[11px] text-slate-400 mt-1 line-clamp-2">{ev.objectivePreview}</div>
+                  <div className="text-[11px] text-slate-400 mt-1 line-clamp-2">{
+                    done
+                      ? done.objectivesCompleted.length > 0
+                        ? `Goals met: ${done.objectivesCompleted.join(' · ')}`
+                        : 'No goals met'
+                      : objectivesFor(buildStageFromCalendarEvent(ev))
+                  }</div>
                 </div>
                 {isCurrent && (
                   <button
@@ -496,7 +520,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               <span className="text-xs font-bold text-yellow-300 shrink-0">Unlocked</span>
             ) : (
               <span className="inline-flex items-center gap-1 text-xs font-mono text-slate-400 shrink-0">
-                <Lock className="w-3.5 h-3.5" /> {TIER_THRESHOLDS.worldtour} REP
+                <Lock className="w-3.5 h-3.5" />
+                {wtReached ? 'After a ProTeam season' : `${TIER_THRESHOLDS.worldtour} REP`}
               </span>
             )}
           </div>
@@ -700,7 +725,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           <div className="rounded-2xl bg-[#0e1522] border border-slate-800 divide-y divide-slate-800/80 max-h-[360px] overflow-y-auto">
             {career.history.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-400">
-                No completed races yet. Start Race 1 on your Continental calendar!
+                No completed races yet. Start Race 1 on your calendar!
               </div>
             ) : (
               career.history.slice(0, 8).map((h) => (

@@ -6,11 +6,13 @@ import {
   RiderCalibration,
   RiderRole,
   StageDefinition,
+  Team,
   TeamOrder,
   TeamTier,
 } from '../types/game';
 import { getRidersByTeam, getTeamById, getTeamsByTier, TEAMS_2026 } from '../data/teamsAndRiders';
 import { CourseSample, CourseSpline } from './CourseSpline';
+import { GapClock } from './gapClock';
 import { computeDraftFactor, stepRiderPhysics } from './physics';
 import {
   AbilityMultipliers,
@@ -45,6 +47,9 @@ const _aiSample: CourseSample = {
 const _sortedRiders: LiveRiderSimState[] = [];
 let _leadoutSlots = new Int16Array(64);
 let _breakSlots = new Int16Array(64);
+
+/** Points at the finish line of a road stage, by finishing position. */
+const FINISH_POINTS = [50, 30, 20, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1];
 
 const _teamTierMap = new Map<string, TeamTier>();
 for (let i = 0; i < TEAMS_2026.length; i++) {
@@ -81,6 +86,38 @@ function seededRandom(seed: number): () => number {
   };
 }
 
+export interface StartListEntry {
+  team: Team;
+  rider: ProRider;
+  isTeammate: boolean;
+}
+
+/** Everyone the player will line up against. Shared by the race and by screens that preview it. */
+export function selectStartListEntries(stage: StageDefinition, playerTeamId: string | null): StartListEntry[] {
+  const playerTeam = getTeamById(playerTeamId ?? 'coloquick');
+  const tierTeams = getTeamsByTier(stage.tier);
+  const targetTeamCount = stage.tier === 'proteam' ? 6 : 7;
+  const teams: Team[] = [];
+
+  if (stage.format === 'tt') {
+    teams.push(...tierTeams.slice(0, targetTeamCount));
+  } else {
+    teams.push(playerTeam);
+    for (const t of tierTeams) {
+      if (t.id !== playerTeam.id && teams.length < targetTeamCount) teams.push(t);
+    }
+  }
+
+  const entries: StartListEntry[] = [];
+  for (const team of teams) {
+    const isTeammate = team.id === playerTeam.id && stage.format === 'road';
+    for (const rider of getRidersByTeam(team.id).slice(0, isTeammate ? 5 : 6)) {
+      entries.push({ team, rider, isTeammate });
+    }
+  }
+  return entries;
+}
+
 /**
  * Selects real 2026 squads strictly matching the stage tier (8 Cont / 6 Pro / 8 WT = 36-48 riders).
  * In road races, the player starts mid-pack with rolling peloton speed so drafting engages from second 1!
@@ -89,21 +126,6 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
   const { stage, career } = cfg;
   const rng = seededRandom(cfg.seed ?? 202607);
   const playerTeam = getTeamById(career.teamId ?? 'coloquick');
-
-  const tierTeams = getTeamsByTier(stage.tier);
-  const targetTeamCount = stage.tier === 'proteam' ? 6 : 7;
-  const chosenTeamIds: string[] = [];
-
-  if (stage.format === 'tt') {
-    chosenTeamIds.push(...tierTeams.slice(0, targetTeamCount).map((t) => t.id));
-  } else {
-    chosenTeamIds.push(playerTeam.id);
-    for (const t of tierTeams) {
-      if (t.id !== playerTeam.id && chosenTeamIds.length < targetTeamCount) {
-        chosenTeamIds.push(t.id);
-      }
-    }
-  }
 
   const playerFtpWkg = career.calibration.ftp / career.calibration.weightKg;
   const tierBaseScale: Record<TeamTier, number> = {
@@ -169,77 +191,70 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
     splitsSec: {},
   });
 
-  for (const tid of chosenTeamIds) {
-    const team = getTeamById(tid);
-    const squad: ProRider[] = getRidersByTeam(tid);
-    const pick =
-      tid === playerTeam.id && stage.format === 'road' ? squad.slice(0, 5) : squad.slice(0, 6);
+  for (const { team, rider: pr, isTeammate } of selectStartListEntries(stage, playerTeam.id)) {
+    const ratingFactor = getTerrainRatingAverage(pr, stage);
+    const riderScale = baseScale + (ratingFactor - 71) * 0.0085 + (rng() - 0.5) * 0.03;
+    const aiWPrimeMax = 15000 + (pr.ratings.accel - 55) * 420;
+    const startSlot = riders.length;
+    const rowIdx = Math.floor(startSlot / 6); // 0..7
+    const colIdx = (startSlot % 6) - 2.5;
 
-    for (const pr of pick) {
-      const ratingFactor = getTerrainRatingAverage(pr, stage);
-      const riderScale = baseScale + (ratingFactor - 71) * 0.0085 + (rng() - 0.5) * 0.03;
-      const aiWPrimeMax = 15000 + (pr.ratings.accel - 55) * 420;
-      const startSlot = riders.length;
-      const rowIdx = Math.floor(startSlot / 6); // 0..7
-      const colIdx = (startSlot % 6) - 2.5;
+    // Pack centered around playerStartDist (12m), spanning roughly 3m..24m
+    const initDist = isTT ? 0 : Math.max(2, 23 - rowIdx * 2.9);
+    const safeDist = !isTT && Math.abs(initDist - playerStartDist) < 1.1 && Math.abs(colIdx * 1.1) < 0.7
+      ? initDist + 2.2
+      : initDist;
+    const initLat = isTT ? colIdx * 0.7 : Math.max(-2.9, Math.min(2.9, colIdx * 1.05 + (rng() - 0.5) * 0.35));
+    const initCrank = rng() * Math.PI * 2;
 
-      // Pack centered around playerStartDist (12m), spanning roughly 3m..24m
-      const initDist = isTT ? 0 : Math.max(2, 23 - rowIdx * 2.9);
-      const safeDist = !isTT && Math.abs(initDist - playerStartDist) < 1.1 && Math.abs(colIdx * 1.1) < 0.7
-        ? initDist + 2.2
-        : initDist;
-      const initLat = isTT ? colIdx * 0.7 : Math.max(-2.9, Math.min(2.9, colIdx * 1.05 + (rng() - 0.5) * 0.35));
-      const initCrank = rng() * Math.PI * 2;
-
-      riders.push({
-        id: pr.id,
-        name: pr.name,
-        teamId: team.id,
-        teamCode: team.code,
-        isPlayer: false,
-        isTeammate: tid === playerTeam.id && stage.format === 'road',
-        isStar: Boolean(pr.isStar),
-        bibNumber: bib++,
-        jerseyOverride: getTourJerseyForRider(pr.id, career),
-        role: pr.role,
-        ratings: pr.ratings,
-        weightKg: pr.weightKg,
-        distanceM: safeDist,
-        prevDistanceM: safeDist,
-        lateralOffsetM: initLat,
-        prevLateralOffsetM: initLat,
-        targetLateralM: initLat,
-        speedMs: startSpeed,
-        powerW: Math.round(playerFtpWkg * pr.weightKg * 0.78),
-        cadenceRpm: 88,
-        hrBpm: 110,
-        wPrimeJ: aiWPrimeMax,
-        wPrimeMaxJ: aiWPrimeMax,
-        staminaPct: 100,
-        draftFactor: isTT ? 0 : 0.35,
-        draftWattsSaved: 0,
-        gradePct: 0,
-        surface: 'asphalt',
-        effortState: 'seated',
-        groupLabel: isTT ? 'Solo' : 'Peloton',
-        finished: false,
-        finishTimeSec: 0,
-        sprintPoints: 0,
-        komPoints: 0,
-        crankAngleRad: initCrank,
-        prevCrankAngleRad: initCrank,
-        position: riders.length + 1,
-        gapToLeaderSec: 0,
-        bikeColor: team.kit.bike,
-        rimDepthMm: team.tier === 'worldtour' ? 50 : team.tier === 'proteam' ? 40 : 28,
-        helmetColor: team.kit.helmet,
-        aiIntent: 'cruise',
-        aiScale: Math.max(0.84, Math.min(1.32, riderScale)),
-        aiFatigue: 0,
-        isBreakawayRider: false,
-        splitsSec: {},
-      });
-    }
+    riders.push({
+      id: pr.id,
+      name: pr.name,
+      teamId: team.id,
+      teamCode: team.code,
+      isPlayer: false,
+      isTeammate,
+      isStar: Boolean(pr.isStar),
+      bibNumber: bib++,
+      jerseyOverride: getTourJerseyForRider(pr.id, career),
+      role: pr.role,
+      ratings: pr.ratings,
+      weightKg: pr.weightKg,
+      distanceM: safeDist,
+      prevDistanceM: safeDist,
+      lateralOffsetM: initLat,
+      prevLateralOffsetM: initLat,
+      targetLateralM: initLat,
+      speedMs: startSpeed,
+      powerW: Math.round(playerFtpWkg * pr.weightKg * 0.78),
+      cadenceRpm: 88,
+      hrBpm: 110,
+      wPrimeJ: aiWPrimeMax,
+      wPrimeMaxJ: aiWPrimeMax,
+      staminaPct: 100,
+      draftFactor: isTT ? 0 : 0.35,
+      draftWattsSaved: 0,
+      gradePct: 0,
+      surface: 'asphalt',
+      effortState: 'seated',
+      groupLabel: isTT ? 'Solo' : 'Peloton',
+      finished: false,
+      finishTimeSec: 0,
+      sprintPoints: 0,
+      komPoints: 0,
+      crankAngleRad: initCrank,
+      prevCrankAngleRad: initCrank,
+      position: riders.length + 1,
+      gapToLeaderSec: 0,
+      bikeColor: team.kit.bike,
+      rimDepthMm: team.tier === 'worldtour' ? 50 : team.tier === 'proteam' ? 40 : 28,
+      helmetColor: team.kit.helmet,
+      aiIntent: 'cruise',
+      aiScale: Math.max(0.84, Math.min(1.32, riderScale)),
+      aiFatigue: 0,
+      isBreakawayRider: false,
+      splitsSec: {},
+    });
   }
 
   if (!isTT) {
@@ -352,6 +367,7 @@ const BREAK_CHASE_RESPONSE = 0.10;
 
 export interface PelotonStepMetrics {
   breakawayCount: number;
+  /** Seconds since the front of the break passed the point where the bunch is now. */
   breakawayGapSec: number;
   pelotonDist: number;
   pelotonSpeedMs: number;
@@ -360,6 +376,8 @@ export interface PelotonStepMetrics {
   activeAttackerName?: string;
   /** Metres from the player to the nearest breakaway rider ahead; null unless the player is bridging across. */
   playerToBreakM?: number | null;
+  /** The same bridge in seconds, to the front of the break. */
+  playerToBreakSec?: number | null;
 }
 
 export interface PelotonStepContext {
@@ -383,6 +401,8 @@ export interface PelotonStepContext {
   onLineCrossed?: (lineId: string, label: string, type: string, rider: LiveRiderSimState, rankAtLine: number) => void;
   lineCrossCounts: Record<string, number>;
   outMetrics?: PelotonStepMetrics;
+  /** Owned by the caller, one per race. Without it gaps fall back to distance over current speed. */
+  gapClock?: GapClock;
 }
 
 export function stepPelotonSimulation(ctx: PelotonStepContext): void {
@@ -396,7 +416,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     freshness,
     elapsedSec,
     dtSec,
+    gapClock,
   } = ctx;
+  const tickStartSec = elapsedSec - dtSec;
 
   const totalDist = spline.totalLengthM;
   const isTT = stage.format === 'tt';
@@ -404,7 +426,6 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const teamOrder: TeamOrder = ctx.teamOrder ?? 'sit_in';
 
   // Record previous positions & reuse preallocated ranking scratch array (zero GC!)
-  let finishedCount = 0;
   let playerRef: LiveRiderSimState | null = null;
   _sortedRiders.length = riders.length;
   for (let i = 0; i < riders.length; i++) {
@@ -412,7 +433,6 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     ri.prevDistanceM = ri.distanceM;
     ri.prevLateralOffsetM = ri.lateralOffsetM;
     ri.prevCrankAngleRad = ri.crankAngleRad;
-    if (ri.finished) finishedCount++;
     if (ri.isPlayer) playerRef = ri;
     _sortedRiders[i] = ri;
   }
@@ -449,7 +469,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     : Math.max(5, pelotonSpeedMs);
   const breakawayGapSecPre =
     breakawayCountPre > 0
-      ? Math.max(0, (maxBreakDistPre - pelotonDist) / preRefSpeed)
+      ? gapClock
+        ? gapClock.rivalLead.secondsSincePassage(pelotonDist, tickStartSec)
+        : Math.max(0, (maxBreakDistPre - pelotonDist) / preRefSpeed)
       : 0;
   const raceProgress = Math.min(1, leaderDist / Math.max(1, totalDist));
   const hasPreBreakaway = stageHasPreBreakaway(stage);
@@ -1022,7 +1044,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           const rank = (ctx.lineCrossCounts[line.id] ?? 0) + 1;
           ctx.lineCrossCounts[line.id] = rank;
           if (line.type === 'split') {
-            r.splitsSec = { ...(r.splitsSec ?? {}), [line.id]: elapsedSec };
+            r.splitsSec = { ...(r.splitsSec ?? {}), [line.id]: tickStartSec + (dtSec * (lineDist - prevDist)) / (r.distanceM - prevDist) };
           }
           const pts = line.points[rank - 1] ?? 0;
           if (line.type === 'sprint') r.sprintPoints += pts;
@@ -1033,15 +1055,15 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     }
 
     if (r.distanceM >= totalDist) {
+      // Interpolate inside the tick, so riders crossing within the same 1/60 s are still separated
+      r.finishTimeSec =
+        r.distanceM > prevDist
+          ? tickStartSec + (dtSec * (totalDist - prevDist)) / (r.distanceM - prevDist)
+          : elapsedSec;
       r.distanceM = totalDist;
       r.finished = true;
-      r.finishTimeSec = elapsedSec;
-      finishedCount++;
-      if (stage.format === 'road') {
-        const finPts = [50, 30, 20, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1][finishedCount - 1] ?? 0;
-        r.sprintPoints += finPts;
-      }
     }
+    gapClock?.record(r, prevDist, tickStartSec, r.finished ? r.finishTimeSec : elapsedSec);
   }
 
   _sortedRiders.length = riders.length;
@@ -1056,10 +1078,15 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   for (let i = 0; i < _sortedRiders.length; i++) {
     const r = _sortedRiders[i];
     r.position = i + 1;
+    if (r.finished && r.prevDistanceM < totalDist && stage.format === 'road') {
+      r.sprintPoints += FINISH_POINTS[i] ?? 0; // crossed the line this tick
+    }
     if (i === 0) {
       r.gapToLeaderSec = 0;
     } else if (lead.finished && r.finished) {
       r.gapToLeaderSec = Math.max(0, r.finishTimeSec - lead.finishTimeSec);
+    } else if (gapClock) {
+      r.gapToLeaderSec = gapClock.lead.secondsSincePassage(r.distanceM, elapsedSec);
     } else {
       const refSpeed = Math.max(4.5, r.speedMs * 0.65 + lead.speedMs * 0.35);
       r.gapToLeaderSec = Math.max(0, (lead.distanceM - r.distanceM) / refSpeed);
@@ -1081,7 +1108,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     ctx.outMetrics.pelotonSpeedMs = refSpeed;
     ctx.outMetrics.breakawayGapSec =
       breakawayCount > 0 && maxBreakDist > pelDistOut
-        ? (maxBreakDist - pelDistOut) / refSpeed
+        ? gapClock
+          ? gapClock.lead.secondsSincePassage(pelDistOut, elapsedSec)
+          : (maxBreakDist - pelDistOut) / refSpeed
         : 0;
     ctx.outMetrics.pelotonPaceLabel = pelotonPaceLabel;
     ctx.outMetrics.activeAttackerName = attackerName;
@@ -1101,6 +1130,13 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       }
     }
     const bridgeM = toBreakM < Infinity ? toBreakM : toOtherM;
-    ctx.outMetrics.playerToBreakM = bridgeM < Infinity && bridgeM > BRIDGE_JOINED_M ? bridgeM : null;
+    const isBridging = bridgeM < Infinity && bridgeM > BRIDGE_JOINED_M;
+    ctx.outMetrics.playerToBreakM = isBridging ? bridgeM : null;
+    ctx.outMetrics.playerToBreakSec =
+      isBridging && playerRef
+        ? gapClock
+          ? gapClock.rivalLead.secondsSincePassage(playerRef.distanceM, elapsedSec)
+          : bridgeM / refSpeed
+        : null;
   }
 }

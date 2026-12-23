@@ -9,7 +9,7 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     targetSkill: 'sprintExplosiveness',
     skillXp: 42,
     freshnessDelta: -10,
-    estMinutes: 22,
+    estMinutes: 17,
     description: 'Explosive 12-second surges stacked inside tempo riding to sharpen final-kilometer acceleration.',
     intervals: [
       { id: 'w1', label: 'Easy Warmup', durationSec: 180, targetFtpPct: 0.55, targetCadence: 88, cue: 'Smooth spin, wake up the legs.' },

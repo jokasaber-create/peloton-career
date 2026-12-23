@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, CheckCircle2, Handshake, Lock, Shield, TrendingUp } from 'lucide-react';
 import { CareerState, ContractOffer } from '../types/game';
-import { generateContractOffers, negotiateContractOffer } from '../engine/career';
+import { generateContractOffers, getSeasonYear, negotiateContractOffer } from '../engine/career';
 import { getRidersByTeam, getTeamById } from '../data/teamsAndRiders';
 import { formatRole, formatTierLabel } from '../utils/format';
 
@@ -11,10 +11,13 @@ interface ContractViewProps {
 }
 
 export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContract }) => {
+  const signed = career.contract;
+  const seasonYear = getSeasonYear(career.seasonNumber);
   const managerTrust = career.managerTrust ?? 55;
   const initialOffers = useMemo(
-    () => generateContractOffers(career),
-    [career.reputation, career.seasonNumber, managerTrust]
+    // A signed deal is binding for the season, so it is the only one on the table
+    () => (career.contract ? [{ ...career.contract, role: career.role }] : generateContractOffers(career)),
+    [career.contract, career.role, career.reputation, career.seasonNumber, career.seasonTier, managerTrust]
   );
   const [offers, setOffers] = useState<ContractOffer[]>(initialOffers);
   const [feedback, setFeedback] = useState<Record<string, { accepted: boolean; message: string }>>({});
@@ -37,17 +40,21 @@ export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContra
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-yellow-400 mb-1">
-            <Handshake className="w-4 h-4" /> Team Negotiations · 2026 Season
+            <Handshake className="w-4 h-4" /> {signed ? 'Season Contract' : 'Team Negotiations'} · {seasonYear} Season
           </div>
           <h1 className="font-display text-4xl font-extrabold text-white tracking-wide">
-            CHOOSE YOUR SQUAD & ROLE
+            {signed ? 'YOUR CONTRACT' : 'CHOOSE YOUR SQUAD & ROLE'}
           </h1>
           <p className="text-slate-400 text-sm mt-1">
-            Start as a 19-year-old neo-pro on a UCI Continental team. Earn Reputation to unlock ProTeam and WorldTour offers — all the way to the Tour de France.
+            {signed
+              ? `Signed through the ${seasonYear} season. New offers arrive when season ${career.seasonNumber + 1} starts.`
+              : career.seasonNumber === 1
+              ? `Start as a ${career.age}-year-old neo-pro on a UCI Continental team. Earn Reputation to unlock ProTeam and WorldTour offers — all the way to the Tour de France.`
+              : `You are ${career.age} going into the ${seasonYear} season. Sign a contract to open the calendar. Offers reach one tier above last season at most.`}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm tabular-nums">
+        <div className="md:shrink-0 flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm tabular-nums">
           <div>
             <span className="text-slate-400 mr-1.5">Current Rep:</span>
             <span className="font-mono font-bold text-yellow-400">{career.reputation}</span>
@@ -59,8 +66,12 @@ export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContra
           </div>
           <div className="w-px h-4 bg-slate-700" />
           <div>
-            <span className="text-slate-400 mr-1.5">Active Team:</span>
-            <span className="font-semibold text-white">{getTeamById(career.teamId).shortName}</span>
+            <span className="text-slate-400 mr-1.5">
+              {signed || career.seasonNumber === 1 ? 'Active Team:' : 'Last Team:'}
+            </span>
+            <span className="font-semibold text-white">
+              {signed || career.seasonNumber > 1 ? getTeamById(career.teamId).shortName : 'Unsigned'}
+            </span>
           </div>
         </div>
       </div>
@@ -70,8 +81,9 @@ export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContra
         {offers.map((offer) => {
           const team = getTeamById(offer.teamId);
           const squad = getRidersByTeam(team.id);
-          const eligible = career.reputation >= team.minReputation;
-          const isCurrent = career.teamId === team.id && career.contract !== null;
+          const isCurrent = signed !== null;
+          const eligible = isCurrent || career.reputation >= team.minReputation;
+          const isRenewal = career.seasonNumber > 1 && career.teamId === team.id;
           const fb = feedback[offer.id];
 
           return (
@@ -144,7 +156,7 @@ export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContra
               {/* Key Teammates */}
               <div className="text-xs text-slate-400">
                 <span className="text-slate-500 uppercase font-semibold tracking-wider text-[10px] block mb-1">
-                  2026 Teammates
+                  {seasonYear} Teammates
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {squad.slice(0, 5).map((r) => (
@@ -175,38 +187,40 @@ export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContra
               )}
 
               {/* Actions */}
-              <div className="mt-auto pt-2 flex flex-wrap gap-2">
-                {eligible ? (
-                  <>
-                    <button
-                      onClick={() => handleNegotiate(offer.id, 'higher_bonus')}
-                      disabled={Boolean(offer.negotiatedBonus)}
-                      className="flex-1 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-slate-200 border border-slate-700 flex items-center justify-center gap-1.5"
-                    >
-                      <TrendingUp className="w-3.5 h-3.5 text-emerald-400" /> Ask Bonus
-                    </button>
-                    <button
-                      onClick={() => handleNegotiate(offer.id, 'leader_role')}
-                      disabled={Boolean(offer.negotiatedRole) || offer.role === 'leader'}
-                      className="flex-1 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-slate-200 border border-slate-700 flex items-center justify-center gap-1.5"
-                    >
-                      <Award className="w-3.5 h-3.5 text-yellow-400" /> Ask Leader
-                    </button>
-                    <button
-                      onClick={() => onSignContract(offer)}
-                      className="w-full py-2.5 px-4 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-display text-lg font-extrabold tracking-wide transition-colors flex items-center justify-center gap-2"
-                    >
-                      <Shield className="w-4 h-4" />
-                      {isCurrent ? 'CONFIRM CONTRACT & ENTER SEASON' : `SIGN WITH ${team.shortName.toUpperCase()}`}
-                    </button>
-                  </>
-                ) : (
-                  <div className="w-full py-2.5 px-4 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 text-xs flex items-center justify-center gap-2">
-                    <Lock className="w-3.5 h-3.5" />
-                    Requires {team.minReputation} UCI Reputation ({team.minReputation - career.reputation} more needed)
-                  </div>
-                )}
-              </div>
+              {!signed && (
+                <div className="mt-auto pt-2 flex flex-wrap gap-2">
+                  {eligible ? (
+                    <>
+                      <button
+                        onClick={() => handleNegotiate(offer.id, 'higher_bonus')}
+                        disabled={Boolean(offer.negotiatedBonus)}
+                        className="flex-1 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-slate-200 border border-slate-700 flex items-center justify-center gap-1.5"
+                      >
+                        <TrendingUp className="w-3.5 h-3.5 text-emerald-400" /> Ask Bonus
+                      </button>
+                      <button
+                        onClick={() => handleNegotiate(offer.id, 'leader_role')}
+                        disabled={Boolean(offer.negotiatedRole) || offer.role === 'leader'}
+                        className="flex-1 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-slate-200 border border-slate-700 flex items-center justify-center gap-1.5"
+                      >
+                        <Award className="w-3.5 h-3.5 text-yellow-400" /> Ask Leader
+                      </button>
+                      <button
+                        onClick={() => onSignContract(offer)}
+                        className="w-full py-2.5 px-4 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-display text-lg font-extrabold tracking-wide transition-colors flex items-center justify-center gap-2"
+                      >
+                        <Shield className="w-4 h-4" />
+                        {`${isRenewal ? 'RE-SIGN' : 'SIGN'} WITH ${team.shortName.toUpperCase()}`}
+                      </button>
+                    </>
+                  ) : (
+                    <div className="w-full py-2.5 px-4 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 text-xs flex items-center justify-center gap-2">
+                      <Lock className="w-3.5 h-3.5" />
+                      Requires {team.minReputation} UCI Reputation ({team.minReputation - career.reputation} more needed)
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}
