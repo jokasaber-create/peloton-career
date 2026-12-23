@@ -1,0 +1,48 @@
+import { CareerState, SeasonGoal, StageDefinition } from '../types/game';
+import { getSeasonCalendar } from '../data/seasonCalendar';
+import { formatTierTeam } from '../utils/format';
+import { getNextTierProgress, LEADER_TRUST, placeReputation, trustForRace } from './career';
+import { getSeasonRank, goalValue, isGoalMet, sortStandings } from './seasonGoals';
+
+const PLACE_GOALS: Partial<Record<SeasonGoal['kind'], string>> = {
+  wins: 'A win',
+  podiums: 'A podium',
+  top10s: 'A top 10',
+};
+
+/**
+ * What this race can settle, in one line, or null when nothing special hangs on it.
+ * Everything here follows from the rules of the career, assuming the result it names.
+ */
+export function raceStakes(career: CareerState, stage: Pick<StageDefinition, 'id' | 'tier'>): string | null {
+  const calendar = getSeasonCalendar(career.seasonTier);
+  if (career.seasonCompleted || calendar[career.calendarIndex]?.id !== stage.id) return null;
+  const racesLeft = calendar.length - career.calendarIndex;
+
+  const { nextTier, nextReq } = getNextTierProgress(career);
+  const missing = nextReq - career.reputation;
+  if (nextTier && missing > 0 && placeReputation(stage.tier, 10) >= missing) {
+    return `A top 10 here opens ${formatTierTeam(nextTier)} contracts for next season.`;
+  }
+
+  const bestTrust = trustForRace([{ kind: 'primary', completed: true }], 10);
+  if (career.role !== 'leader' && career.managerTrust + bestTrust >= LEADER_TRUST) {
+    return 'A top 10 and the main objective here make you protected leader.';
+  }
+
+  const open = career.seasonGoals.filter((g) => !isGoalMet(g, career));
+  const deciding = open.find((g) => PLACE_GOALS[g.kind] && g.target - goalValue(g, career) === 1);
+  if (deciding) return `${PLACE_GOALS[deciding.kind]} here secures the season goal “${deciding.title}”.`;
+  const pressing = open.find((g) => PLACE_GOALS[g.kind] && g.target - goalValue(g, career) === racesLeft);
+  if (pressing) return `The season goal “${pressing.title}” needs one in every race from here.`;
+
+  const rankGoal = career.seasonGoals.find((g) => g.kind === 'season_rank');
+  if (racesLeft === 1 && rankGoal) {
+    const rank = getSeasonRank(career);
+    if (rank !== null && rank <= rankGoal.target) return `Last race. You are ${rank === 1 ? 'first' : `number ${rank}`} in the standings, and top ${rankGoal.target} is the goal.`;
+    const points = career.seasonStandings.player?.points ?? 0;
+    const line = sortStandings(career)[rankGoal.target - 1]?.points;
+    if (line !== undefined) return `Last race. You are ${line - points} points behind the top ${rankGoal.target} of the standings.`;
+  }
+  return null;
+}

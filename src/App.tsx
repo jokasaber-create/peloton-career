@@ -21,8 +21,10 @@ import {
   applyRaceCompletion,
   applyRestDay,
   applyWorkoutCompletion,
+  BikeSetup,
   computeWorkoutRewards,
   createInitialCareer,
+  fitToSetup,
   purchaseEquipment,
   startMiniTour,
   startNextSeason,
@@ -44,9 +46,10 @@ import { PostRaceView } from './components/PostRaceView';
 import { RaceView } from './components/RaceView';
 import { SeasonReviewView } from './components/SeasonReviewView';
 import { TrainerModal } from './components/TrainerModal';
+import { WorkoutResult, WorkoutResultView } from './components/WorkoutResultView';
 
 /** The screens of the game plus the career pages that only the menus know about. */
-export type AppView = ScreenView | 'rider' | 'seasonreview';
+export type AppView = ScreenView | 'rider' | 'seasonreview' | 'workoutresult';
 
 export function App() {
   const [career, setCareer] = useState<CareerState>(() => createInitialCareer());
@@ -62,6 +65,7 @@ export function App() {
     record: RaceResultRecord;
     ride?: RaceStory;
   } | null>(null);
+  const [workoutResult, setWorkoutResult] = useState<WorkoutResult | null>(null);
   const [trainerModalOpen, setTrainerModalOpen] = useState(false);
   const [useVirtualTrainer, setUseVirtualTrainer] = useState(true);
   const [bleName, setBleName] = useState<string | null>(null);
@@ -127,9 +131,14 @@ export function App() {
     setView('hub');
   };
 
-  const handleBuyOrEquip = (itemId: string) => {
+  const handleBuy = (itemId: string) => {
     updateCareer(purchaseEquipment(career, itemId));
-    notify(`${getEquipmentById(itemId).name} is on the bike.`);
+    notify(`${getEquipmentById(itemId).name} is yours and on the bike.`);
+  };
+
+  const handleFit = (itemId: string, setup: BikeSetup) => {
+    updateCareer(fitToSetup(career, itemId, setup));
+    notify(`${getEquipmentById(itemId).name} is on the ${setup} setup.`);
   };
 
   const handleUpgradeAbility = (key: AbilityKey) => {
@@ -219,20 +228,11 @@ export function App() {
       setView('hub');
       return;
     }
-    const { completedPct, skillXp, skillPoints, leveledUp } = computeWorkoutRewards(
-      career,
-      activeWorkout,
-      compliancePct,
-      durationSec
-    );
+    const rewards = computeWorkoutRewards(career, activeWorkout, compliancePct, durationSec);
     const { career: next } = applyWorkoutCompletion(career, activeWorkout, avgWatts, compliancePct, durationSec);
     updateCareer(next);
-    notify(
-      `${completedPct >= 100 ? 'Workout done' : `Workout stopped at ${completedPct}%`}. ${skillPoints} skill points${
-        leveledUp ? ' and a free skill level' : `, ${skillXp} towards a free level`
-      }.`
-    );
-    setView('hub');
+    setWorkoutResult({ workout: activeWorkout, before: career, rewards, avgWatts, compliancePct, durationSec });
+    setView('workoutresult');
   };
 
   const handleFinishCalibration = (cal: RiderCalibration) => {
@@ -283,6 +283,7 @@ export function App() {
           career={career}
           activeView={shownView}
           bleConnectedName={bleName}
+          toast={toast}
           onNavigate={handleNavigate}
           onOpenTrainer={() => setTrainerModalOpen(true)}
           onExportSave={handleExportSave}
@@ -334,7 +335,8 @@ export function App() {
         {view === 'garage' && (
           <GarageAndSkillsView
             career={career}
-            onBuyOrEquip={handleBuyOrEquip}
+            onBuy={handleBuy}
+            onFit={handleFit}
             onUpgradeAbility={handleUpgradeAbility}
             onSwitchPreset={handleSwitchPreset}
           />
@@ -360,6 +362,19 @@ export function App() {
           />
         )}
 
+        {view === 'workoutresult' && workoutResult && (
+          <WorkoutResultView
+            result={workoutResult}
+            career={career}
+            onNext={(to) => {
+              if (to === 'briefing') {
+                setSelectedStage(buildStageFromCalendarEvent(getSeasonCalendar(career.seasonTier)[career.calendarIndex]));
+              }
+              setView(to);
+            }}
+          />
+        )}
+
         {view === 'postrace' && postRaceData && (() => {
           // One way on: the next Tour stage, the season review, or back to plan the next race
           const tour = career.miniTour?.active ? career.miniTour : null;
@@ -372,7 +387,7 @@ export function App() {
               record={postRaceData.record}
               ride={postRaceData.ride}
               nextLabel={
-                career.seasonCompleted ? 'See the season review' : tour ? `Prepare for stage ${tour.currentStageIdx + 1}` : 'Prepare for the next race'
+                career.seasonCompleted ? 'See the season review' : tour ? `Prepare for stage ${tour.currentStageIdx + 1}` : 'Plan the next race'
               }
               onNext={() => setView(career.seasonCompleted ? 'seasonreview' : 'hub')}
             />
@@ -388,12 +403,6 @@ export function App() {
         useVirtualTrainer={useVirtualTrainer}
         onToggleVirtual={(v) => setUseVirtualTrainer(v)}
       />
-
-      {toast && (
-        <div className="menus fixed bottom-6 right-6 left-6 sm:left-auto z-50 px-5 py-3.5 rounded-md border-2 border-rule !bg-raised font-semibold" role="status">
-          {toast}
-        </div>
-      )}
     </div>
   );
 }

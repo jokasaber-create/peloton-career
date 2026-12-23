@@ -3,6 +3,7 @@ import { getDistanceScaleFactor } from '../data/stages';
 import { CourseSpline } from './CourseSpline';
 import { airDensityAtAltitude, DRIVETRAIN_EFFICIENCY, GRAVITY } from './physics';
 import { AbilityMultipliers, applyEffectivePower, computeAbilityMultipliers, computeEquipmentStats } from './physiology';
+import { Climb, findClimbs, PaceTarget, planClimb, planTimeTrial } from './pacing';
 import { isBunchSprintStage } from './sprintCoach';
 
 export interface CoursePoint {
@@ -16,25 +17,75 @@ export interface Course {
   points: CoursePoint[];
   totalM: number;
   finalKmGradePct: number;
+  /** Rise over the whole course, for pacing a time trial. */
+  avgGradePct: number;
+  climbs: Climb[];
+  cobbles: CourseStretch[];
+  /** Stretches where the wind blows hard enough from the side to split the bunch. */
+  crosswind: CourseStretch[];
+}
+
+export interface CourseStretch {
+  startM: number;
+  endM: number;
 }
 
 const POINTS = 120;
+const STRETCH_STEP_M = 25;
+/** Side wind, in m/s, from which the bunch starts to split into echelons. */
+const SPLITTING_SIDE_WIND_MS = 4;
+/** Sheltered or smooth gaps shorter than this do not end a stretch. */
+const STRETCH_BRIDGE_M = 60;
+
+function findStretches(totalM: number, isIn: (distM: number) => boolean): CourseStretch[] {
+  const out: CourseStretch[] = [];
+  for (let d = 0; d <= totalM; d += STRETCH_STEP_M) {
+    if (!isIn(d)) continue;
+    const last = out[out.length - 1];
+    if (last && d - last.endM <= STRETCH_BRIDGE_M) last.endM = Math.min(totalM, d + STRETCH_STEP_M);
+    else out.push({ startM: d, endM: Math.min(totalM, d + STRETCH_STEP_M) });
+  }
+  return out;
+}
 
 export function getCourse(stage: StageDefinition, scaleFactor: number): Course {
   const spline = new CourseSpline(stage, scaleFactor);
   const totalM = spline.totalLengthM;
   const runInM = Math.min(1000, totalM);
   const rise = spline.sampleAtDistance(totalM).position.y - spline.sampleAtDistance(totalM - runInM).position.y;
-  return { points: spline.sampleElevationProfile(POINTS), totalM, finalKmGradePct: (rise / runInM) * 100 };
+  const windRad = (stage.windDirectionDeg * Math.PI) / 180;
+  const overall = spline.sampleAtDistance(totalM).position.y - spline.sampleAtDistance(0).position.y;
+  return {
+    points: spline.sampleElevationProfile(POINTS),
+    totalM,
+    finalKmGradePct: (rise / runInM) * 100,
+    avgGradePct: (overall / totalM) * 100,
+    climbs: findClimbs(spline),
+    cobbles: findStretches(totalM, (d) => spline.sampleAtDistance(d).surface === 'cobbles'),
+    crosswind:
+      stage.windSpeedMs <= SPLITTING_SIDE_WIND_MS
+        ? []
+        : findStretches(
+            totalM,
+            (d) => stage.windSpeedMs * Math.abs(Math.sin(spline.sampleAtDistance(d).headingRad - windRad)) > SPLITTING_SIDE_WIND_MS
+          ),
+  };
 }
 
-export type RaceKind = 'tt' | 'bunch_sprint' | 'summit' | 'hills' | 'flat';
+export type RaceKind = 'tt' | 'bunch_sprint' | 'summit' | 'hills' | 'crosswind' | 'pave' | 'flat';
 
-export function getRaceKind(stage: StageDefinition, finalKmGradePct: number): RaceKind {
+/** So much of the course in splitting wind makes it a race about the wind. */
+const CROSSWIND_SHARE = 0.3;
+/** One or two sectors are a feature of a race, this many are what it is about. */
+const PAVE_SECTORS = 3;
+
+export function getRaceKind(stage: StageDefinition, course: Pick<Course, 'totalM' | 'finalKmGradePct' | 'cobbles' | 'crosswind'>): RaceKind {
   if (stage.format === 'tt') return 'tt';
   if (stage.biome === 'alpine') return 'summit';
+  if (course.crosswind.reduce((m, s) => m + s.endM - s.startM, 0) >= course.totalM * CROSSWIND_SHARE) return 'crosswind';
+  if (course.cobbles.length >= PAVE_SECTORS) return 'pave';
   if (stage.biome === 'hills') return 'hills';
-  return isBunchSprintStage(stage, finalKmGradePct) ? 'bunch_sprint' : 'flat';
+  return isBunchSprintStage(stage, course.finalKmGradePct) ? 'bunch_sprint' : 'flat';
 }
 
 export const RACE_KIND_TEXT: Record<RaceKind, { label: string; summary: string }> = {
@@ -42,6 +93,8 @@ export const RACE_KIND_TEXT: Record<RaceKind, { label: string; summary: string }
   bunch_sprint: { label: 'Bunch sprint', summary: 'Most of the field arrives together. Save energy, then sprint.' },
   summit: { label: 'Summit finish', summary: 'One long climb decides it. Ride your own pace, not the leader’s.' },
   hills: { label: 'Hilly race', summary: 'Short steep climbs thin out the field, and the finish is uphill.' },
+  crosswind: { label: 'Crosswind race', summary: 'Wind from the side splits the field. Only the first group finds shelter, so ride near the front.' },
+  pave: { label: 'Cobbled race', summary: 'Rough sectors stretch the field until it breaks. Be near the front before each one.' },
   flat: { label: 'Flat race', summary: 'Fast and open. The draft is worth more than extra watts.' },
 };
 
@@ -219,52 +272,107 @@ export interface PlanStep {
   what: string;
 }
 
-/** Where the long climb of a summit finish begins: from here on it stays steep for at least a kilometre. */
-function footOfClimbM(course: Course): number {
-  const { points } = course;
-  for (let i = 0; i < points.length - 10; i++) {
-    const rise = points[i + 10].elevM - points[i].elevM;
-    if (rise / (points[i + 10].distM - points[i].distM) >= 0.05) return points[i].distM;
-  }
-  return course.totalM * 0.3;
+/** The rider's numbers the pacing plan is made from, bike included. */
+export interface PlanRider {
+  ftp: number;
+  weightKg: number;
+  bikeKg: number;
 }
 
-/** Three things to remember on the bike. `sprintGoM` is where the sprint coach will call the sprint. */
-export function racePlan(stage: StageDefinition, course: Course, ftp: number, sprintGoM: number | null): PlanStep[] {
+export function planRider(career: Pick<CareerState, 'calibration' | 'equipped'>): PlanRider {
+  const { ftp, weightKg } = career.calibration;
+  return { ftp, weightKg, bikeKg: computeEquipmentStats(career.equipped).bikeWeightKg };
+}
+
+const watts = (t: PaceTarget) => `${t.lowW} to ${t.highW} W`;
+
+/** Name of the mountain line that belongs to a climb. */
+function climbName(stage: StageDefinition, climb: Climb, scale: number): string | null {
+  const line = stage.lines.find((l) => {
+    const m = l.distKm * scale * 1000;
+    return l.type === 'kom' && m > climb.startM && m <= climb.endM + 150;
+  });
+  return line?.label ?? null;
+}
+
+/**
+ * Three things to remember on the bike. Every power target comes from the same pacing plan the race display
+ * follows. `sprintGoM` is where the sprint coach will call the sprint.
+ */
+export function racePlan(stage: StageDefinition, course: Course, rider: PlanRider, sprintGoM: number | null): PlanStep[] {
   const km = (m: number) => `km ${(m / 1000).toFixed(1)}`;
   const scale = course.totalM / 1000 / stage.baseDistanceKm;
-  switch (getRaceKind(stage, course.finalKmGradePct)) {
-    case 'tt':
+  const target = (c: Climb) => planClimb(c, rider.ftp, rider.weightKg, rider.bikeKg);
+  const sprint: PlanStep = {
+    when: sprintGoM ? `About ${sprintGoM} m to go` : 'Final metres',
+    what: 'Sprint, and keep pushing to the line.',
+  };
+  switch (getRaceKind(stage, course)) {
+    case 'tt': {
+      const t = planTimeTrial(course.totalM, course.avgGradePct, rider.ftp, rider.weightKg, rider.bikeKg);
       return [
-        { when: 'First 2 minutes', what: `Hold back. Stay near ${Math.round(ftp * 0.95)} W while everyone feels strong.` },
-        { when: 'Main part', what: `Settle at about ${ftp} W. A little more uphill, a little less downhill.` },
-        { when: 'Last kilometre', what: 'Give everything that is left.' },
+        { when: 'The start', what: `Hold back. Go no higher than ${t.highW} W while everyone feels strong.` },
+        { when: 'Main part', what: `Settle at ${watts(t)} on the flat. A little more uphill, a little less downhill.` },
+        { when: 'Last 400 metres', what: 'Give everything that is left.' },
       ];
+    }
     case 'summit': {
-      const foot = footOfClimbM(course);
+      const climb = [...course.climbs].sort((a, b) => b.endM - b.startM - (a.endM - a.startM))[0];
+      if (!climb) break;
       return [
-        { when: `Start to ${km(foot)}`, what: 'Sit in the bunch and drink. Nothing is won here.' },
-        { when: `The climb, from ${km(foot)}`, what: `Ride your own pace, about ${ftp} W. Let faster riders go.` },
+        { when: `Start to ${km(climb.startM)}`, what: 'Sit in the bunch and drink. Nothing is won here.' },
+        { when: `The climb, from ${km(climb.startM)}`, what: `Ride your own pace, ${watts(target(climb))}. Let faster riders go.` },
         { when: 'Last kilometre', what: 'It flattens a little. Pass anyone who went too hard.' },
       ];
     }
     case 'hills': {
-      const climbs = stage.lines.filter((l) => l.type === 'kom');
-      const first = climbs[0];
+      const { climbs } = course;
+      if (climbs.length < 2) break;
+      const [first] = climbs;
+      const last = climbs[climbs.length - 1];
+      const middle = climbs.slice(0, -1).map(target);
+      const name = climbName(stage, first, scale);
       return [
+        { when: name ? `Before ${name}` : 'Before the first climb', what: `Move into the first 10 riders by ${km(first.startM)}. Gaps open behind.` },
         {
-          when: first ? `Before ${first.label}` : 'Before the first climb',
-          what: `Move into the first 10 riders${first ? ` by ${km(first.distKm * scale * 1000)}` : ''}. Gaps open behind.`,
+          when: middle.length === 1 ? 'On the first climb' : 'On the climbs',
+          what: `Ride ${
+            middle.length === 2 && watts(middle[0]) !== watts(middle[1])
+              ? `${watts(middle[0])} on the first, ${watts(middle[1])} on the second`
+              : `${Math.min(...middle.map((t) => t.lowW))} to ${Math.max(...middle.map((t) => t.highW))} W`
+          }. Recover on the way down.`,
         },
-        { when: 'On the climbs', what: `Up to ${Math.round(ftp * 1.1)} W is fine for a few minutes. Recover on the way down.` },
-        { when: 'Final climb', what: 'The finish is uphill. Start your effort late.' },
+        {
+          when: `Final climb, from ${km(last.startM)}`,
+          what: last.isToFinish ? `It goes to the line. Hold ${watts(target(last))}, then sprint.` : `Hold ${watts(target(last))}.`,
+        },
       ];
     }
-    default:
+    case 'crosswind': {
+      const [first] = course.crosswind;
+      const last = course.crosswind[course.crosswind.length - 1];
       return [
-        { when: '1.5 km to go', what: 'Move up into the first 8 riders. Call Leadout (key 3) for a fast wheel.' },
-        { when: 'Last kilometre', what: 'Hold the wheel in front and save your legs.' },
-        { when: sprintGoM ? `About ${sprintGoM} m to go` : 'Final metres', what: 'Sprint, and keep pushing to the line.' },
+        {
+          when: first.startM < 300 ? 'From the start' : `Before ${km(first.startM)}`,
+          what: 'Move into the first 15 riders. Further back there is no shelter from the wind.',
+        },
+        { when: last.endM > course.totalM - 200 ? 'In the wind, all the way' : `In the wind, to ${km(last.endM)}`, what: 'Stay tight on a wheel. If a gap opens in front of you, close it at once.' },
+        { when: sprint.when, what: 'The riders left in front sprint for it. Go, and keep pushing to the line.' },
       ];
+    }
+    case 'pave': {
+      const { cobbles } = course;
+      const last = cobbles[cobbles.length - 1];
+      return [
+        { when: `Before ${km(cobbles[0].startM)}`, what: `Move into the first 10 riders. The first of ${cobbles.length} cobbled sectors starts here.` },
+        { when: 'On the stones', what: 'The pace goes up and it rolls slower, so push on. Take shelter again after each sector.' },
+        { when: `Last sector, ${km(last.startM)} to ${km(last.endM)}`, what: `Be near the front. From there it is ${((course.totalM - last.endM) / 1000).toFixed(1)} km to the line.` },
+      ];
+    }
   }
+  return [
+    { when: '1.5 km to go', what: 'Move up into the first 8 riders. Call Leadout (key 3) for a fast wheel.' },
+    { when: 'Last kilometre', what: 'Hold the wheel in front and save your legs.' },
+    sprint,
+  ];
 }

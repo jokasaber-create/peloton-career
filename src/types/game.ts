@@ -349,6 +349,8 @@ export interface SeasonGoal {
   rewardSp: number;
   rewardCash: number;
   rewardRep: number;
+  /** Added during the season. Meeting it pays, missing it is not held against the rider. */
+  isExtra?: boolean;
 }
 
 export interface SeasonHistoryEntry {
@@ -436,6 +438,7 @@ export interface CareerState {
   fitness: number;        // 0..100
   managerTrust: number;   // 0..100
   seasonStandings: Record<string, SeasonStandingEntry>;
+  seasonPlaces: Record<string, Record<string, number>>; // this season's finishing places, by rider and then by event
   abilities: RiderAbilities;
   skillXp: Record<AbilityKey, number>; // 0..100 bonus XP towards free level or SP bonus
   ownedEquipment: string[];
@@ -485,6 +488,9 @@ export interface RaceStory {
   attacksLaunched: number;
   /** Every order given over the team radio, in the order it was given. */
   teamOrders: Array<{ order: TeamOrder; atKm: number }>;
+  /** Where the player last left the main group behind for good, and where contact with it was lost. Metres from the start. */
+  soloFromM?: number | null;
+  contactLostAtM?: number | null;
   /** Time checks passed, time trials only. */
   timeChecks: Array<{ label: string; place: number; gapSec: number }>;
 }

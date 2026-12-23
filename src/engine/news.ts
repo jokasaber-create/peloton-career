@@ -9,7 +9,7 @@ import {
 } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getRiderById, getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
-import { formatOrdinal, formatSurname } from '../utils/format';
+import { formatOrdinal, formatSeconds, formatSurname, wholeGapSec } from '../utils/format';
 import { selectStartListEntries } from './pelotonAI';
 import { getSeasonRank } from './seasonGoals';
 
@@ -64,10 +64,12 @@ export function raceNews(
     items.push({
       kind: 'rival',
       headline: isNew
-        ? `${formatSurname(m.name)} is the rider to beat this season`
+        ? `${m.name} is your new rival`
         : `${you} ${ahead ? 'ahead of' : 'behind'} ${formatSurname(m.name)} in ${stage.name}`,
       body: isNew
-        ? `Close to you on points and on nearly every start list. Today: you ${formatOrdinal(m.playerPosition)}, ${formatSurname(m.name)} ${formatOrdinal(m.rivalPosition)}.`
+        ? `Your results have been the closest this season. Today: you ${formatOrdinal(m.playerPosition)}, ${formatSurname(m.name)} ${formatOrdinal(m.rivalPosition)}.${
+            before.rival ? ` Against ${formatSurname(before.rival.name)} it ended ${before.rival.wins}–${before.rival.losses}.` : ''
+          }`
         : `Head to head: ${after.rival.wins} to you, ${after.rival.losses} to ${formatSurname(m.name)}.`,
     });
   }
@@ -91,11 +93,11 @@ export function raceNews(
 
   if (winner?.isPlayer) {
     const second = results.find((r) => r.position === 2);
-    const gap = second ? Math.round(second.gapSec) : 0;
+    const gap = second ? wholeGapSec(second.timeSec, winner.timeSec) : 0;
     items.push({
       kind: 'race',
       headline: `${you} wins ${stage.name}`,
-      body: second ? `${second.name} was second${gap > 0 ? `, ${gap} seconds behind` : ' in the same time'}.` : undefined,
+      body: second ? `${second.name} was second${gap > 0 ? `, ${formatSeconds(gap)} behind` : ' in the same time'}.` : undefined,
     });
   } else if (winner) {
     const teammateWon = winner.teamId === before.teamId;

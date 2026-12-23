@@ -271,11 +271,11 @@ describe('unfinished workouts', () => {
   it('pays in proportion to the time ridden and still uses the training day', () => {
     const full = applyWorkoutCompletion(career, workout, 220, 100, planned);
     expect(full.log).toMatchObject({ skillXpGained: 46, freshnessDelta: -14 });
-    expect(full.career).toMatchObject({ skillPoints: 6, fitness: 65, freshness: 56, trainingDaysLeft: 1 });
+    expect(full.career).toMatchObject({ skillPoints: 3, fitness: 65, freshness: 56, trainingDaysLeft: 1 });
 
     const half = applyWorkoutCompletion(career, workout, 220, 100, planned / 2);
     expect(half.log).toMatchObject({ skillXpGained: 23, freshnessDelta: -7 });
-    expect(half.career).toMatchObject({ skillPoints: 3, fitness: 63, freshness: 63, trainingDaysLeft: 1 });
+    expect(half.career).toMatchObject({ skillPoints: 2, fitness: 63, freshness: 63, trainingDaysLeft: 1 });
 
     const none = applyWorkoutCompletion(career, workout, 220, 100, 1);
     expect(none.career).toMatchObject({ skillPoints: 0, fitness: 60, freshness: 70, trainingDaysLeft: 1 });

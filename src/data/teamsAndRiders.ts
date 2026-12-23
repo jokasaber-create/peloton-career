@@ -211,7 +211,7 @@ export const TEAMS_2026: Team[] = [
     bikeBrand: 'Colnago',
     kit: { primary: '#f8fafc', secondary: '#0f172a', accent: '#ef4444', shorts: '#0f172a', helmet: '#f8fafc', bike: '#111827' },
     minReputation: 460,
-    baseSalary: 2100,
+    baseSalary: 1510,
     prestige: 98,
   },
   {
@@ -224,7 +224,7 @@ export const TEAMS_2026: Team[] = [
     bikeBrand: 'Cervélo',
     kit: { primary: '#facc15', secondary: '#0f172a', accent: '#ffffff', shorts: '#0f172a', helmet: '#facc15', bike: '#facc15' },
     minReputation: 440,
-    baseSalary: 2050,
+    baseSalary: 1480,
     prestige: 96,
   },
   {
@@ -237,7 +237,7 @@ export const TEAMS_2026: Team[] = [
     bikeBrand: 'Specialized',
     kit: { primary: '#0f172a', secondary: '#1d4ed8', accent: '#ef4444', shorts: '#0f172a', helmet: '#e2e8f0', bike: '#dc2626' },
     minReputation: 430,
-    baseSalary: 2000,
+    baseSalary: 1440,
     prestige: 95,
   },
   {
@@ -250,7 +250,7 @@ export const TEAMS_2026: Team[] = [
     bikeBrand: 'Trek',
     kit: { primary: '#1d4ed8', secondary: '#facc15', accent: '#ef4444', shorts: '#1e3a8a', helmet: '#facc15', bike: '#ef4444' },
     minReputation: 400,
-    baseSalary: 1850,
+    baseSalary: 1330,
     prestige: 91,
   },
   {
@@ -263,7 +263,7 @@ export const TEAMS_2026: Team[] = [
     bikeBrand: 'Canyon',
     kit: { primary: '#1e3a8a', secondary: '#e2e8f0', accent: '#dc2626', shorts: '#0f172a', helmet: '#1e3a8a', bike: '#2563eb' },
     minReputation: 380,
-    baseSalary: 1750,
+    baseSalary: 1260,
     prestige: 88,
   },
   {
@@ -276,7 +276,7 @@ export const TEAMS_2026: Team[] = [
     bikeBrand: 'Ridley',
     kit: { primary: '#f59e0b', secondary: '#dc2626', accent: '#111827', shorts: '#111827', helmet: '#f59e0b', bike: '#ef4444' },
     minReputation: 340,
-    baseSalary: 1550,
+    baseSalary: 1120,
     prestige: 80,
   },
   {
@@ -289,7 +289,7 @@ export const TEAMS_2026: Team[] = [
     bikeBrand: 'Pinarello',
     kit: { primary: '#ea580c', secondary: '#0f172a', accent: '#f8fafc', shorts: '#0f172a', helmet: '#ea580c', bike: '#f97316' },
     minReputation: 360,
-    baseSalary: 1680,
+    baseSalary: 1210,
     prestige: 85,
   },
   {
@@ -302,7 +302,7 @@ export const TEAMS_2026: Team[] = [
     bikeBrand: 'Specialized',
     kit: { primary: '#2563eb', secondary: '#f8fafc', accent: '#38bdf8', shorts: '#1e3a8a', helmet: '#2563eb', bike: '#3b82f6' },
     minReputation: 370,
-    baseSalary: 1700,
+    baseSalary: 1220,
     prestige: 84,
   },
 ];

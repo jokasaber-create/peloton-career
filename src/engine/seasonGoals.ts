@@ -15,6 +15,32 @@ export function sortStandings(career: Pick<CareerState, 'seasonStandings'>) {
   );
 }
 
+function goalPay(tier: TeamTier, weight: number): Pick<SeasonGoal, 'rewardSp' | 'rewardCash' | 'rewardRep'> {
+  const mult = TIER_REWARD[tier];
+  return {
+    rewardSp: Math.round(3 * weight * mult),
+    rewardCash: Math.round((300 * weight * mult) / 50) * 50,
+    rewardRep: Math.round(12 * weight * mult),
+  };
+}
+
+/** The harder goal that comes with being made leader during the season. Counts from the results so far. */
+export function leaderGoal(career: Pick<CareerState, 'seasonNumber' | 'calendarResults'>, tier: TeamTier): SeasonGoal {
+  const results = Object.values(career.calendarResults);
+  const wins = results.filter((r) => r.position === 1).length;
+  const podiums = results.filter((r) => r.position <= 3).length;
+  const kind: SeasonGoalKind = podiums > 0 ? 'wins' : 'podiums';
+  return {
+    id: `goal-s${career.seasonNumber}-leader`,
+    kind,
+    target: kind === 'wins' ? wins + 1 : 1,
+    title: kind === 'podiums' ? 'Reach the podium as leader' : wins > 0 ? 'Win another race as leader' : 'Win a race as leader',
+    description: 'Extra goal, set when you became leader. Missing it does not count against you.',
+    ...goalPay(tier, 1.5),
+    isExtra: true,
+  };
+}
+
 /** What the team manager asks for this season, from the level of racing and the job the rider was given. */
 export function generateSeasonGoals(
   career: Pick<CareerState, 'seasonNumber' | 'fitness'>,
@@ -22,16 +48,13 @@ export function generateSeasonGoals(
   role: RiderRole
 ): SeasonGoal[] {
   const { tier } = team;
-  const mult = TIER_REWARD[tier];
   const make = (kind: SeasonGoalKind, target: number, title: string, description: string, weight: number): SeasonGoal => ({
     id: `goal-s${career.seasonNumber}-${kind}`,
     kind,
     target,
     title,
     description,
-    rewardSp: Math.round(10 * weight * mult),
-    rewardCash: Math.round((500 * weight * mult) / 50) * 50,
-    rewardRep: Math.round(14 * weight * mult),
+    ...goalPay(tier, weight),
   });
   const top10s = (n: number) =>
     make('top10s', n, n === 1 ? 'Finish in the top 10' : `${n} top-10 finishes`, 'Any race on the calendar counts.', 1);
@@ -43,17 +66,18 @@ export function generateSeasonGoals(
   if (role === 'leader') {
     return tier === 'worldtour'
       ? [top10s(2), make('podiums', 1, 'Finish on the podium', 'One top-3 finish this season.', 1.5), rank(10)]
-      : [top10s(3), make('wins', 1, 'Win a race', 'You lead the team, so the team rides for you.', 1.5), rank(tier === 'proteam' ? 6 : 5)];
+      : [top10s(4), make('wins', 1, 'Win a race', 'You lead the team, so the team rides for you.', 1.5), rank(tier === 'proteam' ? 6 : 5)];
   }
-  if (tier === 'worldtour') return [top10s(1), teamPodiums(), rank(20)];
-  if (tier === 'proteam') return [top10s(2), teamPodiums(), rank(15)];
+  if (tier === 'worldtour') return [top10s(2), teamPodiums(), rank(15)];
+  if (tier === 'proteam') return [top10s(3), teamPodiums(), rank(15)];
 
-  const fitnessTarget = Math.round(career.fitness) + 8;
+  // Out of reach for races alone, within reach for a rider who trains between them
+  const fitnessTarget = Math.round(career.fitness) + 13;
   if (career.seasonNumber === 1 && fitnessTarget <= 90) {
     return [
-      top10s(2),
-      make('coach_orders', 3, 'Follow orders in 3 races', 'Complete at least one of the coach’s objectives in each.', 1),
-      make('fitness', fitnessTarget, `Reach fitness ${fitnessTarget}`, 'Races and training days build it. You need to hold it after the last race.', 0.8),
+      top10s(3),
+      make('fitness', fitnessTarget, `Reach fitness ${fitnessTarget}`, 'Races alone will not get you there, so use the training days. Judged after the last race.', 0.8),
+      rank(10),
     ];
   }
   return [top10s(3), teamPodiums(), rank(10)];

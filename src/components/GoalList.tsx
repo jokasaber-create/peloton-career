@@ -22,7 +22,9 @@ export const GoalList: React.FC<{ career: CareerState; eventId?: string; showRew
     <ul className="space-y-4">
       {career.seasonGoals.map((g) => {
         const met = isGoalMet(g, career);
-        const moved = before && g.kind !== 'season_rank' && g.kind !== 'fitness' && goalProgressPct(g, career) > goalProgressPct(g, before);
+        // A goal set by this very race starts from here
+        const isNew = g.isExtra && career.history[0]?.promotedToLeader;
+        const moved = before && !isNew && g.kind !== 'season_rank' && g.kind !== 'fitness' && goalProgressPct(g, career) > goalProgressPct(g, before);
         return (
           <li key={g.id} className="flex gap-3">
             <DoneMark done={met} />
@@ -38,8 +40,8 @@ export const GoalList: React.FC<{ career: CareerState; eventId?: string; showRew
                 <ProgressLine pct={goalProgressPct(g, career)} done={met} label={goalStatusText(g, career)} />
               </div>
               <p className="text-meta text-mid">
-                {met && !isGoalSecure(g, career) && !career.seasonCompleted ? 'On track. Hold it to the end of the season. ' : ''}
-                {showRewards ? `${g.description} Worth ${goalRewardText(g)}.` : g.description}
+                {met && !isGoalSecure(g, career) && !career.seasonCompleted ? 'On track. Hold it to the end of the season.' : g.description}
+                {showRewards && ` Worth ${goalRewardText(g)}.`}
               </p>
             </div>
           </li>

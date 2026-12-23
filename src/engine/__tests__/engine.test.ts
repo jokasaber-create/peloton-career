@@ -611,7 +611,7 @@ describe('iteration 3 progression, balance & legacy save migration', () => {
     career = {
       ...career,
       role: 'free_role',
-      managerTrust: 62,
+      managerTrust: 68,
       contract: {
         id: 'offer-test',
         teamId: 'coloquick',
@@ -833,7 +833,7 @@ describe('iteration 4 uncapped player power, threshold efficiency & polish', () 
       ...createInitialCareer('Puncheur Star', 'DEN'),
       role: 'puncheur' as const,
       fitness: 100,
-      managerTrust: 68,
+      managerTrust: 70,
       contract: {
         id: 'offer-punch',
         teamId: 'coloquick',
@@ -867,8 +867,8 @@ describe('iteration 4 uncapped player power, threshold efficiency & polish', () 
       completed: false,
     }));
     const demoted = applyRaceCompletion(lowTrustLeader, st, r2.results, objsFail, 620);
-    expect(demoted.record.fitnessDelta).toBe(2);
-    expect(demoted.career.fitness).toBe(100);
+    expect(demoted.record.fitnessDelta).toBe(1);
+    expect(demoted.career.fitness).toBe(99);
     expect(demoted.career.managerTrust).toBeLessThan(35);
     expect(demoted.career.role).toBe('free_role');
     expect(demoted.career.contract?.role).toBe('free_role');

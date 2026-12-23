@@ -6,13 +6,15 @@ import { getEquipmentById } from '../data/equipmentAndSkills';
 import { getRiderById, getTeamById } from '../data/teamsAndRiders';
 import { selectStartListEntries } from '../engine/pelotonAI';
 import { formatFormEffect, formEffectPct } from '../engine/condition';
-import { compareSetups, estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT, racePlan } from '../engine/courseInsight';
+import { compareSetups, estimateMinutes, getCourse, getRaceKind, planRider, RACE_KIND_TEXT, racePlan } from '../engine/courseInsight';
+import { objectiveReward } from '../engine/career';
 import { planStageObjectives } from '../engine/objectives';
+import { raceStakes } from '../engine/stakes';
 import { sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
 import { formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { getStageWeather, WEATHER_LABEL } from '../data/weather';
-import { cx, formatEuro, Page, Panel, TeamBadge, Tip } from './ui';
+import { cx, formatEuro, Page, Panel, Stakes, TeamBadge, Tip } from './ui';
 
 interface BriefingViewProps {
   stage: StageDefinition;
@@ -31,6 +33,14 @@ const DISTANCES: { key: DistanceScale; label: string }[] = [
   { key: 'extended', label: 'Extended' },
 ];
 
+/** For riders without a trainer. The same keys as in the race. */
+const KEYS: [string[], string][] = [
+  [['W', 'S'], 'power'],
+  [['Space'], 'sprint'],
+  [['A', 'D'], 'steer'],
+  [['P'], 'pause'],
+];
+
 export const BriefingView: React.FC<BriefingViewProps> = ({
   stage,
   career,
@@ -44,11 +54,11 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
   const scaleFactor = getDistanceScaleFactor(career.distanceScale);
   const { course, kind, plan } = useMemo(() => {
     const c = getCourse(stage, scaleFactor);
-    const k = getRaceKind(stage, c.finalKmGradePct);
+    const k = getRaceKind(stage, c);
     // Rounded to what a rider can judge on the road
-    const goM = k === 'bunch_sprint' ? Math.round(sprintGoDistanceM(TYPICAL_RUN_IN_MS, c.finalKmGradePct) / 10) * 10 : null;
-    return { course: c, kind: k, plan: racePlan(stage, c, career.calibration.ftp, goM) };
-  }, [stage, scaleFactor, career.calibration.ftp]);
+    const goM = k === 'bunch_sprint' || k === 'crosswind' ? Math.round(sprintGoDistanceM(TYPICAL_RUN_IN_MS, c.finalKmGradePct) / 10) * 10 : null;
+    return { course: c, kind: k, plan: racePlan(stage, c, planRider(career), goM) };
+  }, [stage, scaleFactor, career.calibration, career.equipped]);
   const objectives = useMemo(() => planStageObjectives(stage, career), [stage, career.role, career.teamId]);
   const starters = useMemo(() => selectStartListEntries(stage, career.teamId), [stage, career.teamId]);
   const setups = useMemo(() => compareSetups(stage, scaleFactor, career), [stage, scaleFactor, career]);
@@ -58,6 +68,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     .map((id) => getRiderById(id)!)
     .filter((r) => r.teamId !== career.teamId);
   const rivalStarts = career.rival && starters.some((s) => s.rider.id === career.rival!.riderId) ? career.rival : null;
+  const stakes = raceStakes(career, stage);
   const kindText = RACE_KIND_TEXT[kind];
   const wrongSetup = setups.faster !== 'same' && setups.faster !== career.activePreset;
 
@@ -73,6 +84,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
             <p className="font-semibold text-print-mid">{formatTierLabel(stage.tier)}, {stage.region}. {WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)]}.</p>
             <h1 className="font-display text-hero font-extrabold mt-1">{stage.name}</h1>
             <p className="text-lead mt-2 max-w-[70ch]"><b>{kindText.label}.</b> {kindText.summary}</p>
+            {stakes && <Stakes text={stakes} />}
           </div>
           <div className="w-full sm:w-72">
             <button type="button" onClick={onStartRace} className="btn btn-primary w-full !min-h-18 !text-head border-2 border-print">
@@ -90,6 +102,18 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
                 </>
               )}
             </p>
+            {!trainerName && (
+              <ul aria-label="Keyboard controls" className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-meta">
+                {KEYS.map(([keys, what]) => (
+                  <li key={what} className="flex items-center gap-1.5">
+                    {keys.map((k) => (
+                      <kbd key={k} className="font-menu min-w-7 px-1.5 rounded border-2 border-b-4 border-print font-semibold text-center">{k}</kbd>
+                    ))}
+                    <span className="text-print-mid">{what}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
 
@@ -162,7 +186,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
                 </div>
                 <p className="text-mid">{o.description}</p>
                 <p className="text-meta mt-0.5">
-                  {formatEuro(o.rewardCash)}, {o.rewardSp} skill points, {o.rewardRep} reputation
+                  {formatEuro(objectiveReward(o).cash)}, {objectiveReward(o).sp} skill points, {objectiveReward(o).rep} reputation
                 </p>
               </li>
             ))}

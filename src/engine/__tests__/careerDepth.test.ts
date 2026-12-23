@@ -202,7 +202,7 @@ describe('course insight and race story', () => {
     const story = buildRaceStory(solo.stage, solo.results, solo.record, c.calibration);
     expect(story.headline).toBe('You won');
     expect(story.summary).toContain('40 seconds');
-    expect(story.points[0].title).toBe('The winner came in alone');
+    expect(story.points[0].title).toBe('You won alone');
   });
 });
 
@@ -241,9 +241,9 @@ describe('economy over three seasons', () => {
 
   it('forces choices for a top-10 rider and still for a strong one early on', () => {
     const steady = earn(9, 1);
-    expect(steady[0].cash).toBeGreaterThan(5400); // the full second tier in the first season
-    expect(steady[0].cash).toBeLessThan(bestSet * 0.5);
-    expect(steady[2].cash).toBeGreaterThan(bestSet * 0.8);
+    expect(steady[0].cash).toBeGreaterThan(3300); // the two dearest parts of the second tier in the first season
+    expect(steady[0].cash - createInitialCareer().cash).toBeLessThan(5400); // but not all four
+    expect(steady[2].cash).toBeGreaterThan(bestSet * 0.5);
     expect(steady[2].cash).toBeLessThan(allGear);
     expect(steady[1].cash).toBeLessThan(bestSet);
     const strong = earn(2, 2);

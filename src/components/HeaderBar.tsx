@@ -9,6 +9,7 @@ interface HeaderBarProps {
   career: CareerState;
   activeView: AppView;
   bleConnectedName: string | null;
+  toast: string | null;
   onNavigate: (view: AppView) => void;
   onOpenTrainer: () => void;
   onExportSave: () => void;
@@ -16,7 +17,7 @@ interface HeaderBarProps {
 }
 
 const NAV: { id: AppView; label: string; also?: AppView[] }[] = [
-  { id: 'hub', label: 'Season', also: ['briefing', 'postrace', 'seasonreview'] },
+  { id: 'hub', label: 'Season', also: ['briefing', 'postrace', 'seasonreview', 'workoutresult'] },
   { id: 'rider', label: 'Palmares' },
   { id: 'garage', label: 'Bike and skills' },
   { id: 'contracts', label: 'Team' },
@@ -27,6 +28,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   career,
   activeView,
   bleConnectedName,
+  toast,
   onNavigate,
   onOpenTrainer,
   onExportSave,
@@ -142,6 +144,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
       </div>
       {nav && <div className="lg:hidden px-3 border-t border-raised">{nav}</div>}
+      {/* Hangs from the header into the page margin, so it never sits on a button. Clicks go through it. */}
+      <div className="absolute top-full inset-x-0 flex justify-center px-5 pointer-events-none" role="status" aria-live="polite">
+        {toast && <div className="px-5 py-1.5 rounded-b-md bg-hi text-print font-semibold text-center">{toast}</div>}
+      </div>
     </header>
   );
 };

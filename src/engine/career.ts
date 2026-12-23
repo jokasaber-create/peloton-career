@@ -24,9 +24,23 @@ import { buildCalibration } from './physiology';
 import { applyRaceDepth, closeSeason, goalReputation, newSeasonGoals, withAchievements } from './careerDepth';
 import { addNews, previewNews } from './news';
 import { EMPTY_TOTALS } from './palmares';
+import { rivalForSeason } from './rival';
+import { leaderGoal } from './seasonGoals';
+import { wholeGapSec } from '../utils/format';
 
 export const REST_DAY_FRESHNESS = 22;
 export const REST_DAY_FITNESS = -1;
+/** Races hold fitness, training builds it. */
+const RACE_FITNESS = 1;
+const FITNESS_CEILING = 100;
+/** With this much room left a workout gives its full fitness; closer to the ceiling it gives less. */
+const FULL_GAIN_ROOM = 40;
+
+/** From here on, a top-10 finish makes the rider protected leader. */
+export const LEADER_TRUST = 75;
+const TRUST = { primaryDone: 5, primaryMissed: -4, primaryMissedByLeader: -6, bonusDone: 2, podium: 2 };
+/** Where trust starts with a manager who has not seen the rider race. */
+export const NEW_TEAM_TRUST = 55;
 
 export const TIER_THRESHOLDS: Record<TeamTier, number> = {
   continental: 0,
@@ -68,6 +82,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     fitness: 62,
     managerTrust: 55,
     seasonStandings: {},
+    seasonPlaces: {},
     abilities: {
       sprintExplosiveness: 1,
       enduranceTank: 1,
@@ -270,11 +285,12 @@ export function applyContract(career: CareerState, offer: ContractOffer): Career
     ...career,
     teamId: offer.teamId,
     role: offer.role,
+    managerTrust: isFreshSeason && offer.teamId !== career.teamId ? NEW_TEAM_TRUST : career.managerTrust,
     contract: offer,
     seasonTier: isFreshSeason ? team.tier : career.seasonTier,
     seasonStartReputation: isFreshSeason ? career.reputation : career.seasonStartReputation,
   };
-  const withGoals = { ...signed, seasonGoals: newSeasonGoals(signed) };
+  const withGoals = { ...signed, seasonGoals: newSeasonGoals(signed), rival: rivalForSeason(signed) };
   return withAchievements(
     addNews(withGoals, [
       { kind: 'team', headline: `${career.riderName} signs with ${team.shortName} for ${getSeasonYear(career.seasonNumber)}` },
@@ -332,7 +348,28 @@ export function purchaseEquipment(career: CareerState, itemId: string): CareerSt
     cash: career.cash - item.price,
     ownedEquipment: [...career.ownedEquipment, itemId],
   };
-  return equipItem(next, itemId);
+  // The other setup gets it too when it still has the starter part there
+  const other = career.activePreset === 'aero' ? 'climbing' : 'aero';
+  const otherPart = getEquipmentById(presetOf(career, other)[item.slot]);
+  return equipItem(otherPart.tier === 1 ? fitToSetup(next, itemId, other) : next, itemId);
+}
+
+export type BikeSetup = CareerState['activePreset'];
+
+export function presetOf(career: Pick<CareerState, 'aeroPreset' | 'climbingPreset'>, setup: BikeSetup): EquippedLoadout {
+  return setup === 'aero' ? career.aeroPreset : career.climbingPreset;
+}
+
+/** Puts an owned part on one of the two setups, whether or not that setup is on the bike now. */
+export function fitToSetup(career: CareerState, itemId: string, setup: BikeSetup): CareerState {
+  if (!career.ownedEquipment.includes(itemId)) return career;
+  const preset = { ...presetOf(career, setup), [getEquipmentById(itemId).slot]: itemId };
+  return {
+    ...career,
+    aeroPreset: setup === 'aero' ? preset : career.aeroPreset,
+    climbingPreset: setup === 'climbing' ? preset : career.climbingPreset,
+    equipped: setup === career.activePreset ? { ...preset } : career.equipped,
+  };
 }
 
 export function equipItem(career: CareerState, itemId: string): CareerState {
@@ -411,11 +448,13 @@ export function computeWorkoutRewards(
   const skillXp = Math.round(Math.max(8, workout.skillXp * Math.max(0.4, compliancePct / 100)) * share);
   const leveledUp =
     career.skillXp[workout.targetSkill] + skillXp >= 100 && career.abilities[workout.targetSkill] < 5;
+  const room = Math.min(1, Math.max(0, FITNESS_CEILING - fitness) / FULL_GAIN_ROOM);
+  const fullGain = Math.max(1, (workout.category === 'recovery' ? 2 : 5) * room);
   return {
     completedPct: Math.floor(share * 100),
     skillXp,
-    skillPoints: Math.round(Math.max(2, (compliancePct / 100) * 6) * share) + (leveledUp ? 4 : 0),
-    fitnessDelta: Math.min(100, fitness + Math.round((workout.category === 'recovery' ? 2 : 5) * share)) - fitness,
+    skillPoints: Math.round(Math.max(1, (compliancePct / 100) * 3) * share),
+    fitnessDelta: Math.min(FITNESS_CEILING, fitness + Math.round(fullGain * share)) - fitness,
     freshnessDelta:
       Math.max(25, Math.min(100, career.freshness + Math.round(workout.freshnessDelta * share))) - career.freshness,
     leveledUp,
@@ -484,40 +523,54 @@ export function applyWorkoutCompletion(
   };
 }
 
+/**
+ * What an objective really pays. Objectives are written in relative worth;
+ * these shares set them against results, so a season leaves something to choose between.
+ */
+const OBJECTIVE_PAY = { sp: 0.25, cash: 0.5, rep: 0.4 };
+
+export function objectiveReward(o: Pick<CoachObjective, 'rewardSp' | 'rewardCash' | 'rewardRep'>): {
+  sp: number;
+  cash: number;
+  rep: number;
+} {
+  return {
+    sp: Math.max(1, Math.round(o.rewardSp * OBJECTIVE_PAY.sp)),
+    cash: Math.round((o.rewardCash * OBJECTIVE_PAY.cash) / 10) * 10,
+    rep: Math.round(o.rewardRep * OBJECTIVE_PAY.rep),
+  };
+}
+
+const TIER_PAY: Record<TeamTier, { points: number; prize: number }> = {
+  continental: { points: 1, prize: 1 },
+  proteam: { points: 1.65, prize: 1.35 },
+  worldtour: { points: 2.6, prize: 1.8 },
+};
+
+/** Pay for the place alone, down to and including `to`. */
+const PLACE_PAY = [
+  { to: 1, sp: 8, rep: 36, prize: 700 },
+  { to: 3, sp: 6, rep: 28, prize: 480 },
+  { to: 5, sp: 5, rep: 22, prize: 360 },
+  { to: 10, sp: 4, rep: 15, prize: 240 },
+  { to: 20, sp: 3, rep: 8, prize: 140 },
+  { to: Infinity, sp: 2, rep: 5, prize: 80 },
+];
+
+const placePay = (position: number) => PLACE_PAY.find((p) => position <= p.to)!;
+
+export function placeReputation(tier: TeamTier, position: number): number {
+  return Math.round(placePay(position).rep * TIER_PAY[tier].points);
+}
+
 export function computeRaceRewards(
   stage: StageDefinition,
   position: number,
   objectives: CoachObjective[],
   career: CareerState
 ): { sp: number; cash: number; rep: number; objSp: number; objCash: number; objRep: number } {
-  const tierMult = stage.tier === 'worldtour' ? 2.6 : stage.tier === 'proteam' ? 1.65 : 1.0;
-
-  // Base result reward scaled steeply for Top 10 / Podium / Win
-  let baseSp = 6;
-  let baseRep = 12;
-  let prize = 140;
-
-  if (position === 1) {
-    baseSp = 22;
-    baseRep = 65;
-    prize = 1600;
-  } else if (position <= 3) {
-    baseSp = 17;
-    baseRep = 48;
-    prize = 980;
-  } else if (position <= 5) {
-    baseSp = 14;
-    baseRep = 34;
-    prize = 680;
-  } else if (position <= 10) {
-    baseSp = 11;
-    baseRep = 24;
-    prize = 420;
-  } else if (position <= 20) {
-    baseSp = 8;
-    baseRep = 16;
-    prize = 220;
-  }
+  const tierPay = TIER_PAY[stage.tier];
+  const { sp: baseSp, prize } = placePay(position);
 
   const salary = career.contract?.salaryPerRace ?? getTeamById(career.teamId).baseSalary;
   const winBonus = position === 1 ? Math.round((prize * (career.contract?.winBonusPct ?? 15)) / 100) : 0;
@@ -527,16 +580,17 @@ export function computeRaceRewards(
   let objRep = 0;
   for (const o of objectives) {
     if (o.completed) {
-      objSp += o.rewardSp;
-      objCash += o.rewardCash;
-      objRep += o.rewardRep;
+      const pay = objectiveReward(o);
+      objSp += pay.sp;
+      objCash += pay.cash;
+      objRep += pay.rep;
     }
   }
 
   return {
-    sp: Math.round(baseSp * tierMult) + objSp,
-    cash: salary + Math.round(prize * tierMult) + winBonus + objCash,
-    rep: Math.round(baseRep * tierMult) + objRep,
+    sp: Math.round(baseSp * tierPay.points) + objSp,
+    cash: salary + Math.round(prize * tierPay.prize) + winBonus + objCash,
+    rep: placeReputation(stage.tier, position) + objRep,
     objSp,
     objCash,
     objRep,
@@ -561,6 +615,16 @@ export function startMiniTour(career: CareerState, stageIds: string[] = TDF_MINI
     standings: {},
   };
   return { ...career, miniTour };
+}
+
+export function trustForRace(objectives: Pick<CoachObjective, 'kind' | 'completed'>[], position: number, role: RiderRole = 'free_role'): number {
+  const missed = role === 'leader' ? TRUST.primaryMissedByLeader : TRUST.primaryMissed;
+  const forObjectives = objectives.reduce(
+    (sum, o) =>
+      sum + (o.kind === 'primary' ? (o.completed ? TRUST.primaryDone : missed) : o.completed ? TRUST.bonusDone : 0),
+    0
+  );
+  return forObjectives + (position <= 3 ? TRUST.podium : 0);
 }
 
 export function applyRaceCompletion(
@@ -636,10 +700,7 @@ export function applyRaceCompletion(
 
   // Manager Trust & Mid-Season Leadership Promotion / Demotion
   const prevTrust = career.managerTrust ?? 55;
-  const completedObjCount = objectives.filter((o) => o.completed).length;
-  const missedPrimary = objectives.some((o) => o.kind === 'primary' && !o.completed);
-  const podiumTrustBonus = player.position <= 3 ? 6 : 0;
-  const rawTrustDelta = completedObjCount * 12 + (missedPrimary ? -8 : 0) + podiumTrustBonus;
+  const rawTrustDelta = trustForRace(objectives, player.position, career.role);
   const nextTrust = Math.max(0, Math.min(100, prevTrust + rawTrustDelta));
   const trustDelta = nextTrust - prevTrust;
 
@@ -647,7 +708,7 @@ export function applyRaceCompletion(
   let nextContract = career.contract;
   let promotedToLeader = false;
   if (
-    nextTrust >= 75 &&
+    nextTrust >= LEADER_TRUST &&
     player.position <= 10 && // trust opens the door, a result takes the rider through it
     (career.role === 'free_role' || career.role === 'domestique' || career.role === 'puncheur')
   ) {
@@ -680,7 +741,7 @@ export function applyRaceCompletion(
   const nextFreshness = Math.max(30, career.freshness - freshnessCost);
   const freshnessDelta = nextFreshness - career.freshness;
   const prevFitness = career.fitness ?? 62;
-  const nextFitness = Math.min(100, prevFitness + 3);
+  const nextFitness = Math.min(FITNESS_CEILING, prevFitness + RACE_FITNESS);
   const fitnessDelta = nextFitness - prevFitness;
 
   const teamBest = results
@@ -697,7 +758,7 @@ export function applyRaceCompletion(
     position: player.position,
     totalRiders: results.length,
     timeSec: Math.round(player.timeSec),
-    gapSec: Math.round(player.gapSec),
+    gapSec: wholeGapSec(player.timeSec, results.reduce((t, r) => Math.min(t, r.timeSec), player.timeSec)),
     avgWatts: Math.round(player.avgWatts),
     maxWatts: Math.round(maxWatts),
     earnedSp: rewards.sp,
@@ -747,8 +808,21 @@ export function applyRaceCompletion(
     }
   }
 
+  const seasonPlaces = { ...(career.seasonPlaces ?? {}) };
+  for (const r of results) seasonPlaces[r.riderId] = { ...seasonPlaces[r.riderId], [stage.id]: r.position };
+
+  // The top step of trust comes with a bigger ask, if there are races left to do it in
+  const racesLeft = nextSeasonDone ? 0 : cal.length - nextCalIdx;
+  const extraGoal =
+    promotedToLeader && racesLeft > 0 && career.seasonGoals.length > 0
+      ? leaderGoal({ ...career, calendarResults: nextCalResults }, stage.tier)
+      : null;
+
   const next: CareerState = {
     ...career,
+    seasonGoals:
+      extraGoal && !career.seasonGoals.some((g) => g.isExtra) ? [...career.seasonGoals, extraGoal] : career.seasonGoals,
+    seasonPlaces,
     seasonDay: career.seasonDay + 1,
     calendarIndex: nextCalIdx,
     trainingDaysLeft: 2,
@@ -785,6 +859,7 @@ export function startNextSeason(finished: CareerState): CareerState {
     calendarResults: {},
     seasonCompleted: false,
     seasonStandings: {},
+    seasonPlaces: {},
     seasonGoals: [],
     seasonStartReputation: career.reputation,
     miniTour: null,

@@ -2,15 +2,18 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { AbilityKey, CareerState, EquipmentItem } from '../types/game';
 import { ABILITY_META, EQUIPMENT_CATALOG, EQUIPMENT_SLOTS, getEquipmentById } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
+import { BikeSetup, presetOf } from '../engine/career';
 import { REFERENCE_TEXT, referenceTimes, skillEffectText } from '../engine/courseInsight';
 import { computeEquipmentStats } from '../engine/physiology';
 import { GarageTurntableController } from '../renderer/RaceScene';
 import { formatTime } from '../utils/format';
+import { Check } from 'lucide-react';
 import { cx, formatEuro, Page, Panel } from './ui';
 
 interface GarageAndSkillsViewProps {
   career: CareerState;
-  onBuyOrEquip: (itemId: string) => void;
+  onBuy: (itemId: string) => void;
+  onFit: (itemId: string, setup: BikeSetup) => void;
   onUpgradeAbility: (key: AbilityKey) => void;
   onSwitchPreset: (preset: 'aero' | 'climbing') => void;
 }
@@ -28,7 +31,7 @@ const Seconds: React.FC<{ label: string; delta: number }> = ({ label, delta }) =
   );
 };
 
-export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, onBuyOrEquip, onUpgradeAbility, onSwitchPreset }) => {
+export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, onBuy, onFit, onUpgradeAbility, onSwitchPreset }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctrlRef = useRef<GarageTurntableController | null>(null);
   const team = getTeamById(career.teamId);
@@ -97,7 +100,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                 ))}
               </div>
             </div>
-            <p className="text-meta text-mid mt-1">You keep two setups. Parts you fit below go on the one shown here.</p>
+            <p className="text-meta text-mid mt-1">You keep two setups. A part you own can be on both.</p>
             <dl className="grid grid-cols-3 gap-4 mt-4">
               {[
                 ['10 km flat', formatTime(now.flatSec)],
@@ -178,7 +181,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                   const short = item.price - career.cash;
                   const g = gains[item.id];
                   return (
-                    <li key={item.id} className="py-3.5 grid grid-cols-1 sm:grid-cols-[1fr_10.5rem] gap-x-5 gap-y-2 items-center">
+                    <li key={item.id} className="py-3.5 grid grid-cols-1 sm:grid-cols-[1fr_12rem] gap-x-5 gap-y-2 items-center">
                       <div>
                         <div className="font-semibold">
                           {item.name}
@@ -192,13 +195,29 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                           </p>
                         )}
                       </div>
-                      {equipped ? (
-                        <span className="text-good font-semibold text-center">On the bike</span>
+                      {owned ? (
+                        <div className="grid grid-cols-2 gap-2" role="group" aria-label={`Setups with ${item.name}`}>
+                          {(['aero', 'climbing'] as const).map((setup) => {
+                            const isOn = presetOf(career, setup)[slot] === item.id;
+                            const name = setup === 'aero' ? 'Aero' : 'Climb';
+                            return (
+                              <button
+                                key={setup}
+                                type="button"
+                                aria-pressed={isOn}
+                                aria-label={isOn ? `On the ${setup} setup` : `Fit to the ${setup} setup`}
+                                onClick={() => !isOn && onFit(item.id, setup)}
+                                className={cx('btn !px-1 !gap-1', isOn ? 'bg-raised border-2 border-good text-good cursor-default' : 'btn-secondary')}
+                              >
+                                {isOn ? <Check className="w-4 h-4" aria-hidden /> : null}
+                                {isOn ? name : `Fit ${name.toLowerCase()}`}
+                              </button>
+                            );
+                          })}
+                        </div>
                       ) : (
-                        <button type="button" className="btn btn-secondary flex-col !gap-0" disabled={!owned && short > 0} onClick={() => onBuyOrEquip(item.id)}>
-                          {owned ? (
-                            'Fit it'
-                          ) : short > 0 ? (
+                        <button type="button" className="btn btn-secondary flex-col !gap-0" disabled={short > 0} onClick={() => onBuy(item.id)}>
+                          {short > 0 ? (
                             <>
                               <span>{formatEuro(item.price)}</span>
                               <span className="text-meta font-normal">{formatEuro(short)} short</span>
