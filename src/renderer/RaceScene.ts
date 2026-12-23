@@ -284,8 +284,8 @@ export class RaceSceneController {
       this.pPos.copy(ps.position).addScaledVector(ps.right, this.smoothPlayerLat);
 
       if (this.world) {
-        // Snap directional shadow target to texel grid (90m frustum / 1024px) to prevent edge shimmer
-        const texelStep = 90 / 1024;
+        // Snap directional shadow target to texel grid (60m frustum / 1024px) to prevent edge shimmer
+        const texelStep = 60 / 1024;
         const sx = Math.round(this.pPos.x / texelStep) * texelStep;
         const sy = Math.round(this.pPos.y / texelStep) * texelStep;
         const sz = Math.round(this.pPos.z / texelStep) * texelStep;
@@ -537,13 +537,13 @@ export class GarageTurntableController {
     this.renderer.setSize(canvas.clientWidth || 520, canvas.clientHeight || 380, false);
 
     this.camera = new THREE.PerspectiveCamera(
-      36,
+      27,
       (canvas.clientWidth || 520) / (canvas.clientHeight || 380),
       0.1,
       50
     );
     this.camera.position.set(3.2, 1.55, 3.05);
-    this.camera.lookAt(0, 0.96, 0);
+    this.camera.lookAt(0, 0.76, 0);
 
     const hemi = new THREE.HemisphereLight('#f8fafc', '#1e293b', 0.9);
     const key = new THREE.DirectionalLight('#fffbeb', 2.4);

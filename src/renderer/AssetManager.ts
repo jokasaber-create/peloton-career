@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { assetUrl } from '../utils/assetUrl';
@@ -22,37 +23,91 @@ export interface LoadedModelAsset {
   baseOffsetY: number;
 }
 
+/** Welds faceted low-poly crowns so light rolls around them. */
+function smoothFoliage(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  for (const name of Object.keys(geo.attributes)) if (name !== 'position') geo.deleteAttribute(name);
+  const welded = mergeVertices(geo, 1e-3);
+  welded.computeVertexNormals();
+  return welded;
+}
+
+/** Adds leaf clusters to a plain crown: broken-up colour, bumpy light and a ragged outline. No extra geometry or textures. */
+function makeLeafy(mat: THREE.MeshStandardMaterial, isGreen: boolean) {
+  if (isGreen) mat.color.set('#58752f');
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec4 leafPos = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          leafPos = instanceMatrix * leafPos;
+        #endif
+        vLeafPos = (modelMatrix * leafPos).xyz;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vLeafPos;
+        float leafHash(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float leafNoise(vec3 x) {
+          vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(leafHash(i), leafHash(i + vec3(1,0,0)), f.x), mix(leafHash(i + vec3(0,1,0)), leafHash(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(leafHash(i + vec3(0,0,1)), leafHash(i + vec3(1,0,1)), f.x), mix(leafHash(i + vec3(0,1,1)), leafHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }`
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+        float leafFine = leafNoise(vLeafPos * 7.0);
+        float leafBig = leafNoise(vLeafPos * 1.6);
+        float leafFade = clamp(1.0 - length(vViewPosition) / 130.0, 0.0, 1.0);
+        float leafRim = abs(dot(normalize(vViewPosition), normal));
+        if (leafRim < 0.42 * leafFade && leafFine > 0.3 + leafRim * 1.3) discard;
+        vec3 leafBump = vec3(leafFine, leafNoise(vLeafPos * 7.0 + 31.0), leafNoise(vLeafPos * 7.0 + 67.0)) - 0.5;
+        normal = normalize(normal + leafBump * 1.5 * leafFade);
+        diffuseColor.rgb *= mix(1.0, 0.5 + leafFine * 0.95, leafFade) * (0.72 + leafBig * 0.56);`
+      );
+  };
+  mat.customProgramCacheKey = () => 'leafy';
+}
+
 class AssetManagerImpl {
   private rgbeLoader = new RGBELoader();
   private texLoader = new THREE.TextureLoader();
   private gltfLoader = new GLTFLoader();
 
-  private hdriCache = new Map<string, { envMap: THREE.Texture; rawBg: THREE.Texture }>();
+  private skyCache = new Map<string, THREE.Texture>();
+  /** Filtered sky light lives on one renderer's GPU context, and every race and garage visit makes a new renderer. */
+  private envCache = new WeakMap<THREE.WebGLRenderer, Map<string, THREE.Texture>>();
   private pbrCache = new Map<string, PbrTextureSet>();
   private modelCache = new Map<string, LoadedModelAsset>();
-  private pmrem?: THREE.PMREMGenerator;
-
-  private ensurePmrem(renderer: THREE.WebGLRenderer) {
-    if (!this.pmrem) {
-      this.pmrem = new THREE.PMREMGenerator(renderer);
-      this.pmrem.compileEquirectangularShader();
-    }
-    return this.pmrem;
-  }
 
   async loadHdri(renderer: THREE.WebGLRenderer, url: string): Promise<{ envMap: THREE.Texture; rawBg: THREE.Texture }> {
     const resolvedUrl = assetUrl(url);
-    const cached = this.hdriCache.get(resolvedUrl);
-    if (cached) return cached;
+    let envs = this.envCache.get(renderer);
+    if (!envs) {
+      envs = new Map();
+      this.envCache.set(renderer, envs);
+    }
 
     try {
-      const tex = await this.rgbeLoader.loadAsync(resolvedUrl);
-      tex.mapping = THREE.EquirectangularReflectionMapping;
-      const pmrem = this.ensurePmrem(renderer);
-      const envRT = pmrem.fromEquirectangular(tex);
-      const entry = { envMap: envRT.texture, rawBg: tex };
-      this.hdriCache.set(resolvedUrl, entry);
-      return entry;
+      let sky = this.skyCache.get(resolvedUrl);
+      if (!sky) {
+        sky = await this.rgbeLoader.loadAsync(resolvedUrl);
+        sky.mapping = THREE.EquirectangularReflectionMapping;
+        this.skyCache.set(resolvedUrl, sky);
+      }
+      let envMap = envs.get(resolvedUrl);
+      if (!envMap) {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        envMap = pmrem.fromEquirectangular(sky).texture;
+        pmrem.dispose();
+        envs.set(resolvedUrl, envMap);
+      }
+      return { envMap, rawBg: sky };
     } catch (err) {
       console.warn('HDRI load fallback for', url, err);
       // Graceful procedural sky gradient texture fallback
@@ -69,9 +124,7 @@ class AssetManagerImpl {
       const fallback = new THREE.CanvasTexture(canvas);
       fallback.mapping = THREE.EquirectangularReflectionMapping;
       fallback.colorSpace = THREE.SRGBColorSpace;
-      const entry = { envMap: fallback, rawBg: fallback };
-      this.hdriCache.set(resolvedUrl, entry);
-      return entry;
+      return { envMap: fallback, rawBg: fallback };
     }
   }
 
@@ -206,7 +259,7 @@ class AssetManagerImpl {
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;
           if (!mesh.geometry) return;
-          const geom = mesh.geometry.clone();
+          let geom = mesh.geometry.clone();
           const mat = Array.isArray(mesh.material)
             ? (mesh.material[0] as THREE.Material).clone()
             : (mesh.material as THREE.Material).clone();
@@ -214,8 +267,11 @@ class AssetManagerImpl {
           if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
             const sm = mat as THREE.MeshStandardMaterial;
             sm.envMapIntensity = 0.75;
-            if (sm.name?.toLowerCase().includes('leaf') || sm.name?.toLowerCase().includes('foliage')) {
-              sm.roughness = 0.82;
+            if (/^(green|darkgreen|snow)$/i.test(sm.name) && /tree|bush/i.test(url)) {
+              sm.roughness = 0.9;
+              sm.envMapIntensity = 0.55;
+              geom = smoothFoliage(geom);
+              makeLeafy(sm, sm.name.toLowerCase() !== 'snow');
             }
           }
           parts.push({
