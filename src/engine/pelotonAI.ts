@@ -31,6 +31,7 @@ import {
   MOVE_ATTACK,
   MOVE_NONE,
   MOVE_SIT_UP,
+  RaceDirector,
 } from './raceDirector';
 import { sprintGoDistanceM } from './sprintCoach';
 import { CHASE_DUTY_COST, LEADOUT_DUTY_COST, leadoutLegs, riderEnergyPct, settleReserve, workingLegs } from './teamEnergy';
@@ -420,7 +421,7 @@ const LEADOUT_RUN_IN_M = 1800;
 const LEADOUT_LAUNCH_SEC = 15;
 /** Fresh men open the sprint this much earlier, so the player starts from real speed. */
 const LEADOUT_FRESH_LAUNCH_SEC = 12;
-const LEADOUT_RUN_IN_BOOST = 0.22;
+const LEADOUT_RUN_IN_BOOST = 0.27;
 /** Share of his own peak sprint a lead-out man reaches, fresh and empty. */
 const LEADOUT_FRESH_SHARE = 1.1;
 const LEADOUT_EMPTY_SHARE = 0.66;
@@ -435,6 +436,14 @@ const LEADOUT_SERVE_REACH_M = 60;
 const LEADOUT_SIT_UP_PCT = 0.3;
 /** The train stops accelerating this far ahead of the bunch's midpoint: it leads the sprint, it does not attack. */
 const LEADOUT_CLEAR_M = 15;
+/** Fresh legs hold the front of the bunch, this much further up. */
+const LEADOUT_FRESH_CLEAR_M = 12;
+/** Share of the usual effort to bring the player forward that is left in empty legs. */
+const LEADOUT_TIRED_PUSH = 0.15;
+/** Extra shelter behind a train with fresh legs: several men in line instead of one. */
+const LEADOUT_SHELTER = 0.13;
+/** A fast train strings the bunch out: this much is taken off the run at the sprint of those behind it. */
+const LEADOUT_HOLDS_BUNCH = 0.09;
 const SPRINT_FADE_TAU_SEC = 12;
 /** Riders do not empty the tank for an intermediate sprint. */
 const INTERMEDIATE_EFFORT = 0.85;
@@ -479,6 +488,9 @@ export interface PelotonStepMetrics {
   isPlayerInBreak?: boolean;
   /** Team doing the work at the front of the bunch. */
   chasingTeamCode?: string;
+  /** Crosswind strength, 0-1, and whether the player is too far back in the line to find shelter from it. */
+  crosswind?: number;
+  isPlayerInGutter?: boolean;
 }
 
 export interface PelotonStepContext {
@@ -511,9 +523,39 @@ function finaleLengthM(totalDistM: number): number {
   return Math.min(2500, Math.max(1500, totalDistM * 0.3));
 }
 
+function teamWorkLoss(director: RaceDirector | undefined, teamId: string, elapsedSec: number): number {
+  if (!director) return 0;
+  const team = director.teamIds.indexOf(teamId);
+  if (team < 0) return 0;
+  const fullSec = Math.max(1, elapsedSec * WORK_FULL_SHARE);
+  return (
+    TEAM_WORK_MAX_LOSS * Math.min(1, director.teamWorkSec[team] / fullSec) +
+    (director.teamInFront[team] ? 0 : BUNCH_WORK_MAX_LOSS * Math.min(1, director.hardChaseSec / fullSec)) -
+    (team === director.playerTeamIdx ? 0 : FREE_RIDE_MAX_GAIN * Math.min(1, director.ownChaseSec / fullSec))
+  );
+}
+
 function isOnDuty(riderIdx: number): boolean {
   return riderIdx >= 0 && _leadoutSlots[riderIdx] >= 0;
 }
+
+/** Crosswind: from this side wind on, in m/s, only so many riders fit in the first echelon. */
+const ECHELON_FROM_MS = 4;
+const ECHELON_FULL_MS = 9;
+const ECHELON_SIZE = 16;
+const ECHELON_SHELTER_LOSS = 0.45;
+
+function crosswindStrength(windMs: number, relativeRad: number): number {
+  return Math.max(0, Math.min(1, (windMs * Math.abs(Math.sin(relativeRad)) - ECHELON_FROM_MS) / (ECHELON_FULL_MS - ECHELON_FROM_MS)));
+}
+
+/** A team that has chased hard all day has nobody left to help its sprinter, and the bunch behind it suffers too. */
+const TEAM_WORK_MAX_LOSS = 0.08;
+const BUNCH_WORK_MAX_LOSS = 0.08;
+/** And it arrives fresher when the player's team has done the towing. */
+const FREE_RIDE_MAX_GAIN = 0.08;
+/** Hard chasing, as a share of the race, that costs all of it. */
+const WORK_FULL_SHARE = 0.3;
 
 /** Break pace: share of FTP on the front, before the gap, a chase and tired legs change it. */
 const BREAK_FRONT_PCT = 0.9;
@@ -521,6 +563,10 @@ const BREAK_FRONT_PCT = 0.9;
 const BREAK_START_BOOST = 0.25;
 const BREAK_START_SEC = 170;
 const BREAK_FINALE_BOOST = 0.19;
+/** With the player in the break: how much willing or unwilling company changes its pace. */
+const BREAK_COOPERATION_PCT = 0.08;
+/** On longer courses a break that works together also commits more, or the bunch would simply ride it down. */
+const BREAK_LONG_RACE_PCT = 0.05;
 
 export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const {
@@ -541,7 +587,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const isTT = stage.format === 'tt';
   const playerFtpWkg = calibration.ftp / calibration.weightKg;
   const player6sWkg = calibration.power6s / calibration.weightKg;
-  const teamOrder: TeamOrder = ctx.teamOrder ?? 'sit_in';
+  const givenOrder: TeamOrder = ctx.teamOrder ?? 'sit_in';
 
   // Record previous positions & reuse preallocated ranking scratch array (zero GC!)
   let playerRef: LiveRiderSimState | null = null;
@@ -595,8 +641,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const raceProgress = Math.min(1, leaderDist / Math.max(1, totalDist));
   const director = isTT ? undefined : getRaceDirector(riders);
   if (director) {
-    directRace(director, riders, playerRef, elapsedSec, pelotonDist, totalDist, breakawayGapSecPre, teamOrder);
+    directRace(director, riders, playerRef, elapsedSec, pelotonDist, totalDist, breakawayGapSecPre, givenOrder, calibration.ftp, dtSec);
   }
+  // With the player up the road there is nothing to chase or lead out: the team sits on
+  const teamOrder: TeamOrder = director?.playerInBreak ? 'sit_in' : givenOrder;
   const playerIsAway = director !== undefined && (director.playerInBreak || director.playerInMove);
 
   // Dynamic Peloton Tempo Director (zero-GC scalar math)
@@ -641,6 +689,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const isPlayerOrderedChase = !isTT && teamOrder === 'chase' && breakawayCountPre > 0;
   const isChasing = isPlayerOrderedChase || (director !== undefined && director.isChasing);
   if (isPlayerOrderedChase) {
+    if (director) director.ownChaseSec += dtSec;
     // The bunch follows the pace our teammates set, so the boost lasts only while they have legs left
     let bestLegs = 0;
     let secondLegs = 0;
@@ -704,6 +753,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   if (_breakSlots.length < riders.length) {
     _breakSlots = new Int16Array(riders.length);
   }
+  const breakLead = director ? director.breakLead : -1;
   let nextLeadoutSlot = 0;
   let breakSlotCount = 0;
   for (let i = 0; i < riders.length; i++) {
@@ -714,6 +764,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       !ri.finished &&
       !ri.isBreakawayRider &&
       !ri.isSpent &&
+      !ri.isHelpingPlayer &&
       (!director || director.move[i] === MOVE_NONE)
     ) {
       _leadoutSlots[i] = nextLeadoutSlot++;
@@ -772,12 +823,25 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const breakEaseM = 380 * Math.max(1, Math.min(3, totalDist / 9000));
   const rotLead = breakSlotCount > 0 ? Math.floor(elapsedSec / 12) % breakSlotCount : 0;
   let rotLeadDist = 0;
-  if (breakSlotCount > 0) {
+  if (breakLead >= 0) {
+    rotLeadDist = riders[breakLead].distanceM;
+  } else if (breakSlotCount > 0) {
     for (let i = 0; i < riders.length; i++) {
       if (_breakSlots[i] === rotLead) {
         rotLeadDist = riders[i].distanceM;
         break;
       }
+    }
+  }
+
+  // How fast the train in front of the player still is, 0-1. It counts until its last man swings off
+  let trainLegs = 0;
+  if (teamOrder === 'leadout' && playerRef && totalDist - playerRef.distanceM < SPRINT_WINDUP_M) {
+    for (let i = 0; i < riders.length; i++) {
+      const m = riders[i];
+      const aheadM = m.distanceM - playerRef.distanceM;
+      if (_leadoutSlots[i] < 0 || m.leadoutPeelSide !== undefined || aheadM < 0.5 || aheadM > LEADOUT_TRAIN_REACH_M) continue;
+      trainLegs = Math.max(trainLegs, m.leadoutLegs ?? 0);
     }
   }
 
@@ -805,6 +869,15 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
     const draftBonus = r.isPlayer ? abilitiesMult.draftBonusAdd : 0.02;
     r.draftFactor = computeDraftFactor(r.distanceM, r.lateralOffsetM, riders, r.id, draftBonus, isTT);
+    if (stage.windSpeedMs > ECHELON_FROM_MS && !isTT) {
+      const cross = crosswindStrength(stage.windSpeedMs, sample.headingRad - windRad);
+      const inGutter = cross > 0 && r.position - breakawayCountPre > ECHELON_SIZE;
+      if (inGutter) r.draftFactor *= 1 - ECHELON_SHELTER_LOSS * cross;
+      if (r.isPlayer && ctx.outMetrics) {
+        ctx.outMetrics.crosswind = cross;
+        ctx.outMetrics.isPlayerInGutter = inGutter;
+      }
+    }
 
     let effectivePower = 0;
     let inTuck = false;
@@ -881,6 +954,17 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         -3.25,
         Math.min(3.25, r.lateralOffsetM + (r.targetLateralM - r.lateralOffsetM) * Math.min(1, dtSec * 4.5))
       );
+
+      if (teamOrder === 'leadout' && totalDist - r.distanceM < LEADOUT_RUN_IN_M) {
+        for (let j = 0; j < riders.length; j++) {
+          const m = riders[j];
+          if (_leadoutSlots[j] < 0 || m.leadoutPeelSide !== undefined || m.leadoutLegs === undefined) continue;
+          const dx = m.distanceM - r.distanceM;
+          if (dx < 1 || dx > 6 || Math.abs(m.lateralOffsetM - r.lateralOffsetM) > 1) continue;
+          r.draftFactor = Math.min(0.58, r.draftFactor + LEADOUT_SHELTER * m.leadoutLegs);
+          break;
+        }
+      }
 
       // Player always delivers true smart-trainer / input watts (zero artificial W' or stamina caps)
       const rawW = Math.max(0, ctx.playerRawWatts);
@@ -968,7 +1052,33 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
               : 0;
             const frontPct = (BREAK_FRONT_PCT + chaseResponse) * gapBias * fatigueBias + phaseBoost;
             const mySlot = _breakSlots[i];
-            if (mySlot === rotLead) {
+            if (director && breakLead >= 0 && playerRef) {
+              // The player is one of us: ride at the pace we agree on, and give a willing companion time to close up
+              const isAttack = director.breakAttacker >= 0;
+              const behindM = rotLeadDist - playerRef.distanceM;
+              const waitPct = !isAttack && director.cooperation >= 0.4 && behindM > 14 && behindM < 45 ? 0.07 : 0;
+              const commitPct =
+                director.cooperation >= 0.5 ? BREAK_LONG_RACE_PCT * Math.max(0, Math.min(1, (totalDist - 6000) / 5000)) : 0;
+              const pacePct = Math.max(0.7, frontPct + (director.cooperation - 0.7) * BREAK_COOPERATION_PCT + commitPct - waitPct);
+              director.breakPacePct = pacePct * aiScale;
+              if (i === director.breakAttacker) {
+                const leftSec = director.breakAttackUntilSec - elapsedSec;
+                targetPct = leftSec > director.breakAttackSec - 6 ? 1.7 : 1.2;
+                intent = 'attack';
+              } else if (i === breakLead) {
+                targetPct = pacePct;
+              } else {
+                let rank = 1;
+                for (let j = 0; j < riders.length; j++) {
+                  if (j === i || j === breakLead || _breakSlots[j] < 0) continue;
+                  const older = director.lastPullSec[j] - director.lastPullSec[i];
+                  if (older < 0 || (older === 0 && j < i)) rank++;
+                }
+                const slotDelta = riders[breakLead].distanceM - rank * 2.2 - r.distanceM;
+                const slotAdj = Math.max(-0.3, Math.min(isAttack ? 0.3 : 0.18, slotDelta * 0.045));
+                targetPct = Math.max(0.45, pacePct * (1 - r.draftFactor * 0.42) + slotAdj);
+              }
+            } else if (mySlot === rotLead) {
               targetPct = frontPct;
             } else {
               const relSlot = (mySlot - rotLead + breakSlotCount) % breakSlotCount;
@@ -1059,7 +1169,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           const movePct =
             elapsedSec - director.moveSinceSec[i] < 7
               ? 1.75
-              : 1.24 + Math.min(0.22, Math.max(0, behindM - 2) * 0.03) - (director.moveSize > 1 && behindM < 1 ? 0.04 : 0);
+              : (i === director.orderedMate ? 1.3 : 1.24) + Math.min(0.22, Math.max(0, behindM - 2) * 0.03) - (director.moveSize > 1 && behindM < 1 ? 0.04 : 0);
           targetPct = Math.max(targetPct, movePct);
           intent = 'attack';
           isBreakActive = true;
@@ -1072,6 +1182,14 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           targetPct = Math.max(0.35, 1.05 * pelotonTempoMult + Math.max(-0.7, Math.min(0.08, holdM * 0.045)));
           intent = 'chase';
           onDuty = true;
+        }
+
+        if (r.isHelpingPlayer && playerRef) {
+          // Wait for the player, then ride back to the bunch at a pace that keeps them on the wheel
+          const slotDelta = playerRef.distanceM + 2.6 - r.distanceM;
+          targetPct = 1.08 + Math.max(-0.75, Math.min(0.25, slotDelta * 0.07));
+          intent = 'protect';
+          onDuty = slotDelta > -8;
         }
 
         // PCM Tactical Team Radio orders for active teammates
@@ -1101,12 +1219,14 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const leadDelta = slotDist - r.distanceM;
             // Fight for position on the run-in, so the train keeps up when the player moves up the bunch
             const runInBoost =
-              myDistToFinish < LEADOUT_RUN_IN_M && r.distanceM < pelotonDist + LEADOUT_CLEAR_M ? LEADOUT_RUN_IN_BOOST * legs : 0;
+              myDistToFinish < LEADOUT_RUN_IN_M && r.distanceM < pelotonDist + LEADOUT_CLEAR_M + LEADOUT_FRESH_CLEAR_M * legs ? LEADOUT_RUN_IN_BOOST * legs : 0;
+            // Tired men ride along in the bunch, so they win no places for the player either
+            const push = LEADOUT_TIRED_PUSH + (1 - LEADOUT_TIRED_PUSH) * legs;
             const leadPct =
               leadDelta > 3.0
-                ? 1.14 + runInBoost
+                ? 1 + 0.14 * push + runInBoost
                 : leadDelta > 0
-                ? 1.07 + runInBoost
+                ? 1 + 0.07 * push + runInBoost
                 : leadDelta > -3.0
                 ? 1.0 + runInBoost * 0.75
                 : Math.max(0.6, 0.86 + Math.min(0, leadDelta + 8) * 0.03); // too far up the road: wait for the player
@@ -1162,13 +1282,14 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         // Tired legs sprint slower, and a lead-out man gives what the day has left him
         const legShare = inTrain
           ? LEADOUT_EMPTY_SHARE + (LEADOUT_FRESH_SHARE - LEADOUT_EMPTY_SHARE) * (r.leadoutLegs ?? leadoutLegs(energy))
-          : 0.73 + 0.2 * Math.min(1, energy / 70);
+          : (0.73 + 0.2 * Math.min(1, energy / 70)) * (1 - teamWorkLoss(director, r.teamId, elapsedSec));
         const peak = sprintPeakWatts(r, player6sWkg, stage.tier, grade) * sprintEffort * legShare;
         // The pace winds up towards the launch, so an early long-range jump gets no free gap
         const secToLine = sprintLineM / Math.max(3, r.speedMs);
         if (secToLine < SPRINT_WINDUP_SEC) {
           const windup = Math.min(1, (2 * (SPRINT_WINDUP_SEC - secToLine)) / SPRINT_WINDUP_SEC);
-          aiWatts = Math.max(aiWatts, peak * SPRINT_WINDUP_SHARE * (0.75 + 0.25 * windup));
+          const held = inTrain ? 1 : 1 - LEADOUT_HOLDS_BUNCH * trainLegs;
+          aiWatts = Math.max(aiWatts, peak * SPRINT_WINDUP_SHARE * (0.75 + 0.25 * windup) * held);
         }
         // Lead-out men open early and burn out in front, so the player comes off a fast wheel
         const launchSec = inTrain
@@ -1184,8 +1305,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           aiWatts = Math.max(aiWatts, peak * sprintPowerShare(elapsedSec - r.sprintLaunchSec));
         }
         // Do not ride the player off the wheel, but never drop below the old finishing effort either
-        if (inTrain && trainDeltaM < -2.5) {
-          aiWatts = trainDeltaM < -9 ? baseAiFtp * 0.8 : Math.max(aiWatts * 0.7, baseAiFtp * 1.4);
+        if (inTrain && trainDeltaM < -2) {
+          const eased = Math.max(0.35, 1 + (trainDeltaM + 2) * 0.12);
+          aiWatts = trainDeltaM < -9 ? baseAiFtp * 0.8 : Math.max(baseAiFtp * 1.4, aiWatts * eased);
         }
       } else if (r.sprintLaunchSec !== undefined) {
         // Over an intermediate line: sit up and drift back instead of riding away with the points
@@ -1252,6 +1374,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         const isBreakPacelineRider = isBreakActive && r.distanceM >= pelotonDist + 20;
         if (r.leadoutPeelSide !== undefined) {
           desiredLat = r.leadoutPeelSide * 3;
+        } else if (r.isHelpingPlayer && playerRef) {
+          desiredLat = playerRef.lateralOffsetM;
         } else if (isBreakPacelineRider) {
           desiredLat = -0.35;
         } else if (isLeadoutTrainRider && playerRef) {

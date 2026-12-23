@@ -10,7 +10,7 @@ export type DistanceScale = 'standard' | 'extended' | 'quick';
 
 export type CameraMode = 'chase' | 'peloton' | 'heli' | 'moto' | 'fpv';
 
-export type TeamOrder = 'sit_in' | 'chase' | 'leadout';
+export type TeamOrder = 'sit_in' | 'chase' | 'leadout' | 'attack';
 
 export type ScreenView =
   | 'hub'
@@ -354,6 +354,33 @@ export interface CareerState {
   top10s: number;
 }
 
+/** What happened to the player in a road race or time trial, in numbers. Collected live, told after the race. */
+export interface RaceStory {
+  /** Best 6 s average, W. */
+  peak6sW: number;
+  /** Best 20 min average, W; the average of the whole race when it was shorter than that. */
+  best20mW: number;
+  /** Seconds `best20mW` really covers (1200, or the race time). */
+  best20mSec: number;
+  /** Where the player opened the final sprint; null if there never was one. */
+  sprintOpenedAtM: number | null;
+  sprintOpenedFromPlace: number | null;
+  /** Place with 1 km to go; null if the race was shorter. */
+  placeAt1km: number | null;
+  /** Places won (+) or lost (-) from there to the line. */
+  placesGainedLastKm: number;
+  timeInBreakSec: number;
+  /** Full turns the player took on the front of a break. */
+  breakTurnsTaken: number;
+  /** Moves by others the player went along with, and moves the player started. */
+  attacksFollowed: number;
+  attacksLaunched: number;
+  /** Every order given over the team radio, in the order it was given. */
+  teamOrders: Array<{ order: TeamOrder; atKm: number }>;
+  /** Time checks passed, time trials only. */
+  timeChecks: Array<{ label: string; place: number; gapSec: number }>;
+}
+
 export interface LiveRiderSimState {
   id: string;
   name: string;
@@ -407,6 +434,7 @@ export interface LiveRiderSimState {
   leadoutPeelSide?: -1 | 1; // set once a lead-out man has done his pull: the road edge he drifts to
   leadoutLegs?: number; // 0..1, how much a lead-out man had left when the final run-in began
   isChasePulling?: boolean; // currently one of the 2 teammates on the front in "2 Chase"
+  isHelpingPlayer?: boolean; // dropped back to pace the player up to the bunch
   breakawayTimeSec?: number;
   splitsSec?: Record<string, number>;
 }

@@ -1,0 +1,148 @@
+import React from 'react';
+import { ArrowUp, Camera, Pause, Play, Sliders, Volume2, VolumeX, Wind, X } from 'lucide-react';
+import { CameraMode, StageDefinition } from '../../types/game';
+import { formatClockGap } from '../../utils/format';
+import { ElevationProfile } from '../ElevationProfile';
+import { HudState } from './hudState';
+
+interface RaceRightColumnProps {
+  hud: HudState;
+  stage: StageDefinition;
+  scaleFactor: number;
+  isRace: boolean;
+  showNearby: boolean;
+  cameraMode: CameraMode;
+  muted: boolean;
+  paused: boolean;
+  onCamera: () => void;
+  onMute: () => void;
+  onOpenTrainer: () => void;
+  onPause: () => void;
+  onExit: () => void;
+}
+
+export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
+  hud, stage, scaleFactor, isRace, showNearby, cameraMode, muted, paused, onCamera, onMute, onOpenTrainer, onPause, onExit,
+}) => (
+  <>
+    <div className="flex items-center gap-1.5">
+      <button
+        onClick={onCamera}
+        className="px-2.5 py-1.5 rounded-lg bg-slate-950/92 border border-slate-700 text-xs font-semibold text-white hover:border-yellow-400 flex items-center gap-1"
+        title="Switch Camera (C)"
+      >
+        <Camera className="w-3.5 h-3.5 text-yellow-400" />
+        <span className="uppercase">{cameraMode}</span>
+      </button>
+      <button
+        onClick={onMute}
+        className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200 hover:border-yellow-400"
+        title="Mute / Unmute"
+      >
+        {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+      </button>
+      <button
+        onClick={onOpenTrainer}
+        className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200 hover:border-sky-400"
+        title="Trainer Settings"
+      >
+        <Sliders className="w-3.5 h-3.5" />
+      </button>
+      <button
+        onClick={onPause}
+        className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200 hover:border-yellow-400"
+        title="Pause (P)"
+      >
+        {paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+      </button>
+      <button
+        onClick={onExit}
+        className="p-2 rounded-lg bg-slate-950/80 border border-rose-500/40 text-rose-300 hover:bg-rose-500/20"
+        title="Exit Stage"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+
+    {isRace && (
+      <>
+        <div className="hidden sm:block w-72 rounded-xl bg-slate-950/92 border border-slate-800 p-2">
+          <div className="h-4 mb-1 flex items-center justify-end">
+            {hud.climbAheadPct !== null && (
+              <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[11px] font-mono font-bold uppercase tracking-wide leading-none">
+                CLIMB AHEAD +{hud.climbAheadPct.toFixed(1)}%
+              </span>
+            )}
+          </div>
+          <ElevationProfile
+            stage={stage}
+            scaleFactor={scaleFactor}
+            height={62}
+            compact
+            playerDistM={hud.player.distanceM}
+            markerDots={hud.markerDots}
+          />
+          <div className="flex justify-between items-center text-[12px] font-mono text-slate-400 px-1 mt-0.5">
+            <span className="text-yellow-400 font-bold">{stage.biome.toUpperCase()}</span>
+            <span className="flex items-center gap-1">
+              <Wind className="w-3 h-3 text-sky-400" />
+              <ArrowUp
+                className="w-3 h-3 text-slate-200"
+                style={{ transform: `rotate(${hud.windArrowDeg}deg)` }}
+              />
+              {stage.windSpeedMs.toFixed(1)} m/s
+              <span className={hud.windRelLabel === 'HEAD' ? 'text-amber-300' : hud.windRelLabel === 'TAIL' ? 'text-emerald-300' : 'text-slate-300'}>
+                {hud.windRelLabel}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        {/* Zwift-Style Nearby Riders Mini-Leaderboard */}
+        {hud.nearbyRiders.length > 0 && showNearby && (
+          <div className="hidden sm:block w-72 rounded-xl bg-slate-950/92 border border-slate-800 p-1.5 space-y-0.5 tabular-nums shadow-xl">
+            <div className="flex justify-between px-1.5 pb-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <span>Nearby Riders</span>
+              <span>Gap · W/kg</span>
+            </div>
+            {hud.nearbyRiders.map((nr) => {
+              const gapStr =
+                Math.abs(Math.round(nr.relGapSec)) === 0
+                  ? 'S.T.'
+                  : formatClockGap(Math.abs(nr.relGapSec), nr.relGapSec < 0 ? '-' : '+');
+              return (
+                <div
+                  key={nr.id}
+                  className={`flex items-center justify-between gap-2 px-1.5 py-0.5 rounded-md text-[12px] font-mono ${
+                    nr.isPlayer
+                      ? 'bg-yellow-400/20 border border-yellow-400/50 text-yellow-200 font-bold'
+                      : nr.isTeammate
+                      ? 'bg-sky-500/12 text-sky-200'
+                      : 'text-slate-300'
+                  }`}
+                >
+                  <span className="truncate min-w-0 flex items-center gap-1">
+                    <span className="text-[11px] opacity-70 w-6 shrink-0">P{nr.position}</span>
+                    <span className="text-[11px] font-bold opacity-85 shrink-0">{nr.teamCode}</span>
+                    <span className="truncate">{nr.isPlayer ? 'YOU' : nr.lastName}</span>
+                    {nr.isPulling && (
+                      <span className="shrink-0 px-1 rounded bg-emerald-400 text-slate-950 text-[10px] font-extrabold leading-tight">
+                        PULL
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex items-center gap-2 shrink-0 whitespace-nowrap">
+                    <span className={nr.relGapSec < -0.5 ? 'text-sky-300' : nr.relGapSec > 0.5 ? 'text-slate-400' : 'text-yellow-300'}>
+                      {gapStr}
+                    </span>
+                    <span className="w-8 text-right">{nr.wkg.toFixed(1)}</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </>
+    )}
+  </>
+);

@@ -127,6 +127,41 @@ const alpeWaypoints = buildRoute([
   { distKm: 19.5, elevM: 1860, turnRad: -0.1, landmark: 'Finish — Alpe d’Huez (1,860 m)' },
 ]);
 
+// 6. Polder crosswind stage: long straight dyke roads with the wind from the side almost all day
+const polderWaypoints = buildRoute([
+  { distKm: 0, elevM: 6, turnRad: 0, landmark: 'Start: Harbour Quay' },
+  { distKm: 2.0, elevM: 8, turnRad: 0.05 },
+  { distKm: 4.0, elevM: 6, turnRad: -0.04, landmark: 'Dyke Road' },
+  { distKm: 6.5, elevM: 7, turnRad: 0.03 },
+  { distKm: 9.0, elevM: 10, turnRad: -0.05, landmark: 'Open Polder' },
+  { distKm: 11.0, elevM: 6, turnRad: 0.42 },
+  { distKm: 12.6, elevM: 8, turnRad: 0.2, landmark: 'Village Shelter' },
+  { distKm: 14.2, elevM: 7, turnRad: -0.55 },
+  { distKm: 16.5, elevM: 6, turnRad: -0.06, landmark: 'Sea Wall' },
+  { distKm: 18.6, elevM: 9, turnRad: 0.05 },
+  { distKm: 20.0, elevM: 8, turnRad: 0.04, landmark: 'Flamme Rouge' },
+  { distKm: 21.0, elevM: 8, turnRad: 0, landmark: 'Finish: Lighthouse' },
+]);
+
+// 7. Pavé classic: five cobbled sectors on rolling farm roads, the last one close to the line
+const paveWaypoints = buildRoute([
+  { distKm: 0, elevM: 34, turnRad: 0, landmark: 'Start: Town Hall' },
+  { distKm: 2.4, elevM: 42, turnRad: 0.12 },
+  { distKm: 4.4, elevM: 48, turnRad: -0.16, surface: 'cobbles', landmark: 'Sector 5: Mill Lane' },
+  { distKm: 5.4, elevM: 44, turnRad: 0.06 },
+  { distKm: 7.6, elevM: 60, turnRad: 0.2, surface: 'cobbles', landmark: 'Sector 4: Long Pavé' },
+  { distKm: 9.2, elevM: 72, turnRad: -0.04 },
+  { distKm: 11.6, elevM: 50, turnRad: -0.18 },
+  { distKm: 12.8, elevM: 46, turnRad: 0.14, surface: 'cobbles', landmark: 'Sector 3: The Trench' },
+  { distKm: 14.2, elevM: 52, turnRad: 0.02 },
+  { distKm: 16.4, elevM: 66, turnRad: -0.2, surface: 'cobbles', landmark: 'Sector 2: Farm Bend' },
+  { distKm: 17.4, elevM: 58, turnRad: 0.1 },
+  { distKm: 19.2, elevM: 44, turnRad: 0.14, surface: 'cobbles', landmark: 'Sector 1: Last Stones' },
+  { distKm: 20.2, elevM: 40, turnRad: -0.08 },
+  { distKm: 21.8, elevM: 37, turnRad: 0.1 },
+  { distKm: 23.0, elevM: 36, turnRad: 0, landmark: 'Finish: Velodrome Road' },
+]);
+
 export const STAGES: StageDefinition[] = [
   {
     id: 'nordic-coastal-classic',
@@ -255,6 +290,54 @@ export const STAGES: StageDefinition[] = [
     isTourStage: true,
     tourStageNumber: 3,
     featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
+  },
+  {
+    id: 'polder-crosswind',
+    name: 'Polder Crosswind Classic',
+    subtitle: 'Dyke Roads & Echelons',
+    region: 'North Sea Polders',
+    biome: 'coastal',
+    hdri: 'assets/hdri/coastal_sky_1k.hdr',
+    tier: 'proteam',
+    format: 'road',
+    baseDistanceKm: 21.0,
+    elevationGainM: 24,
+    estMinutesStandard: '28–34 min',
+    estMinutesExtended: '39–47 min',
+    windSpeedMs: 7.5,
+    windDirectionDeg: 88,
+    waypoints: polderWaypoints,
+    lines: [
+      { id: 'sp-1', type: 'sprint', label: 'Village Sprint', distKm: 12.6, points: [20, 15, 11, 8, 6, 4] },
+      { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 20.0, points: [] },
+    ],
+    description:
+      'Dead flat and never easy. The wind blows from the side along the dykes, and only the first sixteen riders find shelter in the echelon. Ride near the front or fight for every wheel.',
+    featuredRivals: ['urr-1', 'urr-2', 'tud-4', 'ten-1', 'cof-3', 'tfb-1'],
+  },
+  {
+    id: 'pave-classic',
+    name: 'Pavé Classic',
+    subtitle: 'Five Cobbled Sectors',
+    region: 'Flanders / Northern France',
+    biome: 'boulevard',
+    hdri: 'assets/hdri/dusk_boulevard_1k.hdr',
+    tier: 'worldtour',
+    format: 'road',
+    baseDistanceKm: 23.0,
+    elevationGainM: 92,
+    estMinutesStandard: '31–38 min',
+    estMinutesExtended: '42–51 min',
+    windSpeedMs: 2.0,
+    windDirectionDeg: 95,
+    waypoints: paveWaypoints,
+    lines: [
+      { id: 'sp-1', type: 'sprint', label: 'Trench Sprint', distKm: 14.2, points: [25, 20, 16, 13, 10, 8] },
+      { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 22.0, points: [] },
+    ],
+    description:
+      'Five sectors of rough stones on narrow farm roads. The specialists push hardest on the cobbles, and the last sector ends less than three kilometres from the line.',
+    featuredRivals: ['ltk-1', 'apt-1', 'vis-2', 'uxm-1', 'soq-1', 'uae-5'],
   },
 ];
 

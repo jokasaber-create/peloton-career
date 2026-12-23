@@ -147,6 +147,36 @@ export class AudioEngine {
     osc.stop(now + duration);
   }
 
+  /** Two short tones, higher and rising for good news, low and falling for bad. */
+  playRadio(kind: 'info' | 'good' | 'alert') {
+    const [first, second] = kind === 'good' ? [620, 830] : kind === 'alert' ? [760, 560] : [540, 540];
+    this.playTone(first, 0, 0.07, 0.09);
+    this.playTone(second, 0.09, 0.09, 0.09);
+  }
+
+  /** The bell for the last kilometre: three strokes that ring out. */
+  playBell() {
+    for (let k = 0; k < 3; k++) {
+      this.playTone(1180, k * 0.42, 0.9, 0.12);
+      this.playTone(1180 * 2.76, k * 0.42, 0.35, 0.04);
+    }
+  }
+
+  private playTone(freq: number, delaySec: number, durationSec: number, vol: number) {
+    if (!this.enabled || !this.ctx || !this.masterGain || this.muted) return;
+    const at = this.ctx.currentTime + delaySec;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, at);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(vol, at + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, at + durationSec);
+    osc.connect(g).connect(this.masterGain);
+    osc.start(at);
+    osc.stop(at + durationSec + 0.02);
+  }
+
   playObjectiveChime() {
     if (!this.enabled || !this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;

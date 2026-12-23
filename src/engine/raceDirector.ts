@@ -15,6 +15,9 @@ export const MOVE_NONE = 0;
 export const MOVE_ATTACK = 1;
 export const MOVE_SIT_UP = 2;
 
+/** What the break expects of the player right now. */
+export type BreakCue = 'sit_on' | 'next' | 'pull' | 'swing_off' | 'follow' | 'finale';
+
 export interface RaceDirector {
   phase: RacePhase;
   /** Bunch tempo the race situation asks for; null leaves the normal rhythm alone. */
@@ -50,7 +53,50 @@ export interface RaceDirector {
   matePullA: number;
   matePullB: number;
 
+  /** Rider whose turn it is on the front of the break the player is in, -1 when the player is not there. */
+  breakLead: number;
+  breakLeadUntilSec: number;
+  lastPullSec: Float32Array;
+  playerCue: BreakCue | null;
+  /** Seconds until the player's turn on the front, or left of it while it is on. */
+  playerTurnSec: number;
+  /** How well the others work with the player, 0-1. Turns taken raise it, turns skipped lower it. */
+  cooperation: number;
+  playerPullSec: number;
+  playerTurnFromSec: number;
+  playerTurns: number;
+  playerSkips: number;
+  /** Pace on the front of the break as a share of FTP, set by the simulation. */
+  breakPacePct: number;
+  /** A companion trying to get away from the break, -1 for none. */
+  breakAttacker: number;
+  breakAttackUntilSec: number;
+  breakAttackSec: number;
+  nextBreakAttackSec: number;
+  finaleAttacksLeft: number;
+  /** The current move was started by the player. */
+  isPlayerMove: boolean;
+  playerClearSec: number;
+  attacksFollowed: number;
+  attacksLaunched: number;
+  hasFollowedMove: boolean;
+  /** 4 Attack: the mate sent up the road, -1 for none. `ordersDone` goes up when his attack is over. */
+  orderedMate: number;
+  ordersDone: number;
+  lastOrder: TeamOrder;
+  /** Mate who has dropped back for the player, -1 for none. */
+  helper: number;
+  playerLostSec: number;
+  nextHelpSec: number;
+  /** Hard seconds each team has worked on the front of the bunch. They cost its sprinter his helpers. */
+  teamWorkSec: Float32Array;
+  /** The same for the whole bunch: a day of chasing takes the edge off every rival sprint. */
+  hardChaseSec: number;
+  /** Seconds the player's own team has towed the bunch, a free ride for every rival. */
+  ownChaseSec: number;
+
   readonly rng: () => number;
+  readonly playerIdx: number;
   readonly isFlat: boolean;
   readonly teamIds: string[];
   readonly teamCodes: string[];
@@ -89,6 +135,33 @@ const PULL_TURN_SEC = 14;
 const NO_ATTACKS_M = 1000;
 const BUNCH_MS = 10.8;
 const RADIO_SPACING_SEC = 5;
+
+/** The player has attacked: this far clear, above this share of FTP, for this long. */
+const PLAYER_ATTACK_M = 16;
+const PLAYER_ATTACK_FTP = 1.12;
+const PLAYER_ATTACK_SEC = 3;
+/** A move the player is part of is let go once it has this lead and age. */
+const PLAYER_MOVE_CLEAR_M = 38;
+const PLAYER_MOVE_SEC = 20;
+const PLAYER_MOVE_MAX_SEC = 80;
+/** Turns on the front of a break with the player in it, and how long the player has to come through. */
+const BREAK_TURN_SEC = 14;
+const PLAYER_TURN_SEC = 18;
+const PLAYER_TURN_GRACE_SEC = 14;
+/** Nobody complains yet about a player who is clearly on the way to the front. */
+const PLAYER_COMING_FTP = 0.85;
+const PLAYER_COMING_MAX_SEC = 28;
+const NEXT_CUE_SEC = 8;
+const SHORT_RACE_CHASE = 0.02;
+const CLIMB_NO_TURNS_PCT = 4.5;
+/** Below this the others stop working with the player and try to ride away instead. */
+const FED_UP_BELOW = 0.3;
+const FINALE_ATTACKS_FROM_M = 2400;
+const FINALE_ATTACKS_TO_M = 700;
+/** Lost this far behind the middle of the bunch the player gets help, until this close again. */
+const HELP_FROM_M = 45;
+const HELP_TO_M = 14;
+const HELP_REACH_M = 260;
 
 export function attachRaceDirector(
   riders: LiveRiderSimState[],
@@ -132,6 +205,37 @@ export function attachRaceDirector(
     mateTurn: -1,
     matePullA: -1,
     matePullB: -1,
+    breakLead: -1,
+    breakLeadUntilSec: 0,
+    lastPullSec: new Float32Array(riders.length),
+    playerCue: null,
+    playerTurnSec: 0,
+    cooperation: 0.6,
+    playerPullSec: 0,
+    playerTurnFromSec: 0,
+    playerTurns: 0,
+    playerSkips: 0,
+    breakPacePct: 1,
+    breakAttacker: -1,
+    breakAttackUntilSec: 0,
+    breakAttackSec: 0,
+    nextBreakAttackSec: 0,
+    finaleAttacksLeft: 2,
+    isPlayerMove: false,
+    playerClearSec: 0,
+    attacksFollowed: 0,
+    attacksLaunched: 0,
+    hasFollowedMove: false,
+    orderedMate: -1,
+    ordersDone: 0,
+    lastOrder: 'sit_in',
+    helper: -1,
+    playerLostSec: 0,
+    nextHelpSec: 0,
+    teamWorkSec: new Float32Array(teamIds.length),
+    hardChaseSec: 0,
+    ownChaseSec: 0,
+    playerIdx: riders.findIndex((r) => r.isPlayer),
     rng,
     isFlat,
     teamIds,
@@ -196,7 +300,7 @@ function pickControlTeam(d: RaceDirector, riders: LiveRiderSimState[]): number {
 function canAttack(d: RaceDirector, r: LiveRiderSimState, i: number, pelotonDistM: number, order: TeamOrder): boolean {
   if (r.isPlayer || r.finished || r.isStar || r.isBreakawayRider || d.move[i] !== MOVE_NONE) return false;
   if (r.role === 'sprinter' || r.role === 'leader') return false;
-  if (r.isTeammate && order !== 'sit_in') return false;
+  if (i === d.helper || (r.isTeammate && order !== 'sit_in')) return false;
   const offset = r.distanceM - pelotonDistM;
   return offset > -22 && offset < 40 && r.wPrimeJ > r.wPrimeMaxJ * 0.5 && riderEnergyPct(r) > 45;
 }
@@ -273,6 +377,8 @@ function launchMove(
   if (first < 0) return;
   d.attackCount++;
   d.moveActive = true;
+  d.isPlayerMove = false;
+  d.hasFollowedMove = false;
   d.moveSticks = sticks;
   d.moveStartSec = nowSec;
   d.moveEndSec = nowSec + (d.phase === 'settled' ? 55 : 24 + d.rng() * 14);
@@ -295,7 +401,309 @@ function launchMove(
 function endMove(d: RaceDirector) {
   for (let i = 0; i < d.move.length; i++) if (d.move[i] === MOVE_ATTACK) d.move[i] = MOVE_SIT_UP;
   d.moveActive = false;
+  d.isPlayerMove = false;
   d.chaseTeamIdx = -1;
+}
+
+/** The player rides clear: whoever is close enough and has the legs goes along. */
+function startPlayerMove(d: RaceDirector, riders: LiveRiderSimState[], player: LiveRiderSimState, nowSec: number) {
+  if (!d.moveActive) {
+    const size = 1 + Math.floor(d.rng() * 3);
+    let with_ = '';
+    let count = 0;
+    for (let k = 0; k < size; k++) {
+      let best = -1;
+      let bestScore = -Infinity;
+      for (let i = 0; i < riders.length; i++) {
+        const r = riders[i];
+        if (r.isTeammate || !canAttack(d, r, i, player.distanceM - 30, 'attack')) continue;
+        if (d.isControlling && d.teamIds[d.controlTeamIdx] === r.teamId) continue;
+        const score = (d.isFlat ? r.ratings.flat : r.ratings.hills) * 0.5 + (r.distanceM - player.distanceM) * 0.6 + d.rng() * 8;
+        if (score > bestScore) {
+          bestScore = score;
+          best = i;
+        }
+      }
+      if (best < 0) break;
+      d.move[best] = MOVE_ATTACK;
+      d.moveSinceSec[best] = nowSec + count * 0.7;
+      d.attackingTeams.add(riders[best].teamId);
+      count++;
+      with_ = count > 1 ? `${count} riders come` : `${surname(riders[best].name)} (${riders[best].teamCode}) comes`;
+    }
+    d.moveActive = true;
+    d.moveStartSec = nowSec;
+    d.moveSticks = false;
+    d.chaseTeamIdx = -1;
+    d.attackCount++;
+    say(d, nowSec, count > 0 ? `You attack! ${with_} with you` : 'You attack, and nobody follows!', true);
+  }
+  d.isPlayerMove = true;
+  d.hasFollowedMove = true;
+  d.moveEndSec = nowSec + PLAYER_MOVE_MAX_SEC;
+  d.attacksLaunched++;
+}
+
+/** 4 Attack: the mate with the best mix of legs and skill for this road goes up it. */
+function sendMate(d: RaceDirector, riders: LiveRiderSimState[], nowSec: number, pelotonDistM: number, toGoM: number) {
+  let best = -1;
+  let bestScore = -Infinity;
+  for (let i = 0; i < riders.length; i++) {
+    const r = riders[i];
+    if (!r.isTeammate || r.isStar || r.finished || r.isBreakawayRider || r.isSpent || i === d.helper) continue;
+    if (d.move[i] === MOVE_SIT_UP || Math.abs(r.distanceM - pelotonDistM) > 40) continue;
+    const energy = riderEnergyPct(r);
+    if (energy < 40 || r.wPrimeJ < r.wPrimeMaxJ * 0.4) continue;
+    const score = energy * 0.5 + (d.isFlat ? r.ratings.flat : r.ratings.hills) - (r.role === 'sprinter' ? 8 : 0);
+    if (score > bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  if (best < 0 || toGoM < NO_ATTACKS_M + 200 || d.playerInBreak) {
+    d.ordersDone++;
+    say(
+      d,
+      nowSec,
+      d.playerInBreak
+        ? 'You are in front, we only sit on'
+        : best < 0
+        ? 'Nobody has the legs to attack right now'
+        : 'Too close to the line to attack',
+      true
+    );
+    return;
+  }
+  const isJoining = d.moveActive;
+  d.move[best] = MOVE_ATTACK;
+  d.moveSinceSec[best] = nowSec;
+  d.orderedMate = best;
+  if (!isJoining) {
+    d.moveActive = true;
+    d.isPlayerMove = false;
+    d.hasFollowedMove = false;
+    d.moveSticks = false;
+    d.moveStartSec = nowSec;
+    d.chaseTeamIdx = -1;
+    d.attackCount++;
+  }
+  d.moveEndSec = Math.max(d.moveEndSec, nowSec + (d.phase === 'settled' ? 95 : 45));
+  d.attackingTeams.add(riders[best].teamId);
+  say(
+    d,
+    nowSec,
+    d.phase === 'settled'
+      ? `${surname(riders[best].name)} goes across to the break for us`
+      : `${surname(riders[best].name)} attacks for us! Sit on and let the others chase`,
+    true
+  );
+}
+
+function enterBreak(d: RaceDirector, nowSec: number) {
+  d.playerInBreak = true;
+  d.teamInFront[d.playerTeamIdx] = true;
+  d.lastPullSec[d.playerIdx] = nowSec; // new in the line: the others take their turns first
+  d.breakLead = -1;
+  d.playerPullSec = 0;
+  d.nextBreakAttackSec = nowSec + 40;
+}
+
+/** Turns, trust and attacks inside a break with the player in it. */
+function runPlayerBreak(
+  d: RaceDirector,
+  riders: LiveRiderSimState[],
+  player: LiveRiderSimState,
+  nowSec: number,
+  dtSec: number,
+  playerFtp: number,
+  toGoM: number,
+  totalDistM: number,
+  frontM: number
+) {
+  const p = d.playerIdx;
+  const finaleFromM = Math.min(FINALE_ATTACKS_FROM_M, totalDistM * 0.32);
+  let company = 0;
+  let hasMate = false;
+  for (let i = 0; i < riders.length; i++) {
+    if (!riders[i].isBreakawayRider || riders[i].finished) continue;
+    company++;
+    if (riders[i].isTeammate) hasMate = true;
+  }
+  if (company === 0) {
+    d.breakLead = p;
+    d.playerCue = null;
+    return;
+  }
+
+  // Attacks among the companions: to get rid of a passenger, and to win when the line is near
+  if (d.breakAttacker >= 0 && (nowSec > d.breakAttackUntilSec || !riders[d.breakAttacker].isBreakawayRider)) {
+    d.breakAttacker = -1;
+    d.nextBreakAttackSec = nowSec + (toGoM < finaleFromM ? 14 : 90);
+    d.breakLead = -1;
+  }
+  const isFinale = toGoM < finaleFromM && toGoM > FINALE_ATTACKS_TO_M && d.finaleAttacksLeft > 0;
+  const isFedUp = d.cooperation < FED_UP_BELOW && !hasMate && toGoM > finaleFromM;
+  if (d.breakAttacker < 0 && nowSec > d.nextBreakAttackSec && (isFinale || isFedUp)) {
+    let best = -1;
+    let bestScore = -Infinity;
+    for (let i = 0; i < riders.length; i++) {
+      const r = riders[i];
+      if (!r.isBreakawayRider || r.isTeammate || r.finished || r.wPrimeJ < r.wPrimeMaxJ * 0.2) continue;
+      // The slower his sprint, the more he needs to arrive alone
+      const score = riderEnergyPct(r) * 0.3 - r.ratings.sprint * 0.5 + d.rng() * 15;
+      if (score > bestScore) {
+        bestScore = score;
+        best = i;
+      }
+    }
+    if (best >= 0) {
+      d.breakAttacker = best;
+      d.breakAttackSec = isFinale ? 24 : 15;
+      d.breakAttackUntilSec = nowSec + d.breakAttackSec;
+      if (isFinale) d.finaleAttacksLeft--;
+      else d.cooperation = FED_UP_BELOW + 0.1;
+      say(
+        d,
+        nowSec,
+        isFinale
+          ? `${surname(riders[best].name)} (${riders[best].teamCode}) attacks the break!`
+          : `${surname(riders[best].name)} is fed up with you sitting on and attacks!`,
+        true
+      );
+    } else {
+      d.nextBreakAttackSec = nowSec + 10;
+    }
+  }
+
+  const isPlayerInFront = player.distanceM > frontM - 0.8;
+  const isPulling = isPlayerInFront && player.powerW > playerFtp * 0.75;
+  if (d.breakAttacker >= 0) {
+    d.breakLead = d.breakAttacker;
+    d.playerCue = player.distanceM < riders[d.breakAttacker].distanceM - 4 ? 'follow' : 'sit_on';
+    d.playerTurnSec = 0;
+    return;
+  }
+
+  const isClimb = player.gradePct > CLIMB_NO_TURNS_PCT;
+  if (isClimb) {
+    // Nobody sits in the wheels here, so there are no turns to take or to miss
+    d.playerCue = null;
+    d.breakLeadUntilSec += dtSec;
+    if (d.breakLead === p) d.breakLead = -1;
+  }
+
+  // Coming through on your own counts as a turn just as well
+  if (!isClimb && d.breakLead !== p && isPulling) {
+    d.playerPullSec += dtSec;
+    if (d.playerPullSec > 3) {
+      d.breakLead = p;
+      d.breakLeadUntilSec = nowSec + PLAYER_TURN_SEC - 3;
+    }
+  } else if (d.breakLead !== p) {
+    d.playerPullSec = 0;
+  }
+
+  if (d.breakLead === p) {
+    if (isPulling) {
+      if (d.playerPullSec === 0) d.breakLeadUntilSec = nowSec + PLAYER_TURN_SEC;
+      d.playerPullSec += dtSec;
+    } else if (d.playerPullSec === 0 && player.powerW > playerFtp * PLAYER_COMING_FTP) {
+      d.breakLeadUntilSec = Math.max(d.breakLeadUntilSec, Math.min(nowSec + 3, d.playerTurnFromSec + PLAYER_COMING_MAX_SEC));
+    }
+    if (nowSec >= d.breakLeadUntilSec) {
+      if (d.playerPullSec >= 7) {
+        d.playerTurns++;
+        d.cooperation = Math.min(1, d.cooperation + 0.15);
+      } else {
+        d.playerSkips++;
+        if (!hasMate) d.cooperation = Math.max(0, d.cooperation - 0.2);
+        say(d, nowSec, hasMate ? 'Our man takes your turn' : 'They want you to take your turn');
+      }
+      d.lastPullSec[p] = nowSec;
+      d.breakLead = -1;
+    }
+  } else if (d.breakLead >= 0) {
+    if (nowSec >= d.breakLeadUntilSec || !riders[d.breakLead].isBreakawayRider) {
+      d.lastPullSec[d.breakLead] = nowSec;
+      d.breakLead = -1;
+    }
+  }
+
+  if (d.breakLead < 0) {
+    // Whoever has waited longest. A mate in front pulls for two, and empty riders sit on
+    let next = -1;
+    let oldest = Infinity;
+    for (let i = 0; i < riders.length; i++) {
+      const r = riders[i];
+      if (i === p ? isClimb : !r.isBreakawayRider || r.finished) continue;
+      if (i !== p && r.isSpent && company > 1) continue;
+      const since = d.lastPullSec[i] - (r.isTeammate ? BREAK_TURN_SEC : 0);
+      if (since < oldest) {
+        oldest = since;
+        next = i;
+      }
+    }
+    d.breakLead = next;
+    d.playerPullSec = 0;
+    d.playerTurnFromSec = nowSec;
+    d.breakLeadUntilSec = nowSec + (next === p ? PLAYER_TURN_GRACE_SEC : BREAK_TURN_SEC);
+  }
+
+  if (d.breakLead === p) {
+    d.playerTurnSec = Math.max(0, d.breakLeadUntilSec - nowSec);
+    d.playerCue = d.playerPullSec > 7 && d.playerTurnSec < 3 ? 'swing_off' : 'pull';
+  } else {
+    let before = 0;
+    for (let i = 0; i < riders.length; i++) {
+      if (i !== d.breakLead && riders[i].isBreakawayRider && !riders[i].isSpent && d.lastPullSec[i] < d.lastPullSec[p]) before++;
+    }
+    d.playerTurnSec = Math.max(0, d.breakLeadUntilSec - nowSec) + before * BREAK_TURN_SEC;
+    d.playerCue = isClimb ? null : toGoM < finaleFromM ? 'finale' : d.playerTurnSec < NEXT_CUE_SEC ? 'next' : 'sit_on';
+  }
+}
+
+/** A mate drops back for a player who has lost the bunch, and paces them back up to it. */
+function runHelper(
+  d: RaceDirector,
+  riders: LiveRiderSimState[],
+  nowSec: number,
+  dtSec: number,
+  playerAheadM: number,
+  toGoM: number,
+  pelotonDistM: number,
+  order: TeamOrder
+) {
+  if (d.helper >= 0) {
+    const h = riders[d.helper];
+    const isBack = playerAheadM > -HELP_TO_M;
+    if (isBack || h.isSpent || h.finished || playerAheadM < -HELP_REACH_M * 1.6 || (order !== 'sit_in' && order !== 'attack')) {
+      h.isHelpingPlayer = false;
+      d.helper = -1;
+      d.playerLostSec = 0;
+      d.nextHelpSec = nowSec + 45;
+      say(d, nowSec, isBack ? `You are back in the bunch. Good work by ${surname(h.name)}` : `${surname(h.name)} cannot do more for you`);
+    }
+    return;
+  }
+  const isLost = playerAheadM < -HELP_FROM_M && playerAheadM > -HELP_REACH_M && toGoM > 1500 && order === 'sit_in';
+  d.playerLostSec = isLost ? d.playerLostSec + dtSec : 0;
+  if (d.playerLostSec < 3 || nowSec < d.nextHelpSec) return;
+  let best = -1;
+  let bestEnergy = 35;
+  for (let i = 0; i < riders.length; i++) {
+    const r = riders[i];
+    if (!r.isTeammate || r.isStar || r.finished || r.isBreakawayRider || r.isSpent || d.move[i] !== MOVE_NONE) continue;
+    if (r.distanceM > pelotonDistM + 40) continue;
+    const energy = riderEnergyPct(r);
+    if (energy > bestEnergy) {
+      bestEnergy = energy;
+      best = i;
+    }
+  }
+  if (best < 0) return;
+  d.helper = best;
+  riders[best].isHelpingPlayer = true;
+  say(d, nowSec, `${surname(riders[best].name)} drops back for you. Take the wheel!`, true);
 }
 
 /** The bunch lets the riders who are clear go. */
@@ -315,10 +723,11 @@ function establishBreak(
     d.teamInFront[d.teamIds.indexOf(r.teamId)] = true;
     size++;
   }
+  const isPlayerIn = d.playerInMove;
   endMove(d);
-  if (size === 0) return false;
-  if (d.playerInMove) {
-    d.teamInFront[d.playerTeamIdx] = true;
+  if (size === 0 && !isPlayerIn) return false;
+  if (isPlayerIn) {
+    enterBreak(d, nowSec);
     size++;
   }
   let teams = 0;
@@ -335,8 +744,8 @@ function establishBreak(
   say(
     d,
     nowSec,
-    `BREAK ESTABLISHED: ${size} ${size === 1 ? 'rider' : 'riders'}, ${teams} ${teams === 1 ? 'team' : 'teams'}${
-      d.playerInMove ? '. You are in it!' : d.teamInFront[d.playerTeamIdx] ? '. We have a man in front' : ''
+    isPlayerIn && size === 1 ? 'You are alone in front! Our team sits on, now it is a time trial' : `BREAK ESTABLISHED: ${size} ${size === 1 ? 'rider' : 'riders'}, ${teams} ${teams === 1 ? 'team' : 'teams'}${
+      isPlayerIn ? '. You are in it, our team stops chasing' : d.teamInFront[d.playerTeamIdx] ? '. We have a man in front' : ''
     }`,
     true
   );
@@ -385,7 +794,9 @@ export function directRace(
   pelotonDistM: number,
   totalDistM: number,
   breakGapSec: number,
-  order: TeamOrder
+  order: TeamOrder,
+  playerFtp = Infinity,
+  dtSec = 1 / 60
 ) {
   const progress = pelotonDistM / Math.max(1, totalDistM);
   const toGoM = totalDistM - pelotonDistM;
@@ -420,25 +831,76 @@ export function directRace(
       bunchFront = r.distanceM;
     }
   }
+  const aiFront = breakFront;
+  if (d.playerInBreak && player) breakFront = Math.max(breakFront, player.distanceM);
   if (d.phase === 'settled' && inBreak > 0 && bunchFront > breakFront + 4) {
     // On a climb the best riders come past long before the middle of the field does
     for (let i = 0; i < riders.length; i++) riders[i].isBreakawayRider = false;
     inBreak = 0;
   }
-  d.moveFrontM = front;
   d.moveSize = moving;
-  d.playerInMove = d.moveActive && moving > 0 && playerAheadM > 22 && player !== null && player.distanceM > front - 22;
+  if (d.isPlayerMove && player) front = Math.max(front, player.distanceM);
+  d.moveFrontM = front;
+  d.playerInMove =
+    d.moveActive &&
+    player !== null &&
+    (moving > 0 || d.isPlayerMove) &&
+    playerAheadM > (d.isPlayerMove ? 12 : 22) &&
+    player.distanceM > front - (d.isPlayerMove ? 32 : 24);
+  if (d.playerInMove && !d.hasFollowedMove) {
+    d.hasFollowedMove = true;
+    d.attacksFollowed++;
+  }
   const wasInBreak = d.playerInBreak;
   d.playerInBreak =
     d.phase === 'settled' &&
-    inBreak > 0 &&
     player !== null &&
-    playerAheadM > (wasInBreak ? 25 : 40) &&
-    player.distanceM > breakRear - (wasInBreak ? 40 : 14);
-  if (d.playerInBreak && !wasInBreak && nowSec > d.settledSec + 3) {
-    d.teamInFront[d.playerTeamIdx] = true;
-    say(d, nowSec, 'You are across! Share the work and stay away');
+    // Alone in front after the others were dropped is still a break
+    (inBreak > 0 ? player.distanceM > breakRear - (wasInBreak ? 40 : 14) : wasInBreak) &&
+    playerAheadM > (wasInBreak ? 22 : 36);
+  if (d.playerInBreak && !wasInBreak) {
+    enterBreak(d, nowSec);
+    say(d, nowSec, 'You are across! Our team stops chasing. Share the work', true);
   }
+  if (d.playerInBreak && player) {
+    runPlayerBreak(d, riders, player, nowSec, dtSec, playerFtp, totalDistM - player.distanceM, totalDistM, aiFront);
+  } else {
+    d.breakLead = -1;
+    d.breakAttacker = -1;
+    d.playerCue = null;
+  }
+
+  // Attacks by the player and orders to the team
+  if (
+    player &&
+    !d.playerInBreak &&
+    !d.isPlayerMove &&
+    !d.playerInMove &&
+    toGoM > NO_ATTACKS_M + 200 &&
+    nowSec > 8 &&
+    playerAheadM > PLAYER_ATTACK_M &&
+    player.powerW > playerFtp * PLAYER_ATTACK_FTP &&
+    player.distanceM > bunchFront + 3
+  ) {
+    d.playerClearSec += dtSec;
+    if (d.playerClearSec > PLAYER_ATTACK_SEC) {
+      d.playerClearSec = 0;
+      startPlayerMove(d, riders, player, nowSec);
+    }
+  } else {
+    d.playerClearSec = 0;
+  }
+  if (order !== d.lastOrder) {
+    d.lastOrder = order;
+    if (order === 'attack') sendMate(d, riders, nowSec, pelotonDistM, toGoM);
+  }
+  if (d.orderedMate >= 0 && d.move[d.orderedMate] !== MOVE_ATTACK && !riders[d.orderedMate].isBreakawayRider) {
+    if (toGoM > 300) say(d, nowSec, `${surname(riders[d.orderedMate].name)} is brought back`);
+    d.orderedMate = -1;
+    d.ordersDone++;
+  }
+  runHelper(d, riders, nowSec, dtSec, playerAheadM, toGoM, pelotonDistM, order);
+
   d.playerTeamInFront = d.playerInBreak;
   for (let i = 0; i < riders.length && !d.playerTeamInFront; i++) {
     if (riders[i].isTeammate && riders[i].isBreakawayRider) d.playerTeamInFront = true;
@@ -449,7 +911,7 @@ export function directRace(
   let workTeam = -1;
 
   if (d.phase === 'settled') {
-    if (inBreak === 0) {
+    if (inBreak === 0 && !d.playerInBreak) {
       d.phase = 'regrouped';
       d.isControlling = false;
       d.teamInFront.fill(false);
@@ -462,7 +924,8 @@ export function directRace(
       if (toGoM > 300) say(d, nowSec, `The break is caught with ${(toGoM / 1000).toFixed(1)} km to go`, true);
     } else {
       const allowed = allowedGapSec(d, progress, totalDistM);
-      if (!d.isControlling && d.controlTeamIdx >= 0 && (progress > d.controlFrom || breakGapSec > allowed)) {
+      const isMateGoing = d.orderedMate >= 0 && d.move[d.orderedMate] === MOVE_ATTACK;
+      if (!d.isControlling && d.controlTeamIdx >= 0 && (isMateGoing || progress > d.controlFrom || breakGapSec > allowed)) {
         d.isControlling = true;
         d.pullTurnEndSec = 0;
         say(d, nowSec, `${d.teamCodes[d.controlTeamIdx]} controls the pace`);
@@ -472,7 +935,10 @@ export function directRace(
         const isLate = progress > 0.6;
         const cap = isLate ? 1.03 + d.chaseWill * 0.045 : 0.98;
         d.tempo = Math.max(0.87, Math.min(cap, 0.92 + (breakGapSec - allowed) * (isLate ? 0.022 : 0.012)));
-        d.isChasing = isLate && d.tempo > 0.98;
+        if (isMateGoing) d.tempo = Math.max(d.tempo, 0.99);
+        // On a short course the break has little time to be tired out, so it takes a harder chase
+        if (d.playerInBreak && isLate) d.tempo += SHORT_RACE_CHASE * Math.max(0, Math.min(1, 1.6 - totalDistM / 7000));
+        d.isChasing = (isLate || isMateGoing) && d.tempo > 0.98;
         if (d.isChasing && !d.announcedAcceleration) {
           d.announcedAcceleration = true;
           say(d, nowSec, `${d.teamCodes[d.controlTeamIdx]} drives the chase!`);
@@ -495,7 +961,7 @@ export function directRace(
           say(d, nowSec, `${surname(riders[i].name)} (${riders[i].teamCode}) joins the break`);
         }
         endMove(d);
-      } else if (d.moveActive && nowSec > d.moveEndSec) {
+      } else if (d.moveActive && (nowSec > d.moveEndSec || (d.isPlayerMove && playerAheadM < 6))) {
         endMove(d);
       }
     }
@@ -530,9 +996,15 @@ export function directRace(
         workTeam = d.chaseTeamIdx;
         d.isChasing = workTeam >= 0;
         d.tempo = d.isChasing ? 1.05 + Math.min(0.07, Math.max(0, clearM) * 0.001) : 0.97;
-        const playerForcedIt = isOpening && d.playerInMove && clearM > CLEAR_M && ageSec > 20;
-        if (playerForcedIt) establishBreak(d, riders, nowSec, pelotonDistM, progress);
-        else if (nowSec > d.moveEndSec || (ageSec > 14 && clearM < CAUGHT_M) || toGoM < NO_ATTACKS_M) {
+        // With the player in it everyone looks at someone else, a little less so once the finish is near
+        if (d.playerInMove && ageSec > 5) d.tempo = Math.min(d.tempo, isOpening ? 0.97 : 1.01);
+        const isMateMove = d.orderedMate >= 0 && d.move[d.orderedMate] === MOVE_ATTACK;
+        const isLetGo =
+          d.playerInMove
+            ? clearM > PLAYER_MOVE_CLEAR_M && ageSec > PLAYER_MOVE_SEC
+            : isMateMove && clearM > CLEAR_M && ageSec > 26;
+        if (isLetGo && toGoM > NO_ATTACKS_M + 300) establishBreak(d, riders, nowSec, pelotonDistM, progress);
+        else if (d.isPlayerMove ? playerAheadM < 6 || nowSec > d.moveEndSec || toGoM < NO_ATTACKS_M : nowSec > d.moveEndSec || (ageSec > 14 && clearM < CAUGHT_M) || toGoM < NO_ATTACKS_M) {
           endMove(d);
           const pause = isOpening ? 3 + d.rng() * 9 : 20 + d.rng() * 40;
           d.nextAttackSec = nowSec + (d.rng() < 0.35 ? 1.5 : pause);
@@ -556,6 +1028,10 @@ export function directRace(
     d.pullerA = d.pullerB = -1;
     d.chasingTeamCode = undefined;
   } else {
+    if (d.isChasing) {
+      d.teamWorkSec[workTeam] += dtSec;
+      d.hardChaseSec += dtSec;
+    }
     if (nowSec >= d.pullTurnEndSec) {
       pickPullers(d, riders, workTeam, pelotonDistM);
       d.pullTurnEndSec = nowSec + PULL_TURN_SEC;
