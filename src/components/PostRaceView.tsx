@@ -131,7 +131,9 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
             </span>
             <span className="text-xs font-mono text-slate-400">Now {career.freshness}%</span>
           </div>
-          <div className="text-[11px] text-slate-400">Fitness +3 → {career.fitness ?? 62}%</div>
+          <div className="text-[11px] text-slate-400">
+            Fitness {(record.fitnessDelta ?? 0) >= 0 ? `+${record.fitnessDelta ?? 0}` : record.fitnessDelta} → {career.fitness ?? 62}%
+          </div>
         </div>
       </div>
 

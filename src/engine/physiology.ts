@@ -90,6 +90,7 @@ export function computeEquipmentStats(equipped: EquippedLoadout): DerivedEquipme
 
 export interface AbilityMultipliers {
   sprintPowerMult: number;    // active when > 135% FTP
+  thresholdPowerMult: number; // active when 85–118% FTP
   wPrimeMaxMult: number;
   wPrimeRecoveryMult: number;
   enduranceDrainMult: number;
@@ -107,6 +108,7 @@ export function computeAbilityMultipliers(abilities: RiderAbilities): AbilityMul
 
   return {
     sprintPowerMult: 1 + sLvl * 0.035,
+    thresholdPowerMult: 1 + eLvl * 0.018,
     wPrimeMaxMult: 1 + eLvl * 0.08,
     wPrimeRecoveryMult: 1 + eLvl * 0.1,
     enduranceDrainMult: 1 + eLvl * 0.14,
@@ -131,17 +133,20 @@ export function applyEffectivePower(
   const safeFresh = Math.max(0, Math.min(100, freshness));
   const safeFit = Math.max(0, Math.min(100, fitness));
   const form = safeFresh * 0.6 + safeFit * 0.4;
-  // Form / Freshness cycle: taper sweet spot up to +2.5% when form >= 80, noticeable drag when freshness < 40
-  let freshnessMult = 0.96 + (form / 80) * 0.04;
-  if (safeFresh < 40) {
-    freshnessMult = 0.95 + (safeFresh / 40) * 0.03;
-  } else if (form >= 80) {
-    freshnessMult = 1.0 + Math.min(0.025, ((form - 80) / 20) * 0.025);
-  }
+  // Continuous form curve with smooth overcooked penalty below freshness 40 (zero step jump)
+  const baseFormMult =
+    form >= 80
+      ? 1.0 + Math.min(0.025, ((form - 80) / 20) * 0.025)
+      : 0.96 + (form / 80) * 0.04;
+  const overcookedPenalty = safeFresh < 40 ? ((40 - safeFresh) / 40) * 0.035 : 0;
+  const freshnessMult = Math.max(0.93, baseFormMult - overcookedPenalty);
   effective *= freshnessMult;
 
   if (rawWatts > ftp * 1.35) {
     effective *= mults.sprintPowerMult;
+  }
+  if (rawWatts >= ftp * 0.85 && rawWatts <= ftp * 1.18) {
+    effective *= mults.thresholdPowerMult;
   }
   if (gradePct >= 4.0) {
     effective *= mults.climbPowerMult;

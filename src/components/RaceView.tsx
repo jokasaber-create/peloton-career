@@ -104,6 +104,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
     distanceTotalM: number;
     player: LiveRiderSimState;
     power3sW: number;
+    avgPowerW: number;
+    workKj: number;
     riderCount: number;
     markerDots: Array<{ id: string; distanceM: number; isBreakaway: boolean }>;
     objectives: CoachObjective[];
@@ -228,6 +230,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let elapsedSec = 0;
     let wattSum = 0;
     let wattSamples = 0;
+    let totalWorkJ = 0;
     let maxPlayerWatts = 0;
     let inZoneSamples = 0;
     let lastBannerClear = 0;
@@ -465,6 +468,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             // Record telemetry aggregates
             wattSum += rawWatts;
             wattSamples += 1;
+            totalWorkJ += rawWatts * FIXED_DT;
             if (rawWatts > maxPlayerWatts) maxPlayerWatts = rawWatts;
 
             if (mode === 'workout' && targetErgWatts > 0) {
@@ -740,6 +744,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             distanceTotalM: spline.totalLengthM,
             player: { ...player },
             power3sW,
+            avgPowerW: Math.round(wattSum / Math.max(1, wattSamples)),
+            workKj: Math.round(totalWorkJ / 1000),
             riderCount: activeRiders.length,
             markerDots,
             objectives: objectives.map((o) => ({ ...o })),
@@ -779,14 +785,25 @@ export const RaceView: React.FC<RaceViewProps> = ({
     virtualRef.current.setWatts(w);
   };
 
-  const wPrimePct = hud
-    ? Math.max(0, Math.min(100, Math.round((hud.player.wPrimeJ / Math.max(1, hud.player.wPrimeMaxJ)) * 100)))
-    : 100;
-  const staminaPct = hud
-    ? Math.max(0, Math.min(100, Math.round(hud.player.staminaPct)))
-    : 100;
-  const wPrimeEmpty = hud ? hud.player.wPrimeJ <= 200 || Boolean(hud.player.powerCapped) : false;
   const pZone = hud ? getPowerZone(hud.power3sW, career.calibration.ftp) : getPowerZone(0, 1);
+  const ftp = career.calibration.ftp;
+  const rideBadge = hud
+    ? hud.player.effortState === 'tuck'
+      ? { label: 'AERO TUCK', cls: 'bg-indigo-500/25 border-indigo-400/50 text-indigo-300' }
+      : hud.player.powerW > ftp * 1.35 && career.abilities.sprintExplosiveness > 1
+      ? { label: 'SPRINT BOOST', cls: 'bg-emerald-500/25 border-emerald-400/50 text-emerald-300' }
+      : hud.player.effortState === 'sprint'
+      ? { label: 'SPRINT', cls: 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300' }
+      : hud.player.gradePct >= 4.0 && career.abilities.climbingEfficiency > 1
+      ? { label: 'CLIMB BOOST', cls: 'bg-rose-500/25 border-rose-400/50 text-rose-300' }
+      : hud.player.powerW >= ftp * 0.85 &&
+        hud.player.powerW <= ftp * 1.18 &&
+        career.abilities.enduranceTank > 1
+      ? { label: 'TEMPO BOOST', cls: 'bg-sky-500/25 border-sky-400/50 text-sky-300' }
+      : hud.player.effortState === 'standing'
+      ? { label: 'STANDING', cls: 'bg-amber-500/20 border-amber-400/40 text-amber-300' }
+      : { label: 'SEATED', cls: 'bg-slate-800/90 border-slate-700 text-slate-300' }
+    : { label: 'SEATED', cls: 'bg-slate-800/90 border-slate-700 text-slate-300' };
 
   return (
     <div className="fixed inset-0 z-40 bg-[#070b12] overflow-hidden select-none">
@@ -1146,22 +1163,32 @@ export const RaceView: React.FC<RaceViewProps> = ({
       {/* Bottom Broadcast Telemetry Dock + Slim Single-Row Simulator Bar */}
       {!loading && hud && (
         <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 w-[96%] max-w-4xl flex flex-col items-center gap-1.5">
-          {/* Dynamic Zwift Draft Cue Pill */}
-          {mode === 'race' && stage.format === 'road' && (
+          {/* Dynamic Draft / Aero Tuck / Surface Cue Pill */}
+          {mode === 'race' &&
+            (stage.format === 'road' ||
+              hud.player.effortState === 'tuck' ||
+              hud.player.surface === 'cobbles') && (
             <div
               className={`px-3 py-0.5 rounded-full border text-[10px] font-mono font-bold tracking-wide shadow-md whitespace-nowrap tabular-nums ${
-                hud.player.draftFactor >= 0.25
+                hud.player.effortState === 'tuck'
+                  ? 'bg-indigo-500/92 border-indigo-200 text-white'
+                  : hud.player.draftFactor >= 0.25
                   ? 'bg-sky-500/90 border-sky-200 text-slate-950'
                   : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
                   ? 'bg-amber-400/92 border-amber-200 text-slate-950'
                   : 'bg-slate-950/88 border-slate-700/80 text-slate-300'
               }`}
             >
-              {hud.player.draftFactor >= 0.25
+              {hud.player.effortState === 'tuck'
+                ? 'AERO TUCK · -22% DRAG'
+                : hud.player.draftFactor >= 0.25
                 ? `IN THE DRAFT · -${hud.player.draftWattsSaved} W (${Math.round(hud.player.draftFactor * 100)}% slip)`
                 : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
                 ? `CLOSE THE GAP · ${hud.nearestAheadM.toFixed(1)}m`
+                : stage.format === 'tt'
+                ? 'SOLO TT'
                 : 'IN THE WIND · A/D steer'}
+              {hud.player.surface === 'cobbles' ? ' · COBBLES' : ''}
             </div>
           )}
 
@@ -1196,7 +1223,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
                       <button
                         key={lbl}
                         onClick={() => setZoneWatts(pct)}
-                        className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-mono font-bold text-slate-200 border border-slate-700"
+                        className={`py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-200 border border-slate-700 ${
+                          lbl === 'VO2' ? 'px-2 font-sans tracking-wide' : 'px-1.5 font-mono'
+                        }`}
                       >
                         {lbl}
                       </button>
@@ -1245,18 +1274,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 <span className={`px-1 rounded text-[9px] font-bold leading-tight ${pZone.badgeClass}`}>
                   {pZone.zone}
                 </span>
-                {wPrimeEmpty && (
-                  <span className="px-1 rounded bg-rose-600 text-white font-bold text-[8px] leading-tight whitespace-nowrap">
-                    W’ EMPTY
-                  </span>
-                )}
               </div>
               <div className={`font-mono text-2xl font-extrabold leading-none ${pZone.colorClass}`}>
                 {hud.power3sW}<span className="text-xs text-slate-400 ml-0.5">W</span>
               </div>
               <div className="text-[10px] font-mono text-slate-300 truncate">
                 {(hud.power3sW / career.calibration.weightKg).toFixed(1)} W/kg
-                {hud.player.powerCapped ? ' · CAP' : ''}
               </div>
             </div>
 
@@ -1307,42 +1330,20 @@ export const RaceView: React.FC<RaceViewProps> = ({
               <div className="text-[10px] text-slate-400">{Math.round(hud.player.draftFactor * 100)}% slip</div>
             </div>
 
-            {/* Dual Energy System: W' Tank + Stamina */}
-            <div className="hidden sm:flex flex-col gap-1">
-              <div>
-                <div className="flex justify-between text-[9px] uppercase text-slate-400 mb-0.5">
-                  <span className={wPrimeEmpty ? 'text-rose-400 font-bold' : ''}>
-                    {wPrimeEmpty ? "W' EMPTY" : "W' Tank"}
-                  </span>
-                  <span className={`font-mono ${wPrimeEmpty ? 'text-rose-400 font-bold' : 'text-emerald-300'}`}>
-                    {wPrimePct}%
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                  <div
-                    className={`h-full transition-all ${
-                      wPrimeEmpty ? 'bg-rose-600' : wPrimePct > 45 ? 'bg-emerald-400' : wPrimePct > 20 ? 'bg-amber-400' : 'bg-rose-500'
-                    }`}
-                    style={{ width: `${wPrimePct}%` }}
-                  />
-                </div>
+            {/* Bike-Computer Telemetry: AVG / WORK + Live State / Boost Badge */}
+            <div className="hidden sm:flex flex-col items-end justify-center gap-0.5 min-w-0">
+              <div className="text-[9px] uppercase text-slate-400 leading-none">Avg / Work</div>
+              <div className="font-mono text-sm font-bold text-white leading-tight whitespace-nowrap">
+                AVG {hud.avgPowerW}<span className="text-emerald-400">W</span>
               </div>
-              <div>
-                <div className="flex justify-between text-[9px] uppercase text-slate-400 mb-0.5">
-                  <span>Stamina</span>
-                  <span className={`font-mono ${staminaPct < 30 ? 'text-amber-400 font-bold' : 'text-sky-300'}`}>
-                    {staminaPct}%
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                  <div
-                    className={`h-full transition-all ${
-                      staminaPct > 55 ? 'bg-sky-400' : staminaPct >= 30 ? 'bg-amber-400' : 'bg-rose-500'
-                    }`}
-                    style={{ width: `${staminaPct}%` }}
-                  />
-                </div>
+              <div className="font-mono text-[10px] text-slate-300 leading-none whitespace-nowrap">
+                {hud.workKj} kJ
               </div>
+              <span
+                className={`mt-0.5 px-1.5 py-0.5 rounded border text-[8px] font-bold uppercase tracking-wide leading-none whitespace-nowrap ${rideBadge.cls}`}
+              >
+                {rideBadge.label}
+              </span>
             </div>
           </div>
         </div>

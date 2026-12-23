@@ -57,7 +57,7 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     skillXp: 46,
     freshnessDelta: -14,
     estMinutes: 30,
-    description: 'Two crisp 10-minute blocks right at FTP to strengthen breakaway endurance and W’ recharge.',
+    description: 'Two crisp 10-minute blocks right at FTP to sharpen sustained tempo efficiency and breakaway speed.',
     intervals: [
       { id: 'w1', label: 'Warmup', durationSec: 240, targetFtpPct: 0.62, targetCadence: 90, cue: 'Find an even pedal stroke.' },
       { id: 't1', label: 'Threshold Block 1', durationSec: 600, targetFtpPct: 0.98, targetCadence: 92, cue: 'Locked in at race pace.' },

@@ -519,20 +519,31 @@ export function applyRaceCompletion(
   let nextRole: RiderRole = career.role;
   let nextContract = career.contract;
   let promotedToLeader = false;
-  if (nextTrust >= 75 && (career.role === 'free_role' || career.role === 'domestique')) {
+  if (
+    nextTrust >= 75 &&
+    (career.role === 'free_role' || career.role === 'domestique' || career.role === 'puncheur')
+  ) {
     nextRole = 'leader';
     promotedToLeader = true;
     if (nextContract) {
+      const baseSalary = nextContract.baseSalaryPerRace ?? nextContract.salaryPerRace;
       nextContract = {
         ...nextContract,
         role: 'leader',
-        salaryPerRace: Math.round(nextContract.salaryPerRace * 1.15),
+        baseSalaryPerRace: baseSalary,
+        salaryPerRace: Math.round(baseSalary * 1.15),
       };
     }
   } else if (nextTrust < 35 && career.role === 'leader') {
     nextRole = 'free_role';
     if (nextContract) {
-      nextContract = { ...nextContract, role: 'free_role' };
+      const revertedSalary =
+        nextContract.baseSalaryPerRace ?? Math.round(nextContract.salaryPerRace / 1.15);
+      nextContract = {
+        ...nextContract,
+        role: 'free_role',
+        salaryPerRace: revertedSalary,
+      };
     }
   }
 
@@ -540,7 +551,9 @@ export function applyRaceCompletion(
   const freshnessCost = stage.biome === 'alpine' ? 18 : 13;
   const nextFreshness = Math.max(30, career.freshness - freshnessCost);
   const freshnessDelta = nextFreshness - career.freshness;
-  const nextFitness = Math.min(100, (career.fitness ?? 62) + 3);
+  const prevFitness = career.fitness ?? 62;
+  const nextFitness = Math.min(100, prevFitness + 3);
+  const fitnessDelta = nextFitness - prevFitness;
 
   const record: RaceResultRecord = {
     id: `race-${Date.now()}`,
@@ -566,6 +579,7 @@ export function applyRaceCompletion(
     trustDelta,
     seasonPointsEarned,
     freshnessDelta,
+    fitnessDelta,
     promotedToLeader,
   };
 

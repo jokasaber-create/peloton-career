@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Activity, ArrowRight, CheckCircle2, Flame, Play, Scale, Zap } from 'lucide-react';
 import { CareerState, RiderCalibration } from '../types/game';
 import { buildCalibration, classifyRiderArchetype } from '../engine/physiology';
+import { stepRiderPhysics } from '../engine/physics';
 
 interface CalibrationViewProps {
   career: CareerState;
@@ -28,6 +29,30 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
 
   const ftpWkg = (preview.ftp / preview.weightKg).toFixed(2);
   const peakWkg = (preview.power6s / preview.weightKg).toFixed(1);
+  const soloFlatKmh = useMemo(() => {
+    let speedMs = 10.0;
+    for (let i = 0; i < 300; i++) {
+      speedMs = stepRiderPhysics({
+        speedMs,
+        powerW: preview.ftp,
+        riderWeightKg: preview.weightKg,
+        bikeWeightKg: 9.18,
+        grade: 0,
+        surface: 'asphalt',
+        altitudeM: 10,
+        baseCda: 0.295,
+        cdaMult: 1,
+        cdaDelta: 0,
+        crr: 0.004,
+        draftFactor: 0,
+        windHeadwindMs: 0,
+        inTuck: false,
+        curvatureRadPerM: 0,
+        dtSec: 0.1,
+      }).speedMs;
+    }
+    return (speedMs * 3.6).toFixed(1);
+  }, [preview.ftp, preview.weightKg]);
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -148,7 +173,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
                 className="w-full accent-emerald-400"
               />
               <p className="text-xs text-slate-400 mt-1">
-                Calibrates your anaerobic W’ reserve and bunch-sprint acceleration curve.
+                Calibrates your rider archetype and bunch-sprint pacing across all tiers.
               </p>
             </div>
 
@@ -230,11 +255,11 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
                 <div className="text-xs text-slate-400">{peakWkg} W/kg</div>
               </div>
               <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
-                <div className="text-[11px] uppercase text-slate-500">Anaerobic W’</div>
+                <div className="text-[11px] uppercase text-slate-500">Solo Flat @ FTP</div>
                 <div className="font-mono text-xl font-bold text-sky-400 mt-0.5">
-                  {(preview.wPrimeMax / 1000).toFixed(1)} kJ
+                  {soloFlatKmh} km/h
                 </div>
-                <div className="text-[11px] text-slate-500">Match-burning tank</div>
+                <div className="text-[11px] text-slate-500">Estimated solo flat speed</div>
               </div>
               <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
                 <div className="text-[11px] uppercase text-slate-500">Sprint / 20m</div>

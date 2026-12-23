@@ -204,7 +204,7 @@ export class RaceSceneController {
       if (!rig) continue;
 
       const rDist = (r.prevDistanceM ?? r.distanceM) + (r.distanceM - (r.prevDistanceM ?? r.distanceM)) * a;
-      if (!r.isPlayer && this.cameraMode === 'chase' && rDist < playerDist - 4.6) {
+      if (!r.isPlayer && this.cameraMode === 'chase' && rDist < playerDist - 3.0) {
         rig.root.visible = false;
         continue;
       }
@@ -409,8 +409,8 @@ export class RaceSceneController {
             let overlaps = false;
             for (let p = 0; p < used; p++) {
               if (
-                Math.abs(sx - this.placedPlateX[p]) < 115 &&
-                Math.abs(sy - this.placedPlateY[p]) < 24
+                Math.abs(sx - this.placedPlateX[p]) < 128 &&
+                Math.abs(sy - this.placedPlateY[p]) < 30
               ) {
                 overlaps = true;
                 break;

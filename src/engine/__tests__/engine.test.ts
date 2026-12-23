@@ -691,3 +691,198 @@ describe('iteration 3 progression, balance & legacy save migration', () => {
   });
 });
 
+describe('iteration 4 uncapped player power, threshold efficiency & polish', () => {
+  it('never artificially caps player power even with empty W prime and low stamina across sustained sprint ticks', () => {
+    const career = createInitialCareer('Sprint Honesty', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 0.25);
+    const list = buildStartList({ stage, career, spline, seed: 42 });
+    const player = list.find((r) => r.isPlayer)!;
+    const aiRiders = list.filter((r) => !r.isPlayer);
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+    const sprintWatts = Math.round(career.calibration.ftp * 2.1);
+
+    // Force depleted W' and stamina to simulate worst-case fatigue state
+    player.wPrimeJ = 0;
+    player.staminaPct = 10;
+    const initialAiWPrimeSum = aiRiders.reduce((s, r) => s + r.wPrimeJ, 0);
+
+    const crossed = new Set<string>();
+    const counts: Record<string, number> = {};
+    for (let i = 0; i < 60; i++) {
+      stepPelotonSimulation({
+        riders: list,
+        spline,
+        stage,
+        calibration: career.calibration,
+        abilitiesMult: mults,
+        equipmentStats: eq,
+        freshness: 95,
+        fitness: 62,
+        elapsedSec: i * (1 / 60),
+        dtSec: 1 / 60,
+        playerRawWatts: sprintWatts,
+        playerCadenceRpm: 112,
+        playerHrBpm: 184,
+        playerLateralSteer: 0,
+        linesCrossed: crossed,
+        lineCrossCounts: counts,
+      });
+      expect(player.powerW).toBe(sprintWatts);
+      expect(Boolean(player.powerCapped)).toBe(false);
+    }
+
+    // Player W' and stamina remain untouched while AI riders continue simulating fatigue
+    expect(player.wPrimeJ).toBe(0);
+    expect(player.staminaPct).toBe(10);
+    const afterAiWPrimeSum = aiRiders.reduce((s, r) => s + r.wPrimeJ, 0);
+    expect(afterAiWPrimeSum).toBeLessThanOrEqual(initialAiWPrimeSum + aiRiders.length);
+  });
+
+  it('boosts effective power in the 85-118% FTP zone for upgraded enduranceTank (Threshold & Tempo Efficiency)', () => {
+    const baseMults = computeAbilityMultipliers({
+      sprintExplosiveness: 1,
+      enduranceTank: 1,
+      climbingEfficiency: 1,
+      pelotonDrafting: 1,
+      aeroDescending: 1,
+    });
+    const thrMults = computeAbilityMultipliers({
+      sprintExplosiveness: 1,
+      enduranceTank: 4,
+      climbingEfficiency: 1,
+      pelotonDrafting: 1,
+      aeroDescending: 1,
+    });
+    expect(thrMults.thresholdPowerMult).toBeCloseTo(1 + 3 * 0.018, 5);
+
+    const ftp = 260;
+    const baseTempo = applyEffectivePower(ftp * 1.0, ftp, 0, baseMults, 95, 70);
+    const boostedTempo = applyEffectivePower(ftp * 1.0, ftp, 0, thrMults, 95, 70);
+    expect(boostedTempo / baseTempo).toBeCloseTo(thrMults.thresholdPowerMult, 5);
+
+    // Lower and upper bounds included (85% and 118%)
+    expect(applyEffectivePower(ftp * 0.85, ftp, 0, thrMults, 95, 70)).toBeGreaterThan(
+      applyEffectivePower(ftp * 0.85, ftp, 0, baseMults, 95, 70)
+    );
+    expect(applyEffectivePower(ftp * 1.18, ftp, 0, thrMults, 95, 70)).toBeGreaterThan(
+      applyEffectivePower(ftp * 1.18, ftp, 0, baseMults, 95, 70)
+    );
+
+    // Outside 85-118% zone: no thresholdPowerMult boost
+    expect(applyEffectivePower(ftp * 0.65, ftp, 0, thrMults, 95, 70)).toBeCloseTo(
+      applyEffectivePower(ftp * 0.65, ftp, 0, baseMults, 95, 70),
+      5
+    );
+    expect(applyEffectivePower(ftp * 1.3, ftp, 0, thrMults, 95, 70)).toBeCloseTo(
+      applyEffectivePower(ftp * 1.3, ftp, 0, baseMults, 95, 70),
+      5
+    );
+  });
+
+  it('has a smooth continuous form curve across freshness 39 vs 40 with zero step jump', () => {
+    const mults = computeAbilityMultipliers({
+      sprintExplosiveness: 1,
+      enduranceTank: 1,
+      climbingEfficiency: 1,
+      pelotonDrafting: 1,
+      aeroDescending: 1,
+    });
+    const p39 = applyEffectivePower(250, 260, 0, mults, 39, 62);
+    const p40 = applyEffectivePower(250, 260, 0, mults, 40, 62);
+    expect(Math.abs(p40 - p39) / p40).toBeLessThan(0.005);
+    expect(p40).toBeGreaterThan(p39);
+  });
+
+  it('records actual capped fitnessDelta (0 at 100%) and promotes/demotes puncheur & leader without salary inflation', () => {
+    const st = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(st, 0.25);
+
+    const makeResults = (career: ReturnType<typeof createInitialCareer>, playerPos: number) => {
+      const list = buildStartList({ stage: st, career, spline });
+      const player = list.find((r) => r.isPlayer)!;
+      const others = list.filter((r) => !r.isPlayer);
+      const ordered = [...others];
+      ordered.splice(playerPos - 1, 0, player);
+      return {
+        list,
+        results: ordered.slice(0, 16).map((r, i) => ({
+          riderId: r.id,
+          name: r.name,
+          teamId: r.teamId,
+          teamCode: r.teamCode,
+          nationality: 'DEN',
+          position: i + 1,
+          timeSec: 1800 + i * 5,
+          gapSec: i * 5,
+          avgWatts: 280,
+          sprintPoints: 0,
+          komPoints: 0,
+          isPlayer: r.isPlayer,
+          isTeammate: r.isTeammate,
+        })),
+      };
+    };
+
+    // 1. Capped fitnessDelta = 0 when fitness is already 100; promote from puncheur -> leader
+    let career = {
+      ...createInitialCareer('Puncheur Star', 'DEN'),
+      role: 'puncheur' as const,
+      fitness: 100,
+      managerTrust: 68,
+      contract: {
+        id: 'offer-punch',
+        teamId: 'coloquick',
+        role: 'puncheur' as const,
+        winBonusPct: 25,
+        salaryPerRace: 500,
+        racesPerSeason: 5,
+        minReputation: 0,
+        summary: 'Puncheur offer',
+        negotiated: false,
+      },
+    };
+    const r1 = makeResults(career, 1);
+    const objsWin = generateStageObjectives(st, career.role, career.teamId, r1.list).map((o, idx) => ({
+      ...o,
+      completed: idx === 0,
+    }));
+    const promoted = applyRaceCompletion(career, st, r1.results, objsWin, 850);
+    expect(promoted.record.fitnessDelta).toBe(0);
+    expect(promoted.career.fitness).toBe(100);
+    expect(promoted.record.promotedToLeader).toBe(true);
+    expect(promoted.career.role).toBe('leader');
+    expect(promoted.career.contract?.baseSalaryPerRace).toBe(500);
+    expect(promoted.career.contract?.salaryPerRace).toBe(575);
+
+    // 2. Demote leader when trust drops below 35 -> reverts cleanly to baseSalaryPerRace
+    const lowTrustLeader = { ...promoted.career, managerTrust: 40, fitness: 98 };
+    const r2 = makeResults(lowTrustLeader, 15);
+    const objsFail = generateStageObjectives(st, lowTrustLeader.role, lowTrustLeader.teamId, r2.list).map((o) => ({
+      ...o,
+      completed: false,
+    }));
+    const demoted = applyRaceCompletion(lowTrustLeader, st, r2.results, objsFail, 620);
+    expect(demoted.record.fitnessDelta).toBe(2);
+    expect(demoted.career.fitness).toBe(100);
+    expect(demoted.career.managerTrust).toBeLessThan(35);
+    expect(demoted.career.role).toBe('free_role');
+    expect(demoted.career.contract?.role).toBe('free_role');
+    expect(demoted.career.contract?.salaryPerRace).toBe(500);
+
+    // 3. Re-promote -> stays at 575 (zero salary inflation loop!)
+    const rebound = { ...demoted.career, managerTrust: 70 };
+    const r3 = makeResults(rebound, 1);
+    const objsRe = generateStageObjectives(st, rebound.role, rebound.teamId, r3.list).map((o, idx) => ({
+      ...o,
+      completed: idx === 0,
+    }));
+    const rePromoted = applyRaceCompletion(rebound, st, r3.results, objsRe, 840);
+    expect(rePromoted.career.role).toBe('leader');
+    expect(rePromoted.career.contract?.salaryPerRace).toBe(575);
+    expect(rePromoted.career.contract?.baseSalaryPerRace).toBe(500);
+  });
+});
+
+

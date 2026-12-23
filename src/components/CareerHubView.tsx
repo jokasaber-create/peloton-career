@@ -187,7 +187,11 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                   : 'text-slate-500 cursor-not-allowed'
               }`}
             >
-              {canTrain ? 'Rest Day (+22%) →' : 'Race Day — Enter Briefing'}
+              {career.seasonCompleted
+                ? 'Season Complete'
+                : canTrain
+                ? 'Rest Day (+22% Fresh · -1 Fit) →'
+                : 'Race Day — Enter Briefing'}
             </button>
           </div>
           <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800">
@@ -472,7 +476,11 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                       : 'bg-slate-900 border border-slate-800 text-slate-500 cursor-not-allowed'
                   }`}
                 >
-                  {canTrain ? 'Start Workout' : 'Race Day — Enter Briefing'}
+                  {career.seasonCompleted
+                    ? 'Season Complete'
+                    : canTrain
+                    ? 'Start Workout'
+                    : 'Race Day — Enter Briefing'}
                 </button>
               </div>
             );

@@ -198,6 +198,7 @@ export interface ContractOffer {
   negotiatedBonus?: boolean;
   negotiatedRole?: boolean;
   acceptedCounter?: boolean;
+  baseSalaryPerRace?: number;
 }
 
 export interface WorkoutInterval {
@@ -282,6 +283,7 @@ export interface RaceResultRecord {
   trustDelta?: number;
   seasonPointsEarned?: number;
   freshnessDelta?: number;
+  fitnessDelta?: number;
   promotedToLeader?: boolean;
 }
 

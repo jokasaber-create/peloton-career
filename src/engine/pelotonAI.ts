@@ -453,29 +453,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         Math.min(3.25, r.lateralOffsetM + (r.targetLateralM - r.lateralOffsetM) * Math.min(1, dtSec * 4.5))
       );
 
-      // Dual energy system: aerobic stamina + anaerobic W' tank
-      r.staminaPct = stepStamina(
-        r.staminaPct,
-        ctx.playerRawWatts,
-        calibration.ftp,
-        r.draftFactor,
-        dtSec,
-        abilitiesMult.enduranceDrainMult,
-        freshness
-      );
-
-      let rawW = Math.max(0, ctx.playerRawWatts);
-      if (r.staminaPct < 30 && rawW > calibration.ftp * 1.25) {
-        const sprintScale = 0.72 + (r.staminaPct / 30) * 0.28;
-        rawW = Math.max(calibration.ftp * 1.04, calibration.ftp + (rawW - calibration.ftp) * sprintScale);
-      }
-
-      let powerCapped = false;
-      if (rawW > calibration.ftp * 1.04 && r.wPrimeJ <= 200) {
-        rawW = calibration.ftp * 1.04;
-        powerCapped = true;
-      }
-      r.powerCapped = powerCapped;
+      // Player always delivers true smart-trainer / input watts (zero artificial W' or stamina caps)
+      const rawW = Math.max(0, ctx.playerRawWatts);
+      r.powerCapped = false;
 
       effectivePower = applyEffectivePower(
         rawW,
@@ -485,7 +465,6 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         freshness,
         ctx.fitness ?? 62
       );
-      // Telemetry honesty: report the actual applied watts (capped when W' is empty or low-stamina blunted)
       r.powerW = Math.round(rawW);
       r.cadenceRpm =
         rawW < 15
@@ -497,9 +476,6 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         ctx.playerHrBpm > 0
           ? ctx.playerHrBpm
           : estimateHeartRate(r.hrBpm, rawW, calibration.ftp, calibration.maxHr, dtSec);
-      const wRecMult =
-        r.staminaPct < 30 ? abilitiesMult.wPrimeRecoveryMult * 0.6 : abilitiesMult.wPrimeRecoveryMult;
-      r.wPrimeJ = stepWPrime(r.wPrimeJ, r.wPrimeMaxJ, rawW, calibration.ftp, dtSec, wRecMult);
 
       inTuck = sample.gradePct <= -4.5 && rawW < 140 && r.speedMs > 12;
       r.effortState = inTuck
