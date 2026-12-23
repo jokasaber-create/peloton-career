@@ -341,6 +341,15 @@ function getTerrainRatingAverage(pr: ProRider, stage: StageDefinition): number {
 const BRIDGE_CLEAR_M = 25;
 const BRIDGE_JOINED_M = 12;
 
+/** "2 Chase": where the front teammate sits ahead of the bunch's midpoint, and spacing down the line. */
+const CHASE_FRONT_M = 20;
+const CHASE_SLOT_SPACING_M = 2.4;
+const CHASE_TEMPO_FLOOR = 0.97;
+const CHASE_TEMPO_BOOST = 0.06;
+const CHASE_TEMPO_BOOST_LEADER = 0.08;
+/** Extra FTP fraction the break finds under an ordered chase, phased in as the bunch gets within 200 m. */
+const BREAK_CHASE_RESPONSE = 0.10;
+
 export interface PelotonStepMetrics {
   breakawayCount: number;
   breakawayGapSec: number;
@@ -481,7 +490,19 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const isAutoLateChase = !isTT && raceProgress > 0.48 && breakawayGapSecPre > 12;
   const isChasing = isPlayerOrderedChase || isAutoLateChase;
   if (isPlayerOrderedChase) {
-    pelotonTempoMult = Math.max(pelotonTempoMult, 1.03);
+    // The bunch follows the pace our teammates set, so the boost lasts only while they have legs left
+    let matesTotal = 0;
+    let matesStrength = 0;
+    for (let i = 0; i < riders.length; i++) {
+      const r = riders[i];
+      if (!r.isTeammate || r.isStar || r.finished) continue;
+      matesTotal++;
+      if (r.distanceM < pelotonDist - 42) continue;
+      matesStrength += Math.min(1, r.wPrimeJ / Math.max(1, r.wPrimeMaxJ * 0.35));
+    }
+    const strength = matesTotal > 0 ? matesStrength / matesTotal : 0;
+    const boost = ctx.playerRole === 'leader' ? CHASE_TEMPO_BOOST_LEADER : CHASE_TEMPO_BOOST;
+    pelotonTempoMult = Math.max(pelotonTempoMult, CHASE_TEMPO_FLOOR + boost * strength);
   } else if (isAutoLateChase) {
     pelotonTempoMult = Math.max(pelotonTempoMult, 1.05);
   }
@@ -718,7 +739,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
                 ? 0.88
                 : 1.0 - ((gapAhead - 140) / 240) * 0.12;
             const fatigueBias = raceProgress > 0.55 ? 0.92 : 1.0;
-            const frontPct = 0.87 * gapBias * fatigueBias;
+            const chaseResponse = isPlayerOrderedChase
+              ? BREAK_CHASE_RESPONSE * Math.max(0, Math.min(1, (200 - gapAhead) / 80))
+              : 0;
+            const frontPct = (0.87 + chaseResponse) * gapBias * fatigueBias;
             const mySlot = _breakSlots[i];
             if (mySlot === rotLead) {
               targetPct = frontPct;
@@ -789,11 +813,16 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
         // PCM Tactical Team Radio orders for active teammates
         if (r.isTeammate) {
-          if (isPlayerOrderedChase && !r.isStar) {
+          if (isPlayerOrderedChase && !r.isStar && myDistToFinish >= 450) {
             const isPulling = r.isChasePulling;
             const pullPct = ctx.playerRole === 'leader' ? 1.24 : 1.20;
             const supportPct = ctx.playerRole === 'leader' ? 1.06 : 1.02;
-            targetPct = Math.max(targetPct, isPulling ? pullPct : supportPct);
+            // Hold station on the front of the bunch: tow it along instead of riding away from it
+            const slotRank = (_leadoutSlots[i] - chaseLeadA + chaseCount) % chaseCount;
+            const slotDelta = pelotonDist + CHASE_FRONT_M - slotRank * CHASE_SLOT_SPACING_M - r.distanceM;
+            const slotAdj = Math.max(-0.85, Math.min(0.06, slotDelta * 0.045));
+            const basePct = isPulling ? pullPct : supportPct * (1 - r.draftFactor * 0.42);
+            targetPct = Math.max(0.35, basePct + slotAdj);
             intent = 'chase';
           } else if (teamOrder === 'leadout' && !r.isStar && playerRef && !isTT && myDistToFinish >= 450) {
             const slotIdx = _leadoutSlots[i];

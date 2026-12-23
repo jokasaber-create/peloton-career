@@ -1934,3 +1934,71 @@ describe('iteration 9 breakaway closing rate, bridging distance & chase pull mar
     expect(pulling(stepOnce({ playerAheadM: 0, teamOrder: 'sit_in' }))).toHaveLength(0);
   });
 });
+
+describe('iteration 10 2 Chase tows the bunch instead of riding away from it', () => {
+  const rideTo = (stageId: string, teamOrder: 'sit_in' | 'chase', stopAtProgress: number) => {
+    const career = createInitialCareer('Tow Test', 'DEN');
+    const event = getSeasonCalendar('continental').find((e) => e.id === stageId)!;
+    const stage = buildStageFromCalendarEvent(event);
+    const spline = new CourseSpline(stage, 0.5);
+    const list = buildStartList({ stage, career, spline, seed: 42 });
+    const metrics: PelotonStepMetrics = {
+      breakawayCount: 0,
+      breakawayGapSec: 0,
+      pelotonDist: 0,
+      pelotonSpeedMs: 10,
+      maxBreakDist: 0,
+    };
+    const abilitiesMult = computeAbilityMultipliers(career.abilities);
+    const equipmentStats = computeEquipmentStats(career.equipped);
+    const linesCrossed = new Set<string>();
+    const lineCrossCounts: Record<string, number> = {};
+    const player = list.find((r) => r.isPlayer)!;
+    const mates = list.filter((r) => r.isTeammate && !r.isStar);
+    let maxMateAheadM = 0;
+    let draftSum = 0;
+    let ticks = 0;
+    while (metrics.pelotonDist < spline.totalLengthM * stopAtProgress && ticks < 60 * 1200) {
+      // Player simply tries to hold a place in the bunch
+      const pct = Math.max(0.5, Math.min(1.15, 0.75 - (player.distanceM - metrics.pelotonDist) * 0.03));
+      stepPelotonSimulation({
+        riders: list,
+        spline,
+        stage,
+        calibration: career.calibration,
+        abilitiesMult,
+        equipmentStats,
+        freshness: 95,
+        elapsedSec: ticks / 60,
+        dtSec: 1 / 60,
+        playerRawWatts: career.calibration.ftp * pct,
+        playerCadenceRpm: 90,
+        playerHrBpm: 150,
+        playerLateralSteer: 0,
+        teamOrder,
+        playerRole: 'free_role',
+        linesCrossed,
+        lineCrossCounts,
+        outMetrics: metrics,
+      });
+      for (const m of mates) maxMateAheadM = Math.max(maxMateAheadM, m.distanceM - metrics.pelotonDist);
+      draftSum += player.draftFactor;
+      ticks++;
+    }
+    const breakFront = Math.max(...list.filter((r) => r.isBreakawayRider).map((r) => r.distanceM));
+    return { maxMateAheadM, avgDraft: draftSum / ticks, breakAheadM: breakFront - metrics.pelotonDist };
+  };
+
+  it.each(['conti-1-skagen', 'conti-4-escaut'])(
+    'keeps teammates with the bunch, shelters the player and closes the break faster than Sit In on %s',
+    (stageId) => {
+      const chase = rideTo(stageId, 'chase', 0.2);
+      const sitIn = rideTo(stageId, 'sit_in', 0.2);
+      expect(chase.maxMateAheadM).toBeLessThan(60);
+      expect(chase.avgDraft).toBeGreaterThan(0.25);
+      expect(chase.breakAheadM).toBeLessThan(sitIn.breakAheadM - 50);
+      expect(chase.breakAheadM).toBeGreaterThan(30); // a real pursuit, not an instant catch
+    },
+    30_000
+  );
+});
