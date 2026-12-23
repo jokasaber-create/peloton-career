@@ -267,6 +267,7 @@ class AssetManagerImpl {
           if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
             const sm = mat as THREE.MeshStandardMaterial;
             sm.envMapIntensity = 0.75;
+            if (/^wood$/i.test(sm.name)) sm.color.set('#5b4836');
             if (/^(green|darkgreen|snow)$/i.test(sm.name) && /tree|bush/i.test(url)) {
               sm.roughness = 0.9;
               sm.envMapIntensity = 0.55;

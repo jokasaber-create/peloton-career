@@ -84,6 +84,11 @@ export class RaceSceneController {
   private fpsAccumSec = 0;
   private currentFps = 60;
 
+  // Adaptive quality: sharpness first gives way, then the roadside grass, until the ride is smooth
+  private pixelRatio = 1;
+  private slowWindows = 0;
+  private readonly fixedQuality = new URLSearchParams(window.location.search).get('quality') === 'high';
+
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -91,7 +96,8 @@ export class RaceSceneController {
       powerPreference: 'high-performance',
     });
     // Capped at 1.5x pixelRatio so 4K/HiDPI screens stay silky smooth
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -107,6 +113,19 @@ export class RaceSceneController {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  private adaptQuality() {
+    if (this.fixedQuality || document.hidden) return;
+    this.slowWindows = this.currentFps < 47 ? this.slowWindows + 1 : 0;
+    if (this.slowWindows < 5) return;
+    this.slowWindows = 0;
+    if (this.pixelRatio > 0.75) {
+      this.pixelRatio = Math.max(0.75, this.pixelRatio * 0.84);
+      this.renderer.setPixelRatio(this.pixelRatio);
+    } else {
+      this.world?.setLowDetail();
+    }
   }
 
   setCameraMode(mode: CameraMode) {
@@ -184,6 +203,7 @@ export class RaceSceneController {
         this.currentFps = Math.round(this.fpsFrames / this.fpsAccumSec);
         this.fpsFrames = 0;
         this.fpsAccumSec = 0;
+        this.adaptQuality();
       }
     }
     if (!this.spline) return { crowdIntensity: 0, fps: this.currentFps };
