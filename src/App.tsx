@@ -7,6 +7,7 @@ import {
   DistanceScale,
   RaceResultEntry,
   RaceResultRecord,
+  RaceStory,
   RiderCalibration,
   ScreenView,
   StageDefinition,
@@ -59,6 +60,7 @@ export function App() {
     results: RaceResultEntry[];
     objectives: CoachObjective[];
     record: RaceResultRecord;
+    ride?: RaceStory;
   } | null>(null);
   const [trainerModalOpen, setTrainerModalOpen] = useState(false);
   const [useVirtualTrainer, setUseVirtualTrainer] = useState(true);
@@ -190,19 +192,25 @@ export function App() {
     results: RaceResultEntry[],
     objectives: CoachObjective[],
     maxWatts: number,
-    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number }
+    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; story?: RaceStory }
   ) => {
+    const ride = rideSummary?.story;
     const { career: next, record } = applyRaceCompletion(
       career,
       selectedStage,
       results,
       objectives,
       maxWatts,
-      rideSummary
+      rideSummary && {
+        ...rideSummary,
+        best6sW: ride?.peak6sW,
+        // Shorter races have no true 20-minute best
+        best20mW: ride && ride.best20mSec >= 1199 ? ride.best20mW : undefined,
+      }
     );
     if (!next.seenTips.includes('radio') && selectedStage.format !== 'tt') next.seenTips = [...next.seenTips, 'radio'];
     updateCareer(next);
-    setPostRaceData({ stage: selectedStage, results, objectives, record });
+    setPostRaceData({ stage: selectedStage, results, objectives, record, ride });
     setView('postrace');
   };
 
@@ -362,6 +370,7 @@ export function App() {
               results={postRaceData.results}
               objectives={postRaceData.objectives}
               record={postRaceData.record}
+              ride={postRaceData.ride}
               nextLabel={
                 career.seasonCompleted ? 'See the season review' : tour ? `Prepare for stage ${tour.currentStageIdx + 1}` : 'Prepare for the next race'
               }

@@ -53,12 +53,13 @@ export function energyState(pct: number): EnergyState {
 
 export type TeammateJob =
   | 'FINISHED' | 'IN BREAK' | 'DROPPED' | 'ATTACKING' | 'PULLING' | 'IN LINE'
-  | 'LEADOUT' | 'DONE' | 'SPRINT' | 'RESTING' | 'SITTING IN';
+  | 'LEADOUT' | 'DONE' | 'HELPING YOU' | 'SPRINT' | 'RESTING' | 'SITTING IN';
 
 export function teammateJob(r: LiveRiderSimState, order: TeamOrder): TeammateJob {
   if (r.finished) return 'FINISHED';
   if (r.leadoutPeelSide !== undefined) return 'DONE';
   if (r.isBreakawayRider) return 'IN BREAK';
+  if (r.isHelpingPlayer) return 'HELPING YOU';
   if (r.groupLabel === 'Dropped') return 'DROPPED';
   if (r.isChasePulling) return 'PULLING';
   if (r.aiIntent === 'sprint') return order === 'leadout' && !r.isStar ? 'LEADOUT' : 'SPRINT';

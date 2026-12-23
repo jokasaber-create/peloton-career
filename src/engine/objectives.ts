@@ -202,6 +202,8 @@ export function evaluateObjectives(
     currentGapSec: number;
     minGapAfterFormedSec: number;
     playerInBreakSec?: number;
+    /** The break is back in the bunch, as opposed to close to it. */
+    isCaught?: boolean;
   },
   progressPct = 0
 ): CoachObjective[] {
@@ -244,6 +246,7 @@ export function evaluateObjectives(
       const inBreakSec = breakawayContext?.playerInBreakSec ?? 0;
       if (obj.completed) {
         // Done is done, whatever the gap does afterwards
+        if (breakawayContext?.isCaught && inBreakSec === 0) next.currentDisplay = 'Caught!';
       } else if (inBreakSec >= BREAK_RIDE_SEC) {
         next.completed = true;
         next.progress = 1;
@@ -261,7 +264,7 @@ export function evaluateObjectives(
         if (bestGap <= obj.targetValue) {
           next.completed = true;
           next.progress = 1;
-          next.currentDisplay = `Caught! (${bestGap.toFixed(0)}s)`;
+          next.currentDisplay = breakawayContext.isCaught ? 'Caught!' : `Under ${obj.targetValue}s`;
         } else {
           next.progress = Math.max(0.1, Math.min(0.95, 1 - (bestGap - obj.targetValue) / 22));
           next.currentDisplay = `Gap ${Math.round(breakawayContext.currentGapSec)}s → <${obj.targetValue}s`;

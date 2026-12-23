@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, StageDefinition } from '../types/game';
+import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, RaceStory, StageDefinition } from '../types/game';
 import { rankTourGc } from '../engine/career';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { buildRaceStory } from '../engine/raceStory';
@@ -13,6 +13,8 @@ interface PostRaceViewProps {
   results: RaceResultEntry[];
   objectives: CoachObjective[];
   record: RaceResultRecord;
+  /** What was logged during the ride; missing for results without a live race. */
+  ride?: RaceStory;
   nextLabel: string;
   onNext: () => void;
 }
@@ -25,9 +27,9 @@ const JERSEY: Record<NonNullable<RaceResultRecord['jerseyEarned']>, { text: stri
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
-export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, nextLabel, onNext }) => {
+export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, nextLabel, onNext }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
-  const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration), [stage, results, record, career.calibration]);
+  const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration, ride), [stage, results, record, career.calibration, ride]);
 
   // Whole-second times and gaps that add up in the table
   const winnerSec = Math.round(results[0].timeSec);

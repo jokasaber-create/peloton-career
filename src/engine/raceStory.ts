@@ -1,4 +1,4 @@
-import { CareerState, RaceResultEntry, RaceResultRecord, StageDefinition } from '../types/game';
+import { CareerState, RaceResultEntry, RaceResultRecord, RaceStory as RideLog, StageDefinition } from '../types/game';
 import { formatOrdinal } from '../utils/format';
 
 export interface StoryPoint {
@@ -21,12 +21,46 @@ const secs = (n: number) => {
   return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
 };
 
+/** What the player did, as logged during the ride. Most decisive first. */
+function rideMoments(ride: RideLog, place: number): StoryPoint[] {
+  const out: StoryPoint[] = [];
+  if (ride.timeInBreakSec >= 45) {
+    out.push({
+      title: 'You were in the breakaway',
+      text: `You spent ${secs(ride.timeInBreakSec)} in front${
+        ride.breakTurnsTaken > 0 ? ` and took ${ride.breakTurnsTaken} ${ride.breakTurnsTaken === 1 ? 'turn' : 'turns'} on the front` : ' without taking a turn on the front'
+      }.`,
+    });
+  } else if (ride.attacksLaunched + ride.attacksFollowed > 0) {
+    const did = [
+      ride.attacksLaunched > 0 && `attacked ${ride.attacksLaunched === 1 ? 'once' : `${ride.attacksLaunched} times`}`,
+      ride.attacksFollowed > 0 && `followed ${ride.attacksFollowed === 1 ? 'one move' : `${ride.attacksFollowed} moves`}`,
+    ].filter(Boolean);
+    out.push({ title: 'You rode aggressively', text: `You ${did.join(' and ')}, but no break of yours lasted.` });
+  }
+  if (ride.sprintOpenedAtM !== null && ride.sprintOpenedFromPlace !== null) {
+    const won = ride.sprintOpenedFromPlace - place;
+    out.push({
+      title: won > 0 ? `Your sprint won ${won} ${won === 1 ? 'place' : 'places'}` : won === 0 ? 'Your sprint held your place' : 'Riders came past in the sprint',
+      text: `You opened ${Math.round(ride.sprintOpenedAtM / 10) * 10} m from the line in ${formatOrdinal(ride.sprintOpenedFromPlace)} place. Your best 6 seconds were ${Math.round(ride.peak6sW)} W.`,
+    });
+  } else if (ride.placeAt1km !== null && Math.abs(ride.placesGainedLastKm) >= 3) {
+    const n = Math.abs(ride.placesGainedLastKm);
+    out.push({
+      title: ride.placesGainedLastKm > 0 ? `You moved up ${n} places in the last kilometre` : `You lost ${n} places in the last kilometre`,
+      text: `You were ${formatOrdinal(ride.placeAt1km)} with one kilometre to go.`,
+    });
+  }
+  return out;
+}
+
 /** Tells the race from the classification and the ride summary. Claims nothing those do not show. */
 export function buildRaceStory(
   stage: Pick<StageDefinition, 'format' | 'biome' | 'name'>,
   results: RaceResultEntry[],
   record: RaceResultRecord,
-  calibration: CareerState['calibration']
+  calibration: CareerState['calibration'],
+  ride?: RideLog
 ): RaceStory {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const winner = results[0];
@@ -121,5 +155,7 @@ export function buildRaceStory(
     });
   }
 
-  return { headline, summary, points: points.slice(0, 3) };
+  if (ride && !tt) points.unshift(...rideMoments(ride, player.position));
+
+  return { headline, summary, points: points.slice(0, 4) };
 }
