@@ -5,22 +5,12 @@ import {
   StageDefinition,
 } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
-import { CourseSpline } from '../engine/CourseSpline';
+import { CourseSample, CourseSpline } from '../engine/CourseSpline';
 import { CyclistRig } from './CyclistRig';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { assetManager } from './AssetManager';
 
-export interface NameplateEntry {
-  id: string;
-  name: string;
-  teamCode: string;
-  x: number;
-  y: number;
-  isStar: boolean;
-  isTeammate: boolean;
-  isPlayer: boolean;
-  gapLabel: string;
-}
+export const NAMEPLATE_POOL_SIZE = 6;
 
 export class RaceSceneController {
   readonly renderer: THREE.WebGLRenderer;
@@ -33,7 +23,38 @@ export class RaceSceneController {
   private camLook = new THREE.Vector3(0, 1, -10);
   private cameraMode: CameraMode = 'chase';
   private elapsed = 0;
-  private lastSamplePos = new THREE.Vector3();
+
+  // Reusable zero-GC scratch objects for 60–144 FPS smoothness
+  private sampleScratch: CourseSample = {
+    position: new THREE.Vector3(),
+    tangent: new THREE.Vector3(),
+    right: new THREE.Vector3(),
+    normal: new THREE.Vector3(),
+    grade: 0,
+    gradePct: 0,
+    surface: 'asphalt',
+    curvature: 0,
+    headingRad: 0,
+    distanceM: 0,
+  };
+  private playerSampleScratch: CourseSample = {
+    position: new THREE.Vector3(),
+    tangent: new THREE.Vector3(),
+    right: new THREE.Vector3(),
+    normal: new THREE.Vector3(),
+    grade: 0,
+    gradePct: 0,
+    surface: 'asphalt',
+    curvature: 0,
+    headingRad: 0,
+    distanceM: 0,
+  };
+  private pPos = new THREE.Vector3();
+  private desiredPos = new THREE.Vector3();
+  private desiredLook = new THREE.Vector3();
+  private projScratch = new THREE.Vector3();
+  private placedPlateX = new Float32Array(NAMEPLATE_POOL_SIZE);
+  private placedPlateY = new Float32Array(NAMEPLATE_POOL_SIZE);
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -41,7 +62,8 @@ export class RaceSceneController {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Capped at 1.5x pixelRatio so 4K/HiDPI screens stay silky smooth
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -99,166 +121,184 @@ export class RaceSceneController {
       this.rigs.set(r.id, rig);
     }
 
-    // Snap camera behind player immediately
     const p = riders.find((x) => x.isPlayer) ?? riders[0];
     if (p) {
-      const s = spline.sampleAtDistance(p.distanceM);
-      this.camPos.copy(s.position).addScaledVector(s.tangent, -8.5).add(new THREE.Vector3(0, 3.8, 0));
-      this.camLook.copy(s.position).addScaledVector(s.tangent, 12).add(new THREE.Vector3(0, 1.3, 0));
+      const s = spline.sampleAtDistanceInto(p.distanceM, this.playerSampleScratch);
+      this.camPos.copy(s.position).addScaledVector(s.tangent, -7.2).add(new THREE.Vector3(0, 2.8, 0));
+      this.camLook.copy(s.position).addScaledVector(s.tangent, 16).add(new THREE.Vector3(0, 1.3, 0));
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
     }
   }
 
+  /**
+   * Renders one silky-smooth interpolated frame using pooled DOM refs for nameplates (0 React re-renders per frame!).
+   */
   renderFrame(
     riders: LiveRiderSimState[],
     dtSec: number,
-    onNameplates?: (plates: NameplateEntry[]) => void
+    interpAlpha: number,
+    nameplateEls?: Array<HTMLDivElement | null>
   ): { crowdIntensity: number } {
     this.elapsed += dtSec;
     if (!this.spline) return { crowdIntensity: 0 };
 
+    const a = Math.max(0, Math.min(1, interpAlpha));
     const player = riders.find((r) => r.isPlayer) ?? riders[0];
+    const playerDist = player
+      ? (player.prevDistanceM ?? player.distanceM) + (player.distanceM - (player.prevDistanceM ?? player.distanceM)) * a
+      : 0;
+    const playerLat = player
+      ? (player.prevLateralOffsetM ?? player.lateralOffsetM) + (player.lateralOffsetM - (player.prevLateralOffsetM ?? player.lateralOffsetM)) * a
+      : 0;
+
     let crowdIntensity = 0;
 
-    for (const r of riders) {
+    for (let i = 0; i < riders.length; i++) {
+      const r = riders[i];
       const rig = this.rigs.get(r.id);
       if (!rig) continue;
 
-      const s = this.spline.sampleAtDistance(r.distanceM, this.lastSamplePos);
-      rig.root.position.copy(s.position).addScaledVector(s.right, r.lateralOffsetM);
+      const rDist = (r.prevDistanceM ?? r.distanceM) + (r.distanceM - (r.prevDistanceM ?? r.distanceM)) * a;
+      const rLat = (r.prevLateralOffsetM ?? r.lateralOffsetM) + (r.lateralOffsetM - (r.prevLateralOffsetM ?? r.lateralOffsetM)) * a;
+      const s = this.spline.sampleAtDistanceInto(rDist, this.sampleScratch);
 
-      // Align bike forward (-Z) along spline tangent
-      const pitch = Math.atan(s.grade);
-      rig.root.rotation.set(pitch, s.headingRad, 0, 'YXZ');
+      rig.root.position.copy(s.position).addScaledVector(s.right, rLat);
+      rig.root.rotation.set(Math.atan(s.grade), s.headingRad, 0, 'YXZ');
       rig.updatePose(r.crankAngleRad, r.speedMs, r.effortState, dtSec);
+      // Only cast dynamic directional shadows for riders within 30 m of player
+      rig.setCastShadow(r.isPlayer || Math.abs(rDist - playerDist) < 30);
     }
 
     if (player) {
-      const ps = this.spline.sampleAtDistance(player.distanceM);
-      const pPos = ps.position.clone().addScaledVector(ps.right, player.lateralOffsetM);
+      const ps = this.spline.sampleAtDistanceInto(playerDist, this.playerSampleScratch);
+      this.pPos.copy(ps.position).addScaledVector(ps.right, playerLat);
 
-      // Dynamic sun shadow frustum tracking player
       if (this.world) {
-        this.world.sunLight.position.set(pPos.x + 70, pPos.y + 110, pPos.z + 45);
-        this.world.sunLight.target.position.copy(pPos);
+        this.world.sunLight.position.set(this.pPos.x + 55, this.pPos.y + 85, this.pPos.z + 35);
+        this.world.sunLight.target.position.copy(this.pPos);
         this.world.sunLight.target.updateMatrixWorld();
 
-        for (const ld of this.world.crowdLineDists) {
-          const dist = Math.abs(player.distanceM - ld);
+        for (let i = 0; i < this.world.crowdLineDists.length; i++) {
+          const dist = Math.abs(playerDist - this.world.crowdLineDists[i]);
           if (dist < 220) {
             crowdIntensity = Math.max(crowdIntensity, 1 - dist / 220);
           }
         }
-        // Only animate spectators near the finish when close
-        if (player.distanceM > this.spline.totalLengthM - 950) {
-          for (const fn of this.world.spectatorAnimators) fn(this.elapsed);
+        // Animate coastal windmills every frame and crowd near finish
+        for (let i = 0; i < this.world.spectatorAnimators.length; i++) {
+          this.world.spectatorAnimators[i](this.elapsed);
         }
       }
 
-      // Compute camera target per broadcast mode
-      const desiredPos = new THREE.Vector3();
-      const desiredLook = new THREE.Vector3();
       const cobbleShake =
         player.surface === 'cobbles' && player.speedMs > 5
-          ? (Math.sin(this.elapsed * 42) * 0.045)
+          ? Math.sin(this.elapsed * 42) * 0.04
           : 0;
 
       if (this.cameraMode === 'chase') {
-        desiredPos
-          .copy(pPos)
-          .addScaledVector(ps.tangent, -7.2)
-          .addScaledVector(ps.right, 0.35)
-          .add(new THREE.Vector3(0, 3.05 + cobbleShake, 0));
-        desiredLook
-          .copy(pPos)
-          .addScaledVector(ps.tangent, 16)
-          .add(new THREE.Vector3(0, 1.35, 0));
+        this.desiredPos
+          .copy(this.pPos)
+          .addScaledVector(ps.tangent, -6.8)
+          .addScaledVector(ps.right, 0.25);
+        this.desiredPos.y += 2.75 + cobbleShake;
+        this.desiredLook.copy(this.pPos).addScaledVector(ps.tangent, 16);
+        this.desiredLook.y += 1.32;
       } else if (this.cameraMode === 'peloton') {
-        desiredPos
-          .copy(pPos)
-          .addScaledVector(ps.tangent, -3.9)
-          .addScaledVector(ps.right, 0.85)
-          .add(new THREE.Vector3(0, 2.0 + cobbleShake, 0));
-        desiredLook
-          .copy(pPos)
-          .addScaledVector(ps.tangent, 14)
-          .add(new THREE.Vector3(0, 1.25, 0));
+        this.desiredPos
+          .copy(this.pPos)
+          .addScaledVector(ps.tangent, -3.7)
+          .addScaledVector(ps.right, 0.8);
+        this.desiredPos.y += 1.9 + cobbleShake;
+        this.desiredLook.copy(this.pPos).addScaledVector(ps.tangent, 14);
+        this.desiredLook.y += 1.25;
       } else if (this.cameraMode === 'heli') {
-        desiredPos
-          .copy(pPos)
+        this.desiredPos
+          .copy(this.pPos)
           .addScaledVector(ps.tangent, -24)
-          .addScaledVector(ps.right, 26)
-          .add(new THREE.Vector3(0, 24, 0));
-        desiredLook.copy(pPos).addScaledVector(ps.tangent, 10);
+          .addScaledVector(ps.right, 26);
+        this.desiredPos.y += 24;
+        this.desiredLook.copy(this.pPos).addScaledVector(ps.tangent, 10);
       } else if (this.cameraMode === 'moto') {
-        desiredPos
-          .copy(pPos)
+        this.desiredPos
+          .copy(this.pPos)
           .addScaledVector(ps.tangent, 5.2)
-          .addScaledVector(ps.right, 4.4)
-          .add(new THREE.Vector3(0, 1.85 + cobbleShake, 0));
-        desiredLook.copy(pPos).add(new THREE.Vector3(0, 1.15, 0));
+          .addScaledVector(ps.right, 4.2);
+        this.desiredPos.y += 1.85 + cobbleShake;
+        this.desiredLook.copy(this.pPos);
+        this.desiredLook.y += 1.15;
       } else {
-        // First-person stem view
-        desiredPos
-          .copy(pPos)
-          .addScaledVector(ps.tangent, -0.15)
-          .add(new THREE.Vector3(0, 1.48 + cobbleShake * 1.4, 0));
-        desiredLook
-          .copy(pPos)
-          .addScaledVector(ps.tangent, 25)
-          .add(new THREE.Vector3(0, 1.15, 0));
+        this.desiredPos.copy(this.pPos).addScaledVector(ps.tangent, -0.15);
+        this.desiredPos.y += 1.48 + cobbleShake * 1.4;
+        this.desiredLook.copy(this.pPos).addScaledVector(ps.tangent, 25);
+        this.desiredLook.y += 1.15;
       }
 
-      const smooth = this.cameraMode === 'fpv' ? Math.min(1, dtSec * 14) : Math.min(1, dtSec * 5.2);
-      this.camPos.lerp(desiredPos, smooth);
-      this.camLook.lerp(desiredLook, smooth);
+      const smooth = this.cameraMode === 'fpv' ? Math.min(1, dtSec * 14) : Math.min(1, dtSec * 6.5);
+      this.camPos.lerp(this.desiredPos, smooth);
+      this.camLook.lerp(this.desiredLook, smooth);
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
 
-      // Speed-reactive FOV (subtle broadcast feel)
       const targetFov = this.cameraMode === 'fpv' ? 68 : 54 + Math.min(12, player.speedMs * 0.55);
       if (Math.abs(this.camera.fov - targetFov) > 0.1) {
         this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dtSec * 4);
         this.camera.updateProjectionMatrix();
       }
 
-      // Project crisp screen-space nameplates for close stars/teammates
-      if (onNameplates && this.cameraMode !== 'fpv') {
-        const w = this.renderer.domElement.clientWidth || 1280;
-        const h = this.renderer.domElement.clientHeight || 720;
-        const plates: NameplateEntry[] = [];
-        const proj = new THREE.Vector3();
+      // Update pooled nameplate DOM elements directly (0 React state calls per frame!)
+      if (nameplateEls && nameplateEls.length > 0) {
+        let used = 0;
+        if (this.cameraMode !== 'fpv') {
+          const w = this.renderer.domElement.clientWidth || 1280;
+          const h = this.renderer.domElement.clientHeight || 720;
 
-        for (const r of riders) {
-          if (r.isPlayer) continue;
-          const distDiff = r.distanceM - player.distanceM;
-          if (distDiff < -6 || distDiff > 42) continue;
-          if (!r.isStar && !r.isTeammate && r.position > 6 && distDiff > 16) continue;
+          for (let i = 0; i < riders.length && used < nameplateEls.length; i++) {
+            const r = riders[i];
+            if (r.isPlayer) continue;
+            const distDiff = r.distanceM - player.distanceM;
+            if (distDiff < -4 || distDiff > 38) continue;
+            if (!r.isStar && !r.isTeammate && r.position > 6 && distDiff > 14) continue;
 
-          const rig = this.rigs.get(r.id);
-          if (!rig) continue;
-          proj.set(rig.root.position.x, rig.root.position.y + 2.05, rig.root.position.z);
-          proj.project(this.camera);
-          if (proj.z < 0 || proj.z > 1) continue;
-          const sx = (proj.x * 0.5 + 0.5) * w;
-          const sy = (-proj.y * 0.5 + 0.5) * h;
-          if (sx < 40 || sx > w - 40 || sy < 40 || sy > h - 120) continue;
+            const rig = this.rigs.get(r.id);
+            if (!rig) continue;
+            this.projScratch.set(rig.root.position.x, rig.root.position.y + 2.05, rig.root.position.z);
+            this.projScratch.project(this.camera);
+            if (this.projScratch.z < 0 || this.projScratch.z > 1) continue;
+            const sx = (this.projScratch.x * 0.5 + 0.5) * w;
+            const sy = (-this.projScratch.y * 0.5 + 0.5) * h;
+            if (sx < 40 || sx > w - 40 || sy < 40 || sy > h - 120) continue;
 
-          plates.push({
-            id: r.id,
-            name: r.name.split(' ').slice(-1)[0],
-            teamCode: r.teamCode,
-            x: sx,
-            y: sy,
-            isStar: r.isStar,
-            isTeammate: r.isTeammate,
-            isPlayer: false,
-            gapLabel: `${distDiff >= 0 ? '+' : ''}${Math.round(distDiff)}m`,
-          });
-          if (plates.length >= 6) break;
+            let overlaps = false;
+            for (let p = 0; p < used; p++) {
+              if (
+                Math.abs(sx - this.placedPlateX[p]) < 115 &&
+                Math.abs(sy - this.placedPlateY[p]) < 24
+              ) {
+                overlaps = true;
+                break;
+              }
+            }
+            if (overlaps) continue;
+            this.placedPlateX[used] = sx;
+            this.placedPlateY[used] = sy;
+
+            const el = nameplateEls[used];
+            if (el) {
+              el.style.display = 'flex';
+              el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+              el.dataset.tone = r.isTeammate ? 'mate' : r.isStar ? 'star' : 'pack';
+              const lastName = r.name.split(' ').slice(-1)[0];
+              const nextTxt = `${r.teamCode} ${lastName} ${distDiff >= 0 ? '+' : ''}${Math.round(distDiff)}m`;
+              if (el.textContent !== nextTxt) el.textContent = nextTxt;
+            }
+            used++;
+          }
         }
-        onNameplates(plates);
+        for (let k = used; k < nameplateEls.length; k++) {
+          const el = nameplateEls[k];
+          if (el && el.style.display !== 'none') el.style.display = 'none';
+        }
       }
     }
 
@@ -303,22 +343,21 @@ export class GarageTurntableController {
     helmetColor: string
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.setSize(canvas.clientWidth || 520, canvas.clientHeight || 360, false);
+    this.renderer.setSize(canvas.clientWidth || 520, canvas.clientHeight || 380, false);
 
     this.camera = new THREE.PerspectiveCamera(
       36,
-      (canvas.clientWidth || 520) / (canvas.clientHeight || 360),
+      (canvas.clientWidth || 520) / (canvas.clientHeight || 380),
       0.1,
       50
     );
     this.camera.position.set(3.2, 1.55, 3.05);
     this.camera.lookAt(0, 0.96, 0);
 
-    // Studio lights + Poly Haven HDRI reflections
     const hemi = new THREE.HemisphereLight('#f8fafc', '#1e293b', 0.9);
     const key = new THREE.DirectionalLight('#fffbeb', 2.4);
     key.position.set(3, 5, 4);
@@ -327,7 +366,6 @@ export class GarageTurntableController {
     rim.position.set(-4, 2, -3);
     this.scene.add(hemi, key, rim);
 
-    // Sleek studio turntable plinth
     const plinth = new THREE.Mesh(
       new THREE.CylinderGeometry(1.42, 1.5, 0.14, 48),
       new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.35, metalness: 0.55 })
@@ -353,6 +391,7 @@ export class GarageTurntableController {
       helmetColor,
       false
     );
+    this.rig.setCastShadow(true);
     this.scene.add(this.rig.root);
 
     assetManager.loadHdri(this.renderer, 'assets/hdri/alps_field_1k.hdr').then((h) => {

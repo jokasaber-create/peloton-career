@@ -141,8 +141,8 @@ export const STAGES: StageDefinition[] = [
     elevationGainM: 94,
     estMinutesStandard: '27–33 min',
     estMinutesExtended: '38–46 min',
-    windSpeedMs: 5.2,
-    windDirectionDeg: 40,
+    windSpeedMs: 2.2,
+    windDirectionDeg: 78,
     waypoints: nordicWaypoints,
     lines: [
       { id: 'sp-1', type: 'sprint', label: 'Harbor Sprint', distKm: 12.2, points: [20, 15, 11, 8, 6, 4] },
@@ -150,7 +150,7 @@ export const STAGES: StageDefinition[] = [
     ],
     description:
       'Open coastal tarmac exposed to brisk North Sea crosswinds. Survive the two cobbled sectors, protect your wheels in the echelons, and launch on the flat promenade finish.',
-    featuredRivals: ['tcq-1', 'bpc-1', 'acr-1', 'vld-1', 'ldd-1'],
+    featuredRivals: ['tcq-1', 'bpc-1', 'acr-1', 'vld-1', 'cop-1', 'rnb-1'],
   },
   {
     id: 'ardennes-vejle-hills',
@@ -165,8 +165,8 @@ export const STAGES: StageDefinition[] = [
     elevationGainM: 528,
     estMinutesStandard: '29–37 min',
     estMinutesExtended: '40–52 min',
-    windSpeedMs: 2.8,
-    windDirectionDeg: 110,
+    windSpeedMs: 1.8,
+    windDirectionDeg: 95,
     waypoints: hillsWaypoints,
     lines: [
       { id: 'kom-1', type: 'kom', label: 'Côte de Kiddesvej', distKm: 4.1, points: [10, 7, 5, 3, 2, 1] },
@@ -190,8 +190,8 @@ export const STAGES: StageDefinition[] = [
     elevationGainM: 68,
     estMinutesStandard: '20–24 min',
     estMinutesExtended: '28–34 min',
-    windSpeedMs: 4.4,
-    windDirectionDeg: 25,
+    windSpeedMs: 2.0,
+    windDirectionDeg: 85,
     waypoints: chronoWaypoints,
     lines: [
       { id: 'split-1', type: 'split', label: 'Check 1 — Lighthouse', distKm: 4.8, points: [] },
@@ -217,8 +217,8 @@ export const STAGES: StageDefinition[] = [
     elevationGainM: 145,
     estMinutesStandard: '34–42 min',
     estMinutesExtended: '45–56 min',
-    windSpeedMs: 3.1,
-    windDirectionDeg: 145,
+    windSpeedMs: 1.6,
+    windDirectionDeg: 105,
     waypoints: boulevardWaypoints,
     lines: [
       { id: 'sp-1', type: 'sprint', label: 'Versailles Sprint', distKm: 14.2, points: [25, 20, 16, 13, 10, 8] },
@@ -243,8 +243,8 @@ export const STAGES: StageDefinition[] = [
     elevationGainM: 1190,
     estMinutesStandard: '42–55 min',
     estMinutesExtended: '52–62 min',
-    windSpeedMs: 1.8,
-    windDirectionDeg: 180,
+    windSpeedMs: 1.2,
+    windDirectionDeg: 95,
     waypoints: alpeWaypoints,
     lines: [
       { id: 'kom-1', type: 'kom', label: 'Turn 7 — Dutch Corner', distKm: 10.3, points: [15, 12, 9, 7, 5, 3] },
@@ -254,7 +254,7 @@ export const STAGES: StageDefinition[] = [
       'The myth of cycling. Twelve numbered alpine switchbacks rising past pine forests, chalk-painted hairpins, roaring crowds, and jagged snow-dusted peaks against Pogačar, Vingegaard, and Evenepoel.',
     isTourStage: true,
     tourStageNumber: 3,
-    featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'ineos-3' === 'ineos-3' ? 'igd-3' : 'igd-1'],
+    featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
   },
 ];
 

@@ -3,6 +3,8 @@ node_modules/
 dist/
 *.log
 
-# Ignore home-directory dotfiles/folders
+# Ignore home-directory dotfiles/folders and mounted dirs
 .*
 !.gitignore
+jokasaber-create/
+upload/

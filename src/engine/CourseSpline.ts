@@ -90,11 +90,14 @@ export class CourseSpline {
     }
   }
 
-  sampleAtDistance(distM: number, outPos?: THREE.Vector3): CourseSample {
+  private _up = new THREE.Vector3(0, 1, 0);
+  private _vA = new THREE.Vector3();
+  private _vB = new THREE.Vector3();
+
+  sampleAtDistanceInto(distM: number, out: CourseSample): CourseSample {
     const d = THREE.MathUtils.clamp(distM, 0, this.totalLengthM);
     const ratio = d / this.totalLengthM;
 
-    // Binary search on lutDistances
     let lo = 0;
     let hi = this.samplesCount;
     while (lo < hi - 1) {
@@ -107,54 +110,55 @@ export class CourseSpline {
     const d1 = this.lutDistances[hi];
     const alpha = d1 > d0 ? (d - d0) / (d1 - d0) : 0;
 
-    const p0 = this.lutPoints[lo];
-    const p1 = this.lutPoints[hi];
-    const position = outPos ?? new THREE.Vector3();
-    position.lerpVectors(p0, p1, alpha);
+    out.position.lerpVectors(this.lutPoints[lo], this.lutPoints[hi], alpha);
 
-    // Smooth tangent using neighboring vertices
     const t0 = this.lutPoints[Math.max(0, lo - 1)];
     const t1 = this.lutPoints[Math.min(this.samplesCount, hi + 1)];
-    const tangent = new THREE.Vector3().subVectors(t1, t0).normalize();
-    if (tangent.lengthSq() < 0.001) tangent.set(0, 0, -1);
+    out.tangent.subVectors(t1, t0).normalize();
+    if (out.tangent.lengthSq() < 0.001) out.tangent.set(0, 0, -1);
 
-    const up = new THREE.Vector3(0, 1, 0);
-    const right = new THREE.Vector3().crossVectors(tangent, up).normalize();
-    if (right.lengthSq() < 0.001) right.set(1, 0, 0);
-    const normal = new THREE.Vector3().crossVectors(right, tangent).normalize();
+    out.right.crossVectors(out.tangent, this._up).normalize();
+    if (out.right.lengthSq() < 0.001) out.right.set(1, 0, 0);
+    out.normal.crossVectors(out.right, out.tangent).normalize();
 
     const g0 = this.lutGrades[lo];
     const g1 = this.lutGrades[hi];
-    const grade = g0 + (g1 - g0) * alpha;
+    out.grade = g0 + (g1 - g0) * alpha;
+    out.gradePct = out.grade * 100;
 
-    // Curvature estimation
     const prev = this.lutPoints[Math.max(0, lo - 3)];
     const curr = this.lutPoints[lo];
     const next = this.lutPoints[Math.min(this.samplesCount, hi + 3)];
-    const vA = new THREE.Vector3().subVectors(curr, prev).setY(0);
-    const vB = new THREE.Vector3().subVectors(next, curr).setY(0);
-    const lenSum = vA.length() + vB.length();
+    this._vA.subVectors(curr, prev).setY(0);
+    this._vB.subVectors(next, curr).setY(0);
+    const lenA = this._vA.length();
+    const lenB = this._vB.length();
     let curvature = 0;
-    if (vA.length() > 0.1 && vB.length() > 0.1 && lenSum > 0.1) {
-      const ang = vA.angleTo(vB);
-      curvature = ang / (lenSum * 0.5);
+    if (lenA > 0.1 && lenB > 0.1) {
+      curvature = this._vA.angleTo(this._vB) / ((lenA + lenB) * 0.5);
     }
 
-    const headingRad = Math.atan2(tangent.x, -tangent.z);
-    const surface = this.lutSurfaces[Math.round(ratio * this.samplesCount)] ?? 'asphalt';
+    out.curvature = curvature;
+    out.headingRad = Math.atan2(out.tangent.x, -out.tangent.z);
+    out.surface = this.lutSurfaces[Math.round(ratio * this.samplesCount)] ?? 'asphalt';
+    out.distanceM = d;
+    return out;
+  }
 
-    return {
-      position,
-      tangent,
-      right,
-      normal,
-      grade,
-      gradePct: grade * 100,
-      surface,
-      curvature,
-      headingRad,
-      distanceM: d,
+  sampleAtDistance(distM: number, outPos?: THREE.Vector3): CourseSample {
+    const out: CourseSample = {
+      position: outPos ?? new THREE.Vector3(),
+      tangent: new THREE.Vector3(),
+      right: new THREE.Vector3(),
+      normal: new THREE.Vector3(),
+      grade: 0,
+      gradePct: 0,
+      surface: 'asphalt',
+      curvature: 0,
+      headingRad: 0,
+      distanceM: 0,
     };
+    return this.sampleAtDistanceInto(distM, out);
   }
 
   sampleElevationProfile(points = 120): Array<{ distM: number; elevM: number; gradePct: number; surface: SurfaceType }> {

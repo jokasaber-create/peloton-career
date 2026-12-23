@@ -35,7 +35,7 @@ import {
 } from '../engine/physiology';
 import { bleTrainer } from '../hardware/bleTrainer';
 import { VirtualTrainerState } from '../hardware/virtualTrainer';
-import { NameplateEntry, RaceSceneController } from '../renderer/RaceScene';
+import { NAMEPLATE_POOL_SIZE, RaceSceneController } from '../renderer/RaceScene';
 import { AudioEngine } from '../renderer/AudioEngine';
 import { ElevationProfile } from './ElevationProfile';
 import { formatGap, formatKm, formatTime } from '../utils/format';
@@ -86,9 +86,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const [muted, setMuted] = useState(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
   const [showSimBar, setShowSimBar] = useState(true);
-  const [simWatts, setSimWatts] = useState(Math.round(career.calibration.ftp * 0.92));
+  const nameplateElsRef = useRef<Array<HTMLDivElement | null>>(
+    Array(NAMEPLATE_POOL_SIZE).fill(null)
+  );
+  const [simWatts, setSimWatts] = useState(Math.round(career.calibration.ftp * 0.82));
   const [ergFollow, setErgFollow] = useState(mode !== 'race');
-  const [nameplates, setNameplates] = useState<NameplateEntry[]>([]);
   const [banner, setBanner] = useState<string | null>(null);
 
   // Live HUD state pushed ~8 Hz from game loop
@@ -162,6 +164,34 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const lineCrossCounts: Record<string, number> = {};
     let komBestRank: number | null = null;
     let sprintBestRank: number | null = null;
+    let breakawayFormed = false;
+    let minBreakGapAfterFormed = 999;
+
+    const getBreakawayContext = (player: LiveRiderSimState) => {
+      const sorted = [...activeRiders].sort((a, b) => b.distanceM - a.distanceM);
+      const pelotonAnchor = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.42))] ?? player;
+      const breakRiders = activeRiders.filter((r) => r.groupLabel === 'Breakaway' && !r.isPlayer);
+      if (breakRiders.length === 0) {
+        return {
+          formed: breakawayFormed,
+          currentGapSec: 0,
+          minGapAfterFormedSec: breakawayFormed ? minBreakGapAfterFormed : 999,
+        };
+      }
+      const maxBreakDist = Math.max(...breakRiders.map((b) => b.distanceM));
+      const chaseRefDist = Math.max(pelotonAnchor.distanceM, player.distanceM);
+      const refSpeed = Math.max(5, pelotonAnchor.speedMs);
+      const gapSec = Math.max(0, (maxBreakDist - chaseRefDist) / refSpeed);
+      if (gapSec >= 11) breakawayFormed = true;
+      if (breakawayFormed) {
+        minBreakGapAfterFormed = Math.min(minBreakGapAfterFormed, gapSec);
+      }
+      return {
+        formed: breakawayFormed,
+        currentGapSec: gapSec,
+        minGapAfterFormedSec: minBreakGapAfterFormed,
+      };
+    };
 
     let elapsedSec = 0;
     let wattSum = 0;
@@ -177,7 +207,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let cal6sBuffer: number[] = [];
     let ended = false;
 
-    virtualRef.current.setWatts(Math.round(career.calibration.ftp * 0.92));
+    virtualRef.current.setWatts(Math.round(career.calibration.ftp * 0.82));
 
     const audio = new AudioEngine();
     audioRef.current = audio;
@@ -229,13 +259,16 @@ export const RaceView: React.FC<RaceViewProps> = ({
         isPlayer: r.isPlayer,
         isTeammate: r.isTeammate,
       }));
+      const playerObj = activeRiders.find((x) => x.isPlayer)!;
       const finalObj = evaluateObjectives(
         objectives,
-        activeRiders.find((x) => x.isPlayer)!,
+        playerObj,
         activeRiders,
         true,
         komBestRank,
-        sprintBestRank
+        sprintBestRank,
+        getBreakawayContext(playerObj),
+        (playerObj.distanceM / Math.max(1, spline.totalLengthM)) * 100
       );
       onFinishRace(results, finalObj, maxPlayerWatts);
     };
@@ -433,7 +466,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 activeRiders,
                 player.finished,
                 komBestRank,
-                sprintBestRank
+                sprintBestRank,
+                getBreakawayContext(player),
+                (player.distanceM / Math.max(1, spline.totalLengthM)) * 100
               );
               if (player.finished) {
                 handleCompleteRace();
@@ -458,16 +493,19 @@ export const RaceView: React.FC<RaceViewProps> = ({
           setBanner(null);
         }
 
-        // Render 3D scene every frame (60 FPS)
-        const { crowdIntensity } = sceneCtrl.renderFrame(activeRiders, frameDt, (plates) => {
-          setNameplates(plates);
-        });
+        // Render interpolated 3D scene every frame (0 React re-renders per frame!)
+        const { crowdIntensity } = sceneCtrl.renderFrame(
+          activeRiders,
+          frameDt,
+          accumulator / FIXED_DT,
+          nameplateElsRef.current
+        );
         if (!pausedRef.current) {
           audio.update(player.speedMs, player.surface === 'cobbles', player.powerW < 20, crowdIntensity, frameDt);
         }
 
-        // Push HUD React snapshot at ~8 Hz
-        if (now - lastUiPush > 125) {
+        // Push HUD React snapshot at ~6 Hz
+        if (now - lastUiPush > 160) {
           lastUiPush = now;
           const nextLineObj = stage.lines.find(
             (l) => l.distKm * 1000 * spline.scaleFactor > player.distanceM
@@ -572,24 +610,17 @@ export const RaceView: React.FC<RaceViewProps> = ({
       {/* 3D WebGL2 Canvas */}
       <canvas ref={canvasRef} className="w-full h-full block" />
 
-      {/* Projected Rider Nameplates */}
+      {/* Projected Rider Nameplates (Pooled DOM refs — zero per-frame React re-renders) */}
       {!loading &&
-        nameplates.map((np) => (
+        Array.from({ length: NAMEPLATE_POOL_SIZE }).map((_, i) => (
           <div
-            key={np.id}
-            style={{ transform: `translate(${np.x}px, ${np.y}px) translate(-50%, -100%)` }}
-            className={`absolute top-0 left-0 pointer-events-none px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide shadow-md whitespace-nowrap flex items-center gap-1 ${
-              np.isTeammate
-                ? 'bg-sky-500/85 text-slate-950'
-                : np.isStar
-                ? 'bg-yellow-400/90 text-slate-950'
-                : 'bg-slate-950/75 text-slate-100 border border-slate-700/70'
-            }`}
-          >
-            <span>{np.teamCode}</span>
-            <span>{np.name}</span>
-            <span className="font-mono opacity-75">{np.gapLabel}</span>
-          </div>
+            key={i}
+            ref={(el) => {
+              nameplateElsRef.current[i] = el;
+            }}
+            style={{ display: 'none' }}
+            className="fixed top-0 left-0 pointer-events-none px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide shadow-md whitespace-nowrap items-center gap-1 will-change-transform data-[tone=mate]:bg-sky-500/85 data-[tone=mate]:text-slate-950 data-[tone=star]:bg-yellow-400/90 data-[tone=star]:text-slate-950 data-[tone=pack]:bg-slate-950/75 data-[tone=pack]:text-slate-100 data-[tone=pack]:border data-[tone=pack]:border-slate-700/70"
+          />
         ))}
 
       {/* Loading Overlay */}

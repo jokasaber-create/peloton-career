@@ -17,7 +17,7 @@ export function generateStageObjectives(
   const objectives: CoachObjective[] = [];
 
   if (stage.format === 'tt') {
-    const targetTop = stage.tier === 'worldtour' ? 12 : stage.tier === 'proteam' ? 8 : 5;
+    const targetTop = stage.tier === 'worldtour' ? 12 : stage.tier === 'proteam' ? 8 : 8;
     objectives.push({
       id: `obj-primary-${stage.id}`,
       kind: 'primary',
@@ -25,13 +25,16 @@ export function generateStageObjectives(
       title: `Finish Top ${targetTop}`,
       description: `Pace evenly and lock into the top ${targetTop} at the timing arch.`,
       targetValue: targetTop,
-      rewardSp: Math.round(10 * mult),
-      rewardCash: Math.round(450 * mult),
-      rewardRep: Math.round(28 * mult),
+      rewardSp: Math.round(11 * mult),
+      rewardCash: Math.round(480 * mult),
+      rewardRep: Math.round(30 * mult),
       progress: 0,
       completed: false,
+      currentDisplay: `Target Top ${targetTop}`,
     });
-    const rival = availableRivals.find((r) => !r.isPlayer && r.isStar) ?? availableRivals.find((r) => !r.isPlayer);
+    const rival =
+      availableRivals.find((r) => !r.isPlayer && r.teamId !== playerTeamId && r.isStar) ??
+      availableRivals.find((r) => !r.isPlayer && r.teamId !== playerTeamId);
     if (rival) {
       objectives.push({
         id: `obj-bonus-${stage.id}`,
@@ -43,24 +46,62 @@ export function generateStageObjectives(
         rivalId: rival.id,
         rivalName: rival.name,
         rewardSp: Math.round(8 * mult),
-        rewardCash: Math.round(350 * mult),
-        rewardRep: Math.round(20 * mult),
+        rewardCash: Math.round(340 * mult),
+        rewardRep: Math.round(22 * mult),
         progress: 0,
         completed: false,
+        currentDisplay: 'Upcoming',
       });
     }
     return objectives;
   }
 
-  // Road race Primary Objective
+  // Primary Objective per stage profile
+  const komLine = stage.lines.find((l) => l.type === 'kom');
+  const sprintLine = stage.lines.find((l) => l.type === 'sprint');
+
+  if (sprintLine && stage.biome !== 'alpine') {
+    const sprintTarget = role === 'leader' ? 6 : 10;
+    objectives.push({
+      id: `obj-primary-${stage.id}`,
+      kind: 'primary',
+      type: 'sprint_top',
+      title: `Top ${sprintTarget} in the Sprint`,
+      description: `Hold your position in the draft and finish Top ${sprintTarget} at ${sprintLine.label}.`,
+      targetValue: sprintTarget,
+      rewardSp: Math.round(12 * mult),
+      rewardCash: Math.round(520 * mult),
+      rewardRep: Math.round(34 * mult),
+      progress: 0,
+      completed: false,
+      currentDisplay: `Target Top ${sprintTarget}`,
+    });
+    objectives.push({
+      id: `obj-bonus-${stage.id}`,
+      kind: 'bonus',
+      type: 'chase_breakaway',
+      title: 'Bring breakaway under 10s',
+      description: 'Help pull the peloton back until the early breakaway gap drops below 10 seconds.',
+      targetValue: 10,
+      rewardSp: Math.round(9 * mult),
+      rewardCash: Math.round(360 * mult),
+      rewardRep: Math.round(24 * mult),
+      progress: 0,
+      completed: false,
+      currentDisplay: 'Waiting for break',
+    });
+    return objectives;
+  }
+
+  // Hill / Alpine / Road finish Primary
   const primaryTop =
     stage.biome === 'alpine'
-      ? stage.tier === 'worldtour' ? 12 : 8
+      ? stage.tier === 'worldtour' ? 12 : 10
       : stage.tier === 'worldtour'
       ? 10
       : stage.tier === 'proteam'
       ? 8
-      : role === 'leader' ? 5 : 10;
+      : role === 'leader' ? 6 : 10;
 
   objectives.push({
     id: `obj-primary-${stage.id}`,
@@ -68,20 +109,17 @@ export function generateStageObjectives(
     type: 'finish_top',
     title: `Finish Top ${primaryTop}`,
     description:
-      primaryTop <= 5
-        ? `Team orders: deliver a sharp Top ${primaryTop} result on ${stage.name}.`
-        : `Stay near the front and fight into the Top ${primaryTop} against a tough ${stage.tier} field.`,
+      primaryTop <= 6
+        ? `Team orders: deliver a sharp Top ${primaryTop} finish on ${stage.name}.`
+        : `Stay sheltered in the peloton draft and fight into the Top ${primaryTop}.`,
     targetValue: primaryTop,
     rewardSp: Math.round(12 * mult),
     rewardCash: Math.round(520 * mult),
     rewardRep: Math.round(34 * mult),
     progress: 0,
     completed: false,
+    currentDisplay: `Target Top ${primaryTop}`,
   });
-
-  // Bonus Objective tailored to stage profile
-  const komLine = stage.lines.find((l) => l.type === 'kom');
-  const sprintLine = stage.lines.find((l) => l.type === 'sprint');
 
   if (komLine) {
     objectives.push({
@@ -91,45 +129,33 @@ export function generateStageObjectives(
       title: `Top 5 at ${komLine.label}`,
       description: `Score mountain points by cresting ${komLine.label} in the top 5.`,
       targetValue: 5,
-      rewardSp: Math.round(8 * mult),
-      rewardCash: Math.round(320 * mult),
+      rewardSp: Math.round(9 * mult),
+      rewardCash: Math.round(340 * mult),
       rewardRep: Math.round(22 * mult),
       progress: 0,
       completed: false,
-    });
-  } else if (sprintLine) {
-    objectives.push({
-      id: `obj-bonus-${stage.id}`,
-      kind: 'bonus',
-      type: 'sprint_top',
-      title: `Top 5 at ${sprintLine.label}`,
-      description: `Contest the intermediate sprint points line and cross in the top 5.`,
-      targetValue: 5,
-      rewardSp: Math.round(8 * mult),
-      rewardCash: Math.round(320 * mult),
-      rewardRep: Math.round(22 * mult),
-      progress: 0,
-      completed: false,
+      currentDisplay: 'Upcoming',
     });
   } else {
-    const rival =
-      availableRivals.find((r) => !r.isPlayer && r.teamId !== playerTeamId && r.isStar) ??
-      availableRivals.find((r) => !r.isPlayer && r.teamId !== playerTeamId);
-    const info = rival ? getRiderById(rival.id) : undefined;
+    const captain =
+      availableRivals.find((r) => r.isTeammate && r.isStar) ??
+      availableRivals.find((r) => r.isTeammate);
+    const info = captain ? getRiderById(captain.id) : undefined;
     objectives.push({
       id: `obj-bonus-${stage.id}`,
       kind: 'bonus',
-      type: 'breakaway_time',
-      title: 'Hold Breakaway 90s',
-      description: info
-        ? `Put ${info.name}'s team under pressure by riding off the front for 90 seconds.`
-        : 'Spend 90 seconds clear ahead of the main peloton to showcase the jersey.',
-      targetValue: 90,
-      rewardSp: Math.round(7 * mult),
-      rewardCash: Math.round(300 * mult),
-      rewardRep: Math.round(18 * mult),
+      type: 'protect_captain',
+      title: info ? `Protect ${info.name}` : 'Protect Team Leader',
+      description: 'Stay within 12 m of your team leader past halfway to shield them from wind.',
+      targetValue: 50,
+      rivalId: captain?.id,
+      rivalName: info?.name,
+      rewardSp: Math.round(8 * mult),
+      rewardCash: Math.round(310 * mult),
+      rewardRep: Math.round(20 * mult),
       progress: 0,
       completed: false,
+      currentDisplay: 'Stay close',
     });
   }
 
@@ -142,13 +168,14 @@ export function evaluateObjectives(
   allRiders: LiveRiderSimState[],
   finished: boolean,
   komBestRank: number | null,
-  sprintBestRank: number | null
+  sprintBestRank: number | null,
+  breakawayContext?: { formed: boolean; currentGapSec: number; minGapAfterFormedSec: number },
+  progressPct = 0
 ): CoachObjective[] {
   return objectives.map((obj) => {
     const next = { ...obj };
     if (obj.type === 'finish_top') {
-      next.progress = Math.max(0, Math.min(1, 1 - (player.position - obj.targetValue) / 25));
-      if (player.position <= obj.targetValue) next.progress = 1;
+      next.progress = player.position <= obj.targetValue ? 1 : Math.max(0, 1 - (player.position - obj.targetValue) / 25);
       next.completed = finished && player.position <= obj.targetValue;
       next.currentDisplay = `P${player.position} / Top ${obj.targetValue}`;
     } else if (obj.type === 'beat_rival') {
@@ -157,12 +184,12 @@ export function evaluateObjectives(
         const ahead = player.distanceM >= rival.distanceM;
         next.progress = ahead ? 1 : Math.max(0, 1 - (rival.distanceM - player.distanceM) / 400);
         next.completed = finished && player.position < rival.position;
-        next.currentDisplay = ahead ? 'Ahead' : `${Math.round(rival.distanceM - player.distanceM)} m behind`;
+        next.currentDisplay = ahead ? 'Ahead' : `${Math.round(rival.distanceM - player.distanceM)}m behind`;
       }
     } else if (obj.type === 'kom_top') {
       if (komBestRank !== null) {
         next.completed = komBestRank <= obj.targetValue;
-        next.progress = next.completed ? 1 : 0.3;
+        next.progress = next.completed ? 1 : 0.35;
         next.currentDisplay = `Crossed P${komBestRank}`;
       } else {
         next.currentDisplay = 'Upcoming';
@@ -170,10 +197,34 @@ export function evaluateObjectives(
     } else if (obj.type === 'sprint_top') {
       if (sprintBestRank !== null) {
         next.completed = sprintBestRank <= obj.targetValue;
-        next.progress = next.completed ? 1 : 0.3;
+        next.progress = next.completed ? 1 : 0.35;
         next.currentDisplay = `Crossed P${sprintBestRank}`;
       } else {
-        next.currentDisplay = 'Upcoming';
+        next.currentDisplay = `Now P${player.position}`;
+      }
+    } else if (obj.type === 'chase_breakaway') {
+      if (!breakawayContext || !breakawayContext.formed) {
+        next.progress = 0.1;
+        next.currentDisplay = 'Break forming...';
+      } else {
+        const bestGap = Math.min(breakawayContext.currentGapSec, breakawayContext.minGapAfterFormedSec);
+        if (bestGap <= obj.targetValue) {
+          next.completed = true;
+          next.progress = 1;
+          next.currentDisplay = `Caught! (${bestGap.toFixed(0)}s)`;
+        } else {
+          next.progress = Math.max(0.1, Math.min(0.95, 1 - (bestGap - obj.targetValue) / 22));
+          next.currentDisplay = `Gap ${Math.round(breakawayContext.currentGapSec)}s → <${obj.targetValue}s`;
+        }
+      }
+    } else if (obj.type === 'protect_captain') {
+      const cap = allRiders.find((r) => r.id === obj.rivalId);
+      if (cap && Math.abs(player.distanceM - cap.distanceM) <= 18) {
+        next.progress = Math.min(1, progressPct / obj.targetValue);
+        if (progressPct >= obj.targetValue) next.completed = true;
+        next.currentDisplay = next.completed ? 'Done!' : `Shielding (${Math.round(Math.min(100, progressPct))}%)`;
+      } else if (!next.completed) {
+        next.currentDisplay = cap ? `${Math.round(Math.abs(player.distanceM - cap.distanceM))}m away` : 'Ride steady';
       }
     } else if (obj.type === 'breakaway_time') {
       const t = player.breakawayTimeSec ?? 0;

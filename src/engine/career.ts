@@ -17,6 +17,7 @@ import {
 import { getTeamById, getTeamsByTier, TEAMS_2026 } from '../data/teamsAndRiders';
 import { ABILITY_META, getEquipmentById } from '../data/equipmentAndSkills';
 import { TDF_MINI_TOUR_STAGES } from '../data/stages';
+import { getSeasonCalendar } from '../data/seasonCalendar';
 import { buildCalibration } from './physiology';
 
 export const TIER_THRESHOLDS: Record<TeamTier, number> = {
@@ -40,6 +41,11 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     age: 19,
     seasonDay: 1,
     seasonNumber: 1,
+    seasonTier: 'continental',
+    calendarIndex: 0,
+    trainingDaysLeft: 2,
+    calendarResults: {},
+    seasonCompleted: false,
     calibrated: false,
     calibration: buildCalibration(265, 920, 74),
     teamId: 'coloquick',
@@ -98,9 +104,15 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
 
   for (const tier of tiers) {
     const teams = getTeamsByTier(tier);
-    const pickCount = tier === 'continental' ? 4 : 3;
-    for (let i = 0; i < Math.min(pickCount, teams.length); i++) {
-      const team = teams[i];
+    // Offer a diverse mix of Danish, Norwegian, German, Dutch, Belgian, and French Continental teams
+    const pickIds =
+      tier === 'continental'
+        ? ['coloquick', 'coop-repsol', 'rembe-radnet', 'groupama-conti', 'visma-dev', 'bhs-bornholm']
+        : teams.slice(0, 4).map((t) => t.id);
+
+    for (const id of pickIds) {
+      const team = teams.find((t) => t.id === id) ?? getTeamById(id);
+      if (!team) continue;
       const eligible = career.reputation >= team.minReputation;
       const role: RiderRole =
         !eligible
@@ -116,10 +128,10 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
         role,
         winBonusPct: role === 'leader' ? 35 : role === 'free_role' ? 25 : 15,
         salaryPerRace: team.baseSalary + (role === 'leader' ? 140 : 0),
-        racesPerSeason: tier === 'worldtour' ? 18 : tier === 'proteam' ? 14 : 10,
+        racesPerSeason: 5,
         minReputation: team.minReputation,
         summary: eligible
-          ? `${team.shortName} is offering a ${role.replace('_', ' ')} slot on ${team.bikeBrand} bikes.`
+          ? `${team.shortName} (${team.country}) offers a ${role.replace('_', ' ')} slot on ${team.bikeBrand} bikes.`
           : `Requires ${team.minReputation} UCI Reputation to unlock this seat.`,
         negotiated: false,
       });
@@ -252,6 +264,7 @@ export function applyRestDay(career: CareerState): CareerState {
   return {
     ...career,
     seasonDay: career.seasonDay + 1,
+    trainingDaysLeft: Math.max(0, (career.trainingDaysLeft ?? 0) - 1),
     freshness: Math.min(100, career.freshness + 22),
   };
 }
@@ -296,6 +309,7 @@ export function applyWorkoutCompletion(
     career: {
       ...career,
       seasonDay: career.seasonDay + 1,
+      trainingDaysLeft: Math.max(0, (career.trainingDaysLeft ?? 0) - 1),
       freshness: Math.max(25, Math.min(100, career.freshness + workout.freshnessDelta)),
       skillPoints: career.skillPoints + bonusSp,
       abilities: { ...career.abilities, [workout.targetSkill]: nextLevel },
@@ -443,11 +457,35 @@ export function applyRaceCompletion(
     jerseyEarned,
   };
 
+  const cal = getSeasonCalendar(career.seasonTier ?? 'continental');
+  const activeEv = cal[career.calendarIndex ?? 0];
+  let nextCalIdx = career.calendarIndex ?? 0;
+  let nextCalResults = { ...(career.calendarResults ?? {}) };
+  let nextSeasonDone = career.seasonCompleted ?? false;
+
+  if (activeEv && activeEv.id === stage.id) {
+    nextCalResults[activeEv.id] = {
+      eventId: activeEv.id,
+      position: player.position,
+      completedAt: new Date().toISOString(),
+      objectivesCompleted: record.objectivesCompleted,
+    };
+    if (nextCalIdx + 1 >= cal.length) {
+      nextSeasonDone = true;
+    } else {
+      nextCalIdx += 1;
+    }
+  }
+
   return {
     record,
     career: {
       ...career,
       seasonDay: career.seasonDay + 1,
+      calendarIndex: nextCalIdx,
+      trainingDaysLeft: 2,
+      calendarResults: nextCalResults,
+      seasonCompleted: nextSeasonDone,
       freshness: Math.max(30, career.freshness - (stage.biome === 'alpine' ? 18 : 13)),
       reputation: career.reputation + rewards.rep,
       skillPoints: career.skillPoints + rewards.sp,
@@ -458,6 +496,21 @@ export function applyRaceCompletion(
       miniTour: nextMiniTour,
       history: [record, ...career.history].slice(0, 50),
     },
+  };
+}
+
+export function startNextSeason(career: CareerState): CareerState {
+  const nextTier = getUnlockedTier(career.reputation);
+  return {
+    ...career,
+    seasonNumber: career.seasonNumber + 1,
+    seasonTier: nextTier,
+    calendarIndex: 0,
+    trainingDaysLeft: 2,
+    calendarResults: {},
+    seasonCompleted: false,
+    freshness: 96,
+    age: career.age + 1,
   };
 }
 

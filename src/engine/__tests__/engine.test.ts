@@ -18,9 +18,13 @@ import {
   generateContractOffers,
   negotiateContractOffer,
   startMiniTour,
+  startNextSeason,
   upgradeAbility,
 } from '../career';
-import { generateStageObjectives } from '../objectives';
+import { evaluateObjectives, generateStageObjectives } from '../objectives';
+import { getSeasonCalendar } from '../../data/seasonCalendar';
+import { getTeamsByTier } from '../../data/teamsAndRiders';
+import { computeTerrainOffsetY } from '../../renderer/WorldBuilder';
 import { getWorkoutById } from '../../data/workouts';
 import {
   encodeFtmsSimParameters,
@@ -73,7 +77,7 @@ describe('cycling physics and drafting', () => {
       riderWeightKg: 72,
       bikeWeightKg: 7.5,
       altitudeM: 100,
-      baseCda: 0.315,
+      baseCda: 0.295,
       cdaMult: 1,
       cdaDelta: 0,
       crr: 0.004,
@@ -91,35 +95,94 @@ describe('cycling physics and drafting', () => {
     expect(climb.speedMs).toBeLessThan(cobble.speedMs);
   });
 
-  it('awards meaningful slipstream drafting behind nearby riders ahead', () => {
+  it('reaches realistic ~44-47 km/h at 400 W on flat asphalt solo', () => {
+    let speedMs = 10.0;
+    for (let i = 0; i < 300; i++) {
+      const res = stepRiderPhysics({
+        speedMs,
+        powerW: 400,
+        riderWeightKg: 72,
+        bikeWeightKg: 7.8,
+        grade: 0,
+        surface: 'asphalt',
+        altitudeM: 10,
+        baseCda: 0.295,
+        cdaMult: 1,
+        cdaDelta: 0,
+        crr: 0.004,
+        draftFactor: 0,
+        windHeadwindMs: 0,
+        inTuck: false,
+        curvatureRadPerM: 0,
+        dtSec: 0.1,
+      });
+      speedMs = res.speedMs;
+    }
+    const kmh = speedMs * 3.6;
+    expect(kmh).toBeGreaterThanOrEqual(44);
+    expect(kmh).toBeLessThanOrEqual(47);
+  });
+
+  it('awards strong slipstream drafting (45%+) inside a dense peloton', () => {
     const riders = [
       { id: 'me', distanceM: 100, lateralOffsetM: 0, speedMs: 11 },
-      { id: 'lead', distanceM: 102.4, lateralOffsetM: 0.1, speedMs: 11 },
-      { id: 'pack1', distanceM: 104.5, lateralOffsetM: 0.8, speedMs: 11 },
-      { id: 'pack2', distanceM: 106, lateralOffsetM: -0.9, speedMs: 11 },
+      { id: 'lead', distanceM: 102.0, lateralOffsetM: 0.05, speedMs: 11 },
+      { id: 'pack1', distanceM: 104.0, lateralOffsetM: 0.5, speedMs: 11 },
+      { id: 'pack2', distanceM: 105.5, lateralOffsetM: -0.6, speedMs: 11 },
+      { id: 'pack3', distanceM: 107.0, lateralOffsetM: 0.2, speedMs: 11 },
     ];
     const draft = computeDraftFactor(100, 0, riders, 'me', 0.05, false);
-    expect(draft).toBeGreaterThan(0.28);
-    expect(draft).toBeLessThanOrEqual(0.45);
+    expect(draft).toBeGreaterThanOrEqual(0.45);
+    expect(draft).toBeLessThanOrEqual(0.54);
     expect(computeDraftFactor(100, 0, riders, 'me', 0.05, true)).toBe(0);
   });
 });
 
-describe('peloton AI & 2026 rosters', () => {
-  it('builds balanced Continental (36) and WorldTour (48) start lists with real stars', () => {
+describe('terrain geometry verge safety', () => {
+  it('keeps roadside verges flat out to ±13.5m with zero canyon wall in all biomes', () => {
+    const biomes = ['coastal', 'hills', 'alpine', 'boulevard'] as const;
+    for (const biome of biomes) {
+      for (const lat of [-13.5, -10, -8, -6.4, 6.4, 8, 10, 13.5]) {
+        const y = computeTerrainOffsetY(biome, lat, 500, 20);
+        expect(Math.abs(y)).toBeLessThan(0.6);
+      }
+    }
+  });
+});
+
+describe('peloton AI, international 2026 rosters & Season 1 calendar', () => {
+  it('builds balanced Continental (42) and WorldTour (42) start lists with international squads and real stars', () => {
+    const contTeams = getTeamsByTier('continental');
+    expect(contTeams.length).toBe(9);
+    const countries = new Set(contTeams.map((t) => t.country));
+    expect(countries.has('NOR')).toBe(true);
+    expect(countries.has('GER')).toBe(true);
+    expect(countries.has('FRA')).toBe(true);
+    expect(countries.has('DEN')).toBe(true);
+    expect(countries.has('NED')).toBe(true);
+    expect(countries.has('BEL')).toBe(true);
+
+    const contCal = getSeasonCalendar('continental');
+    expect(contCal.length).toBeGreaterThanOrEqual(5);
+    expect(contCal.every((ev) => ev.tier === 'continental')).toBe(true);
+
     const career = createInitialCareer('Test Rider', 'DEN');
     const contStage = getStageById('nordic-coastal-classic');
     const contSpline = new CourseSpline(contStage, 0.25);
     const contList = buildStartList({ stage: contStage, career, spline: contSpline });
-    expect(contList.length).toBe(36);
+    expect(contList.length).toBe(42);
 
     const alpeStage = getStageById('tdf-alpe-dhuez');
     const wtCareer = { ...career, teamId: 'visma', reputation: 500 };
     const wtSpline = new CourseSpline(alpeStage, 0.25);
     const wtList = buildStartList({ stage: alpeStage, career: wtCareer, spline: wtSpline });
-    expect(wtList.length).toBe(48);
+    expect(wtList.length).toBe(42);
     expect(wtList.some((r) => r.name.includes('Pogačar'))).toBe(true);
     expect(wtList.some((r) => r.name.includes('Vingegaard'))).toBe(true);
+
+    // Verify player starts mid-pack in road races
+    const contPlayer = contList.find((r) => r.isPlayer)!;
+    expect(contPlayer.distanceM).toBeGreaterThan(0);
 
     // Step simulation for 20 seconds without NaNs or runaway speeds
     const crossed = new Set<string>();
@@ -149,6 +212,33 @@ describe('peloton AI & 2026 rosters', () => {
     expect(Number.isFinite(player.distanceM)).toBe(true);
     expect(player.distanceM).toBeGreaterThan(80);
     expect(wtList.every((r) => Number.isFinite(r.speedMs) && r.speedMs > 0)).toBe(true);
+  });
+
+  it('completes chase_breakaway objective once breakaway gap drops under 10s', () => {
+    const career = createInitialCareer('Test Rider', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 0.25);
+    const list = buildStartList({ stage, career, spline });
+    const player = list.find((r) => r.isPlayer)!;
+    const objs = generateStageObjectives(stage, career.role, career.teamId, list);
+    expect(objs.some((o) => o.type === 'chase_breakaway')).toBe(true);
+
+    const forming = evaluateObjectives(objs, player, list, false, null, null, {
+      formed: true,
+      currentGapSec: 18,
+      minGapAfterFormedSec: 18,
+    });
+    const chaseObj18 = forming.find((o) => o.type === 'chase_breakaway')!;
+    expect(chaseObj18.completed).toBe(false);
+
+    const caught = evaluateObjectives(forming, player, list, false, null, null, {
+      formed: true,
+      currentGapSec: 9.2,
+      minGapAfterFormedSec: 9.2,
+    });
+    const chaseObjCaught = caught.find((o) => o.type === 'chase_breakaway')!;
+    expect(chaseObjCaught.completed).toBe(true);
+    expect(chaseObjCaught.progress).toBe(1);
   });
 });
 
@@ -202,11 +292,12 @@ describe('BLE FTMS/CPS/HRS binary codecs', () => {
   });
 });
 
-describe('career progression, contracts, workouts & Mini-Tour', () => {
-  it('negotiates Neo-Pro offers, upgrades abilities, completes workouts, and tracks TdF GC', () => {
+describe('career progression, contracts, workouts & sequential seasons', () => {
+  it('negotiates Neo-Pro offers, upgrades abilities, completes workouts, and advances seasons', () => {
     let career = createInitialCareer('Mads Jr', 'DEN');
+    expect(career.seasonTier).toBe('continental');
     const offers = generateContractOffers(career);
-    expect(offers.length).toBeGreaterThanOrEqual(3);
+    expect(offers.length).toBeGreaterThanOrEqual(6);
     const neg = negotiateContractOffer(offers[0], 'higher_bonus', career.reputation);
     expect(neg.accepted).toBe(true);
     expect(neg.offer.winBonusPct).toBeGreaterThan(offers[0].winBonusPct);
@@ -217,6 +308,7 @@ describe('career progression, contracts, workouts & Mini-Tour', () => {
     career = woRes.career;
     expect(career.skillXp.climbingEfficiency).toBeGreaterThan(0);
     expect(career.skillPoints).toBeGreaterThan(0);
+    expect(career.trainingDaysLeft).toBe(1);
 
     // Start Tour de France Mini-Tour & complete stage 1
     career = startMiniTour(career);
@@ -248,5 +340,11 @@ describe('career progression, contracts, workouts & Mini-Tour', () => {
     const beforeLvl = raceRes.career.abilities.pelotonDrafting;
     const upgraded = upgradeAbility(raceRes.career, 'pelotonDrafting');
     expect(upgraded.abilities.pelotonDrafting).toBeGreaterThanOrEqual(beforeLvl);
+
+    // Advancing season unlocks ProTeam once reputation >= 140
+    const promoted = startNextSeason({ ...upgraded, reputation: 180 });
+    expect(promoted.seasonNumber).toBe(2);
+    expect(promoted.seasonTier).toBe('proteam');
+    expect(promoted.calendarIndex).toBe(0);
   });
 });

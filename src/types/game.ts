@@ -153,7 +153,16 @@ export interface StageDefinition {
 export interface CoachObjective {
   id: string;
   kind: 'primary' | 'bonus';
-  type: 'finish_top' | 'beat_rival' | 'kom_top' | 'sprint_top' | 'breakaway_time' | 'protect_captain' | 'avg_watt_ratio' | 'tt_target';
+  type:
+    | 'finish_top'
+    | 'beat_rival'
+    | 'kom_top'
+    | 'sprint_top'
+    | 'breakaway_time'
+    | 'chase_breakaway'
+    | 'protect_captain'
+    | 'avg_watt_ratio'
+    | 'tt_target';
   title: string;
   description: string;
   targetValue: number;
@@ -165,6 +174,13 @@ export interface CoachObjective {
   progress: number; // 0..1
   completed: boolean;
   currentDisplay?: string;
+}
+
+export interface CalendarRaceResult {
+  eventId: string;
+  position: number;
+  completedAt: string;
+  objectivesCompleted: string[];
 }
 
 export interface ContractOffer {
@@ -278,6 +294,11 @@ export interface CareerState {
   age: number;
   seasonDay: number;
   seasonNumber: number;
+  seasonTier: TeamTier;
+  calendarIndex: number;
+  trainingDaysLeft: number;
+  calendarResults: Record<string, CalendarRaceResult>;
+  seasonCompleted: boolean;
   calibrated: boolean;
   calibration: RiderCalibration;
   teamId: string | null;
@@ -318,7 +339,9 @@ export interface LiveRiderSimState {
   ratings: RiderRatings;
   weightKg: number;
   distanceM: number;
+  prevDistanceM: number;
   lateralOffsetM: number; // -3.6..+3.6
+  prevLateralOffsetM: number;
   targetLateralM: number;
   speedMs: number;
   powerW: number;

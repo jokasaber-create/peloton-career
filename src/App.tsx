@@ -12,7 +12,7 @@ import {
   StageDefinition,
   WorkoutDefinition,
 } from './types/game';
-import { STAGES, TDF_MINI_TOUR_STAGES, getStageById } from './data/stages';
+import { STAGES, getStageById } from './data/stages';
 import {
   applyCalibration,
   applyContract,
@@ -21,7 +21,7 @@ import {
   applyWorkoutCompletion,
   createInitialCareer,
   purchaseEquipment,
-  startMiniTour,
+  startNextSeason,
   switchLoadoutPreset,
   upgradeAbility,
 } from './engine/career';
@@ -125,11 +125,11 @@ export function App() {
     notify('Rest day completed: +22% Freshness.');
   };
 
-  const handleStartMiniTour = () => {
-    const next = startMiniTour(career);
+  const handleStartNextSeason = () => {
+    const next = startNextSeason(career);
     updateCareer(next);
-    setSelectedStage(getStageById(TDF_MINI_TOUR_STAGES[0]));
-    setView('briefing');
+    notify(`Season ${next.seasonNumber} started! Negotiate your contract.`);
+    setView('contracts');
   };
 
   const handleStartWorkout = (workout: WorkoutDefinition) => {
@@ -253,7 +253,7 @@ export function App() {
               setSelectedStage(s);
               setView('briefing');
             }}
-            onStartMiniTour={handleStartMiniTour}
+            onStartNextSeason={handleStartNextSeason}
             onStartWorkout={handleStartWorkout}
             onRestDay={handleRestDay}
             onNavigate={(v) => setView(v)}

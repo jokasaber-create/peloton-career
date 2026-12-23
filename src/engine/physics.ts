@@ -41,7 +41,8 @@ export function airDensityAtAltitude(altitudeM: number): number {
 }
 
 /**
- * Calculates slipstream drafting CdA reduction factor (0..0.42) from riders ahead.
+ * Calculates slipstream drafting CdA reduction factor (0..0.54) from riders ahead and surrounding pack.
+ * Realistic pro cycling feel: sitting in a tight wheel saves ~38-42%, heart of a peloton saves ~48-54%.
  */
 export function computeDraftFactor(
   myDistM: number,
@@ -58,34 +59,34 @@ export function computeDraftFactor(
     const other = allRiders[i];
     if (other.id === myId) continue;
     const dx = other.distanceM - myDistM;
-    if (dx < 0.8 || dx > 14.0) continue;
+    if (dx < 0.7 || dx > 18.0) continue;
     const dy = Math.abs(other.lateralOffsetM - myLatM);
-    if (dy > 2.2) continue;
+    if (dy > 1.85) continue;
 
-    // Peak draft ~1.6-4.0m behind; lateral falloff beyond 0.65m
+    // Peak draft ~1.5-5.0m behind; smooth falloff to 18m
     const distScore =
-      dx <= 4.0
-        ? 1.0 - (Math.abs(dx - 2.3) / 4.2) * 0.25
-        : Math.max(0, 1.0 - (dx - 4.0) / 10.5);
-    const latScore = dy <= 0.65 ? 1.0 : Math.max(0, 1.0 - (dy - 0.65) / 1.55);
+      dx <= 5.0
+        ? 1.0 - (Math.abs(dx - 2.6) / 5.5) * 0.18
+        : Math.max(0, 1.0 - (dx - 5.0) / 13.5);
+    const latScore = dy <= 0.95 ? 1.0 : Math.max(0, 1.0 - (dy - 0.95) / 0.9);
 
-    const d = distScore * latScore * 0.36;
+    const d = distScore * latScore * 0.40;
     if (d > bestDraft) bestDraft = d;
   }
 
-  // Pack effect bonus if multiple riders are near ahead/sides
+  // Multi-rider peloton sheltering bonus
   let nearbyCount = 0;
   for (let i = 0; i < allRiders.length; i++) {
     const other = allRiders[i];
     if (other.id === myId) continue;
     const dx = other.distanceM - myDistM;
-    if (dx > -1.0 && dx < 16.0 && Math.abs(other.lateralOffsetM - myLatM) < 3.5) {
+    if (dx > -1.5 && dx < 20.0 && Math.abs(other.lateralOffsetM - myLatM) < 4.2) {
       nearbyCount++;
     }
   }
-  const packBonus = Math.min(0.06, Math.max(0, nearbyCount - 2) * 0.012);
-  const rawTotal = bestDraft > 0.04 ? bestDraft + packBonus + skillBonusAdd * (bestDraft / 0.36) : 0;
-  return Math.max(0, Math.min(0.45, rawTotal));
+  const packBonus = Math.min(0.10, Math.max(0, nearbyCount - 1) * 0.016);
+  const rawTotal = bestDraft > 0.04 ? bestDraft + packBonus + skillBonusAdd * (bestDraft / 0.40) : 0;
+  return Math.max(0, Math.min(0.54, rawTotal));
 }
 
 export function stepRiderPhysics(input: PhysicsStepInput): PhysicsStepOutput {

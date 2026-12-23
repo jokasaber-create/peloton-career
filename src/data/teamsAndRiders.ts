@@ -1,7 +1,7 @@
 import { ProRider, RiderRatings, RiderRole, Team, TeamTier } from '../types/game';
 
 export const TEAMS_2026: Team[] = [
-  // TIER 1 — UCI CONTINENTAL (6 teams)
+  // TIER 1 — UCI CONTINENTAL (9 teams)
   {
     id: 'coloquick',
     name: 'Team ColoQuick',
@@ -76,9 +76,48 @@ export const TEAMS_2026: Team[] = [
     tier: 'continental',
     bikeBrand: 'Orbea',
     kit: { primary: '#b91c1c', secondary: '#f8fafc', accent: '#0f172a', shorts: '#111827', helmet: '#b91c1c', bike: '#dc2626' },
-    minReputation: 35,
+    minReputation: 25,
     baseSalary: 360,
     prestige: 40,
+  },
+  {
+    id: 'coop-repsol',
+    name: 'Team Coop - Repsol',
+    shortName: 'Coop-Repsol',
+    code: 'TCR',
+    country: 'NOR',
+    tier: 'continental',
+    bikeBrand: 'Wilier',
+    kit: { primary: '#ea580c', secondary: '#1e3a8a', accent: '#f8fafc', shorts: '#1e3a8a', helmet: '#ea580c', bike: '#c2410c' },
+    minReputation: 0,
+    baseSalary: 340,
+    prestige: 38,
+  },
+  {
+    id: 'rembe-radnet',
+    name: 'REMBE | rad-net',
+    shortName: 'REMBE rad-net',
+    code: 'RNW',
+    country: 'GER',
+    tier: 'continental',
+    bikeBrand: 'Orbea',
+    kit: { primary: '#0f172a', secondary: '#14b8a6', accent: '#facc15', shorts: '#0f172a', helmet: '#14b8a6', bike: '#0d9488' },
+    minReputation: 0,
+    baseSalary: 335,
+    prestige: 37,
+  },
+  {
+    id: 'groupama-conti',
+    name: 'Groupama - FDJ Conti',
+    shortName: 'GFDJ Conti',
+    code: 'CGF',
+    country: 'FRA',
+    tier: 'continental',
+    bikeBrand: 'Wilier',
+    kit: { primary: '#1d4ed8', secondary: '#ffffff', accent: '#ef4444', shorts: '#1e3a8a', helmet: '#ffffff', bike: '#2563eb' },
+    minReputation: 20,
+    baseSalary: 370,
+    prestige: 43,
   },
 
   // TIER 2 — UCI PROTEAMS (6 teams)
@@ -343,6 +382,30 @@ export const RIDERS_2026: ProRider[] = [
   mk('ldd-4', 'Kamiel Eeman', 'lotto-dev', 'BEL', 21, 67, 'climber', [66, 69, 69, 61, 64, 62, 61, 67, 66]),
   mk('ldd-5', 'Robin Orins', 'lotto-dev', 'BEL', 23, 73, 'domestique', [69, 61, 66, 65, 66, 64, 69, 68, 65]),
   mk('ldd-6', 'Steffen De Schuyteneer', 'lotto-dev', 'BEL', 21, 72, 'sprinter', [69, 59, 66, 71, 71, 63, 68, 66, 64]),
+
+  // Team Coop - Repsol (NOR)
+  mk('cop-1', 'Anton Stensby', 'coop-repsol', 'NOR', 24, 71, 'puncheur', [70, 64, 71, 68, 70, 65, 66, 69, 67], true),
+  mk('cop-2', 'Eirik Vang Aas', 'coop-repsol', 'NOR', 23, 68, 'climber', [66, 69, 69, 62, 65, 64, 61, 68, 66]),
+  mk('cop-3', 'Halvor Dolven', 'coop-repsol', 'NOR', 22, 74, 'tt_specialist', [71, 61, 66, 65, 66, 72, 66, 67, 65]),
+  mk('cop-4', 'Johan Ravnøy', 'coop-repsol', 'NOR', 23, 73, 'sprinter', [69, 58, 65, 72, 72, 63, 66, 66, 64]),
+  mk('cop-5', 'Storm Ingebrigtsen', 'coop-repsol', 'NOR', 21, 71, 'puncheur', [68, 64, 69, 66, 68, 64, 65, 67, 65]),
+  mk('cop-6', 'Magnus Wæhre', 'coop-repsol', 'NOR', 24, 72, 'domestique', [68, 62, 66, 64, 65, 65, 65, 67, 65]),
+
+  // REMBE | rad-net (GER)
+  mk('rnb-1', 'Johannes Adamietz', 'rembe-radnet', 'GER', 28, 65, 'climber', [67, 71, 71, 61, 64, 66, 60, 70, 68], true),
+  mk('rnb-2', 'Ole Theiler', 'rembe-radnet', 'GER', 24, 74, 'tt_specialist', [72, 60, 66, 64, 65, 73, 66, 69, 66]),
+  mk('rnb-3', 'Miguel Heidemann', 'rembe-radnet', 'GER', 28, 75, 'domestique', [72, 61, 66, 62, 63, 72, 67, 70, 66]),
+  mk('rnb-4', 'Jon Knolle', 'rembe-radnet', 'GER', 27, 76, 'sprinter', [70, 56, 64, 72, 71, 64, 66, 66, 64]),
+  mk('rnb-5', 'Julian Borresch', 'rembe-radnet', 'GER', 24, 70, 'puncheur', [68, 64, 69, 66, 68, 64, 65, 67, 65]),
+  mk('rnb-6', 'Tobias Müller', 'rembe-radnet', 'GER', 22, 72, 'domestique', [68, 61, 66, 65, 65, 64, 65, 66, 64]),
+
+  // Groupama - FDJ Conti (FRA)
+  mk('gfc-1', 'Brieuc Rolland', 'groupama-conti', 'FRA', 23, 66, 'puncheur', [69, 71, 73, 65, 69, 65, 63, 70, 69], true),
+  mk('gfc-2', 'Noah Hobbs', 'groupama-conti', 'GBR', 22, 73, 'sprinter', [70, 59, 67, 73, 74, 63, 66, 67, 65]),
+  mk('gfc-3', 'Lewis Bower', 'groupama-conti', 'NZL', 22, 72, 'sprinter', [70, 59, 66, 72, 73, 64, 66, 67, 65]),
+  mk('gfc-4', 'Ronan Augé', 'groupama-conti', 'FRA', 22, 71, 'puncheur', [69, 64, 70, 67, 69, 65, 67, 68, 66]),
+  mk('gfc-5', 'Jens Verbrugghe', 'groupama-conti', 'BEL', 22, 74, 'tt_specialist', [70, 62, 66, 63, 64, 71, 67, 67, 65]),
+  mk('gfc-6', 'Eliott Boulet', 'groupama-conti', 'FRA', 21, 70, 'domestique', [68, 64, 67, 64, 66, 64, 64, 67, 65]),
 
   // ================= TIER 2 — PROTEAMS =================
   // Tudor Pro Cycling Team
