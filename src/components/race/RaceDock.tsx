@@ -219,13 +219,32 @@ export const RaceDock: React.FC<RaceDockProps> = ({
           <div className="text-[12px] uppercase text-slate-400">{hud.player.surface}</div>
         </div>
 
-        <div className="hidden sm:block">
-          <div className="text-[11px] uppercase text-slate-400">Draft Saved</div>
-          <div className="font-mono text-3xl font-extrabold text-sky-400 leading-none">
-            {hud.player.draftWattsSaved > 0 ? '-' : ''}{hud.player.draftWattsSaved}<span className="text-xs ml-0.5">W</span>
+        {stage.format === 'tt' && isRace ? (
+          <div className="hidden sm:block">
+            <div className="text-[11px] uppercase text-slate-400">To Best Time</div>
+            <div
+              className={`font-mono text-3xl font-extrabold leading-none ${
+                hud.gapToBestSec !== null && hud.gapToBestSec <= 0 ? 'text-emerald-300' : 'text-amber-300'
+              }`}
+            >
+              {hud.gapToBestSec === null
+                ? '–'
+                : `${hud.gapToBestSec > 0 ? '+' : '-'}${Math.abs(hud.gapToBestSec).toFixed(1)}`}
+              {hud.gapToBestSec !== null && <span className="text-xs ml-0.5">s</span>}
+            </div>
+            <div className="text-[12px] text-slate-400">
+              {hud.gapToBestSec === null ? 'after the start' : hud.gapToBestSec <= 0 ? 'you lead' : 'behind'}
+            </div>
           </div>
-          <div className="text-[12px] text-slate-400">{Math.round(hud.player.draftFactor * 100)}% slip</div>
-        </div>
+        ) : (
+          <div className="hidden sm:block">
+            <div className="text-[11px] uppercase text-slate-400">Draft Saved</div>
+            <div className="font-mono text-3xl font-extrabold text-sky-400 leading-none">
+              {hud.player.draftWattsSaved > 0 ? '-' : ''}{hud.player.draftWattsSaved}<span className="text-xs ml-0.5">W</span>
+            </div>
+            <div className="text-[12px] text-slate-400">{Math.round(hud.player.draftFactor * 100)}% slip</div>
+          </div>
+        )}
 
         <div>
           <div className="text-[11px] uppercase text-slate-400">Cadence</div>

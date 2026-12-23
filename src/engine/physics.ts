@@ -54,39 +54,49 @@ export function computeDraftFactor(
 ): number {
   if (isTT) return 0;
   let bestDraft = 0;
-
-  for (let i = 0; i < allRiders.length; i++) {
-    const other = allRiders[i];
-    if (other.id === myId) continue;
-    const dx = other.distanceM - myDistM;
-    if (dx < 0.7 || dx > 18.0) continue;
-    const dy = Math.abs(other.lateralOffsetM - myLatM);
-    if (dy > 1.85) continue;
-
-    // Peak draft ~1.5-5.0m behind; smooth falloff to 18m
-    const distScore =
-      dx <= 5.0
-        ? 1.0 - (Math.abs(dx - 2.6) / 5.5) * 0.18
-        : Math.max(0, 1.0 - (dx - 5.0) / 13.5);
-    const latScore = dy <= 0.95 ? 1.0 : Math.max(0, 1.0 - (dy - 0.95) / 0.9);
-
-    const d = distScore * latScore * 0.40;
-    if (d > bestDraft) bestDraft = d;
-  }
-
-  // Multi-rider peloton sheltering bonus
   let nearbyCount = 0;
   for (let i = 0; i < allRiders.length; i++) {
     const other = allRiders[i];
     if (other.id === myId) continue;
     const dx = other.distanceM - myDistM;
-    if (dx > -1.5 && dx < 20.0 && Math.abs(other.lateralOffsetM - myLatM) < 4.2) {
-      nearbyCount++;
-    }
+    if (dx <= -1.5 || dx >= 20) continue;
+    const dy = Math.abs(other.lateralOffsetM - myLatM);
+    if (dy < 4.2) nearbyCount++;
+    bestDraft = Math.max(bestDraft, wheelShelter(dx, dy));
   }
+  return shelterToDraft(bestDraft, nearbyCount, skillBonusAdd);
+}
+
+/** The same, for the race loop: flat arrays instead of rider objects keep the many-to-many check cheap. */
+export function computeFieldDraft(me: number, count: number, distM: Float64Array, latM: Float64Array, skillBonusAdd: number): number {
+  const myDistM = distM[me];
+  const myLatM = latM[me];
+  let bestDraft = 0;
+  let nearbyCount = 0;
+  for (let i = 0; i < count; i++) {
+    const dx = distM[i] - myDistM;
+    if (dx <= -1.5 || dx >= 20 || i === me) continue;
+    const dy = Math.abs(latM[i] - myLatM);
+    if (dy < 4.2) nearbyCount++;
+    const d = wheelShelter(dx, dy);
+    if (d > bestDraft) bestDraft = d;
+  }
+  return shelterToDraft(bestDraft, nearbyCount, skillBonusAdd);
+}
+
+/** Shelter from one rider ahead: best 1.5-5 m behind the wheel, gone at 18 m or well off to the side. */
+function wheelShelter(dx: number, dy: number): number {
+  if (dx < 0.7 || dx > 18.0 || dy > 1.85) return 0;
+  const distScore = dx <= 5.0 ? 1.0 - (Math.abs(dx - 2.6) / 5.5) * 0.18 : Math.max(0, 1.0 - (dx - 5.0) / 13.5);
+  const latScore = dy <= 0.95 ? 1.0 : Math.max(0, 1.0 - (dy - 0.95) / 0.9);
+  return distScore * latScore * 0.40;
+}
+
+function shelterToDraft(bestDraft: number, nearbyCount: number, skillBonusAdd: number): number {
+  if (bestDraft <= 0.04) return 0;
+  // Riders all around shelter more than one wheel does
   const packBonus = Math.min(0.10, Math.max(0, nearbyCount - 1) * 0.016);
-  const rawTotal = bestDraft > 0.04 ? bestDraft + packBonus + skillBonusAdd * (bestDraft / 0.40) : 0;
-  return Math.max(0, Math.min(0.54, rawTotal));
+  return Math.max(0, Math.min(0.54, bestDraft + packBonus + skillBonusAdd * (bestDraft / 0.40)));
 }
 
 export function stepRiderPhysics(input: PhysicsStepInput): PhysicsStepOutput {

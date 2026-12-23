@@ -11,7 +11,7 @@ import { findClimbs, paceState, planClimb, planTimeTrial, sustainableFtpPct } fr
 import { buildStartList, PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
 import { computeAbilityMultipliers, computeEquipmentStats } from '../physiology';
 import { getRaceDirector } from '../raceDirector';
-import { describeFinale, NextActionInput, pickNextAction } from '../raceHud';
+import { createNextActionInput, describeFinale, NextActionInput, pickNextAction } from '../raceHud';
 import { RaceStoryRecorder } from '../raceTracker';
 import { teammateJob } from '../teamEnergy';
 
@@ -190,17 +190,14 @@ describe('race HUD texts', () => {
   });
 
   it('shows one action at a time, the sprint first', () => {
-    const idle: NextActionInput = {
-      sprintCue: null, breakCue: null, breakTurnSec: 0, pullLowW: 240, pullHighW: 260, breakAttackerName: null,
-      breakAttackerM: 0, joinableMoveM: null, isSurging: false, helperName: null, isInGutter: false,
-    };
+    const idle: NextActionInput = { ...createNextActionInput(), pullLowW: 240, pullHighW: 260 };
     expect(pickNextAction(idle)).toBeNull();
     expect(pickNextAction({ ...idle, breakCue: 'pull', breakTurnSec: 12, isInGutter: true })).toMatchObject({
       text: 'YOUR TURN · PULL', detail: '240–260 W · 12s',
     });
     expect(pickNextAction({ ...idle, breakCue: 'pull', sprintCue: 'go' })?.text).toBe('GO!');
-    expect(pickNextAction({ ...idle, joinableMoveM: 18 })).toMatchObject({ text: 'GO WITH IT?', isUrgent: false });
-    expect(pickNextAction({ ...idle, joinableMoveM: 18, isSurging: true })).toMatchObject({ text: 'CLOSE THE GAP', detail: '18 m' });
+    expect(pickNextAction({ ...idle, openMove: { aheadM: 18, hasMate: false } })).toMatchObject({ text: 'GO WITH IT?', isUrgent: false });
+    expect(pickNextAction({ ...idle, openMove: { aheadM: 18, hasMate: false }, isSurging: true })).toMatchObject({ text: 'CLOSE THE GAP', detail: '18 m' });
   });
 
   it('says caught only when the break is really back', () => {
@@ -265,6 +262,8 @@ describe('new stage profiles', () => {
     const spline = new CourseSpline(stage, 0.25);
     const riders = buildStartList({ stage, career, spline, seed: 5 });
     const metrics = { breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 0, pelotonSpeedMs: 10, maxBreakDist: 0 } as PelotonStepMetrics;
+    // The wind bites on the open sectors, so start the bunch on the first one
+    for (const r of riders) r.distanceM += stage.crosswindSectors![0].fromKm * 1000 * 0.25;
     for (let i = 1; i < 60; i++) {
       stepPelotonSimulation({
         riders, spline, stage, calibration: career.calibration, dtSec: DT, freshness: 95, elapsedSec: i * DT,

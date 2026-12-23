@@ -129,6 +129,13 @@ export interface SprintOrKomLine {
   points: number[];
 }
 
+/** A stretch of road in kilometres of the full-length course, before the distance setting. */
+export interface RoadSector {
+  label: string;
+  fromKm: number;
+  toKm: number;
+}
+
 export interface StageDefinition {
   id: string;
   name: string;
@@ -149,6 +156,7 @@ export interface StageDefinition {
   description: string;
   isTourStage?: boolean;
   tourStageNumber?: number;
+  crosswindSectors?: RoadSector[]; // open stretches where the side wind tears the bunch apart
   preBreakaway?: boolean; // forces an opening break on or off; unset leaves it to the race seed
   featuredRivals: string[]; // rider IDs
 }
@@ -551,6 +559,8 @@ export interface LiveRiderSimState {
   isHelpingPlayer?: boolean; // dropped back to pace the player up to the bunch
   breakawayTimeSec?: number;
   splitsSec?: Record<string, number>;
+  linePlace?: number; // place in the unbroken line of riders he is in, from 1
+  ttPacePct?: number; // share of FTP an AI rider holds all through a time trial
 }
 
 export interface RaceSnapshot {

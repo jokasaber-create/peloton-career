@@ -1,3 +1,5 @@
+import { getDistanceScaleFactor } from '../data/stages';
+import { DistanceScale, RiderCalibration, StageDefinition } from '../types/game';
 import { CourseSpline } from './CourseSpline';
 
 /** Share of FTP a rider can hold for a given time, from experience rather than from a personal model. */
@@ -126,4 +128,61 @@ export function paceState(powerW: number, target: PaceTarget, shiftPct: number, 
   if (powerW < low - slack) return 'UNDER';
   if (powerW > high + slack) return 'OVER';
   return 'ON PACE';
+}
+
+/** Flat riding in the bunch, and what a rider alone in the wind can hold to the line. */
+const BUNCH_LOW_PCT = 0.6;
+const BUNCH_HIGH_PCT = 0.68;
+const DEFAULT_BIKE_KG = 8;
+
+export interface StagePacing {
+  /** Every climb worth pacing with its target, in race metres. Empty in a time trial. */
+  climbs: Array<{ climb: Climb; target: PaceTarget }>;
+  /** The effort that decides the day: the whole time trial or the hardest climb. Null on a flat road race. */
+  key: PaceTarget | null;
+  /** Watts for sitting in the bunch on calm flat roads; null in a time trial. */
+  bunch: { lowW: number; highW: number } | null;
+}
+
+/** The targets the race HUD will show, worked out before the start. Pure: same input, same answer. */
+export function planStagePacing(
+  stage: StageDefinition,
+  distanceScale: DistanceScale,
+  calibration: Pick<RiderCalibration, 'ftp' | 'weightKg'>,
+  bikeKg = DEFAULT_BIKE_KG
+): StagePacing {
+  return planCoursePacing(stage, new CourseSpline(stage, getDistanceScaleFactor(distanceScale)), calibration, bikeKg);
+}
+
+/** The same on a course that is already built. */
+export function planCoursePacing(
+  stage: Pick<StageDefinition, 'format'>,
+  spline: CourseSpline,
+  calibration: Pick<RiderCalibration, 'ftp' | 'weightKg'>,
+  bikeKg = DEFAULT_BIKE_KG
+): StagePacing {
+  const { ftp, weightKg } = calibration;
+  if (stage.format === 'tt') {
+    const total = spline.totalLengthM;
+    const rise = spline.sampleAtDistance(total).position.y - spline.sampleAtDistance(0).position.y;
+    return { climbs: [], key: planTimeTrial(total, (rise / total) * 100, ftp, weightKg, bikeKg), bunch: null };
+  }
+  const climbs = findClimbs(spline).map((climb) => ({ climb, target: planClimb(climb, ftp, weightKg, bikeKg) }));
+  let key: PaceTarget | null = null;
+  let hardest = 0;
+  for (const { climb, target } of climbs) {
+    const load = (climb.endM - climb.startM) * climb.avgGradePct * (climb.isToFinish ? 2 : 1);
+    if (load > hardest) {
+      hardest = load;
+      key = target;
+    }
+  }
+  const round5 = (w: number) => Math.round(w / 5) * 5;
+  return { climbs, key, bunch: { lowW: round5(ftp * BUNCH_LOW_PCT), highW: round5(ftp * BUNCH_HIGH_PCT) } };
+}
+
+/** What a rider alone can hold from here to the line, as a band. */
+export function planSolo(leftM: number, speedMs: number, ftp: number): { lowW: number; highW: number } {
+  const target = band('tt', ftp * sustainableFtpPct(Math.max(60, leftM / Math.max(6, speedMs))) * 0.98, 0);
+  return { lowW: target.lowW, highW: target.highW };
 }

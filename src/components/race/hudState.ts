@@ -60,6 +60,8 @@ export interface HudState {
   nextLineType: 'sprint' | 'kom' | 'split' | 'flamme' | null;
   nextLineDistM: number;
   climbAheadPct: number | null;
+  /** Time trial: seconds behind (+) or ahead (-) of the best rival at this point of the road. */
+  gapToBestSec: number | null;
   situation: Situation | null;
   action: NextAction | null;
   pace: PaceHud | null;

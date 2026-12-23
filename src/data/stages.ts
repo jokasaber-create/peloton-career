@@ -1,4 +1,4 @@
-import { CourseWaypoint, StageDefinition, SurfaceType } from '../types/game';
+import { CourseWaypoint, RoadSector, StageDefinition, SurfaceType } from '../types/game';
 
 /** Generates a smooth winding horizontal route with exact elevation profile and surface segments. */
 function buildRoute(
@@ -166,7 +166,7 @@ export const STAGES: StageDefinition[] = [
   {
     id: 'nordic-coastal-classic',
     name: 'Nordic Coastal Classic',
-    subtitle: 'Crosswinds, Dunes & Two Cobble Sectors',
+    subtitle: 'Sea Breeze, Dunes & Two Cobble Sectors',
     region: 'North Jutland, Denmark',
     biome: 'coastal',
     hdri: 'assets/hdri/coastal_sky_1k.hdr',
@@ -184,7 +184,7 @@ export const STAGES: StageDefinition[] = [
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 20.0, points: [] },
     ],
     description:
-      'Open coastal tarmac exposed to brisk North Sea crosswinds. Survive the two cobbled sectors, protect your wheels in the echelons, and launch on the flat promenade finish.',
+      'Open coastal tarmac with a light North Sea breeze. Sit in the draft, survive the two cobbled sectors, and launch on the flat promenade finish.',
     featuredRivals: ['tcq-1', 'bpc-1', 'acr-1', 'vld-1', 'cop-1', 'rnb-1'],
   },
   {
@@ -304,15 +304,20 @@ export const STAGES: StageDefinition[] = [
     elevationGainM: 24,
     estMinutesStandard: '28–34 min',
     estMinutesExtended: '39–47 min',
-    windSpeedMs: 7.5,
+    windSpeedMs: 8.5,
     windDirectionDeg: 88,
     waypoints: polderWaypoints,
+    crosswindSectors: [
+      { label: 'Dyke Road', fromKm: 3.2, toKm: 6.6 },
+      { label: 'Open Polder', fromKm: 8.6, toKm: 11.4 },
+      { label: 'Sea Wall', fromKm: 14.8, toKm: 18.0 },
+    ],
     lines: [
       { id: 'sp-1', type: 'sprint', label: 'Village Sprint', distKm: 12.6, points: [20, 15, 11, 8, 6, 4] },
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 20.0, points: [] },
     ],
     description:
-      'Dead flat and never easy. The wind blows from the side along the dykes, and only the first sixteen riders find shelter in the echelon. Ride near the front or fight for every wheel.',
+      'Dead flat and never easy. On three open sectors the wind blows from the side, and only the first sixteen riders find shelter in the echelon. Be near the front before each one, or fight for every wheel.',
     featuredRivals: ['urr-1', 'urr-2', 'tud-4', 'ten-1', 'cof-3', 'tfb-1'],
   },
   {
@@ -355,4 +360,31 @@ export function getDistanceScaleFactor(scale: 'standard' | 'extended' | 'quick')
   if (scale === 'extended') return 1.32;
   if (scale === 'quick') return 0.25;
   return 1.0;
+}
+
+/** Cobbled stretches, read from the course itself. */
+export function getPaveSectors(stage: StageDefinition): RoadSector[] {
+  const out: RoadSector[] = [];
+  const wps = stage.waypoints;
+  for (let i = 0; i < wps.length - 1; i++) {
+    if (wps[i].surface !== 'cobbles') continue;
+    const last = out[out.length - 1];
+    if (last && last.toKm === wps[i].distKm) last.toKm = wps[i + 1].distKm;
+    else out.push({ label: wps[i].landmark ?? 'Pavé', fromKm: wps[i].distKm, toKm: wps[i + 1].distKm });
+  }
+  return out;
+}
+
+export interface StageHazards {
+  hasCrosswind: boolean;
+  hasPave: boolean;
+  crosswind: RoadSector[];
+  pave: RoadSector[];
+}
+
+/** What makes this road special, for the calendar, the briefing and the race alike. */
+export function getStageHazards(stage: StageDefinition): StageHazards {
+  const crosswind = stage.format === 'tt' ? [] : stage.crosswindSectors ?? [];
+  const pave = getPaveSectors(stage);
+  return { hasCrosswind: crosswind.length > 0, hasPave: pave.length > 0, crosswind, pave };
 }

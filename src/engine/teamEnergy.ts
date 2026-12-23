@@ -8,6 +8,7 @@ const PERMANENT_COST = 0.6;
 export const CHASE_DUTY_COST = 3;
 export const LEADOUT_DUTY_COST = 1.4;
 const SPENT_BELOW_PCT = 20;
+const TIRED_BELOW_PCT = 48;
 const RECOVERED_ABOVE_PCT = 32;
 
 /** What an AI rider has left, 0-100. The same number drives the team panel and how well he can work. */
@@ -46,13 +47,13 @@ export type EnergyState = 'FRESH' | 'OK' | 'TIRED' | 'EMPTY';
 
 export function energyState(pct: number): EnergyState {
   if (pct >= 75) return 'FRESH';
-  if (pct >= 48) return 'OK';
+  if (pct >= TIRED_BELOW_PCT) return 'OK';
   if (pct >= SPENT_BELOW_PCT) return 'TIRED';
   return 'EMPTY';
 }
 
 export type TeammateJob =
-  | 'FINISHED' | 'IN BREAK' | 'DROPPED' | 'ATTACKING' | 'PULLING' | 'IN LINE'
+  | 'FINISHED' | 'IN BREAK' | 'DROPPED' | 'BEHIND' | 'ATTACKING' | 'PULLING' | 'IN LINE'
   | 'LEADOUT' | 'DONE' | 'HELPING YOU' | 'SPRINT' | 'RESTING' | 'SITTING IN';
 
 export function teammateJob(r: LiveRiderSimState, order: TeamOrder): TeammateJob {
@@ -60,7 +61,8 @@ export function teammateJob(r: LiveRiderSimState, order: TeamOrder): TeammateJob
   if (r.leadoutPeelSide !== undefined) return 'DONE';
   if (r.isBreakawayRider) return 'IN BREAK';
   if (r.isHelpingPlayer) return 'HELPING YOU';
-  if (r.groupLabel === 'Dropped') return 'DROPPED';
+  // Behind with good legs is a choice or bad luck, not a man who has cracked
+  if (r.groupLabel === 'Dropped') return riderEnergyPct(r) >= TIRED_BELOW_PCT ? 'BEHIND' : 'DROPPED';
   if (r.isChasePulling) return 'PULLING';
   if (r.aiIntent === 'sprint') return order === 'leadout' && !r.isStar ? 'LEADOUT' : 'SPRINT';
   if (r.aiIntent === 'attack') return 'ATTACKING';

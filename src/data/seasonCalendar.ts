@@ -1,5 +1,5 @@
 import { StageDefinition, TeamTier } from '../types/game';
-import { getStageById } from './stages';
+import { getStageById, getStageHazards, StageHazards } from './stages';
 
 export interface CalendarEvent {
   id: string;
@@ -244,8 +244,10 @@ export function buildStageFromCalendarEvent(ev: CalendarEvent): StageDefinition 
   const base = getStageById(ev.baseStageId);
   const baseDistanceKm = ev.distanceKmOverride ?? base.baseDistanceKm;
   let lines = base.lines;
+  let crosswindSectors = base.crosswindSectors;
   if (ev.distanceKmOverride !== undefined) {
     const scaleRatio = baseDistanceKm / Math.max(1, base.baseDistanceKm);
+    crosswindSectors = crosswindSectors?.map((c) => ({ ...c, fromKm: c.fromKm * scaleRatio, toKm: c.toKm * scaleRatio }));
     lines = base.lines
       .filter((line) => line.type !== 'flamme')
       .map((line) => ({
@@ -275,6 +277,7 @@ export function buildStageFromCalendarEvent(ev: CalendarEvent): StageDefinition 
     preBreakaway: ev.preBreakaway ?? base.preBreakaway,
     baseDistanceKm,
     lines,
+    crosswindSectors,
     description: ev.description,
     featuredRivals: ev.featuredRivals,
     isTourStage: ev.isTourStage,
@@ -284,4 +287,9 @@ export function buildStageFromCalendarEvent(ev: CalendarEvent): StageDefinition 
 
 export function getSeasonCalendar(tier: TeamTier): CalendarEvent[] {
   return SEASON_CALENDARS[tier];
+}
+
+/** Crosswind and pavé on a calendar event: `getEventHazards(event).hasCrosswind`, with the sectors themselves. */
+export function getEventHazards(ev: CalendarEvent): StageHazards {
+  return getStageHazards(buildStageFromCalendarEvent(ev));
 }

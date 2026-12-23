@@ -43,11 +43,24 @@ import { PauseOverlay } from './race/PauseOverlay';
 import { HudState, NearbyRider, PaceHud } from './race/hudState';
 import { createPlayerGroups, readGroups } from '../engine/groups';
 import { MessageQueue, MessageTone, RaceMessage } from '../engine/messageQueue';
-import { findClimbs, PaceState, paceState, PaceTarget, planClimb, planTimeTrial, terrainShiftPct } from '../engine/pacing';
-import { describeClimb, describeFinale, FINALE_GROUPS_M, NextActionInput, pickNextAction, Situation } from '../engine/raceHud';
+import { PaceState, paceState, PaceTarget, planCoursePacing, planSolo, terrainShiftPct } from '../engine/pacing';
+import {
+  createNextActionInput,
+  describeClimb,
+  describeDropped,
+  describeFinale,
+  FINALE_GROUPS_M,
+  findOpenMove,
+  locateRider,
+  NextActionInput,
+  pickNextAction,
+  RoadSpot,
+  Situation,
+} from '../engine/raceHud';
 import { RaceStoryRecorder } from '../engine/raceTracker';
 import { getHudLayout } from '../utils/hudLayout';
-import { getRaceDirector, MOVE_ATTACK } from '../engine/raceDirector';
+import { attackText, getRaceDirector, MOVE_ATTACK } from '../engine/raceDirector';
+import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { energyState, riderEnergyPct, teammateJob } from '../engine/teamEnergy';
 import { formatClockGap, formatSurname, formatOrdinal } from '../utils/format';
 
@@ -72,6 +85,9 @@ interface RaceViewProps {
   onFinishWorkout: (avgWatts: number, compliancePct: number, durationSec: number) => void;
   onFinishCalibration: (cal: RiderCalibration) => void;
 }
+
+/** The bunch starts to fight for position this far before an open sector. */
+const CROSSWIND_WARN_M = 400;
 
 const CALIBRATION_PHASES = [
   { label: 'Easy Warmup', durationSec: 120, targetPct: 0.58, cue: 'Spin smoothly and warm up your legs.' },
@@ -172,6 +188,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
       mode === 'race'
         ? riders
         : riders.filter((r, i) => r.isPlayer || i <= 4);
+
+    // Time trials: rivals are drawn a start interval apart instead of on top of each other
+    const isTimeTrial = mode === 'race' && stage.format === 'tt';
+    const drawnRiders = isTimeTrial ? createStaggeredField(activeRiders) : activeRiders;
 
     // Workout and calibration loop the road and show no gaps, so only races keep passage times
     const gapClock = mode === 'race' ? new GapClock(activeRiders, spline.totalLengthM) : undefined;
@@ -508,20 +528,17 @@ export const RaceView: React.FC<RaceViewProps> = ({
       onLineCrossed,
     };
 
-    const riderKg = career.calibration.weightKg;
-    const climbs = mode === 'race' ? findClimbs(spline) : [];
+    const pacing = mode === 'race' ? planCoursePacing(stage, spline, career.calibration, equipmentStats.bikeWeightKg) : null;
+    const climbs = pacing?.climbs ?? [];
     const groups = createPlayerGroups();
     let pacedClimb = -1;
-    let paceTarget: PaceTarget | null =
-      mode === 'race' && stage.format === 'tt'
-        ? planTimeTrial(
-            spline.totalLengthM,
-            ((spline.sampleAtDistance(spline.totalLengthM).position.y - spline.sampleAtDistance(0).position.y) / spline.totalLengthM) * 100,
-            career.calibration.ftp,
-            riderKg,
-            equipmentStats.bikeWeightKg
-          )
-        : null;
+    let paceTarget: PaceTarget | null = pacing && stage.format === 'tt' ? pacing.key : null;
+    // The next crosswind sector in race metres, with one warning each
+    const crosswinds = (stage.format === 'road' ? stage.crosswindSectors ?? [] : []).map((c) => ({
+      label: c.label,
+      startM: c.fromKm * 1000 * spline.scaleFactor,
+      isAnnounced: false,
+    }));
     let lastPace: PaceState | null = null;
     /** Target power and how the legs compare, on climbs and all through a time trial. */
     const readPace = (player: LiveRiderSimState, power3sW: number): PaceHud | null => {
@@ -530,11 +547,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
       const d = player.distanceM;
       if (!isTT) {
         let idx = -1;
-        for (let i = 0; i < climbs.length; i++) if (d >= climbs[i].startM && d < climbs[i].endM) idx = i;
+        for (let i = 0; i < climbs.length; i++) if (d >= climbs[i].climb.startM && d < climbs[i].climb.endM) idx = i;
         if (idx !== pacedClimb) {
           pacedClimb = idx;
           lastPace = null;
-          paceTarget = idx < 0 ? null : planClimb(climbs[idx], career.calibration.ftp, riderKg, equipmentStats.bikeWeightKg);
+          paceTarget = idx < 0 ? null : climbs[idx].target;
         }
       }
       // The last metres are a sprint, whatever the plan said
@@ -543,7 +560,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       lastPace = paceState(power3sW, paceTarget, shift, lastPace);
       const lowW = Math.round((paceTarget.lowW * (1 + shift)) / 5) * 5;
       const highW = Math.round((paceTarget.highW * (1 + shift)) / 5) * 5;
-      const climb = climbs[pacedClimb];
+      const climb = climbs[pacedClimb]?.climb;
       return {
         title: isTT ? 'TARGET' : `CLIMB ${((climb.endM - d) / 1000).toFixed(1)} km · ${climb.avgGradePct.toFixed(1)}%`,
         lowW,
@@ -553,19 +570,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
       };
     };
 
-    const actionInput: NextActionInput = {
-      sprintCue: null,
-      breakCue: null,
-      breakTurnSec: 0,
-      pullLowW: 0,
-      pullHighW: 0,
-      breakAttackerName: null,
-      breakAttackerM: 0,
-      joinableMoveM: null,
-      isSurging: false,
-      helperName: null,
-      isInGutter: false,
-    };
+    const actionInput: NextActionInput = createNextActionInput();
+    const BUNCH_SPOT: RoadSpot = { kind: 'bunch' };
+    const isMovingRider = (i: number) => director?.move[i] === MOVE_ATTACK;
     let ordersDone = 0;
     let wasInGutter = false;
 
@@ -592,7 +599,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
     (async () => {
       try {
-        await sceneCtrl.loadStage(stage, spline, activeRiders, (pct, lbl) => {
+        if (isTimeTrial) updateStaggeredField(activeRiders, drawnRiders, spline.totalLengthM);
+        await sceneCtrl.loadStage(stage, spline, drawnRiders, (pct, lbl) => {
           if (!alive) return;
           setLoadPct(pct);
           setLoadLabel(lbl);
@@ -799,7 +807,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   !announcedAttackers.has(stepMetrics.activeAttackerName)
                 ) {
                   announcedAttackers.add(stepMetrics.activeAttackerName);
-                  sayRadio(`${stepMetrics.activeAttackerName} attacks off the front!`, 'alert', 3);
+                  const star = activeRiders.find((r) => r.name === stepMetrics.activeAttackerName);
+                  sayRadio(attackText(stepMetrics.activeAttackerName, star ? star.distanceM - player.distanceM : 0), 'alert', 3);
                 }
               }
               if (!announcedFlamme && spline.totalLengthM > 1000 && spline.totalLengthM - player.distanceM <= 1000) {
@@ -808,6 +817,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 audio.playBell();
               }
               story.tick(rawWatts, player.distanceM, player.position, !!stepMetrics.isPlayerInBreak, FIXED_DT);
+            }
+
+            for (let ci = 0; ci < crosswinds.length; ci++) {
+              const c = crosswinds[ci];
+              if (c.isAnnounced || c.startM - player.distanceM > CROSSWIND_WARN_M) continue;
+              c.isAnnounced = true;
+              sayRadio(`Crosswind on the ${c.label}. The bunch will split, so be in the first 15`, 'alert', 3);
             }
 
             // Drive live FTMS smart trainer resistance
@@ -822,8 +838,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
         }
 
         // Render interpolated 3D scene every frame (0 React re-renders per frame!)
+        if (isTimeTrial) updateStaggeredField(activeRiders, drawnRiders, spline.totalLengthM);
         const { crowdIntensity, fps } = sceneCtrl.renderFrame(
-          activeRiders,
+          drawnRiders,
           frameDt,
           accumulator / FIXED_DT,
           nameplateElsRef.current
@@ -1079,12 +1096,24 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
           // What is going on, what to do about it and how hard to ride, in that order of importance
           let situation: Situation | null = null;
+          let gapToBestSec: number | null = null;
           const pace = readPace(player, power3sW);
           if (mode === 'race' && stage.format === 'road') {
             readGroups(activeRiders, groups);
+            const isDropped = player.groupLabel === 'Dropped' && groups.headM < stepMetrics.pelotonDist;
+            let nextM = -Infinity;
+            for (let i = 0; i < activeRiders.length; i++) {
+              if (!activeRiders[i].isPlayer && activeRiders[i].distanceM > nextM) nextM = activeRiders[i].distanceM;
+            }
+            // Once riders are home the bunch is no longer on the road to compare with
+            if (groups.finishedCount === 0 && !player.finished) {
+              const leadM = player.distanceM - nextM;
+              story.company(player.distanceM, isDropped, leadM > 0 ? leadM : null);
+            }
             const leftM = spline.totalLengthM - player.distanceM;
             if (leftM < FINALE_GROUPS_M) situation = describeFinale(groups);
             else if (pace && !stepMetrics.isPlayerInBreak && player.gradePct >= 4) situation = describeClimb(groups);
+            else if (isDropped) situation = describeDropped(groups);
           } else if (mode === 'race' && elapsedSec > 20) {
             let best: LiveRiderSimState | null = null;
             for (let i = 0; i < activeRiders.length; i++) {
@@ -1093,6 +1122,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
             if (best) {
               const gapSec = player.gapToLeaderSec - best.gapToLeaderSec;
+              gapToBestSec = gapSec;
               situation = {
                 lead: `P${player.position}`,
                 detail: `${gapSec > 0 ? '+' : '-'}${Math.abs(gapSec).toFixed(0)}s to ${formatSurname(best.name)}`,
@@ -1102,27 +1132,61 @@ export const RaceView: React.FC<RaceViewProps> = ({
           }
           let action: HudState['action'] = null;
           if (director) {
-            actionInput.sprintCue = sprintCue;
+            const ftp = career.calibration.ftp;
+            const round5 = (w: number) => Math.round(w / 5) * 5;
+            const leftM = spline.totalLengthM - player.distanceM;
+            // With riders home already there is no front to move up to
+            actionInput.sprintCue = groups.finishedCount > 0 && sprintCue === 'move_up' ? null : sprintCue;
+            actionInput.leftM = leftM;
             actionInput.breakCue = director.playerCue;
             actionInput.breakTurnSec = director.playerTurnSec;
-            const pullW = career.calibration.ftp * Math.max(0.85, Math.min(1.12, director.breakPacePct));
-            actionInput.pullLowW = Math.round((pullW * 0.95) / 5) * 5;
-            actionInput.pullHighW = Math.round((pullW * 1.05) / 5) * 5;
+            actionInput.toWheelM = director.companionAheadM;
+            const pullW = ftp * Math.max(0.85, Math.min(1.12, director.breakPacePct));
+            actionInput.pullLowW = round5(pullW * 0.95);
+            actionInput.pullHighW = round5(pullW * 1.05);
+            // The wheels save about a third on the flat, much less once the road goes up
+            const sitW = pullW * (player.gradePct > 3 ? 0.9 : 0.7);
+            actionInput.sitLowW = round5(sitW * 0.93);
+            actionInput.sitHighW = round5(sitW * 1.07);
+            actionInput.easeW = round5(sitW * 0.85);
+            actionInput.soloW = pace ? null : planSolo(leftM, player.speedMs, ftp);
             const attacker = director.breakAttacker >= 0 ? activeRiders[director.breakAttacker] : null;
             actionInput.breakAttackerName = attacker ? formatSurname(attacker.name) : null;
             actionInput.breakAttackerM = attacker ? attacker.distanceM - player.distanceM : 0;
-            // Offer the wheel of the last man in the move, as long as it is within reach
-            let joinM: number | null = null;
-            if (director.moveActive && !director.playerInMove && !director.playerInBreak && player.distanceM > stepMetrics.pelotonDist - 25) {
-              for (let i = 0; i < activeRiders.length; i++) {
-                const ahead = activeRiders[i].distanceM - player.distanceM;
-                if (director.move[i] === MOVE_ATTACK && ahead > 0 && ahead < 70 && (joinM === null || ahead < joinM)) joinM = ahead;
-              }
+
+            let breakM: number | null = null;
+            for (let i = 0; i < activeRiders.length; i++) {
+              const r = activeRiders[i];
+              if (r.finished || (!r.isBreakawayRider && director.move[i] !== MOVE_ATTACK)) continue;
+              if (r.distanceM > player.distanceM && (breakM === null || r.distanceM < breakM)) breakM = r.distanceM;
             }
-            actionInput.joinableMoveM = joinM;
-            actionInput.isSurging = power3sW > career.calibration.ftp * 1.1;
+            const isLoose = !director.playerInMove && !director.playerInBreak;
+            actionInput.spot = isLoose
+              ? locateRider({
+                  playerM: player.distanceM,
+                  speedMs: player.speedMs,
+                  bunchFrontM: director.bunchFrontM,
+                  bunchMiddleM: stepMetrics.pelotonDist,
+                  groupHeadM: groups.headM,
+                  breakM,
+                })
+              : BUNCH_SPOT;
+            actionInput.openMove =
+              director.moveActive && isLoose && player.distanceM > stepMetrics.pelotonDist - 25
+                ? findOpenMove(activeRiders, player.distanceM, isMovingRider)
+                : null;
+            actionInput.groupAheadSec = groups.aheadSec;
+            actionInput.groupAheadSize = groups.aheadSize;
+            actionInput.canCallHelp = director.canCallHelp;
+            actionInput.isSurging = power3sW > ftp * 1.1;
             actionInput.helperName = director.helper >= 0 ? formatSurname(activeRiders[director.helper].name) : null;
-            const isInGutter = !!stepMetrics.isPlayerInGutter && player.groupLabel !== 'Breakaway';
+            actionInput.linePlace = player.linePlace ?? 1;
+            actionInput.crosswindInM = null;
+            for (let ci = 0; ci < crosswinds.length; ci++) {
+              const inM = crosswinds[ci].startM - player.distanceM;
+              if (inM > 0 && inM <= CROSSWIND_WARN_M) actionInput.crosswindInM = inM;
+            }
+            const isInGutter = !!stepMetrics.isPlayerInGutter && isLoose;
             actionInput.isInGutter = isInGutter && wasInGutter;
             wasInGutter = isInGutter;
             action = pickNextAction(actionInput);
@@ -1160,6 +1224,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             nextLineDistM: nextLineObj ? nextLineObj.distKm * 1000 * spline.scaleFactor - player.distanceM : 0,
             climbAheadPct,
             isPlayerInBreak: !!stepMetrics.isPlayerInBreak,
+            gapToBestSec,
             situation,
             action,
             pace,

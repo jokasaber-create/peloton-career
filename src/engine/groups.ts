@@ -8,6 +8,8 @@ export interface PlayerGroups {
   groupNumber: number;
   groupCount: number;
   groupSize: number;
+  /** Where the first rider of the player's group is on the road. */
+  headM: number;
   /** Riders in the group at the front of the race. */
   frontSize: number;
   /** Seconds to the front of the race, 0 when the player is in the front group. */
@@ -17,6 +19,10 @@ export interface PlayerGroups {
   aheadSize: number;
   behindSec: number | null;
   behindSize: number;
+  /** Riders already over the line. With any of them there, no group on the road is the front of the race. */
+  finishedCount: number;
+  /** The player's place in the race, finished riders included. */
+  place: number;
 }
 
 const _order: LiveRiderSimState[] = [];
@@ -27,18 +33,24 @@ export function readGroups(riders: LiveRiderSimState[], out: PlayerGroups): Play
   _order.length = 0;
   for (let i = 0; i < riders.length; i++) if (!riders[i].finished) _order.push(riders[i]);
   _order.sort(byDistance);
+  out.finishedCount = riders.length - _order.length;
+  out.place = 0;
 
   out.groupCount = 0;
   out.groupNumber = 0;
   out.groupSize = out.frontSize = out.aheadSize = out.behindSize = 0;
   out.aheadSec = out.behindSec = null;
   out.toFrontSec = 0;
+  out.headM = 0;
   let player: LiveRiderSimState | null = null;
   let start = 0;
   let prevSize = 0;
   let prevTail = 0;
   for (let i = 0; i < _order.length; i++) {
-    if (_order[i].isPlayer) player = _order[i];
+    if (_order[i].isPlayer) {
+      player = _order[i];
+      out.place = out.finishedCount + i + 1;
+    }
     const isLast = i === _order.length - 1;
     if (!isLast && _order[i].distanceM - _order[i + 1].distanceM <= GROUP_SPLIT_M) continue;
     const size = i - start + 1;
@@ -48,6 +60,7 @@ export function readGroups(riders: LiveRiderSimState[], out: PlayerGroups): Play
       const speed = Math.max(4, player.speedMs);
       out.groupNumber = out.groupCount;
       out.groupSize = size;
+      out.headM = _order[start].distanceM;
       if (out.groupCount > 1) {
         out.aheadSize = prevSize;
         out.aheadSec = (prevTail - player.distanceM) / speed;
@@ -66,7 +79,7 @@ export function readGroups(riders: LiveRiderSimState[], out: PlayerGroups): Play
 
 export function createPlayerGroups(): PlayerGroups {
   return {
-    groupNumber: 0, groupCount: 0, groupSize: 0, frontSize: 0, toFrontSec: 0,
-    aheadSec: null, aheadSize: 0, behindSec: null, behindSize: 0,
+    groupNumber: 0, groupCount: 0, groupSize: 0, headM: 0, frontSize: 0, toFrontSec: 0,
+    aheadSec: null, aheadSize: 0, behindSec: null, behindSize: 0, finishedCount: 0, place: 0,
   };
 }

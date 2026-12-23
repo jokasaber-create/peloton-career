@@ -3,6 +3,9 @@ import { RaceStory, TeamOrder } from '../types/game';
 const PEAK_TICKS = 360; // 6 s at 60 Hz
 const LONG_SEC = 1200;
 const SPRINT_ZONE_M = 700;
+/** This far off the nearest rider counts as alone in front, and this close as caught again. */
+const SOLO_CLEAR_M = 20;
+const SOLO_CAUGHT_M = 8;
 const SPRINT_ON_FTP = 1.8;
 const SPRINT_OFF_FTP = 1.2;
 
@@ -26,6 +29,8 @@ export class RaceStoryRecorder {
   private sprintPlace: number | null = null;
   private placeAt1km: number | null = null;
   private inBreakSec = 0;
+  private contactLostAtM: number | null = null;
+  private soloFromM: number | null = null;
   private readonly orders: RaceStory['teamOrders'] = [];
   readonly timeChecks: RaceStory['timeChecks'] = [];
 
@@ -73,6 +78,17 @@ export class RaceStoryRecorder {
     }
   }
 
+  /**
+   * Company on the road. `isBehindBunch`: the player has lost the main group. `leadM`: metres to the next rider
+   * behind when the player leads the race, null otherwise. Both start over on contact, so the last loss counts.
+   */
+  company(distanceM: number, isBehindBunch: boolean, leadM: number | null) {
+    if (!isBehindBunch) this.contactLostAtM = null;
+    else if (this.contactLostAtM === null) this.contactLostAtM = Math.round(distanceM);
+    if (leadM === null || leadM < SOLO_CAUGHT_M) this.soloFromM = null;
+    else if (this.soloFromM === null && leadM >= SOLO_CLEAR_M) this.soloFromM = Math.round(distanceM);
+  }
+
   order(order: TeamOrder, distanceM: number) {
     this.orders.push({ order, atKm: Math.round(distanceM / 100) / 10 });
   }
@@ -92,6 +108,8 @@ export class RaceStoryRecorder {
       attacksFollowed: moves.followed,
       attacksLaunched: moves.launched,
       teamOrders: this.orders,
+      contactLostAtM: this.contactLostAtM,
+      soloFromM: place === 1 ? this.soloFromM : null,
       timeChecks: this.timeChecks,
     };
   }
