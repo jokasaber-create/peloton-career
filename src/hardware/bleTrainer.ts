@@ -157,6 +157,7 @@ interface BleRemoteCharacteristic {
   addEventListener: (event: string, cb: (ev: Event) => void) => void;
   startNotifications: () => Promise<BleRemoteCharacteristic>;
   writeValue: (data: BufferSource) => Promise<void>;
+  writeValueWithResponse?: (data: BufferSource) => Promise<void>;
   value?: DataView;
 }
 interface BleRemoteService {
@@ -172,24 +173,75 @@ interface BleDevice {
   addEventListener: (event: string, cb: () => void) => void;
 }
 
+/** Reads a control point answer: 0x80, the request it answers, and the result code. */
+export function parseFtmsControlResponse(dv: DataView): { opcode: number; ok: boolean; lostControl: boolean } | null {
+  if (dv.byteLength < 3 || dv.getUint8(0) !== 0x80) return null;
+  const result = dv.getUint8(2);
+  return { opcode: dv.getUint8(1), ok: result === 0x01, lostControl: result === 0x05 };
+}
+
+/** Grade to send for a road grade: scaled by the rider's setting, with descents halved so the pedals keep some resistance. */
+export function trainerGrade(roadGradePct: number, difficultyPct: number): number {
+  const g = roadGradePct * Math.max(0, Math.min(1, difficultyPct / 100));
+  return g < 0 ? g * 0.5 : g;
+}
+
+/** A trainer that says nothing for this long is not being pedalled, or is gone. */
+const STALE_POWER_MS = 3000;
+const STALE_CADENCE_MS = 2500;
+const RECONNECT_DELAYS_MS = [500, 1500, 3000, 5000, 8000, 10000, 15000, 20000];
+/** Steepest change per message, so the resistance swells into a climb instead of hitting a wall. */
+const MAX_GRADE_STEP_PCT = 0.8;
+
+export type TrainerLink = 'none' | 'connected' | 'reconnecting';
+
 export class BleTrainerManager {
-  powerW = 0;
-  cadenceRpm = 0;
-  hrBpm = 0;
   connectedTrainerName: string | null = null;
   connectedHrName: string | null = null;
   hasControlPoint = false;
+  /** `reconnecting` while a trainer the rider chose has dropped out and is being called back. */
+  link: TrainerLink = 'none';
   logs: BleFrameLog[] = [];
+
+  private rawPowerW = 0;
+  private rawCadenceRpm = 0;
+  private trainerHrBpm = 0;
+  private strapHrBpm = 0;
+  private powerAtMs = -Infinity;
+  private cadenceAtMs = -Infinity;
+  private strapAtMs = -Infinity;
 
   private trainerDevice: BleDevice | null = null;
   private hrDevice: BleDevice | null = null;
+  private readonly wired = new WeakSet<object>();
   private controlPoint: BleRemoteCharacteristic | null = null;
   private lastCrank?: { revs: number; time: number };
-  private lastControlTxMs = 0;
-  private onUpdate?: () => void;
+  private lastControlTxMs = -Infinity;
+  private lastSent = '';
+  private sentGradePct: number | null = null;
+  private writing = false;
+  private pending: { payload: Uint8Array; summary: string } | null = null;
+  private readonly listeners = new Set<() => void>();
 
-  setListener(cb: () => void) {
-    this.onUpdate = cb;
+  /** Watts right now. Falls to zero when the trainer goes quiet, so nobody rides on an old number. */
+  get powerW(): number {
+    return performance.now() - this.powerAtMs < STALE_POWER_MS ? this.rawPowerW : 0;
+  }
+  get cadenceRpm(): number {
+    return performance.now() - this.cadenceAtMs < STALE_CADENCE_MS ? this.rawCadenceRpm : 0;
+  }
+  /** A chest strap beats the trainer's own relay. */
+  get hrBpm(): number {
+    return performance.now() - this.strapAtMs < 6000 && this.strapHrBpm > 0 ? this.strapHrBpm : this.trainerHrBpm;
+  }
+
+  subscribe(cb: () => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+
+  private notify() {
+    for (const cb of this.listeners) cb();
   }
 
   isSupported(): boolean {
@@ -200,149 +252,285 @@ export class BleTrainerManager {
     const timestamp = new Date().toLocaleTimeString('en-GB', { hour12: false });
     this.logs.unshift({ timestamp, dir, service, hex, summary });
     if (this.logs.length > 50) this.logs.length = 50;
-    this.onUpdate?.();
+    this.notify();
+  }
+
+  private async request(services: number[]): Promise<BleDevice> {
+    if (!this.isSupported()) throw new Error('This browser cannot use Bluetooth. Use Chrome or Edge.');
+    const nav = navigator as unknown as { bluetooth: { requestDevice: (opts: unknown) => Promise<BleDevice> } };
+    return nav.bluetooth.requestDevice({
+      filters: services.map((s) => ({ services: [s] })),
+      optionalServices: [BLE_UUIDS.FTMS_SERVICE, BLE_UUIDS.CPS_SERVICE, BLE_UUIDS.HRS_SERVICE],
+    });
   }
 
   async connectSmartTrainer(): Promise<string> {
-    if (!this.isSupported()) {
-      throw new Error('Web Bluetooth is not supported in this browser. Use Chrome, Edge, or Brave on HTTPS/localhost.');
-    }
-    const nav = navigator as unknown as {
-      bluetooth: {
-        requestDevice: (opts: unknown) => Promise<BleDevice>;
-      };
-    };
-
-    const device = await nav.bluetooth.requestDevice({
-      filters: [{ services: [BLE_UUIDS.FTMS_SERVICE] }, { services: [BLE_UUIDS.CPS_SERVICE] }],
-      optionalServices: [BLE_UUIDS.FTMS_SERVICE, BLE_UUIDS.CPS_SERVICE, BLE_UUIDS.HRS_SERVICE],
-    });
-
+    const device = await this.request([BLE_UUIDS.FTMS_SERVICE, BLE_UUIDS.CPS_SERVICE]);
+    const previous = this.trainerDevice;
     this.trainerDevice = device;
-    device.addEventListener('gattserverdisconnected', () => {
-      this.pushLog('SYS', 'BLE', '-', `${device.name ?? 'Trainer'} disconnected`);
-      this.connectedTrainerName = null;
-      this.controlPoint = null;
-      this.hasControlPoint = false;
-      this.onUpdate?.();
-    });
+    if (previous && previous !== device) previous.gatt?.disconnect();
+    if (!this.wired.has(device)) {
+      this.wired.add(device);
+      device.addEventListener('gattserverdisconnected', () => this.onTrainerDropped(device));
+    }
+    try {
+      await this.openTrainer(device);
+    } catch (err) {
+      if (this.trainerDevice === device) this.trainerDevice = null;
+      this.dropTrainer('none');
+      device.gatt?.disconnect();
+      throw err;
+    }
+    return this.connectedTrainerName ?? 'Smart Trainer';
+  }
 
+  private dropTrainer(link: TrainerLink) {
+    this.link = link;
+    this.controlPoint = null;
+    this.hasControlPoint = false;
+    this.pending = null;
+    this.lastSent = '';
+    this.sentGradePct = null;
+    this.rawPowerW = 0;
+    this.rawCadenceRpm = 0;
+    if (link === 'none') this.connectedTrainerName = null;
+    this.notify();
+  }
+
+  private onTrainerDropped(device: BleDevice) {
+    // Ignore devices the rider replaced or disconnected on purpose
+    if (this.trainerDevice !== device || this.link !== 'connected') return;
+    this.dropTrainer('reconnecting');
+    this.pushLog('SYS', 'BLE', '-', `${device.name ?? 'Trainer'} dropped out, calling it back`);
+    void this.reconnect(device);
+  }
+
+  private async reconnect(device: BleDevice) {
+    for (const wait of RECONNECT_DELAYS_MS) {
+      await new Promise((r) => setTimeout(r, wait));
+      if (this.trainerDevice !== device || this.link !== 'reconnecting') return;
+      try {
+        await this.openTrainer(device);
+        return;
+      } catch (err) {
+        this.pushLog('SYS', 'BLE', '-', `Still trying: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    if (this.trainerDevice === device && this.link === 'reconnecting') {
+      this.trainerDevice = null;
+      this.dropTrainer('none');
+      this.pushLog('SYS', 'BLE', '-', 'Gave up. Connect the trainer again');
+    }
+  }
+
+  private async openTrainer(device: BleDevice): Promise<void> {
     const server = await device.gatt!.connect();
+    const isFtms = await this.openFtms(server);
+    if (!isFtms) await this.openPowerMeter(server);
+    if (this.trainerDevice !== device) {
+      device.gatt?.disconnect();
+      return;
+    }
+    this.link = 'connected';
     this.connectedTrainerName = device.name ?? 'Smart Trainer';
     this.pushLog('SYS', 'BLE', '-', `Connected to ${this.connectedTrainerName}`);
+  }
 
-    // Prefer FTMS
+  private listen(ch: BleRemoteCharacteristic, onValue: (dv: DataView) => void) {
+    if (this.wired.has(ch)) return;
+    this.wired.add(ch);
+    ch.addEventListener('characteristicvaluechanged', (ev: Event) => {
+      const val = (ev.target as unknown as BleRemoteCharacteristic).value;
+      if (val) onValue(val);
+    });
+  }
+
+  private async openFtms(server: { getPrimaryService: (uuid: number) => Promise<BleRemoteService> }): Promise<boolean> {
+    let ftms: BleRemoteService;
     try {
-      const ftms = await server.getPrimaryService(BLE_UUIDS.FTMS_SERVICE);
-      const dataChar = await ftms.getCharacteristic(BLE_UUIDS.FTMS_INDOOR_BIKE_DATA);
-      await dataChar.startNotifications();
-      dataChar.addEventListener('characteristicvaluechanged', (ev: Event) => {
-        const val = (ev.target as unknown as BleRemoteCharacteristic).value;
-        if (!val) return;
-        const parsed = parseFtmsIndoorBikeData(val);
-        if (parsed.powerW !== undefined) this.powerW = parsed.powerW;
-        if (parsed.cadenceRpm !== undefined) this.cadenceRpm = Math.round(parsed.cadenceRpm);
-        if (parsed.hrBpm !== undefined && parsed.hrBpm > 0) this.hrBpm = parsed.hrBpm;
-        this.pushLog('RX', 'FTMS 2AD2', toHex(val), `P=${parsed.powerW ?? '-'}W C=${parsed.cadenceRpm ?? '-'}rpm`);
-      });
-
-      try {
-        const cp = await ftms.getCharacteristic(BLE_UUIDS.FTMS_CONTROL_POINT);
-        this.controlPoint = cp;
-        this.hasControlPoint = true;
-        await this.writeControl(encodeFtmsRequestControl(), 'Request Control');
-        await this.writeControl(encodeFtmsStart(), 'Start/Resume');
-      } catch {
-        this.pushLog('SYS', 'FTMS 2AD9', '-', 'No control point; read-only mode');
-      }
-      return this.connectedTrainerName;
+      ftms = await server.getPrimaryService(BLE_UUIDS.FTMS_SERVICE);
+      const data = await ftms.getCharacteristic(BLE_UUIDS.FTMS_INDOOR_BIKE_DATA);
+      this.listen(data, (dv) => this.onBikeData(dv));
+      await data.startNotifications();
     } catch {
-      this.pushLog('SYS', 'FTMS', '-', 'FTMS not found, trying Cycling Power Service');
+      this.pushLog('SYS', 'FTMS', '-', 'No trainer control on this device, reading power only');
+      return false;
     }
+    try {
+      const cp = await ftms.getCharacteristic(BLE_UUIDS.FTMS_CONTROL_POINT);
+      // Trainers refuse every command until the app listens for their answers
+      this.listen(cp, (dv) => this.onControlAnswer(dv));
+      await cp.startNotifications();
+      this.controlPoint = cp;
+      await this.write(encodeFtmsRequestControl(), 'Request control');
+      await this.write(encodeFtmsStart(), 'Start');
+      this.hasControlPoint = true;
+    } catch (err) {
+      this.controlPoint = null;
+      this.hasControlPoint = false;
+      this.pushLog('SYS', 'FTMS 2AD9', '-', `Resistance control not available: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    return true;
+  }
 
-    // Fallback: Cycling Power Service (0x1818)
+  private async openPowerMeter(server: { getPrimaryService: (uuid: number) => Promise<BleRemoteService> }) {
     const cps = await server.getPrimaryService(BLE_UUIDS.CPS_SERVICE);
     const meas = await cps.getCharacteristic(BLE_UUIDS.CPS_MEASUREMENT);
-    await meas.startNotifications();
-    meas.addEventListener('characteristicvaluechanged', (ev: Event) => {
-      const val = (ev.target as unknown as BleRemoteCharacteristic).value;
-      if (!val) return;
-      const parsed = parseCyclingPowerMeasurement(val, this.lastCrank);
-      this.powerW = parsed.powerW;
-      if (parsed.cadenceRpm !== undefined) this.cadenceRpm = parsed.cadenceRpm;
+    this.listen(meas, (dv) => {
+      const parsed = parseCyclingPowerMeasurement(dv, this.lastCrank);
+      const now = performance.now();
+      this.rawPowerW = parsed.powerW;
+      this.powerAtMs = now;
+      if (parsed.cadenceRpm !== undefined) {
+        this.rawCadenceRpm = parsed.cadenceRpm;
+        this.cadenceAtMs = now;
+      }
       this.lastCrank = parsed.crank;
-      this.pushLog('RX', 'CPS 2A63', toHex(val), `P=${parsed.powerW}W C=${parsed.cadenceRpm ?? '-'}rpm`);
+      this.pushLog('RX', 'CPS 2A63', toHex(dv), `P=${parsed.powerW}W C=${parsed.cadenceRpm ?? '-'}rpm`);
     });
-    return this.connectedTrainerName;
+    await meas.startNotifications();
+  }
+
+  private onBikeData(dv: DataView) {
+    const parsed = parseFtmsIndoorBikeData(dv);
+    const now = performance.now();
+    if (parsed.powerW !== undefined) {
+      this.rawPowerW = parsed.powerW;
+      this.powerAtMs = now;
+    }
+    if (parsed.cadenceRpm !== undefined) {
+      this.rawCadenceRpm = Math.round(parsed.cadenceRpm);
+      this.cadenceAtMs = now;
+    }
+    if (parsed.hrBpm !== undefined && parsed.hrBpm > 0) this.trainerHrBpm = parsed.hrBpm;
+    this.pushLog('RX', 'FTMS 2AD2', toHex(dv), `P=${parsed.powerW ?? '-'}W C=${parsed.cadenceRpm ?? '-'}rpm`);
+  }
+
+  private onControlAnswer(dv: DataView) {
+    const a = parseFtmsControlResponse(dv);
+    if (!a || a.ok) return;
+    this.pushLog('RX', 'FTMS 2AD9', toHex(dv), a.lostControl ? 'Another app has control, asking for it back' : `Trainer refused command ${a.opcode}`);
+    if (a.lostControl) {
+      this.lastSent = '';
+      this.queue(encodeFtmsRequestControl(), 'Request control');
+    }
   }
 
   async connectHeartRate(): Promise<string> {
-    if (!this.isSupported()) {
-      throw new Error('Web Bluetooth is not supported in this browser.');
-    }
-    const nav = navigator as unknown as {
-      bluetooth: {
-        requestDevice: (opts: unknown) => Promise<BleDevice>;
-      };
-    };
-    const device = await nav.bluetooth.requestDevice({
-      filters: [{ services: [BLE_UUIDS.HRS_SERVICE] }],
-      optionalServices: [BLE_UUIDS.HRS_SERVICE],
-    });
+    const device = await this.request([BLE_UUIDS.HRS_SERVICE]);
     this.hrDevice = device;
+    if (!this.wired.has(device)) {
+      this.wired.add(device);
+      device.addEventListener('gattserverdisconnected', () => void this.reconnectHeartRate(device));
+    }
+    await this.openHeartRate(device);
+    return this.connectedHrName ?? 'HR Monitor';
+  }
+
+  private async openHeartRate(device: BleDevice) {
     const server = await device.gatt!.connect();
     const svc = await server.getPrimaryService(BLE_UUIDS.HRS_SERVICE);
     const ch = await svc.getCharacteristic(BLE_UUIDS.HRS_MEASUREMENT);
-    await ch.startNotifications();
-    ch.addEventListener('characteristicvaluechanged', (ev: Event) => {
-      const val = (ev.target as unknown as BleRemoteCharacteristic).value;
-      if (!val) return;
-      const bpm = parseHeartRateMeasurement(val);
-      this.hrBpm = bpm;
-      this.pushLog('RX', 'HRS 2A37', toHex(val), `HR=${bpm} bpm`);
+    this.listen(ch, (dv) => {
+      this.strapHrBpm = parseHeartRateMeasurement(dv);
+      this.strapAtMs = performance.now();
+      this.pushLog('RX', 'HRS 2A37', toHex(dv), `HR=${this.strapHrBpm} bpm`);
     });
+    await ch.startNotifications();
     this.connectedHrName = device.name ?? 'HR Monitor';
     this.pushLog('SYS', 'HRS', '-', `Connected to ${this.connectedHrName}`);
-    return this.connectedHrName;
   }
 
-  async sendSimGrade(gradePct: number, windSpeedMs: number, trainerDifficultyPct: number): Promise<void> {
-    if (!this.controlPoint) return;
-    const now = performance.now();
-    if (now - this.lastControlTxMs < 480) return; // throttle ~2 Hz
-    this.lastControlTxMs = now;
-    const scaledGrade = gradePct * Math.max(0, Math.min(1, trainerDifficultyPct / 100));
-    const frame = encodeFtmsSimParameters(scaledGrade, windSpeedMs * 0.5);
-    await this.writeControl(frame, `SIM grade=${scaledGrade.toFixed(1)}%`);
-  }
-
-  async sendErgTarget(targetWatts: number): Promise<void> {
-    if (!this.controlPoint) return;
-    const now = performance.now();
-    if (now - this.lastControlTxMs < 550) return;
-    this.lastControlTxMs = now;
-    const frame = encodeFtmsTargetPower(targetWatts);
-    await this.writeControl(frame, `ERG ${Math.round(targetWatts)}W`);
-  }
-
-  private async writeControl(payload: Uint8Array, summary: string): Promise<void> {
-    if (!this.controlPoint) return;
-    try {
-      await this.controlPoint.writeValue(payload as unknown as BufferSource);
-      this.pushLog('TX', 'FTMS 2AD9', toHex(payload), summary);
-    } catch (err) {
-      this.pushLog('SYS', 'FTMS 2AD9', '-', `Write error: ${err instanceof Error ? err.message : String(err)}`);
+  private async reconnectHeartRate(device: BleDevice) {
+    for (const wait of RECONNECT_DELAYS_MS) {
+      if (this.hrDevice !== device) return;
+      await new Promise((r) => setTimeout(r, wait));
+      if (this.hrDevice !== device) return;
+      try {
+        await this.openHeartRate(device);
+        return;
+      } catch {
+        // Next try
+      }
+    }
+    if (this.hrDevice === device) {
+      this.hrDevice = null;
+      this.connectedHrName = null;
+      this.notify();
     }
   }
 
+  /** Free riding: resistance follows the road. */
+  sendSimGrade(roadGradePct: number, trainerDifficultyPct: number): void {
+    if (!this.controlPoint) return;
+    const now = performance.now();
+    if (now - this.lastControlTxMs < 480) return;
+    const want = trainerGrade(roadGradePct, trainerDifficultyPct);
+    const from = this.sentGradePct ?? 0;
+    const grade = Math.round((from + Math.max(-MAX_GRADE_STEP_PCT, Math.min(MAX_GRADE_STEP_PCT, want - from))) * 10) / 10;
+    const key = `sim ${grade}`;
+    // Nothing new: only a reminder now and then, in case a message was lost
+    if (key === this.lastSent && now - this.lastControlTxMs < 5000) return;
+    this.lastControlTxMs = now;
+    this.lastSent = key;
+    this.sentGradePct = grade;
+    this.queue(encodeFtmsSimParameters(grade), `Road ${grade.toFixed(1)}%`);
+  }
+
+  /** Workouts: the trainer holds the watts. Eases off when the legs bog down so the rider can spin up again. */
+  sendErgTarget(targetWatts: number): void {
+    if (!this.controlPoint) return;
+    const now = performance.now();
+    if (now - this.lastControlTxMs < 550) return;
+    const bogged = this.cadenceRpm > 0 && this.cadenceRpm < 50;
+    const watts = Math.round(targetWatts * (bogged ? 0.65 : 1));
+    const key = `erg ${watts}`;
+    if (key === this.lastSent && now - this.lastControlTxMs < 10000) return;
+    this.lastControlTxMs = now;
+    this.lastSent = key;
+    this.sentGradePct = null;
+    this.queue(encodeFtmsTargetPower(watts), `Hold ${watts} W`);
+  }
+
+  /** One command at a time; if several pile up only the newest matters. */
+  private queue(payload: Uint8Array, summary: string) {
+    this.pending = { payload, summary };
+    if (!this.writing) void this.flush();
+  }
+
+  private async flush() {
+    this.writing = true;
+    while (this.pending) {
+      const next = this.pending;
+      this.pending = null;
+      try {
+        await this.write(next.payload, next.summary);
+      } catch (err) {
+        this.lastSent = ''; // send it again on the next round
+        this.pushLog('SYS', 'FTMS 2AD9', '-', `Command lost: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    this.writing = false;
+  }
+
+  private async write(payload: Uint8Array, summary: string): Promise<void> {
+    const cp = this.controlPoint;
+    if (!cp) return;
+    const data = payload as unknown as BufferSource;
+    await (cp.writeValueWithResponse ? cp.writeValueWithResponse(data) : cp.writeValue(data));
+    this.pushLog('TX', 'FTMS 2AD9', toHex(payload), summary);
+  }
+
   disconnectAll(): void {
-    this.trainerDevice?.gatt?.disconnect();
-    this.hrDevice?.gatt?.disconnect();
-    this.connectedTrainerName = null;
+    const { trainerDevice, hrDevice } = this;
+    this.trainerDevice = null;
+    this.hrDevice = null;
     this.connectedHrName = null;
-    this.controlPoint = null;
-    this.hasControlPoint = false;
-    this.onUpdate?.();
+    this.strapHrBpm = 0;
+    this.trainerHrBpm = 0;
+    this.dropTrainer('none');
+    trainerDevice?.gatt?.disconnect();
+    hrDevice?.gatt?.disconnect();
   }
 }
 

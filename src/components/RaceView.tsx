@@ -89,14 +89,18 @@ interface RaceViewProps {
 /** The bunch starts to fight for position this far before an open sector. */
 const CROSSWIND_WARN_M = 400;
 
-const CALIBRATION_PHASES = [
+// `selfPaced`: the trainer must not hold the watts here, or the test would measure its own target
+const CALIBRATION_PHASES: Array<{ label: string; durationSec: number; targetPct: number; cue: string; selfPaced?: boolean }> = [
   { label: 'Easy Warmup', durationSec: 120, targetPct: 0.58, cue: 'Spin smoothly and warm up your legs.' },
-  { label: 'Max 6s Sprint #1', durationSec: 6, targetPct: 2.6, cue: 'ALL OUT! Push maximum 6-second sprint power!' },
+  { label: 'Max 6s Sprint #1', selfPaced: true, durationSec: 6, targetPct: 2.6, cue: 'ALL OUT! Push maximum 6-second sprint power!' },
   { label: 'Recovery Spin', durationSec: 90, targetPct: 0.5, cue: 'Easy recovery spin before sprint #2.' },
-  { label: 'Max 6s Sprint #2', durationSec: 6, targetPct: 2.6, cue: 'ALL OUT! Beat your first 6-second peak!' },
+  { label: 'Max 6s Sprint #2', selfPaced: true, durationSec: 6, targetPct: 2.6, cue: 'ALL OUT! Beat your first 6-second peak!' },
   { label: 'Prep Recovery', durationSec: 120, targetPct: 0.52, cue: 'Deep breaths, prepare for 20-minute effort.' },
-  { label: '20-Min Threshold Effort', durationSec: 1200, targetPct: 1.04, cue: 'Hold highest sustainable power for 20 minutes.' },
+  { label: '20-Min Threshold Effort', selfPaced: true, durationSec: 1200, targetPct: 1.04, cue: 'Hold highest sustainable power for 20 minutes.' },
 ];
+
+/** Why the ride stands still although nobody paused it. */
+type TrainerHold = 'pedal' | 'lost' | null;
 
 export const RaceView: React.FC<RaceViewProps> = ({
   mode,
@@ -144,6 +148,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
   loadingRef.current = loading;
   const controlsDisabledRef = useRef(controlsDisabled);
   controlsDisabledRef.current = controlsDisabled;
+  const [hold, setHold] = useState<TrainerHold>(null);
+  const holdRef = useRef<TrainerHold>(null);
+  const trainerDifficultyRef = useRef(career.trainerDifficulty);
+  trainerDifficultyRef.current = career.trainerDifficulty;
   const useVirtualRef = useRef(useVirtualTrainer);
   useVirtualRef.current = useVirtualTrainer;
   const ergFollowRef = useRef(ergFollow);
@@ -162,6 +170,30 @@ export const RaceView: React.FC<RaceViewProps> = ({
     teamOrderRef.current = next;
     triggerOrderToastRef.current?.(next);
   };
+
+  // Keep the screen awake: hands are on the bars, not on the mouse
+  useEffect(() => {
+    let lock: { release: () => Promise<void> } | null = null;
+    let alive = true;
+    const hold = async () => {
+      const wl = (navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;
+      if (!wl || document.visibilityState !== 'visible') return;
+      try {
+        const next = await wl.request('screen');
+        if (alive) lock = next;
+        else void next.release();
+      } catch {
+        // Not allowed right now, for example on low battery
+      }
+    };
+    void hold();
+    document.addEventListener('visibilitychange', hold);
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', hold);
+      void lock?.release().catch(() => {});
+    };
+  }, []);
 
   useEffect(() => {
     if (paused || loading || controlsDisabled) {
@@ -305,6 +337,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let powerBufSum = 0;
     const playerSampleOut = spline.sampleAtDistance(0);
     const climbSampleScratch = spline.sampleAtDistance(0);
+    let hasPedalled = false;
     let ended = false;
     let skipFinish: (() => void) | null = null;
 
@@ -632,7 +665,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
         const player = activeRiders.find((x) => x.isPlayer)!;
 
-        if (!pausedRef.current && !ended) {
+        // A real rider needs a moment to clip in, and must never be moved by watts nobody pushes
+        if (!useVirtualRef.current && !ended) {
+          const next: TrainerHold = bleTrainer.link !== 'connected' ? 'lost' : !hasPedalled && bleTrainer.powerW < 25 ? 'pedal' : null;
+          if (next === null) hasPedalled = true;
+          if (next !== holdRef.current) {
+            holdRef.current = next;
+            setHold(next);
+          }
+          if (next !== null || pausedRef.current) bleTrainer.sendSimGrade(0, 100);
+        } else if (holdRef.current !== null) {
+          holdRef.current = null;
+          setHold(null);
+        }
+
+        if (!pausedRef.current && !ended && holdRef.current === null) {
           accumulator = Math.min(0.08, accumulator + frameDt);
           while (accumulator >= FIXED_DT) {
             accumulator -= FIXED_DT;
@@ -640,6 +687,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
             // Compute active workout or calibration phase
             let targetErgWatts = 0;
+            let selfPaced = false;
             if (mode === 'workout' && workout) {
               let tCursor = 0;
               let idx = workout.intervals.length - 1;
@@ -673,6 +721,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               }
               const ph = CALIBRATION_PHASES[idx];
               targetErgWatts = Math.round(career.calibration.ftp * ph.targetPct);
+              selfPaced = Boolean(ph.selfPaced);
               if (idx !== lastPhaseIdx) {
                 lastPhaseIdx = idx;
                 audio.playBeep(740, 0.16, 0.2);
@@ -694,7 +743,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             let hrBpm = 0;
             let steer = 0;
 
-            if (!useVirtualRef.current && bleTrainer.connectedTrainerName) {
+            if (!useVirtualRef.current) {
               rawWatts = bleTrainer.powerW;
               cadenceRpm = bleTrainer.cadenceRpm;
               hrBpm = bleTrainer.hrBpm;
@@ -829,7 +878,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
             // Drive live FTMS smart trainer resistance
             if (!useVirtualRef.current && bleTrainer.hasControlPoint) {
               if (mode === 'race') {
-                bleTrainer.sendSimGrade(player.gradePct, stage.windSpeedMs * 0.5, career.trainerDifficulty);
+                bleTrainer.sendSimGrade(player.gradePct, trainerDifficultyRef.current);
+              } else if (selfPaced) {
+                bleTrainer.sendSimGrade(0.5, 100);
               } else if (targetErgWatts > 0) {
                 bleTrainer.sendErgTarget(targetErgWatts);
               }
@@ -1294,6 +1345,26 @@ export const RaceView: React.FC<RaceViewProps> = ({
             className="fixed top-0 left-0 pointer-events-none px-2 py-0.5 rounded-md font-bold tracking-wide shadow-md whitespace-nowrap items-center gap-1 will-change-transform data-[tone=mate]:bg-sky-500/85 data-[tone=mate]:text-slate-950 data-[tone=star]:bg-slate-900/92 data-[tone=star]:text-amber-300 data-[tone=star]:border data-[tone=star]:border-amber-400/75 data-[tone=pack]:bg-slate-950/75 data-[tone=pack]:text-slate-100 data-[tone=pack]:border data-[tone=pack]:border-slate-700/70"
           />
         ))}
+
+      {!loading && hold && !paused && finishPlace === null && (
+        <div role="status" className="absolute inset-x-0 top-[32%] z-30 flex justify-center px-4 pointer-events-none">
+          <div className="bg-slate-950 border-2 border-yellow-400 rounded-xl px-10 py-6 text-center max-w-2xl shadow-2xl">
+            <div className="font-display font-extrabold text-white text-5xl leading-tight">
+              {hold === 'pedal' ? 'Start pedalling' : bleTrainer.link === 'reconnecting' ? 'Trainer lost, reconnecting' : 'No trainer connected'}
+            </div>
+            <p className="mt-2 text-xl text-slate-200">
+              {hold === 'pedal'
+                ? 'You roll out when your power comes in.'
+                : 'Your ride waits here and goes on where you left it. Keep pedalling so the trainer stays awake.'}
+            </p>
+            {hold === 'lost' && (
+              <button type="button" onClick={onOpenTrainer} className="mt-4 pointer-events-auto rounded-lg bg-yellow-400 text-slate-950 font-bold text-lg px-6 py-3">
+                Trainer settings
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Loading Overlay */}
       {loading && (

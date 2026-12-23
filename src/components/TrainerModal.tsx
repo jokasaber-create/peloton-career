@@ -25,8 +25,8 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    bleTrainer.setListener(() => setTick((t) => t + 1));
-    return () => bleTrainer.setListener(() => {});
+    const stop = bleTrainer.subscribe(() => setTick((t) => t + 1));
+    return () => void stop();
   }, [open]);
 
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -95,8 +95,14 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
           {error && <p role="alert" className="border-l-4 border-bad pl-4">The connection did not work: {error} Wake the trainer by pedalling, then try again.</p>}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <Panel title="Smart trainer" aside={connected ? 'Connected' : 'Not connected'}>
+            <Panel title="Smart trainer" aside={bleTrainer.link === 'reconnecting' ? 'Reconnecting' : connected ? 'Connected' : 'Not connected'}>
               <p className="text-mid mb-3 truncate">{connected ?? 'Pedal for a moment so it wakes up.'}</p>
+              {connected && (
+                <p className="mb-3">
+                  <span className="font-display text-head font-extrabold tabular-nums">{bleTrainer.powerW} W</span>
+                  <span className="text-mid"> {bleTrainer.cadenceRpm > 0 && `at ${bleTrainer.cadenceRpm} rpm. `}{bleTrainer.hasControlPoint ? 'It follows the hills.' : 'It only sends power, so set the resistance yourself.'}</span>
+                </p>
+              )}
               <button type="button" onClick={handlePairTrainer} disabled={busy || !supported} className={cx('btn w-full', connected ? 'btn-secondary' : 'btn-primary')}>
                 {busy ? 'Connecting' : connected ? 'Connect another' : 'Connect trainer'}
               </button>

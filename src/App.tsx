@@ -88,12 +88,7 @@ export function App() {
     });
   }, []);
 
-  // The trainer dialog listens while it is open and lets go when it closes, so take over again then
-  useEffect(() => {
-    setBleName(bleTrainer.connectedTrainerName);
-    if (trainerModalOpen) return;
-    bleTrainer.setListener(() => setBleName(bleTrainer.connectedTrainerName));
-  }, [trainerModalOpen]);
+  useEffect(() => bleTrainer.subscribe(() => setBleName(bleTrainer.connectedTrainerName)), []);
 
   // A new season starts unsigned: no calendar, training or racing until a contract is in place
   const needsContract = !career.contract;
