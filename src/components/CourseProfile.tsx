@@ -76,6 +76,7 @@ export const CourseProfile: React.FC<CourseProfileProps> = ({ stage, course, hei
     return out;
   }, [points]);
 
+  const { crosswind } = course;
   const scale = totalM / 1000 / stage.baseDistanceKm;
   const keyPoints: KeyPoint[] = stage.lines
     .filter((l) => l.type !== 'flamme')
@@ -130,6 +131,12 @@ export const CourseProfile: React.FC<CourseProfileProps> = ({ stage, course, hei
           strokeWidth={2.5}
           strokeLinejoin="round"
         />
+        {crosswind.map((c) => (
+          <g key={c.startM} fill="#2f86b8">
+            <rect x={toX(c.startM)} width={toX(c.endM) - toX(c.startM)} y={baseY - (detailed ? 44 : 26)} height={detailed ? 44 : 26} opacity={0.3} />
+            <rect x={toX(c.startM)} width={toX(c.endM) - toX(c.startM)} y={baseY - (detailed ? 47 : 29)} height={4} />
+          </g>
+        ))}
         {cobbles.map((c) => (
           <line
             key={c.from}
@@ -179,6 +186,12 @@ export const CourseProfile: React.FC<CourseProfileProps> = ({ stage, course, hei
               {s.label}
             </span>
           ))}
+          {crosswind.length > 0 && (
+            <span className="inline-flex items-center gap-2">
+              <span className="w-4 h-4 rounded-sm bg-[#2f86b8]/60" />
+              Crosswind
+            </span>
+          )}
           {cobbles.length > 0 && (
             <span className="inline-flex items-center gap-2">
               <svg width={26} height={6} aria-hidden>

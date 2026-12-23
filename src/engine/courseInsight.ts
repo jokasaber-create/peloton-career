@@ -1,5 +1,5 @@
 import { AbilityKey, CareerState, EquippedLoadout, StageDefinition, SurfaceType } from '../types/game';
-import { getDistanceScaleFactor } from '../data/stages';
+import { getDistanceScaleFactor, getStageHazards } from '../data/stages';
 import { CourseSpline } from './CourseSpline';
 import { airDensityAtAltitude, DRIVETRAIN_EFFICIENCY, GRAVITY } from './physics';
 import { AbilityMultipliers, applyEffectivePower, computeAbilityMultipliers, computeEquipmentStats } from './physiology';
@@ -21,7 +21,7 @@ export interface Course {
   avgGradePct: number;
   climbs: Climb[];
   cobbles: CourseStretch[];
-  /** Stretches where the wind blows hard enough from the side to split the bunch. */
+  /** Exposed sectors where the side wind splits the bunch. The race uses the same ones. */
   crosswind: CourseStretch[];
 }
 
@@ -32,8 +32,6 @@ export interface CourseStretch {
 
 const POINTS = 120;
 const STRETCH_STEP_M = 25;
-/** Side wind, in m/s, from which the bunch starts to split into echelons. */
-const SPLITTING_SIDE_WIND_MS = 4;
 /** Sheltered or smooth gaps shorter than this do not end a stretch. */
 const STRETCH_BRIDGE_M = 60;
 
@@ -53,7 +51,7 @@ export function getCourse(stage: StageDefinition, scaleFactor: number): Course {
   const totalM = spline.totalLengthM;
   const runInM = Math.min(1000, totalM);
   const rise = spline.sampleAtDistance(totalM).position.y - spline.sampleAtDistance(totalM - runInM).position.y;
-  const windRad = (stage.windDirectionDeg * Math.PI) / 180;
+  const kmToM = totalM / stage.baseDistanceKm;
   const overall = spline.sampleAtDistance(totalM).position.y - spline.sampleAtDistance(0).position.y;
   return {
     points: spline.sampleElevationProfile(POINTS),
@@ -62,27 +60,19 @@ export function getCourse(stage: StageDefinition, scaleFactor: number): Course {
     avgGradePct: (overall / totalM) * 100,
     climbs: findClimbs(spline),
     cobbles: findStretches(totalM, (d) => spline.sampleAtDistance(d).surface === 'cobbles'),
-    crosswind:
-      stage.windSpeedMs <= SPLITTING_SIDE_WIND_MS
-        ? []
-        : findStretches(
-            totalM,
-            (d) => stage.windSpeedMs * Math.abs(Math.sin(spline.sampleAtDistance(d).headingRad - windRad)) > SPLITTING_SIDE_WIND_MS
-          ),
+    crosswind: getStageHazards(stage).crosswind.map((c) => ({ startM: c.fromKm * kmToM, endM: Math.min(totalM, c.toKm * kmToM) })),
   };
 }
 
 export type RaceKind = 'tt' | 'bunch_sprint' | 'summit' | 'hills' | 'crosswind' | 'pave' | 'flat';
 
-/** So much of the course in splitting wind makes it a race about the wind. */
-const CROSSWIND_SHARE = 0.3;
 /** One or two sectors are a feature of a race, this many are what it is about. */
 const PAVE_SECTORS = 3;
 
 export function getRaceKind(stage: StageDefinition, course: Pick<Course, 'totalM' | 'finalKmGradePct' | 'cobbles' | 'crosswind'>): RaceKind {
   if (stage.format === 'tt') return 'tt';
   if (stage.biome === 'alpine') return 'summit';
-  if (course.crosswind.reduce((m, s) => m + s.endM - s.startM, 0) >= course.totalM * CROSSWIND_SHARE) return 'crosswind';
+  if (course.crosswind.length > 0) return 'crosswind';
   if (course.cobbles.length >= PAVE_SECTORS) return 'pave';
   if (stage.biome === 'hills') return 'hills';
   return isBunchSprintStage(stage, course.finalKmGradePct) ? 'bunch_sprint' : 'flat';
@@ -350,13 +340,12 @@ export function racePlan(stage: StageDefinition, course: Course, rider: PlanRide
     }
     case 'crosswind': {
       const [first] = course.crosswind;
-      const last = course.crosswind[course.crosswind.length - 1];
       return [
         {
           when: first.startM < 300 ? 'From the start' : `Before ${km(first.startM)}`,
           what: 'Move into the first 15 riders. Further back there is no shelter from the wind.',
         },
-        { when: last.endM > course.totalM - 200 ? 'In the wind, all the way' : `In the wind, to ${km(last.endM)}`, what: 'Stay tight on a wheel. If a gap opens in front of you, close it at once.' },
+        { when: course.crosswind.length > 1 ? `In the ${course.crosswind.length} crosswind sectors` : 'In the crosswind sector', what: 'Stay tight on a wheel. If a gap opens in front of you, close it at once.' },
         { when: sprint.when, what: 'The riders left in front sprint for it. Go, and keep pushing to the line.' },
       ];
     }
