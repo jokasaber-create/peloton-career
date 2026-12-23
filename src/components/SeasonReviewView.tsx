@@ -1,0 +1,129 @@
+import React from 'react';
+import { CareerState } from '../types/game';
+import { getTeamById } from '../data/teamsAndRiders';
+import { buildSeasonReview, goalReputation } from '../engine/careerDepth';
+import { getNextTierProgress } from '../engine/career';
+import { sortStandings } from '../engine/seasonGoals';
+import { formatOrdinal, formatTierLabel } from '../utils/format';
+import { goalRewardText } from './GoalList';
+import { SeasonRoad } from './SeasonRoad';
+import { cx, DoneMark, formatEuro, Page, Panel, TeamBadge } from './ui';
+
+/** Podium steps for the final top three. */
+const STEPS = [
+  { place: 2, height: 'h-24', order: 'order-1' },
+  { place: 1, height: 'h-36', order: 'order-2' },
+  { place: 3, height: 'h-16', order: 'order-3' },
+];
+
+export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason: () => void }> = ({ career, onStartNextSeason }) => {
+  const review = buildSeasonReview(career);
+  const { entry } = review;
+  const standings = sortStandings(career);
+  const team = getTeamById(career.teamId);
+  const progress = getNextTierProgress({ reputation: entry.reputation, seasonTier: career.seasonTier });
+  const outlook = goalReputation({ seasonNumber: career.seasonNumber + 1, seasonHistory: [entry] });
+  const nextLabel = formatTierLabel(review.nextTier);
+
+  const headline =
+    entry.rank === 1
+      ? 'You won the season'
+      : entry.rank !== null
+      ? `${formatOrdinal(entry.rank)} in the season standings`
+      : 'Season finished, points still to come';
+
+  return (
+    <Page>
+      <section className="paper on-paper px-6 sm:px-9 pt-7 grid grid-cols-1 lg:grid-cols-[1.15fr_1fr] gap-x-10 gap-y-8">
+        <div className="pb-7 flex flex-col">
+          <div className="flex items-center gap-3">
+            <TeamBadge team={team} />
+            <span className="font-semibold text-print-mid">{entry.year}, {formatTierLabel(entry.tier)}</span>
+          </div>
+          <h1 className="font-display text-[clamp(3rem,6.5vw,5.5rem)] leading-[0.94] font-extrabold mt-3">{headline}</h1>
+          <p className="text-lead mt-3">
+            {entry.races} races, {entry.wins} {entry.wins === 1 ? 'win' : 'wins'}, {entry.podiums} on the podium, {entry.top10s} in the top 10.
+            Your reputation grew by {entry.reputationGained}.
+          </p>
+          <button type="button" className="btn btn-primary !px-8 border-2 border-print mt-6 self-start" onClick={onStartNextSeason}>
+            Go to the {entry.year + 1} contract offers
+          </button>
+        </div>
+        {standings.length >= 3 && (
+          <ol className="flex items-end gap-2" aria-label="Final top three">
+            {STEPS.map(({ place, height, order }) => {
+              const s = standings[place - 1];
+              return (
+                <li key={place} className={cx('flex-1 text-center min-w-0', order)}>
+                  <div className="font-display text-lead font-bold leading-tight px-1">{s.isPlayer ? 'You' : s.name}</div>
+                  <div className="text-print-mid mb-2">{s.points} points</div>
+                  <div className={cx('flex items-start justify-center pt-1 font-display text-head font-extrabold', height, s.isPlayer ? 'bg-maillot' : 'bg-print text-paper')}>
+                    {place}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
+
+      <SeasonRoad career={career} />
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+        <Panel title="Team goals" aside={entry.goalsTotal > 0 ? `${entry.goalsMet} of ${entry.goalsTotal} met` : undefined}>
+          {review.goals.length === 0 ? (
+            <p className="text-mid">No goals were set for this season. Next season has them from the start.</p>
+          ) : (
+            <ul className="space-y-4">
+              {review.goals.map(({ goal, met }) => (
+                <li key={goal.id} className="flex gap-3">
+                  <DoneMark done={met} />
+                  <div>
+                    <div className="font-semibold">{goal.title}</div>
+                    <p className="text-meta text-mid">{met ? goalRewardText(goal) : 'Not met'}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {review.rewardCash > 0 && (
+            <p className="mt-4 pt-4 border-t-2 border-raised">
+              Goal bonus: <b>{formatEuro(review.rewardCash)}, {review.rewardSp} skill points, {review.rewardRep} reputation</b>. Paid when you move on.
+            </p>
+          )}
+        </Panel>
+
+        <Panel title="What opens up">
+          <div className="font-display text-lead font-bold">
+            {review.promoted ? `${nextLabel} contracts are open` : `You stay at ${nextLabel} level`}
+          </div>
+          <p className="text-mid">
+            {review.promoted
+              ? review.nextTier === 'worldtour'
+                ? 'The biggest races are on the calendar, the Tour de France among them.'
+                : 'Faster racing, better pay and stronger opponents.'
+              : progress.nextTier
+              ? `You need ${Math.max(0, progress.nextReq - entry.reputation)} more reputation to reach ${formatTierLabel(progress.nextTier)}.`
+              : 'You are already at the top level.'}
+          </p>
+          {outlook.text && <p className="mt-3">{outlook.text.replace('last season', 'this season')}</p>}
+          {review.trustDelta !== 0 && (
+            <p className="mt-3 text-mid">The manager’s trust {review.trustDelta > 0 ? 'goes up' : 'goes down'} by {Math.abs(review.trustDelta)}.</p>
+          )}
+        </Panel>
+
+        <Panel title="Final standings" className="md:col-span-2 xl:col-span-1">
+          <ol>
+            {standings.map((s, idx) => ({ s, idx })).filter(({ s, idx }) => idx < 8 || s.isPlayer).map(({ s, idx }) => (
+              <li key={s.riderId} className={cx('flex items-baseline gap-3 py-1.5 px-2 -mx-2 rounded', s.isPlayer && 'bg-maillot text-print font-semibold')}>
+                <span className="w-7 text-right font-display text-lead font-bold">{idx + 1}</span>
+                <span className="flex-1 min-w-0 truncate">{s.name}</span>
+                <span>{s.points}</span>
+              </li>
+            ))}
+          </ol>
+        </Panel>
+      </div>
+    </Page>
+  );
+};

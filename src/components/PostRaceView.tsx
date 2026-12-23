@@ -1,29 +1,11 @@
-import React from 'react';
-import {
-  Activity,
-  Award,
-  BatteryCharging,
-  CheckCircle2,
-  ChevronRight,
-  Flag,
-  Flame,
-  Gauge,
-  Shield,
-  Trophy,
-  Wind,
-  Wrench,
-  XCircle,
-  Zap,
-} from 'lucide-react';
-import {
-  CareerState,
-  CoachObjective,
-  RaceResultEntry,
-  RaceResultRecord,
-  StageDefinition,
-} from '../types/game';
+import React, { useMemo } from 'react';
+import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, StageDefinition } from '../types/game';
 import { rankTourGc } from '../engine/career';
-import { formatGap, formatTime } from '../utils/format';
+import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
+import { buildRaceStory } from '../engine/raceStory';
+import { formatGap, formatOrdinal, formatTime } from '../utils/format';
+import { GoalList } from './GoalList';
+import { cx, DoneMark, formatEuro, Page, Panel } from './ui';
 
 interface PostRaceViewProps {
   stage: StageDefinition;
@@ -31,320 +13,217 @@ interface PostRaceViewProps {
   results: RaceResultEntry[];
   objectives: CoachObjective[];
   record: RaceResultRecord;
-  onContinue: () => void;
-  onNextTourStage?: () => void;
-  onOpenGarage?: () => void;
-  nextActionLabel?: string;
-  onNextAction?: () => void;
+  nextLabel: string;
+  onNext: () => void;
 }
 
-export const PostRaceView: React.FC<PostRaceViewProps> = ({
-  stage,
-  career,
-  results,
-  objectives,
-  record,
-  onContinue,
-  onNextTourStage,
-  onOpenGarage,
-  nextActionLabel,
-  onNextAction,
-}) => {
+const JERSEY: Record<NonNullable<RaceResultRecord['jerseyEarned']>, { text: string; color: string }> = {
+  yellow: { text: 'You wear the yellow jersey', color: '#ffd21a' },
+  green: { text: 'You wear the green jersey', color: '#3fae63' },
+  polka: { text: 'You wear the polka-dot jersey', color: '#d94545' },
+};
+
+const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+
+export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, nextLabel, onNext }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
+  const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration), [stage, results, record, career.calibration]);
 
   // Whole-second times and gaps that add up in the table
   const winnerSec = Math.round(results[0].timeSec);
-  const gapTo = (r: RaceResultEntry) => formatGap(Math.round(r.timeSec) - winnerSec);
+  const gapTo = (r: RaceResultEntry) => (r === results[0] ? '' : formatGap(Math.round(r.timeSec) - winnerSec));
 
-  const tourStandings = career.miniTour?.stageIds.includes(stage.id) ? rankTourGc(career.miniTour) : [];
-  const gcRows = tourStandings.map((s, idx) => ({ s, idx })).filter(({ s, idx }) => idx < 8 || s.isPlayer);
+  const gc = career.miniTour?.stageIds.includes(stage.id) ? rankTourGc(career.miniTour) : [];
+  const gcRows = gc.map((s, idx) => ({ s, idx })).filter(({ s, idx }) => idx < 8 || s.isPlayer);
+  const unlocked = ACHIEVEMENTS.filter((a) => record.newAchievements?.includes(a.id) && !(a.id === 'leader' && record.promotedToLeader));
+  const bests = record.newBests ?? [];
+  const meeting = record.rivalMeeting;
+  const highlights = bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.jerseyEarned);
+
+  const facts: [string, string][] = [
+    ['Time', formatTime(player.timeSec)],
+    ['Average power', `${player.avgWatts} W`],
+    ['Per kilo', `${(player.avgWatts / Math.max(1, career.calibration.weightKg)).toFixed(2)} W/kg`],
+    ['Highest power', `${record.maxWatts} W`],
+    ...(record.avgSpeedKmh !== undefined ? ([['Average speed', `${record.avgSpeedKmh.toFixed(1)} km/h`]] as [string, string][]) : []),
+    ...(record.workKj !== undefined ? ([['Work', `${record.workKj} kJ`]] as [string, string][]) : []),
+    ...(record.avgDraftPct !== undefined && stage.format !== 'tt' ? ([['Shelter from others', `${record.avgDraftPct}%`]] as [string, string][]) : []),
+  ];
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      {/* Podium Banner */}
-      <div className="rounded-2xl border border-yellow-400/35 bg-gradient-to-br from-[#141e30] via-[#0e1522] to-[#0a0f18] p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-yellow-400">
-            <Flag className="w-4 h-4" /> Stage Classification · {stage.name}
-          </div>
-          <h1 className="font-display text-5xl sm:text-6xl font-extrabold text-white tracking-wide">
-            {player.position === 1 ? 'VICTORY!' : `FINISHED P${player.position}`}
-          </h1>
-          <div className="text-sm text-slate-300 tabular-nums">
-            Time <span className="font-mono text-white font-semibold">{formatTime(player.timeSec)}</span> · Gap{' '}
-            <span className="font-mono text-yellow-400 font-semibold">{gapTo(player)}</span> · Avg{' '}
-            <span className="font-mono text-emerald-400 font-semibold">
-              {(player.avgWatts / Math.max(1, career.calibration.weightKg)).toFixed(2)} W/kg
-            </span>
-          </div>
+    <Page>
+      <section className="paper on-paper px-6 sm:px-9 py-7 grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-x-10 gap-y-6 items-end">
+        <div>
+          <p className="font-semibold text-print-mid">{stage.name}</p>
+          <h1 className="font-display text-[clamp(3.5rem,8vw,6.5rem)] leading-[0.92] font-extrabold mt-1">{story.headline}</h1>
+          <p className="text-lead mt-3 max-w-[60ch]">{story.summary}</p>
         </div>
+        <button type="button" onClick={onNext} className="btn btn-primary w-full !min-h-18 border-2 border-print">
+          {nextLabel}
+        </button>
+      </section>
 
-        <div className="grid grid-cols-3 gap-3 shrink-0 tabular-nums text-center">
-          <div className="px-4 py-3 rounded-xl bg-slate-950/90 border border-sky-500/30">
-            <div className="text-[10px] uppercase text-slate-400">Skill Pts</div>
-            <div className="font-mono text-2xl font-bold text-sky-400">+{record.earnedSp}</div>
-          </div>
-          <div className="px-4 py-3 rounded-xl bg-slate-950/90 border border-emerald-500/30">
-            <div className="text-[10px] uppercase text-slate-400">Prize + Fee</div>
-            <div className="font-mono text-2xl font-bold text-emerald-400">+€{record.earnedCash}</div>
-          </div>
-          <div className="px-4 py-3 rounded-xl bg-slate-950/90 border border-yellow-500/30">
-            <div className="text-[10px] uppercase text-slate-400">Reputation</div>
-            <div className="font-mono text-2xl font-bold text-yellow-400">+{record.earnedRep}</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Ride Telemetry Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 tabular-nums">
-        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3 flex flex-col gap-0.5">
-          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
-            <Gauge className="w-3.5 h-3.5 text-yellow-400" /> Avg Speed
-          </div>
-          <div className="font-mono text-xl font-bold text-white">
-            {record.avgSpeedKmh !== undefined ? record.avgSpeedKmh.toFixed(1) : '--'}{' '}
-            {record.avgSpeedKmh !== undefined && (
-              <span className="text-xs text-slate-400">km/h</span>
-            )}
-          </div>
-        </div>
-        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3 flex flex-col gap-0.5">
-          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
-            <Activity className="w-3.5 h-3.5 text-emerald-400" /> Avg Power
-          </div>
-          <div className="font-mono text-xl font-bold text-emerald-400">
-            {player.avgWatts} <span className="text-xs text-slate-400">W</span>
-          </div>
-        </div>
-        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3 flex flex-col gap-0.5">
-          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
-            <Zap className="w-3.5 h-3.5 text-amber-400" /> Max Sprint
-          </div>
-          <div className="font-mono text-xl font-bold text-amber-300">
-            {record.maxWatts} <span className="text-xs text-slate-400">W</span>
-          </div>
-        </div>
-        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3 flex flex-col gap-0.5">
-          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
-            <Flame className="w-3.5 h-3.5 text-rose-400" /> Total Work
-          </div>
-          <div className="font-mono text-xl font-bold text-white">
-            {record.workKj !== undefined ? record.workKj : '--'}{' '}
-            {record.workKj !== undefined && <span className="text-xs text-slate-400">kJ</span>}
-          </div>
-        </div>
-        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3 flex flex-col gap-0.5 col-span-2 sm:col-span-1">
-          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
-            <Wind className="w-3.5 h-3.5 text-sky-400" /> Avg Draft
-          </div>
-          <div className="font-mono text-xl font-bold text-sky-400">
-            {record.avgDraftPct !== undefined ? `${record.avgDraftPct}%` : '--'}
-          </div>
-        </div>
-      </div>
-
-      {/* Progression Breakdown Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
-        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3.5 flex flex-col gap-1">
-          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
-            <Shield className="w-3.5 h-3.5 text-sky-400" /> Manager Trust
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span
-              className={`font-mono text-xl font-bold ${
-                (record.trustDelta ?? 0) > 0
-                  ? 'text-emerald-400'
-                  : (record.trustDelta ?? 0) < 0
-                  ? 'text-rose-400'
-                  : 'text-slate-300'
-              }`}
-            >
-              {(record.trustDelta ?? 0) >= 0 ? `+${record.trustDelta ?? 0}` : record.trustDelta}
-            </span>
-            <span className="text-xs font-mono text-slate-400">{career.managerTrust ?? 55}/100</span>
-          </div>
-          {record.promotedToLeader && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-yellow-400 text-slate-950 text-[10px] font-extrabold uppercase tracking-wide w-fit mt-0.5">
-              <Award className="w-3 h-3" /> PROMOTED TO PROTECTED LEADER
-            </span>
+      {highlights && (
+        <section aria-label="Highlights" className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(17rem,1fr))]">
+          {record.jerseyEarned && (
+            <div className="rounded-md px-5 py-4 text-print" style={{ backgroundColor: JERSEY[record.jerseyEarned].color }}>
+              <div className="font-display text-title font-bold">{JERSEY[record.jerseyEarned].text}</div>
+              <div>Tour de France</div>
+            </div>
           )}
-        </div>
-
-        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3.5 flex flex-col gap-1">
-          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
-            <Trophy className="w-3.5 h-3.5 text-yellow-400" /> Season Points
-          </div>
-          <div className="font-mono text-xl font-bold text-yellow-300">
-            +{record.seasonPointsEarned ?? 0} <span className="text-xs text-slate-400">PTS</span>
-          </div>
-          <div className="text-[11px] text-slate-400">Top-15 UCI classification</div>
-        </div>
-
-        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3.5 flex flex-col gap-1">
-          <div className="text-[10px] uppercase text-slate-400">Objective Bonus</div>
-          <div className="font-mono text-sm font-bold text-emerald-300 leading-tight mt-0.5">
-            +{record.objSp ?? 0} SP · +€{record.objCash ?? 0} · +{record.objRep ?? 0} REP
-          </div>
-          <div className="text-[11px] text-slate-400">
-            {record.objectivesCompleted.length} of {objectives.length} completed
-          </div>
-        </div>
-
-        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3.5 flex flex-col gap-1">
-          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
-            <BatteryCharging className="w-3.5 h-3.5 text-amber-400" /> Freshness
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-mono text-xl font-bold text-amber-300">
-              {(record.freshnessDelta ?? 0) >= 0 ? `+${record.freshnessDelta ?? 0}` : record.freshnessDelta}%
-            </span>
-            <span className="text-xs font-mono text-slate-400">Now {career.freshness}%</span>
-          </div>
-          <div className="text-[11px] text-slate-400">
-            Fitness {(record.fitnessDelta ?? 0) >= 0 ? `+${record.fitnessDelta ?? 0}` : record.fitnessDelta} → {career.fitness ?? 62}%
-          </div>
-        </div>
-      </div>
-
-      {/* Coach Objectives Summary */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {objectives.map((obj) => (
-          <div
-            key={obj.id}
-            className={`rounded-xl border p-4 flex items-center justify-between gap-4 ${
-              obj.completed
-                ? 'bg-emerald-500/10 border-emerald-500/40'
-                : 'bg-[#0e1522] border-slate-800'
-            }`}
-          >
-            <div className="flex items-start gap-3">
-              {obj.completed ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-              ) : (
-                <XCircle className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
-              )}
+          {record.promotedToLeader && (
+            <div className="rounded-md px-5 py-4 bg-good text-print">
+              <div className="font-display text-title font-bold">You are now protected leader</div>
+              <div>Teammates ride for you, and your race fee is 15% higher.</div>
+            </div>
+          )}
+          {bests.map((b) => (
+            <div key={b.key} className="rounded-md px-5 py-4 bg-good text-print">
+              <div className="font-display text-title font-bold">Personal best: {b.value} W</div>
               <div>
-                <div className="font-semibold text-white text-sm">{obj.title}</div>
-                <div className="text-xs text-slate-400">{obj.description}</div>
+                {PERSONAL_BEST_META.find((m) => m.key === b.key)!.label}. Before: {b.previous} W.
               </div>
             </div>
-            <div className="text-right font-mono text-xs shrink-0">
-              {obj.completed ? (
-                <span className="text-emerald-300 font-bold">
-                  +{obj.rewardSp} SP · +€{obj.rewardCash} · +{obj.rewardRep} REP
-                </span>
-              ) : (
-                <span className="text-slate-500">Missed</span>
-              )}
+          ))}
+          {unlocked.map((a) => (
+            <div key={a.id} className="rounded-md px-5 py-4 border-2 border-good">
+              <div className="font-display text-title font-bold">{a.title}</div>
+              <div className="text-mid">Milestone. {a.description}</div>
             </div>
+          ))}
+        </section>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+        <Panel title="What decided it">
+          <ul className="space-y-4">
+            {story.points.map((p) => (
+              <li key={p.title}>
+                <div className="font-display text-lead font-bold">{p.title}</div>
+                <p className="text-mid">{p.text}</p>
+              </li>
+            ))}
+            {meeting && (
+              <li>
+                <div className="font-display text-lead font-bold">
+                  {meeting.playerPosition < meeting.rivalPosition ? `You beat ${meeting.name}` : `${meeting.name} finished ahead of you`}
+                </div>
+                <p className="text-mid">
+                  Your rival was {formatOrdinal(meeting.rivalPosition)}.
+                  {career.rival && ` It is ${career.rival.wins}–${career.rival.losses} between you.`}
+                </p>
+              </li>
+            )}
+          </ul>
+        </Panel>
+
+        <Panel title="The coach’s objectives">
+          <ul className="space-y-4">
+            {objectives.map((o) => (
+              <li key={o.id} className="flex gap-3">
+                <DoneMark done={o.completed} />
+                <div>
+                  <div className="font-semibold">{o.title}</div>
+                  <p className="text-meta text-mid">
+                    {o.completed
+                      ? `Done. ${formatEuro(o.rewardCash)}, ${o.rewardSp} skill points, ${o.rewardRep} reputation`
+                      : `Missed. It was worth ${formatEuro(o.rewardCash)}.`}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-5 pt-4 border-t-2 border-raised">
+            <h3 className="font-display text-lead font-bold mb-2">What you earned</h3>
+            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+              {(
+                [
+                  ['Prize money and race fee', formatEuro(record.earnedCash)],
+                  ['Skill points', signed(record.earnedSp)],
+                  ['Reputation', signed(record.earnedRep)],
+                  ['Season points', signed(record.seasonPointsEarned ?? 0)],
+                  ['Manager’s trust', `${signed(record.trustDelta ?? 0)}, now ${career.managerTrust}`],
+                  ['Freshness', `${signed(record.freshnessDelta ?? 0)}, now ${Math.round(career.freshness)}`],
+                  ['Fitness', `${signed(record.fitnessDelta ?? 0)}, now ${Math.round(career.fitness)}`],
+                ] as const
+              ).map(([k, v]) => (
+                <React.Fragment key={k}>
+                  <dt className="text-mid">{k}</dt>
+                  <dd className="font-semibold text-right">{v}</dd>
+                </React.Fragment>
+              ))}
+            </dl>
           </div>
-        ))}
+        </Panel>
+
+        <Panel title="Your season goals" className="md:col-span-2 xl:col-span-1">
+          {career.seasonGoals.length > 0 ? (
+            <GoalList career={career} eventId={stage.id} />
+          ) : (
+            <p className="text-mid">No goals were set for this season.</p>
+          )}
+        </Panel>
       </div>
 
-      {/* Full Results Table + Optional Tour GC */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 rounded-2xl bg-[#0e1522] border border-slate-800 overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-800 flex items-center gap-2">
-            <Trophy className="w-4 h-4 text-yellow-400" />
-            <h2 className="font-display text-xl font-bold text-white">OFFICIAL STAGE RESULTS</h2>
-          </div>
-          <div className="max-h-[420px] overflow-y-auto">
-            <table className="w-full text-left text-xs tabular-nums">
-              <thead className="sticky top-0 bg-slate-950 text-slate-400 uppercase text-[10px]">
+      <Panel title="Your ride">
+        <dl className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-x-6 gap-y-3">
+          {facts.map(([k, v]) => (
+            <div key={k}>
+              <dt className="text-meta text-mid">{k}</dt>
+              <dd className="font-display text-title font-bold">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </Panel>
+
+      <div className={cx('grid grid-cols-1 gap-5 items-start', gcRows.length > 0 && 'lg:grid-cols-2')}>
+        {gcRows.length > 0 && (
+          <Panel title="Overall standings" aside="Total time over the stages so far">
+            <table className="w-full">
+              <tbody>
+                {gcRows.map(({ s, idx }) => (
+                  <tr key={s.riderId} className={s.isPlayer ? 'bg-maillot text-print font-semibold' : 'border-b border-raised'}>
+                    <td className="py-1.5 px-2 w-10 font-display text-lead font-bold">{idx + 1}</td>
+                    <td className="py-1.5 px-2">{s.name}</td>
+                    <td className="py-1.5 px-2 text-right">
+                      {idx === 0 ? formatTime(s.gcTimeSec) : formatGap(Math.round(s.gcTimeSec) - Math.round(gc[0].gcTimeSec))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Panel>
+        )}
+        <Panel title="Stage classification" aside={`${results.length} riders. S.T. means same time.`}>
+          <div className="max-h-[34rem] overflow-y-auto" tabIndex={0} role="region" aria-label="Stage classification">
+            <table className="w-full text-left">
+              <thead className="sticky top-0 bg-panel text-meta text-mid">
                 <tr>
-                  <th className="py-2.5 px-4">Pos</th>
-                  <th className="py-2.5 px-3">Rider</th>
-                  <th className="py-2.5 px-3">Team</th>
-                  <th className="py-2.5 px-3 text-right">Time</th>
-                  <th className="py-2.5 px-4 text-right">Gap</th>
+                  <th className="py-2 px-2 font-semibold w-12">Pos.</th>
+                  <th className="py-2 px-2 font-semibold">Rider</th>
+                  <th className="py-2 px-2 font-semibold">Team</th>
+                  <th className="py-2 px-2 font-semibold text-right">Time</th>
+                  <th className="py-2 px-2 font-semibold text-right">Gap</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody>
                 {results.map((r) => (
-                  <tr
-                    key={r.riderId}
-                    className={
-                      r.isPlayer
-                        ? 'bg-yellow-400/15 font-semibold text-white'
-                        : r.isTeammate
-                        ? 'bg-sky-500/5 text-slate-200'
-                        : 'text-slate-300'
-                    }
-                  >
-                    <td className="py-2 px-4 font-mono font-bold">P{r.position}</td>
-                    <td className="py-2 px-3">{r.name} {r.isPlayer && <span className="text-[10px] text-yellow-400 ml-1">(YOU)</span>}</td>
-                    <td className="py-2 px-3 font-mono text-slate-400">{r.teamCode}</td>
-                    <td className="py-2 px-3 text-right font-mono">{formatTime(r.timeSec)}</td>
-                    <td className="py-2 px-4 text-right font-mono text-slate-400">{gapTo(r)}</td>
+                  <tr key={r.riderId} className={cx(r.isPlayer ? 'bg-maillot text-print font-semibold' : 'border-b border-raised')}>
+                    <td className="py-1.5 px-2 font-display text-lead font-bold">{r.position}</td>
+                    <td className="py-1.5 px-2">
+                      {r.name}
+                      {r.isTeammate && <span className="text-meta text-mid"> teammate</span>}
+                    </td>
+                    <td className="py-1.5 px-2">{r.teamCode}</td>
+                    <td className="py-1.5 px-2 text-right">{formatTime(r.timeSec)}</td>
+                    <td className="py-1.5 px-2 text-right">{gapTo(r)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
-
-        <div className="space-y-4">
-          {tourStandings.length > 0 && (
-            <div className="rounded-2xl bg-[#0e1522] border border-yellow-400/35 overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-800 flex items-center gap-2">
-                <Award className="w-4 h-4 text-yellow-400" />
-                <h2 className="font-display text-xl font-bold text-yellow-400">GC STANDINGS</h2>
-              </div>
-              <div className="divide-y divide-slate-800/60 text-xs tabular-nums">
-                {gcRows.map(({ s, idx }) => (
-                  <div
-                    key={s.riderId}
-                    className={`px-4 py-2 flex items-center justify-between gap-3 ${
-                      idx > 8 ? 'border-t-2 border-slate-700' : ''
-                    } ${s.isPlayer ? 'bg-yellow-400/15 text-white font-semibold' : 'text-slate-300'}`}
-                  >
-                    <span>
-                      <span className="font-mono text-slate-500 mr-2">{idx + 1}.</span>
-                      {s.name}
-                      {s.isPlayer && <span className="text-[10px] text-yellow-400 ml-1">(YOU)</span>}
-                    </span>
-                    <span className="font-mono">
-                      {idx === 0 ? formatTime(s.gcTimeSec) : formatGap(Math.round(s.gcTimeSec) - Math.round(tourStandings[0].gcTimeSec))}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-2.5">
-            {onNextAction && nextActionLabel ? (
-              <button
-                onClick={onNextAction}
-                className="w-full py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-display text-2xl font-extrabold tracking-wide flex items-center justify-center gap-2 shadow-lg"
-              >
-                {nextActionLabel} <ChevronRight className="w-5 h-5" />
-              </button>
-            ) : career.miniTour?.active && onNextTourStage ? (
-              <button
-                onClick={onNextTourStage}
-                className="w-full py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-display text-2xl font-extrabold tracking-wide flex items-center justify-center gap-2 shadow-lg"
-              >
-                NEXT TOUR STAGE <ChevronRight className="w-5 h-5" />
-              </button>
-            ) : null}
-            {onOpenGarage && (career.skillPoints >= 10 || career.cash >= 1000) && (
-              <button
-                onClick={onOpenGarage}
-                className="w-full py-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 font-semibold text-sm border border-sky-400/40 flex items-center justify-center gap-2"
-              >
-                <Wrench className="w-4 h-4" /> Open 3D Garage / Skills
-              </button>
-            )}
-            <button
-              onClick={onContinue}
-              className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm border border-slate-700"
-            >
-              Return to Season Calendar
-            </button>
-          </div>
-        </div>
+        </Panel>
       </div>
-    </div>
+    </Page>
   );
 };

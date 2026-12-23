@@ -1,0 +1,105 @@
+import { CareerState, RiderRole, SeasonGoal, SeasonGoalKind, Team, TeamTier } from '../types/game';
+
+const TIER_REWARD: Record<TeamTier, number> = { continental: 1, proteam: 1.6, worldtour: 2.4 };
+
+/** Place in the season standings, or null before the first points. */
+export function getSeasonRank(career: Pick<CareerState, 'seasonStandings'>): number | null {
+  const sorted = sortStandings(career);
+  const idx = sorted.findIndex((s) => s.isPlayer);
+  return idx >= 0 ? idx + 1 : null;
+}
+
+export function sortStandings(career: Pick<CareerState, 'seasonStandings'>) {
+  return Object.values(career.seasonStandings ?? {}).sort(
+    (a, b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name)
+  );
+}
+
+/** What the team manager asks for this season, from the level of racing and the job the rider was given. */
+export function generateSeasonGoals(
+  career: Pick<CareerState, 'seasonNumber' | 'fitness'>,
+  team: Pick<Team, 'tier' | 'shortName'>,
+  role: RiderRole
+): SeasonGoal[] {
+  const { tier } = team;
+  const mult = TIER_REWARD[tier];
+  const make = (kind: SeasonGoalKind, target: number, title: string, description: string, weight: number): SeasonGoal => ({
+    id: `goal-s${career.seasonNumber}-${kind}`,
+    kind,
+    target,
+    title,
+    description,
+    rewardSp: Math.round(10 * weight * mult),
+    rewardCash: Math.round((500 * weight * mult) / 50) * 50,
+    rewardRep: Math.round(14 * weight * mult),
+  });
+  const top10s = (n: number) =>
+    make('top10s', n, n === 1 ? 'Finish in the top 10' : `${n} top-10 finishes`, 'Any race on the calendar counts.', 1);
+  const teamPodiums = () =>
+    make('team_podiums', 2, `Help ${team.shortName} to 2 podiums`, 'A top-3 finish by you or a teammate counts.', 1);
+  const rank = (n: number) =>
+    make('season_rank', n, `Top ${n} in the season standings`, 'Decided after the last race.', 1.3);
+
+  if (role === 'leader') {
+    return tier === 'worldtour'
+      ? [top10s(2), make('podiums', 1, 'Finish on the podium', 'One top-3 finish this season.', 1.5), rank(10)]
+      : [top10s(3), make('wins', 1, 'Win a race', 'You lead the team, so the team rides for you.', 1.5), rank(tier === 'proteam' ? 6 : 5)];
+  }
+  if (tier === 'worldtour') return [top10s(1), teamPodiums(), rank(20)];
+  if (tier === 'proteam') return [top10s(2), teamPodiums(), rank(15)];
+
+  const fitnessTarget = Math.round(career.fitness) + 8;
+  if (career.seasonNumber === 1 && fitnessTarget <= 90) {
+    return [
+      top10s(2),
+      make('coach_orders', 3, 'Follow orders in 3 races', 'Complete at least one of the coach’s objectives in each.', 1),
+      make('fitness', fitnessTarget, `Reach fitness ${fitnessTarget}`, 'Races and training days build it. You need to hold it after the last race.', 0.8),
+    ];
+  }
+  return [top10s(3), teamPodiums(), rank(10)];
+}
+
+type GoalState = Pick<CareerState, 'calendarResults' | 'seasonStandings' | 'fitness'>;
+
+/** Current value of what the goal counts. For the season rank it is the place itself, 0 while unranked. */
+export function goalValue(goal: SeasonGoal, career: GoalState): number {
+  const results = Object.values(career.calendarResults);
+  switch (goal.kind) {
+    case 'top10s':
+      return results.filter((r) => r.position <= 10).length;
+    case 'podiums':
+      return results.filter((r) => r.position <= 3).length;
+    case 'wins':
+      return results.filter((r) => r.position === 1).length;
+    case 'team_podiums':
+      return results.filter((r) => Math.min(r.position, r.teamBest ?? r.position) <= 3).length;
+    case 'coach_orders':
+      return results.filter((r) => (r.objectivesCompleted?.length ?? 0) > 0).length;
+    case 'fitness':
+      return Math.round(career.fitness);
+    case 'season_rank':
+      return getSeasonRank(career) ?? 0;
+  }
+}
+
+export function isGoalMet(goal: SeasonGoal, career: GoalState): boolean {
+  const value = goalValue(goal, career);
+  return goal.kind === 'season_rank' ? value > 0 && value <= goal.target : value >= goal.target;
+}
+
+/** A count that has been reached can not be lost again; a rank or fitness level can. */
+export function isGoalSecure(goal: SeasonGoal, career: GoalState): boolean {
+  return goal.kind !== 'season_rank' && goal.kind !== 'fitness' && isGoalMet(goal, career);
+}
+
+export function goalProgressPct(goal: SeasonGoal, career: GoalState): number {
+  const value = goalValue(goal, career);
+  if (goal.kind === 'season_rank') return value === 0 ? 0 : Math.min(100, Math.round((goal.target / value) * 100));
+  return Math.min(100, Math.round((value / goal.target) * 100));
+}
+
+export function goalStatusText(goal: SeasonGoal, career: GoalState): string {
+  const value = goalValue(goal, career);
+  if (goal.kind === 'season_rank') return value === 0 ? 'No points yet' : `Now ${value}`;
+  return `${value} of ${goal.target}`;
+}

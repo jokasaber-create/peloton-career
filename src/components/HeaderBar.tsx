@@ -1,30 +1,27 @@
-import React from 'react';
-import {
-  Bike,
-  Bluetooth,
-  Calendar,
-  Download,
-  Gauge,
-  Handshake,
-  Save,
-  Sliders,
-  Trophy,
-  Upload,
-  Wrench,
-} from 'lucide-react';
-import { CareerState, ScreenView } from '../types/game';
+import React, { useEffect, useRef, useState } from 'react';
+import { Bluetooth, Download, Menu, Upload } from 'lucide-react';
+import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
-import { formatTierLabel } from '../utils/format';
+import type { AppView } from '../App';
+import { cx, formatEuro, TeamBadge } from './ui';
 
 interface HeaderBarProps {
   career: CareerState;
-  activeView: ScreenView;
+  activeView: AppView;
   bleConnectedName: string | null;
-  onNavigate: (view: ScreenView) => void;
+  onNavigate: (view: AppView) => void;
   onOpenTrainer: () => void;
   onExportSave: () => void;
   onImportSave: (file: File) => void;
 }
+
+const NAV: { id: AppView; label: string; also?: AppView[] }[] = [
+  { id: 'hub', label: 'Season', also: ['briefing', 'postrace', 'seasonreview'] },
+  { id: 'rider', label: 'Palmares' },
+  { id: 'garage', label: 'Bike and skills' },
+  { id: 'contracts', label: 'Team' },
+  { id: 'calibration', label: 'Power' },
+];
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
   career,
@@ -36,157 +33,115 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onImportSave,
 }) => {
   const team = getTeamById(career.teamId);
-  const wkg = (career.calibration.ftp / career.calibration.weightKg).toFixed(2);
-  const fileRef = React.useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Before the first contract there is nowhere else to go
+  const settingUp = !career.calibrated || (!career.contract && career.seasonNumber === 1);
 
-  const navItems: Array<{ id: ScreenView; label: string; icon: React.ReactNode }> = [
-    { id: 'hub', label: 'Calendar', icon: <Calendar className="w-4 h-4" /> },
-    { id: 'contracts', label: 'Contracts', icon: <Handshake className="w-4 h-4" /> },
-    { id: 'garage', label: 'Garage & Skills', icon: <Wrench className="w-4 h-4" /> },
-    { id: 'calibration', label: 'CP Test', icon: <Gauge className="w-4 h-4" /> },
-  ];
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
+  const nav = !settingUp && (
+    <nav aria-label="Main" className="flex gap-1 overflow-x-auto">
+      {NAV.map((item) => {
+        const active = activeView === item.id || item.also?.includes(activeView);
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onNavigate(item.id)}
+            aria-current={active ? 'page' : undefined}
+            className={cx(
+              'min-h-12 px-3.5 font-semibold whitespace-nowrap border-b-4 border-t-4 border-t-transparent',
+              active ? 'border-b-maillot text-hi' : 'border-b-transparent text-mid hover:text-hi hover:border-b-rule'
+            )}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </nav>
+  );
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#0b1019]/95 backdrop-blur-md">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        {/* Brand + Team Badge */}
-        <button
-          onClick={() => onNavigate('hub')}
-          className="flex items-center gap-3 text-left group shrink-0"
-        >
-          <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-yellow-400 to-amber-500 text-slate-950 flex items-center justify-center shadow-lg shadow-yellow-500/20">
-            <Bike className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="font-display text-xl font-extrabold leading-none tracking-wide text-white group-hover:text-yellow-400 transition-colors">
-              PELOTON <span className="text-yellow-400">CAREER</span>
-            </div>
-            <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-400">
-              <span
-                className="w-2 h-2 rounded-full inline-block"
-                style={{ backgroundColor: team.kit.primary }}
-              />
-              <span className="font-medium text-slate-300">{team.shortName}</span>
-              <span>·</span>
-              <span>{formatTierLabel(team.tier)}</span>
-            </div>
-          </div>
-        </button>
+    <header className="sticky top-0 z-30 bg-road border-b-2 border-raised">
+      <div className="max-w-[1480px] mx-auto px-5 sm:px-8 min-h-17 flex items-center justify-between gap-5">
+        <div className="flex items-center gap-3 shrink-0">
+          {settingUp ? (
+            <span className="font-display text-title font-extrabold">Peloton Career</span>
+          ) : (
+            <>
+              <TeamBadge team={team} />
+              <div className="leading-tight">
+                <div className="font-display text-lead font-bold leading-none">{career.riderName}</div>
+                <div className="text-meta text-mid">{career.contract ? team.shortName : 'No contract'}</div>
+              </div>
+            </>
+          )}
+        </div>
 
-        {/* Center Navigation */}
-        <nav className="hidden lg:flex items-center gap-1 bg-slate-900/70 p-1 rounded-xl border border-slate-800 shrink-0">
-          {navItems.map((item) => {
-            const active = activeView === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => onNavigate(item.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs lg:text-sm font-medium whitespace-nowrap transition-all ${
-                  active
-                    ? 'bg-yellow-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
-                }`}
-              >
-                {item.icon}
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
+        <div className="hidden lg:block">{nav}</div>
 
-        {/* Right Stats + Trainer + Save Controls */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden 2xl:flex items-center gap-3 px-3 py-1.5 rounded-lg bg-slate-900/70 border border-slate-800/90 text-xs tabular-nums whitespace-nowrap">
-            <div>
-              <span className="text-slate-500 mr-1">FTP</span>
-              <span className="font-semibold text-white">{career.calibration.ftp} W</span>
-              <span className="text-slate-400 ml-1">({wkg})</span>
+        <div className="flex items-center gap-4 shrink-0">
+          {!settingUp && (
+            <div className="hidden sm:flex lg:hidden xl:flex gap-4 text-meta whitespace-nowrap">
+              <span><b className="text-body">{formatEuro(career.cash)}</b></span>
+              <span><b className="text-body">{career.skillPoints}</b> <span className="text-mid">skill points</span></span>
             </div>
-            <div className="w-px h-4 bg-slate-700" />
-            <div>
-              <span className="text-slate-500 mr-1">6s</span>
-              <span className="font-semibold text-emerald-400">{career.calibration.power6s} W</span>
-            </div>
-            <div className="w-px h-4 bg-slate-700" />
-            <div className="flex items-center gap-1 text-yellow-400 font-semibold">
-              <Trophy className="w-3.5 h-3.5" />
-              {career.reputation}
-            </div>
-            <div className="text-sky-400 font-semibold">{career.skillPoints} SP</div>
-            <div className="text-emerald-400 font-semibold">€{career.cash.toLocaleString()}</div>
-          </div>
-
-          <button
-            onClick={onOpenTrainer}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-              bleConnectedName
-                ? 'bg-sky-500/15 border-sky-400/50 text-sky-300 hover:bg-sky-500/25'
-                : 'bg-slate-900 border-slate-700 text-slate-200 hover:border-yellow-400/50'
-            }`}
-            title="Smart Trainer & Simulator Settings"
-          >
-            {bleConnectedName ? (
-              <>
-                <Bluetooth className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{bleConnectedName}</span>
-              </>
-            ) : (
-              <>
-                <Sliders className="w-3.5 h-3.5 text-yellow-400" />
-                <span className="hidden sm:inline">Trainer / Sim</span>
-              </>
+          )}
+          <button type="button" onClick={onOpenTrainer} className="btn btn-secondary" title="Trainer and heart rate">
+            <Bluetooth className={cx('w-5 h-5', bleConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
+            <span className="max-w-40 truncate">{bleConnectedName ?? 'Trainer'}</span>
+          </button>
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              className="btn btn-secondary !px-3"
+              aria-label="Save file menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              <Menu className="w-5 h-5" aria-hidden />
+            </button>
+            {menuOpen && (
+              <div className="absolute right-0 top-full mt-2 w-80 rounded-md bg-raised border-2 border-rule p-3 space-y-2 z-40">
+                <p className="text-meta text-mid px-1">Your career is saved in this browser after every step. Keep a copy if you change computer.</p>
+                <button type="button" className="btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); onExportSave(); }}>
+                  <Download className="w-5 h-5" aria-hidden /> Save a copy to a file
+                </button>
+                <button type="button" className="btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); fileRef.current?.click(); }}>
+                  <Upload className="w-5 h-5" aria-hidden /> Load a career from a file
+                </button>
+              </div>
             )}
-          </button>
-
-          <button
-            onClick={onExportSave}
-            className="p-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white hover:border-slate-500 transition-colors"
-            title="Export Career Save (JSON)"
-          >
-            <Download className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => fileRef.current?.click()}
-            className="p-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white hover:border-slate-500 transition-colors"
-            title="Import Career Save (JSON)"
-          >
-            <Upload className="w-3.5 h-3.5" />
-          </button>
+          </div>
           <input
             ref={fileRef}
             type="file"
             accept=".json,application/json"
             className="hidden"
+            aria-label="Career file"
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) onImportSave(f);
               e.target.value = '';
             }}
           />
-          <span className="hidden lg:inline-flex items-center gap-1 text-[10px] text-slate-500" title="Auto-saved locally">
-            <Save className="w-3 h-3" /> Local
-          </span>
         </div>
       </div>
-
-      {/* Mobile Nav */}
-      <div className="flex lg:hidden border-t border-slate-800/80 px-2 py-1.5 gap-1 overflow-x-auto">
-        {navItems.map((item) => {
-          const active = activeView === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => onNavigate(item.id)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-                active ? 'bg-yellow-400 text-slate-950' : 'text-slate-300 bg-slate-900/60'
-              }`}
-            >
-              {item.icon}
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
+      {nav && <div className="lg:hidden px-3 border-t border-raised">{nav}</div>}
     </header>
   );
 };

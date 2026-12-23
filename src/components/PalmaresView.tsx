@@ -1,0 +1,177 @@
+import React from 'react';
+import { CareerState } from '../types/game';
+import { getTeamById } from '../data/teamsAndRiders';
+import { buildSeasonReview } from '../engine/careerDepth';
+import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
+import { formatOrdinal, formatTierLabel, formatTime } from '../utils/format';
+import { cx, DoneMark, Empty, Page, Panel, ProgressLine, TeamBadge } from './ui';
+
+export const PalmaresView: React.FC<{ career: CareerState }> = ({ career }) => {
+  const current = buildSeasonReview(career).entry;
+  const seasons = [...(career.contract ? [current] : []), ...career.seasonHistory];
+  const bests = PERSONAL_BEST_META.filter((m) => career.personalBests[m.key]);
+  const earned = ACHIEVEMENTS.filter((a) => career.achievements[a.id]).length;
+  const milestones = [...ACHIEVEMENTS].sort((a, b) => Number(Boolean(career.achievements[b.id])) - Number(Boolean(career.achievements[a.id])));
+  const { rival } = career;
+
+  return (
+    <Page>
+      <section className="paper px-6 sm:px-9 py-7 flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
+        <div>
+          <p className="font-semibold text-print-mid">{career.nationality}, {career.age} years, {career.calibration.weightKg} kg</p>
+          <h1 className="font-display text-hero font-extrabold mt-1">{career.riderName}</h1>
+        </div>
+        <dl className="flex flex-wrap gap-x-10 gap-y-3">
+          {(
+            [
+              ['Races', career.totals.races],
+              ['Wins', career.wins],
+              ['Podiums', career.podiums],
+              ['Top 10', career.top10s],
+              ['Reputation', career.reputation],
+            ] as const
+          ).map(([k, v]) => (
+            <div key={k}>
+              <dd className="font-display text-hero font-extrabold">{v}</dd>
+              <dt className="text-print-mid">{k}</dt>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <Panel title="Season by season">
+          {seasons.length === 0 ? (
+            <Empty>Your first season appears here when you sign a contract.</Empty>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead className="text-meta text-mid">
+                  <tr>
+                    <th className="py-2 pr-3 font-semibold">Year</th>
+                    <th className="py-2 pr-3 font-semibold">Team</th>
+                    <th className="py-2 pr-3 font-semibold text-right">Rank</th>
+                    <th className="py-2 pr-3 font-semibold text-right">Wins</th>
+                    <th className="py-2 pr-3 font-semibold text-right">Top 10</th>
+                    <th className="py-2 font-semibold text-right">Goals</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {seasons.map((s) => {
+                    const t = getTeamById(s.teamId);
+                    return (
+                      <tr key={s.seasonNumber} className="border-t border-raised">
+                        <td className="py-2.5 pr-3 font-display text-lead font-bold">{s.year}</td>
+                        <td className="py-2.5 pr-3">
+                          <span className="flex items-center gap-3">
+                            <TeamBadge team={t} />
+                            <span>
+                              {t.shortName}
+                              <span className="block text-meta text-mid">{formatTierLabel(s.tier)}{s === current && !career.seasonCompleted ? ', under way' : ''}</span>
+                            </span>
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-3 text-right">{s.rank ? formatOrdinal(s.rank) : 'None'}</td>
+                        <td className="py-2.5 pr-3 text-right">{s.wins}</td>
+                        <td className="py-2.5 pr-3 text-right">{s.top10s}</td>
+                        <td className="py-2.5 text-right">{s.goalsTotal > 0 ? `${s.goalsMet} of ${s.goalsTotal}` : 'None set'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Personal bests" aside="From races">
+          {bests.length === 0 ? (
+            <Empty>Finish a race to set your first marks.</Empty>
+          ) : (
+            <ul className="divide-y divide-raised -mt-2">
+              {bests.map((m) => {
+                const b = career.personalBests[m.key]!;
+                return (
+                  <li key={m.key} className="py-2.5 flex items-center justify-between gap-4">
+                    <span>
+                      <span className="font-semibold">{m.label}</span>
+                      <span className="block text-meta text-mid">{m.note}, {b.label}</span>
+                    </span>
+                    <span className="font-display text-title font-bold whitespace-nowrap">{b.value} W</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <p className="text-meta text-mid mt-3">
+            Your profile: {career.calibration.power6s} W for 6 seconds, {career.calibration.power20m} W for 20 minutes.
+          </p>
+        </Panel>
+      </div>
+
+      <Panel title="Milestones" aside={`${earned} of ${ACHIEVEMENTS.length} reached`}>
+        <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-5">
+          {milestones.map((a) => {
+            const got = career.achievements[a.id];
+            const value = Math.min(a.target, a.value(career));
+            return (
+              <li key={a.id} className="flex gap-3">
+                <DoneMark done={Boolean(got)} />
+                <div className="flex-1">
+                  <div className={cx('font-semibold', !got && 'text-mid')}>{a.title}</div>
+                  <p className="text-meta text-mid">
+                    {a.description}
+                    {got ? ` Reached in ${2025 + got.seasonNumber}.` : ''}
+                  </p>
+                  {!got && a.target > 1 && (
+                    <div className="flex items-center gap-3 mt-1.5">
+                      <div className="flex-1"><ProgressLine pct={(value / a.target) * 100} label={`${value} of ${a.target}`} /></div>
+                      <span className="text-meta text-mid">{value} of {a.target}</span>
+                    </div>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </Panel>
+
+      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-5 items-start">
+        <Panel title="Results" aside={career.history.length > 0 ? `Last ${Math.min(20, career.history.length)}` : undefined}>
+          {career.history.length === 0 ? (
+            <Empty>No races yet. The first one is waiting on the season page.</Empty>
+          ) : (
+            <ul className="divide-y divide-raised -mt-2">
+              {career.history.slice(0, 20).map((h) => (
+                <li key={h.id} className="py-2.5 flex items-center gap-4">
+                  <span className="w-18 font-display text-title font-bold">{formatOrdinal(h.position)}</span>
+                  <span className="flex-1">
+                    <span className="font-semibold">{h.stageName}</span>
+                    <span className="block text-meta text-mid">
+                      {formatTime(h.timeSec)}, {h.avgWatts} W on average{h.seasonNumber ? `, ${2025 + h.seasonNumber}` : ''}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel title="Rival">
+          {rival ? (
+            <div className="flex items-center gap-4">
+              <TeamBadge team={getTeamById(rival.teamId)} large />
+              <div>
+                <div className="font-display text-title font-bold">{rival.name}</div>
+                <p className="text-mid">
+                  {rival.wins} to you, {rival.losses} to them since {2025 + rival.sinceSeason}.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <Empty>After two races in a season, the rider closest to you on points becomes your rival.</Empty>
+          )}
+        </Panel>
+      </div>
+    </Page>
+  );
+};

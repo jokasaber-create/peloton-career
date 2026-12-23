@@ -1,0 +1,132 @@
+import {
+  CareerState,
+  NewsItem,
+  NewsKind,
+  RaceResultEntry,
+  RaceResultRecord,
+  StageDefinition,
+  TeamTier,
+} from '../types/game';
+import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { getRiderById, getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
+import { formatOrdinal, formatSurname } from '../utils/format';
+import { selectStartListEntries } from './pelotonAI';
+import { getSeasonRank } from './seasonGoals';
+
+const MAX_NEWS = 30;
+
+/** Headlines state results and game facts only. Real riders and teams are never quoted or given opinions. */
+export function addNews(
+  career: CareerState,
+  items: { kind: NewsKind; headline: string; body?: string }[]
+): CareerState {
+  if (items.length === 0) return career;
+  const first = (career.news[0] ? Number(career.news[0].id.slice(2)) || 0 : 0) + 1;
+  const fresh: NewsItem[] = items
+    .map((it, i) => ({ ...it, id: `n-${first + i}`, seasonNumber: career.seasonNumber, day: career.seasonDay }))
+    .reverse();
+  return { ...career, news: [...fresh, ...career.news].slice(0, MAX_NEWS) };
+}
+
+function nextTierOf(tier: TeamTier): TeamTier {
+  return tier === 'continental' ? 'proteam' : 'worldtour';
+}
+
+/** News after a race, least important first. `before` is the career as it was at the start line. */
+export function raceNews(
+  before: CareerState,
+  after: CareerState,
+  stage: StageDefinition,
+  results: RaceResultEntry[],
+  record: RaceResultRecord
+): { kind: NewsKind; headline: string; body?: string }[] {
+  const items: { kind: NewsKind; headline: string; body?: string }[] = [];
+  const you = formatSurname(after.riderName);
+  const winner = results.find((r) => r.position === 1);
+  const team = getTeamById(before.teamId);
+  const year = 2025 + after.seasonNumber + 1;
+
+  const openTeams = getTeamsByTier(nextTierOf(after.seasonTier)).filter(
+    (t) => before.reputation < t.minReputation && after.reputation >= t.minReputation
+  );
+  if (openTeams.length > 0) {
+    items.push({
+      kind: 'transfer',
+      headline: `${openTeams.slice(0, 2).map((t) => t.shortName).join(' and ')} within reach for ${year}`,
+      body: 'Your reputation now meets the requirement for a contract next season.',
+    });
+  }
+
+  if (record.rivalMeeting && after.rival) {
+    const m = record.rivalMeeting;
+    const ahead = m.playerPosition < m.rivalPosition;
+    const isNew = before.rival?.riderId !== after.rival.riderId;
+    items.push({
+      kind: 'rival',
+      headline: isNew
+        ? `${formatSurname(m.name)} is the rider to beat this season`
+        : `${you} ${ahead ? 'ahead of' : 'behind'} ${formatSurname(m.name)} in ${stage.name}`,
+      body: isNew
+        ? `Close to you on points and on nearly every start list. Today: you ${formatOrdinal(m.playerPosition)}, ${formatSurname(m.name)} ${formatOrdinal(m.rivalPosition)}.`
+        : `Head to head: ${after.rival.wins} to you, ${after.rival.losses} to ${formatSurname(m.name)}.`,
+    });
+  }
+
+  const rankBefore = getSeasonRank(before);
+  const rankAfter = getSeasonRank(after);
+  if (rankAfter !== null && rankAfter <= 3 && (rankBefore === null || rankAfter < rankBefore)) {
+    items.push({
+      kind: 'race',
+      headline: rankAfter === 1 ? `${you} leads the season standings` : `${you} up to ${formatOrdinal(rankAfter)} in the season standings`,
+    });
+  }
+
+  if (record.promotedToLeader) {
+    items.push({
+      kind: 'team',
+      headline: `${team.shortName} make ${you} protected leader`,
+      body: 'Teammates now ride for you, and your race fee goes up 15%.',
+    });
+  }
+
+  if (winner?.isPlayer) {
+    const second = results.find((r) => r.position === 2);
+    const gap = second ? Math.round(second.gapSec) : 0;
+    items.push({
+      kind: 'race',
+      headline: `${you} wins ${stage.name}`,
+      body: second ? `${second.name} was second${gap > 0 ? `, ${gap} seconds behind` : ' in the same time'}.` : undefined,
+    });
+  } else if (winner) {
+    const teammateWon = winner.teamId === before.teamId;
+    items.push({
+      kind: teammateWon ? 'team' : 'race',
+      headline: teammateWon
+        ? `${winner.name} wins ${stage.name} for ${team.shortName}`
+        : `${winner.name} wins ${stage.name}`,
+      body: `${you} finished ${formatOrdinal(record.position)} of ${record.totalRiders}.`,
+    });
+  }
+  return items;
+}
+
+/** Published when the preparation is over and only the race is left. */
+export function previewNews(career: CareerState): { kind: NewsKind; headline: string; body?: string }[] {
+  const ev = getSeasonCalendar(career.seasonTier)[career.calendarIndex];
+  if (!ev || career.seasonCompleted) return [];
+  const starters = selectStartListEntries(buildStageFromCalendarEvent(ev), career.teamId);
+  const ids = new Set(starters.map((s) => s.rider.id));
+  const favourites = ev.featuredRivals
+    .filter((id) => ids.has(id))
+    .map((id) => getRiderById(id))
+    .filter((r) => r && r.teamId !== career.teamId)
+    .slice(0, 3)
+    .map((r) => r!.name);
+  return [
+    {
+      kind: 'preview',
+      headline: `${ev.name}: start list is out`,
+      body: `${starters.length + 1} riders at the start${favourites.length > 0 ? `, among them ${favourites.join(', ')}` : ''}.`,
+    },
+  ];
+}

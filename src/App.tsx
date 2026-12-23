@@ -28,6 +28,8 @@ import {
   switchLoadoutPreset,
   upgradeAbility,
 } from './engine/career';
+import { getTeamById } from './data/teamsAndRiders';
+import { getEquipmentById } from './data/equipmentAndSkills';
 import { careerStorage } from './storage/careerStorage';
 import { bleTrainer } from './hardware/bleTrainer';
 import { HeaderBar } from './components/HeaderBar';
@@ -36,14 +38,19 @@ import { ContractView } from './components/ContractView';
 import { CareerHubView } from './components/CareerHubView';
 import { BriefingView } from './components/BriefingView';
 import { GarageAndSkillsView } from './components/GarageAndSkillsView';
+import { PalmaresView } from './components/PalmaresView';
 import { PostRaceView } from './components/PostRaceView';
 import { RaceView } from './components/RaceView';
+import { SeasonReviewView } from './components/SeasonReviewView';
 import { TrainerModal } from './components/TrainerModal';
+
+/** The screens of the game plus the career pages that only the menus know about. */
+export type AppView = ScreenView | 'rider' | 'seasonreview';
 
 export function App() {
   const [career, setCareer] = useState<CareerState>(() => createInitialCareer());
   const [hydrated, setHydrated] = useState(false);
-  const [view, setView] = useState<ScreenView>('hub');
+  const [view, setView] = useState<AppView>('hub');
   const [selectedStage, setSelectedStage] = useState<StageDefinition>(STAGES[0]);
   const [raceMode, setRaceMode] = useState<'race' | 'workout' | 'calibration'>('race');
   const [activeWorkout, setActiveWorkout] = useState<WorkoutDefinition | undefined>(undefined);
@@ -66,9 +73,6 @@ export function App() {
   };
 
   useEffect(() => {
-    bleTrainer.setListener(() => {
-      setBleName(bleTrainer.connectedTrainerName);
-    });
     careerStorage.load().then((loaded) => {
       setCareer(loaded);
       setHydrated(true);
@@ -78,16 +82,23 @@ export function App() {
     });
   }, []);
 
+  // The trainer dialog listens while it is open and lets go when it closes, so take over again then
+  useEffect(() => {
+    setBleName(bleTrainer.connectedTrainerName);
+    if (trainerModalOpen) return;
+    bleTrainer.setListener(() => setBleName(bleTrainer.connectedTrainerName));
+  }, [trainerModalOpen]);
+
   // A new season starts unsigned: no calendar, training or racing until a contract is in place
   const needsContract = !career.contract;
-  const shownView: ScreenView = needsContract && (view === 'hub' || view === 'briefing') ? 'contracts' : view;
+  const shownView: AppView = needsContract && (view === 'hub' || view === 'briefing' || view === 'seasonreview') ? 'contracts' : view;
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [shownView]);
 
-  const handleNavigate = (next: ScreenView) => {
-    if (needsContract && next === 'hub') notify('Sign a contract to open the season calendar.');
+  const handleNavigate = (next: AppView) => {
+    if (needsContract && next === 'hub') notify('Sign with a team to open the season.');
     setView(next);
   };
 
@@ -100,7 +111,7 @@ export function App() {
     const wasCalibrated = career.calibrated;
     const next = { ...applyCalibration(career, cal), riderName, nationality };
     updateCareer(next);
-    notify(`Profile saved — FTP ${cal.ftp} W · Peak 6s ${cal.power6s} W`);
+    notify(`Power profile saved. Your FTP is ${cal.ftp} W.`);
     if (!wasCalibrated && !career.contract) {
       setView('contracts');
     } else {
@@ -110,18 +121,18 @@ export function App() {
 
   const handleSignContract = (offer: ContractOffer) => {
     updateCareer(applyContract(career, offer));
-    notify('Contract signed! Ready for the season.');
+    notify(`Signed with ${getTeamById(offer.teamId).shortName}.`);
     setView('hub');
   };
 
   const handleBuyOrEquip = (itemId: string) => {
     updateCareer(purchaseEquipment(career, itemId));
-    notify('Garage setup updated.');
+    notify(`${getEquipmentById(itemId).name} is on the bike.`);
   };
 
   const handleUpgradeAbility = (key: AbilityKey) => {
     updateCareer(upgradeAbility(career, key));
-    notify('Ability upgraded!');
+    notify('Skill raised one level.');
   };
 
   const handleChangeScale = (scale: DistanceScale) => {
@@ -134,23 +145,23 @@ export function App() {
 
   const handleRestDay = () => {
     if ((career.trainingDaysLeft ?? 0) <= 0) {
-      notify('Race Day — enter briefing to race!');
+      notify('No days left. It is race day.');
       return;
     }
-    updateCareer(applyRestDay(career));
-    notify('Rest day completed: +22% Freshness.');
+    const next = applyRestDay(career);
+    updateCareer(next);
+    notify(`Rest day taken. Freshness ${Math.round(career.freshness)} to ${Math.round(next.freshness)}.`);
   };
 
   const handleStartNextSeason = () => {
     const next = startNextSeason(career);
     updateCareer(next);
-    notify(`Season ${next.seasonNumber} started! Negotiate your contract.`);
     setView('contracts');
   };
 
   const handleStartWorkout = (workout: WorkoutDefinition) => {
     if ((career.trainingDaysLeft ?? 0) <= 0) {
-      notify('No training days left — Race Day!');
+      notify('No days left. It is race day.');
       return;
     }
     setActiveWorkout(workout);
@@ -189,6 +200,7 @@ export function App() {
       maxWatts,
       rideSummary
     );
+    if (!next.seenTips.includes('radio') && selectedStage.format !== 'tt') next.seenTips = [...next.seenTips, 'radio'];
     updateCareer(next);
     setPostRaceData({ stage: selectedStage, results, objectives, record });
     setView('postrace');
@@ -208,9 +220,9 @@ export function App() {
     const { career: next } = applyWorkoutCompletion(career, activeWorkout, avgWatts, compliancePct, durationSec);
     updateCareer(next);
     notify(
-      `${completedPct >= 100 ? 'Workout complete' : `Workout stopped at ${completedPct}%`} — +${skillXp} XP · +${skillPoints} SP${
-        leveledUp ? ' · LEVEL UP!' : ''
-      }`
+      `${completedPct >= 100 ? 'Workout done' : `Workout stopped at ${completedPct}%`}. ${skillPoints} skill points${
+        leveledUp ? ' and a free skill level' : `, ${skillXp} towards a free level`
+      }.`
     );
     setView('hub');
   };
@@ -218,7 +230,7 @@ export function App() {
   const handleFinishCalibration = (cal: RiderCalibration) => {
     const next = applyCalibration(career, cal);
     updateCareer(next);
-    notify(`CP Test complete! FTP ${cal.ftp} W · Peak 6s ${cal.power6s} W`);
+    notify(`Power test done. Your FTP is ${cal.ftp} W.`);
     setView(career.contract ? 'hub' : 'contracts');
   };
 
@@ -230,7 +242,7 @@ export function App() {
     a.download = `peloton-career-${career.riderName.toLowerCase().replace(/\s+/g, '-')}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    notify('Career save exported as JSON.');
+    notify('A copy of your career was saved.');
   };
 
   const handleImportSave = (file: File) => {
@@ -239,10 +251,10 @@ export function App() {
       try {
         const imported = careerStorage.importJson(String(reader.result));
         updateCareer(imported);
-        notify(`Imported career: ${imported.riderName}`);
+        notify(`Loaded the career of ${imported.riderName}.`);
         setView('hub');
       } catch (e) {
-        notify(`Import failed: ${e instanceof Error ? e.message : 'Invalid file'}`);
+        notify('That file is not a Peloton Career save. Your career is unchanged.');
       }
     };
     reader.readAsText(file);
@@ -250,14 +262,14 @@ export function App() {
 
   if (!hydrated) {
     return (
-      <div className="min-h-screen bg-[#090d14] flex items-center justify-center text-slate-400 font-display text-2xl">
-        LOADING PELOTON CAREER...
+      <div className="menus min-h-screen flex items-center justify-center font-display text-head font-extrabold">
+        Peloton Career
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#090d14] text-slate-100 flex flex-col">
+    <div className={view === 'race' ? 'min-h-screen bg-[#090d14] text-slate-100 flex flex-col' : 'menus min-h-screen flex flex-col'}>
       {view !== 'race' && (
         <HeaderBar
           career={career}
@@ -278,10 +290,11 @@ export function App() {
               setSelectedStage(s);
               setView('briefing');
             }}
-            onStartNextSeason={handleStartNextSeason}
+            onOpenSeasonReview={() => setView('seasonreview')}
             onStartWorkout={handleStartWorkout}
             onRestDay={handleRestDay}
-            onNavigate={(v) => setView(v)}
+            onOpenGarage={() => setView('garage')}
+            onSeenTip={(id) => updateCareer({ ...career, seenTips: [...career.seenTips, id] })}
           />
         )}
 
@@ -301,6 +314,8 @@ export function App() {
           <BriefingView
             stage={selectedStage}
             career={career}
+            trainerName={useVirtualTrainer ? null : bleName}
+            onOpenTrainer={() => setTrainerModalOpen(true)}
             onChangeScale={handleChangeScale}
             onSwitchPreset={handleSwitchPreset}
             onBack={() => setView('hub')}
@@ -313,8 +328,13 @@ export function App() {
             career={career}
             onBuyOrEquip={handleBuyOrEquip}
             onUpgradeAbility={handleUpgradeAbility}
+            onSwitchPreset={handleSwitchPreset}
           />
         )}
+
+        {view === 'rider' && <PalmaresView career={career} />}
+
+        {shownView === 'seasonreview' && <SeasonReviewView career={career} onStartNextSeason={handleStartNextSeason} />}
 
         {view === 'race' && (
           <RaceView
@@ -333,37 +353,8 @@ export function App() {
         )}
 
         {view === 'postrace' && postRaceData && (() => {
-          const resolveStage = (id: string) => {
-            const wtEv = getSeasonCalendar('worldtour').find((ev) => ev.id === id);
-            return wtEv ? buildStageFromCalendarEvent(wtEv) : getStageById(id);
-          };
-          const handleNextTour = career.miniTour?.active
-            ? () => {
-                const nextId = career.miniTour!.stageIds[career.miniTour!.currentStageIdx];
-                setSelectedStage(resolveStage(nextId));
-                setView('briefing');
-              }
-            : undefined;
-          const activeCal = getSeasonCalendar(career.seasonTier ?? 'continental');
-          const nextEv = activeCal[Math.min(activeCal.length - 1, career.calendarIndex ?? 0)];
-          const nextActionLabel = career.miniTour?.active
-            ? 'NEXT TOUR STAGE'
-            : career.seasonCompleted
-            ? `START SEASON ${career.seasonNumber + 1}`
-            : nextEv
-            ? `NEXT: ${nextEv.name.toUpperCase()}`
-            : undefined;
-          const onNextAction = career.miniTour?.active
-            ? handleNextTour
-            : career.seasonCompleted
-            ? handleStartNextSeason
-            : nextEv
-            ? () => {
-                setSelectedStage(buildStageFromCalendarEvent(nextEv));
-                setView('briefing');
-              }
-            : undefined;
-
+          // One way on: the next Tour stage, the season review, or back to plan the next race
+          const tour = career.miniTour?.active ? career.miniTour : null;
           return (
             <PostRaceView
               stage={postRaceData.stage}
@@ -371,11 +362,10 @@ export function App() {
               results={postRaceData.results}
               objectives={postRaceData.objectives}
               record={postRaceData.record}
-              onContinue={() => setView('hub')}
-              onNextTourStage={handleNextTour}
-              onOpenGarage={() => setView('garage')}
-              nextActionLabel={nextActionLabel}
-              onNextAction={onNextAction}
+              nextLabel={
+                career.seasonCompleted ? 'See the season review' : tour ? `Prepare for stage ${tour.currentStageIdx + 1}` : 'Prepare for the next race'
+              }
+              onNext={() => setView(career.seasonCompleted ? 'seasonreview' : 'hub')}
             />
           );
         })()}
@@ -391,7 +381,7 @@ export function App() {
       />
 
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-900 border border-yellow-400/50 text-white text-xs font-semibold shadow-2xl">
+        <div className="menus fixed bottom-6 right-6 left-6 sm:left-auto z-50 px-5 py-3.5 rounded-md border-2 border-rule !bg-raised font-semibold" role="status">
           {toast}
         </div>
       )}

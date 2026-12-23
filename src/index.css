@@ -1,9 +1,44 @@
+@import url("https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 
 @theme {
   --font-display: "Barlow Condensed", "Inter", system-ui, sans-serif;
   --font-sans: "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Menus: the team car at night, with the roadbook open on the dashboard.
+     Yellow is kept for the one next action and for the player. */
+  --font-menu: "Barlow", "Inter", system-ui, sans-serif;
+  --color-road: #0c2229;
+  --color-panel: #12303a;
+  --color-raised: #1b424f;
+  --color-rule: #2f5866;
+  --color-hi: #f2f7f5;
+  --color-mid: #b7cdd1;
+  --color-maillot: #ffd21a;
+  --color-maillot-hot: #ffe063;
+  --color-good: #74dda0;
+  --color-warn: #ffbd5c;
+  --color-bad: #ff9a88;
+  --color-paper: #f1f4ea;
+  --color-paper-2: #e2e8da;
+  --color-paper-rule: #b9c4b8;
+  --color-print: #12262c;
+  --color-print-mid: #48606a;
+
+  /* Read from the saddle: nothing in the menus goes below 15 px */
+  --text-meta: 0.9375rem;
+  --text-meta--line-height: 1.35;
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.5;
+  --text-lead: 1.25rem;
+  --text-lead--line-height: 1.4;
+  --text-title: 1.625rem;
+  --text-title--line-height: 1.15;
+  --text-head: 2.375rem;
+  --text-head--line-height: 1.05;
+  --text-hero: clamp(2.75rem, 5vw, 4.25rem);
+  --text-hero--line-height: 0.98;
 }
 
 @layer base {
@@ -37,4 +72,134 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.7);
+}
+
+/* ---------- Menus ---------- */
+@layer components {
+  .menus {
+    font-family: var(--font-menu);
+    font-size: var(--text-body);
+    line-height: 1.5;
+    background-color: var(--color-road);
+    color: var(--color-hi);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .menus :is(h1, h2, h3) {
+    text-wrap: balance;
+  }
+
+  .menus :is(button, a, input, select, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--color-hi);
+    outline-offset: 3px;
+  }
+  .menus .on-paper :is(button, a, input, select, summary):focus-visible {
+    outline-color: var(--color-print);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-height: 3rem;
+    padding: 0.5rem 1.15rem;
+    border-radius: 6px;
+    font-weight: 600;
+    text-align: center;
+    transition: background-color 120ms, border-color 120ms;
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    min-height: 3.75rem;
+    background: var(--color-maillot);
+    color: var(--color-print);
+    font-family: var(--font-display);
+    font-size: 1.625rem;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-maillot-hot);
+  }
+  .btn-primary:disabled {
+    background: var(--color-raised);
+    color: var(--color-mid);
+  }
+  .btn-secondary {
+    border: 2px solid var(--color-rule);
+    background: transparent;
+    color: var(--color-hi);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    border-color: var(--color-mid);
+    background: var(--color-raised);
+  }
+  .btn-secondary:disabled {
+    border-style: dashed;
+    color: var(--color-mid);
+  }
+
+  .panel {
+    border-radius: 6px;
+    background: var(--color-panel);
+    padding: 1.25rem 1.375rem;
+  }
+
+  /* A page of the printed roadbook */
+  .paper {
+    border-radius: 3px;
+    background: var(--color-paper);
+    color: var(--color-print);
+  }
+
+  .field {
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.5rem 0.85rem;
+    border-radius: 6px;
+    border: 2px solid var(--color-rule);
+    background: var(--color-road);
+    color: var(--color-hi);
+    font-size: var(--text-lead);
+  }
+
+  /* What a choice would add or take away on a condition bar */
+  .bar-gain {
+    background: repeating-linear-gradient(120deg, var(--color-good) 0 5px, transparent 5px 9px);
+  }
+  .bar-loss {
+    background: repeating-linear-gradient(120deg, var(--color-warn) 0 5px, transparent 5px 9px);
+  }
+
+  /* Milestone stone at the roadside: one per race of the season */
+  .stone {
+    border-radius: 999px 999px 4px 4px;
+    background: var(--color-paper);
+    color: var(--color-print);
+    overflow: hidden;
+  }
+  .stone-cap {
+    height: 1.35rem;
+    background: var(--color-paper-rule);
+  }
+  .stone-next .stone-cap {
+    background: var(--color-maillot);
+  }
+  .stone-later {
+    background: var(--color-raised);
+    color: var(--color-mid);
+  }
+  .stone-later .stone-cap {
+    background: var(--color-rule);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menus *,
+  .btn {
+    transition: none !important;
+  }
 }

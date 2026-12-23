@@ -184,6 +184,7 @@ export interface CalendarRaceResult {
   position: number;
   completedAt: string;
   objectivesCompleted: string[];
+  teamBest?: number; // best finishing position of anyone on the player's team, the player included
 }
 
 export interface ContractOffer {
@@ -289,6 +290,104 @@ export interface RaceResultRecord {
   avgSpeedKmh?: number;
   workKj?: number;
   avgDraftPct?: number;
+  seasonNumber?: number;
+  teamBest?: number;
+  best6sW?: number;  // best 6 s average of the ride, when the race measures it
+  best20mW?: number; // best 20 min average of the ride, when the race measures it
+  newBests?: NewPersonalBest[];
+  newAchievements?: string[];
+  rivalMeeting?: RivalMeeting;
+}
+
+export type PersonalBestKey = 'peakW' | 'best6sW' | 'best20mW' | 'avg5W' | 'avg20W' | 'avg40W';
+
+export interface PersonalBest {
+  value: number; // W
+  date: string;
+  label: string; // where it was set
+}
+
+export interface NewPersonalBest {
+  key: PersonalBestKey;
+  value: number;
+  previous: number;
+}
+
+export interface RivalMeeting {
+  riderId: string;
+  name: string;
+  stageName: string;
+  playerPosition: number;
+  rivalPosition: number;
+}
+
+export interface RivalState {
+  riderId: string;
+  name: string;
+  teamId: string;
+  sinceSeason: number;
+  wins: number;   // times the player finished ahead
+  losses: number;
+  lastMeeting: RivalMeeting | null;
+}
+
+export type SeasonGoalKind =
+  | 'top10s'
+  | 'podiums'
+  | 'wins'
+  | 'season_rank'
+  | 'team_podiums'
+  | 'coach_orders'
+  | 'fitness';
+
+export interface SeasonGoal {
+  id: string;
+  kind: SeasonGoalKind;
+  title: string;
+  description: string;
+  target: number;
+  rewardSp: number;
+  rewardCash: number;
+  rewardRep: number;
+}
+
+export interface SeasonHistoryEntry {
+  seasonNumber: number;
+  year: number;
+  tier: TeamTier;
+  teamId: string;
+  role: RiderRole;
+  rank: number | null; // null when no season points were scored
+  points: number;
+  races: number;
+  wins: number;
+  podiums: number;
+  top10s: number;
+  goalsMet: number;
+  goalsTotal: number;
+  reputation: number;
+  reputationGained: number;
+}
+
+export type NewsKind = 'race' | 'team' | 'rival' | 'transfer' | 'milestone' | 'preview';
+
+export interface NewsItem {
+  id: string;
+  seasonNumber: number;
+  day: number;
+  kind: NewsKind;
+  headline: string;
+  body?: string;
+}
+
+/** Counters over the whole career. `history` and `workoutLogs` are capped, these are not. */
+export interface CareerTotals {
+  races: number;
+  workouts: number;
+  objectives: number;
+  workKj: number;
+  tours: number;
+  terrainTop10s: string[]; // kinds of course with a top 10
 }
 
 export interface SeasonStandingEntry {
@@ -352,6 +451,15 @@ export interface CareerState {
   wins: number;
   podiums: number;
   top10s: number;
+  seasonGoals: SeasonGoal[];
+  seasonStartReputation: number;
+  seasonHistory: SeasonHistoryEntry[]; // newest first
+  personalBests: Partial<Record<PersonalBestKey, PersonalBest>>;
+  achievements: Record<string, { seasonNumber: number }>;
+  totals: CareerTotals;
+  rival: RivalState | null;
+  news: NewsItem[]; // newest first
+  seenTips: string[];
 }
 
 export interface LiveRiderSimState {

@@ -1,344 +1,222 @@
 import React, { useMemo } from 'react';
-import {
-  ArrowLeft,
-  Compass,
-  Flag,
-  Mountain,
-  Play,
-  Shield,
-  Target,
-  Wind,
-} from 'lucide-react';
-import {
-  CareerState,
-  DistanceScale,
-  StageDefinition,
-} from '../types/game';
+import { ArrowLeft } from 'lucide-react';
+import { CareerState, DistanceScale, StageDefinition } from '../types/game';
 import { getDistanceScaleFactor } from '../data/stages';
+import { getEquipmentById } from '../data/equipmentAndSkills';
 import { getRiderById, getTeamById } from '../data/teamsAndRiders';
-import { buildStartList } from '../engine/pelotonAI';
-import { CourseSpline } from '../engine/CourseSpline';
+import { selectStartListEntries } from '../engine/pelotonAI';
+import { formatFormEffect, formEffectPct } from '../engine/condition';
+import { compareSetups, estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT, racePlan } from '../engine/courseInsight';
 import { planStageObjectives } from '../engine/objectives';
-import { isBunchSprintStage, sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
-import { computeEquipmentStats } from '../engine/physiology';
-import { ElevationProfile } from './ElevationProfile';
-import { formatRole, formatTierLabel } from '../utils/format';
+import { sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
+import { formatTierLabel } from '../utils/format';
+import { CourseProfile } from './CourseProfile';
+import { cx, formatEuro, Page, Panel, TeamBadge, Tip } from './ui';
 
 interface BriefingViewProps {
   stage: StageDefinition;
   career: CareerState;
+  trainerName: string | null;
+  onOpenTrainer: () => void;
   onChangeScale: (scale: DistanceScale) => void;
   onSwitchPreset: (preset: 'aero' | 'climbing') => void;
   onBack: () => void;
   onStartRace: () => void;
 }
 
+const DISTANCES: { key: DistanceScale; label: string }[] = [
+  { key: 'quick', label: 'Quick' },
+  { key: 'standard', label: 'Standard' },
+  { key: 'extended', label: 'Extended' },
+];
+
 export const BriefingView: React.FC<BriefingViewProps> = ({
   stage,
   career,
+  trainerName,
+  onOpenTrainer,
   onChangeScale,
   onSwitchPreset,
   onBack,
   onStartRace,
 }) => {
   const scaleFactor = getDistanceScaleFactor(career.distanceScale);
-
-  const preview = useMemo(() => {
-    const spline = new CourseSpline(stage, scaleFactor);
-    const list = buildStartList({ stage, career, spline });
-    const objs = planStageObjectives(stage, career);
-    const endM = spline.totalLengthM;
-    const runInM = Math.min(1000, endM);
-    const rise = spline.sampleAtDistance(endM).position.y - spline.sampleAtDistance(endM - runInM).position.y;
-    const gradePct = (rise / runInM) * 100;
+  const { course, kind, plan } = useMemo(() => {
+    const c = getCourse(stage, scaleFactor);
+    const k = getRaceKind(stage, c.finalKmGradePct);
     // Rounded to what a rider can judge on the road
-    const sprintGoM = isBunchSprintStage(stage, gradePct)
-      ? Math.round(sprintGoDistanceM(TYPICAL_RUN_IN_MS, gradePct) / 10) * 10
-      : null;
-    return { list, objs, sprintGoM };
-  }, [stage, career.teamId, career.role, career.calibration.ftp, scaleFactor]);
+    const goM = k === 'bunch_sprint' ? Math.round(sprintGoDistanceM(TYPICAL_RUN_IN_MS, c.finalKmGradePct) / 10) * 10 : null;
+    return { course: c, kind: k, plan: racePlan(stage, c, career.calibration.ftp, goM) };
+  }, [stage, scaleFactor, career.calibration.ftp]);
+  const objectives = useMemo(() => planStageObjectives(stage, career), [stage, career.role, career.teamId]);
+  const starters = useMemo(() => selectStartListEntries(stage, career.teamId), [stage, career.teamId]);
+  const setups = useMemo(() => compareSetups(stage, scaleFactor, career), [stage, scaleFactor, career]);
 
-  const eq = computeEquipmentStats(career.equipped);
-  const recommendedPreset: 'aero' | 'climbing' =
-    stage.format !== 'tt' && (stage.biome === 'alpine' || stage.biome === 'hills') ? 'climbing' : 'aero';
-  const favorites = stage.featuredRivals
-    .map((id) => getRiderById(id))
-    .filter((r): r is NonNullable<typeof r> => preview.list.some((s) => s.id === r?.id));
+  const favourites = stage.featuredRivals
+    .filter((id) => starters.some((s) => s.rider.id === id))
+    .map((id) => getRiderById(id)!)
+    .filter((r) => r.teamId !== career.teamId);
+  const rivalStarts = career.rival && starters.some((s) => s.rider.id === career.rival!.riderId) ? career.rival : null;
+  const kindText = RACE_KIND_TEXT[kind];
+  const wrongSetup = setups.faster !== 'same' && setups.faster !== career.activePreset;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <button
-        onClick={onBack}
-        className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-white transition-colors"
-      >
-        <ArrowLeft className="w-4 h-4" /> Back to Calendar
+    <Page>
+      <button type="button" onClick={onBack} className="inline-flex items-center gap-2 font-semibold min-h-11 -my-2 hover:underline underline-offset-4">
+        <ArrowLeft className="w-5 h-5" aria-hidden /> Back to the season
       </button>
 
-      {/* Hero Stage Card */}
-      <div className="rounded-2xl bg-[#0e1522] border border-slate-800 p-6 space-y-5">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded text-xs font-bold uppercase bg-yellow-400/20 text-yellow-300">
-                {formatTierLabel(stage.tier)}
-              </span>
-              <span className="text-xs text-slate-400">{stage.region}</span>
-            </div>
-            <h1 className="font-display text-4xl sm:text-5xl font-extrabold text-white tracking-wide">
-              {stage.name.toUpperCase()}
-            </h1>
-            <p className="text-sm text-slate-300 max-w-2xl">{stage.description}</p>
+      <section className="paper on-paper px-6 sm:px-8 py-6">
+        <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+          <div className="flex-1 min-w-80">
+            <p className="font-semibold text-print-mid">{formatTierLabel(stage.tier)}, {stage.region}</p>
+            <h1 className="font-display text-hero font-extrabold mt-1">{stage.name}</h1>
+            <p className="text-lead mt-2 max-w-[70ch]"><b>{kindText.label}.</b> {kindText.summary}</p>
           </div>
-
-          <button
-            onClick={onStartRace}
-            className="shrink-0 px-7 py-4 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-display text-2xl font-extrabold tracking-wide flex items-center justify-center gap-2.5 shadow-xl shadow-yellow-400/20 transition-all"
-          >
-            <Play className="w-5 h-5 fill-slate-950" />
-            START STAGE
-          </button>
-        </div>
-
-        {/* Elevation Profile */}
-        <div className="rounded-xl bg-slate-950 border border-slate-800 p-4">
-          <ElevationProfile stage={stage} scaleFactor={scaleFactor} height={140} />
-        </div>
-
-        {/* Stage Quick Facts */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm tabular-nums">
-          <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
-            <div className="text-[11px] uppercase text-slate-500 flex items-center gap-1">
-              <Compass className="w-3.5 h-3.5" /> Distance
-            </div>
-            <div className="font-mono text-xl font-bold text-white mt-0.5">
-              {(stage.baseDistanceKm * scaleFactor).toFixed(1)} km
-            </div>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
-            <div className="text-[11px] uppercase text-slate-500 flex items-center gap-1">
-              <Mountain className="w-3.5 h-3.5" /> Climbing
-            </div>
-            <div className="font-mono text-xl font-bold text-white mt-0.5">
-              +{Math.round(stage.elevationGainM * scaleFactor)} m
-            </div>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
-            <div className="text-[11px] uppercase text-slate-500 flex items-center gap-1">
-              <Wind className="w-3.5 h-3.5" /> Wind
-            </div>
-            <div className="font-mono text-xl font-bold text-sky-300 mt-0.5">
-              {stage.windSpeedMs.toFixed(1)} m/s
-            </div>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
-            <div className="text-[11px] uppercase text-slate-500 flex items-center gap-1">
-              <Flag className="w-3.5 h-3.5" /> Peloton Size
-            </div>
-            <div className="font-mono text-xl font-bold text-white mt-0.5">
-              {preview.list.length} riders
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Sports Director Objectives */}
-        <div className="lg:col-span-2 rounded-2xl bg-[#0e1522] border border-slate-800 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Target className="w-5 h-5 text-yellow-400" />
-              <h2 className="font-display text-2xl font-bold text-white">SPORTS DIRECTOR BRIEFING</h2>
-            </div>
-            <span className="px-2.5 py-1 rounded-full bg-slate-950 border border-sky-500/35 text-[11px] text-slate-300">
-              <span className="font-bold text-sky-300">{formatRole(career.role)}</span>
-              {' · '}
-              {career.role === 'leader'
-                ? 'Teammates respond immediately to 2 Chase & 3 Leadout.'
-                : career.role === 'free_role'
-                ? 'Hit daily goals to raise Manager Trust toward Leadership.'
-                : 'Ride smart in the draft and earn trust for promotions.'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {preview.objs.map((obj) => (
-              <div
-                key={obj.id}
-                className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
-              >
-                <span
-                  className={`inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
-                    obj.kind === 'primary'
-                      ? 'bg-yellow-400/20 text-yellow-300'
-                      : 'bg-emerald-400/20 text-emerald-300'
-                  }`}
-                >
-                  {obj.kind === 'primary' ? 'Primary Goal' : 'Bonus Goal'}
-                </span>
-                <div className="font-display text-xl font-bold text-white">{obj.title}</div>
-                <p className="text-xs text-slate-400 leading-relaxed">{obj.description}</p>
-                <div className="flex gap-3 pt-2 border-t border-slate-800 text-[11px] font-mono">
-                  <span className="text-sky-400">+{obj.rewardSp} SP</span>
-                  <span className="text-emerald-400">+€{obj.rewardCash}</span>
-                  <span className="text-yellow-400">+{obj.rewardRep} REP</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {preview.sprintGoM !== null && (
-            <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Sprint plan · Bunch finish likely
-              </div>
-              <ol className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-400">
-                {([
-                  ['1.5 km to go', 'Move up into the top 8. Call 3 Leadout for a fast wheel.'],
-                  ['Final kilometre', 'Hold the wheel and save your legs.'],
-                  [`About ${preview.sprintGoM} m`, 'GO! All out, and keep pushing to the line.'],
-                ] as const).map(([when, what], i) => (
-                  <li key={when} className="flex gap-2">
-                    <span className="font-display text-2xl leading-none font-extrabold text-yellow-400">{i + 1}</span>
-                    <span>
-                      <span className="block font-bold text-white">{when}</span>
-                      {what}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
-
-          {/* Race Length & Equipment Preset */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-800">
-            <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                Stage Duration Preset
-              </div>
-              <div className="flex gap-1.5">
-                {([
-                  ['quick', 'Quick (~6m)'],
-                  ['standard', 'Standard'],
-                  ['extended', 'Extended'],
-                ] as const).map(([key, label]) => (
-                  <button
-                    key={key}
-                    onClick={() => onChangeScale(key)}
-                    className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${
-                      career.distanceScale === key
-                        ? 'bg-yellow-400 text-slate-950 border-yellow-400'
-                        : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
-                    }`}
-                  >
-                    {label}
+          <div className="w-full sm:w-72">
+            <button type="button" onClick={onStartRace} className="btn btn-primary w-full !min-h-18 !text-head border-2 border-print">
+              Start race
+            </button>
+            <p className="text-meta text-print-mid mt-2">
+              {trainerName ? (
+                <>Riding with {trainerName}.</>
+              ) : (
+                <>
+                  No trainer connected, so you ride with the keyboard.{' '}
+                  <button type="button" className="font-semibold text-print underline underline-offset-2" onClick={onOpenTrainer}>
+                    Connect a trainer
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                Bike Setup Preset ({eq.bikeWeightKg} kg · {eq.rimDepthMm}mm rims)
-              </div>
-              <div className="flex gap-1.5">
-                <button
-                  onClick={() => onSwitchPreset('aero')}
-                  className={`flex-1 py-2 px-2 rounded-lg text-xs font-semibold border transition-colors flex flex-col items-center justify-center gap-0.5 ${
-                    career.activePreset === 'aero'
-                      ? 'bg-sky-500 text-slate-950 border-sky-500'
-                      : recommendedPreset === 'aero'
-                      ? 'bg-slate-900 text-slate-200 border-sky-500/60 hover:border-sky-400'
-                      : 'bg-slate-900 text-slate-300 border-slate-700'
-                  }`}
-                >
-                  <span>Aero Setup</span>
-                  {recommendedPreset === 'aero' && (
-                    <span
-                      className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-px rounded leading-tight ${
-                        career.activePreset === 'aero'
-                          ? 'bg-slate-950/20 text-slate-950'
-                          : 'bg-sky-500/20 text-sky-300'
-                      }`}
-                    >
-                      Recommended
-                    </span>
-                  )}
-                </button>
-                <button
-                  onClick={() => onSwitchPreset('climbing')}
-                  className={`flex-1 py-2 px-2 rounded-lg text-xs font-semibold border transition-colors flex flex-col items-center justify-center gap-0.5 ${
-                    career.activePreset === 'climbing'
-                      ? 'bg-rose-500 text-white border-rose-500'
-                      : recommendedPreset === 'climbing'
-                      ? 'bg-slate-900 text-slate-200 border-rose-500/60 hover:border-rose-400'
-                      : 'bg-slate-900 text-slate-300 border-slate-700'
-                  }`}
-                >
-                  <span>Climbing Setup</span>
-                  {recommendedPreset === 'climbing' && (
-                    <span
-                      className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-px rounded leading-tight ${
-                        career.activePreset === 'climbing'
-                          ? 'bg-white/25 text-white'
-                          : 'bg-rose-500/20 text-rose-300'
-                      }`}
-                    >
-                      Recommended
-                    </span>
-                  )}
-                </button>
-              </div>
-            </div>
+                </>
+              )}
+            </p>
           </div>
         </div>
 
-        {/* Key Favorites Startlist */}
-        <div className="rounded-2xl bg-[#0e1522] border border-slate-800 p-5 space-y-3">
-          <div className="flex items-center gap-2">
-            <Shield className="w-5 h-5 text-sky-400" />
-            <h2 className="font-display text-2xl font-bold text-white">STARTLIST FAVORITES</h2>
-          </div>
+        <div className="mt-4">
+          <CourseProfile stage={stage} course={course} height={232} detailed />
+        </div>
 
-          <div className="space-y-2">
-            {favorites.map((r) => {
-              const t = getTeamById(r.teamId);
-              const keyStat =
-                stage.format === 'tt'
-                  ? r.ratings.tt
-                  : stage.biome === 'alpine'
-                  ? r.ratings.mountain
-                  : stage.biome === 'hills'
-                  ? r.ratings.hills
-                  : r.ratings.sprint;
+        <fieldset className="mt-5 pt-4 border-t-2 border-print">
+          <legend className="sr-only">Race distance</legend>
+          <div className="grid grid-cols-3 gap-3">
+            {DISTANCES.map(({ key, label }) => {
+              const m = estimateMinutes(stage, key, career);
+              const active = career.distanceScale === key;
               return (
-                <div
-                  key={r.id}
-                  className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between gap-2"
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChangeScale(key)}
+                  className={cx(
+                    'text-left rounded px-4 py-2.5 border-2 border-print',
+                    active ? 'bg-print text-paper' : 'hover:bg-paper-2'
+                  )}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className="w-2.5 h-7 rounded-full shrink-0"
-                      style={{ backgroundColor: t.kit.primary }}
-                    />
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-white truncate">{r.name}</div>
-                      <div className="text-[11px] text-slate-400 truncate">
-                        {t.shortName} · {r.weightKg} kg
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-mono text-sm font-bold text-yellow-400">{keyStat}</div>
-                    <div className="text-[10px] text-slate-500 uppercase">
-                      {stage.format === 'tt' ? 'TT' : stage.biome === 'alpine' ? 'MTN' : stage.biome === 'hills' ? 'HLL' : 'SPR'}
-                    </div>
-                  </div>
-                </div>
+                  <span className="font-display text-title font-bold block">{label}</span>
+                  <span className={active ? 'text-paper' : 'text-print-mid'}>
+                    {(stage.baseDistanceKm * getDistanceScaleFactor(key)).toFixed(1)} km, {m.low} to {m.high} min
+                  </span>
+                </button>
               );
             })}
           </div>
-        </div>
+          <p className="text-meta text-print-mid mt-2">
+            Times are worked out from your FTP of {career.calibration.ftp} W and this course. Every distance pays the same.
+          </p>
+        </fieldset>
+      </section>
+
+      {!career.seenTips.includes('radio') && stage.format !== 'tt' && (
+        <Tip title="You can call your team on the radio">
+          <p>
+            During the race, press <b className="text-hi">1</b> to sit in the bunch, <b className="text-hi">2</b> to have teammates chase a
+            breakaway, and <b className="text-hi">3</b> to have them lead you out for the sprint. For a first race, stay on 1 and keep close to a wheel.
+          </p>
+        </Tip>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+        <Panel title="Your plan">
+          <ol className="space-y-4">
+            {plan.map((p, i) => (
+              <li key={p.when} className="flex gap-3.5">
+                <span className="font-display text-head font-extrabold leading-none text-mid w-6">{i + 1}</span>
+                <span>
+                  <span className="block font-semibold">{p.when}</span>
+                  <span className="text-mid">{p.what}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Panel>
+
+        <Panel title="What the coach wants">
+          <ul className="space-y-4">
+            {objectives.map((o) => (
+              <li key={o.id}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-display text-lead font-bold">{o.title}</span>
+                  <span className="text-meta text-mid shrink-0">{o.kind === 'primary' ? 'Main' : 'Bonus'}</span>
+                </div>
+                <p className="text-mid">{o.description}</p>
+                <p className="text-meta mt-0.5">
+                  {formatEuro(o.rewardCash)}, {o.rewardSp} skill points, {o.rewardRep} reputation
+                </p>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+
+        <Panel title="Your bike" className="md:col-span-2 xl:col-span-1">
+          <p className={wrongSetup ? 'text-warn font-semibold' : 'text-mid'}>
+            {setups.faster === 'same'
+              ? 'Both setups are equally fast here. New parts in the garage will make them differ.'
+              : `The ${setups.faster} setup is about ${setups.seconds < 1 ? 1 : setups.seconds} s faster on this course.`}
+          </p>
+          <div className="grid grid-cols-2 gap-3 mt-3">
+            {(['aero', 'climbing'] as const).map((preset) => {
+              const active = career.activePreset === preset;
+              const parts = preset === 'aero' ? career.aeroPreset : career.climbingPreset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onSwitchPreset(preset)}
+                  className={cx('rounded border-2 px-3.5 py-2.5 text-left', active ? 'border-hi bg-raised' : 'border-rule hover:border-mid')}
+                >
+                  <span className="font-display text-lead font-bold block">{preset === 'aero' ? 'Aero setup' : 'Climbing setup'}</span>
+                  <span className="text-meta text-mid block">{getEquipmentById(parts.wheels).name}</span>
+                  <span className="text-meta font-semibold">{active ? 'On the bike' : 'Switch to this'}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-meta text-mid mt-3">
+            Freshness {Math.round(career.freshness)}, fitness {Math.round(career.fitness)}. {formatFormEffect(formEffectPct(career.freshness, career.fitness))}.
+          </p>
+        </Panel>
       </div>
-    </div>
+
+      <Panel title="Riders to watch" aside={`${starters.length + 1} at the start`}>
+        <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-3">
+          {[...(rivalStarts && !favourites.some((f) => f.id === rivalStarts.riderId) ? [getRiderById(rivalStarts.riderId)!] : []), ...favourites].map((r) => {
+            const t = getTeamById(r.teamId);
+            return (
+              <li key={r.id} className="flex items-center gap-3">
+                <TeamBadge team={t} />
+                <span className="min-w-0">
+                  <span className="block font-semibold truncate">{r.name}</span>
+                  <span className="block text-meta text-mid truncate">
+                    {rivalStarts?.riderId === r.id ? `Your rival, ${rivalStarts.wins}–${rivalStarts.losses} so far` : t.shortName}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </Panel>
+    </Page>
   );
 };

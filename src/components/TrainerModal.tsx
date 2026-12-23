@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Bluetooth, Heart, Radio, Sliders, X, AlertCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import { bleTrainer } from '../hardware/bleTrainer';
+import { cx, Panel } from './ui';
 
 interface TrainerModalProps {
   open: boolean;
@@ -27,6 +27,15 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
     if (!open) return;
     bleTrainer.setListener(() => setTick((t) => t + 1));
     return () => bleTrainer.setListener(() => {});
+  }, [open]);
+
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
   if (!open) return null;
@@ -60,195 +69,92 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
     }
   };
 
+  const connected = bleTrainer.connectedTrainerName;
+  const choice = (active: boolean) =>
+    cx('rounded border-2 px-4 py-3 text-left disabled:cursor-not-allowed', active ? 'border-hi bg-raised' : 'border-rule enabled:hover:border-mid');
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-2xl rounded-2xl bg-[#0e1522] border border-slate-700/80 shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <Bluetooth className="w-5 h-5 text-sky-400" />
-            <h2 className="font-display text-2xl font-bold tracking-wide text-white">
-              SMART TRAINER & SIMULATOR
-            </h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
-          >
-            <X className="w-5 h-5" />
+    <div
+      className="menus fixed inset-0 z-50 flex items-center justify-center !bg-black/75 p-4"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div role="dialog" aria-modal="true" aria-labelledby="trainer-title" className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-md bg-road border-2 border-rule">
+        <div className="flex items-center justify-between px-6 py-4 border-b-2 border-raised">
+          <h2 id="trainer-title" className="font-display text-head font-extrabold">Trainer</h2>
+          <button ref={closeRef} type="button" onClick={onClose} className="btn btn-secondary">
+            Close
           </button>
         </div>
 
-        <div className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+        <div className="p-6 space-y-5">
           {!supported && (
-            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <div>
-                Direct Bluetooth pairing requires Chrome, Edge, or Brave over HTTPS or localhost. You can use the built-in Virtual Trainer Simulator anytime.
-              </div>
-            </div>
+            <p className="border-l-4 border-warn pl-4">
+              This browser cannot reach a trainer over Bluetooth. Open the game in Chrome or Edge, or ride with the keyboard.
+            </p>
           )}
+          {error && <p role="alert" className="border-l-4 border-bad pl-4">The connection did not work: {error} Wake the trainer by pedalling, then try again.</p>}
 
-          {error && (
-            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-200 text-xs">
-              {error}
-            </div>
-          )}
-
-          {/* Device cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Smart Trainer (FTMS / Power)
-                </span>
-                <span
-                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                    bleTrainer.connectedTrainerName
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-slate-800 text-slate-400'
-                  }`}
-                >
-                  {bleTrainer.connectedTrainerName ? 'Connected' : 'Standby'}
-                </span>
-              </div>
-              <div className="text-sm font-medium text-white truncate">
-                {bleTrainer.connectedTrainerName ?? 'No BLE Trainer Paired'}
-              </div>
-              <button
-                onClick={handlePairTrainer}
-                disabled={busy || !supported}
-                className="w-full py-2 px-3 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-              >
-                <Bluetooth className="w-4 h-4" />
-                {bleTrainer.connectedTrainerName ? 'Pair Another Trainer' : 'Connect Bluetooth Trainer'}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <Panel title="Smart trainer" aside={connected ? 'Connected' : 'Not connected'}>
+              <p className="text-mid mb-3 truncate">{connected ?? 'Pedal for a moment so it wakes up.'}</p>
+              <button type="button" onClick={handlePairTrainer} disabled={busy || !supported} className={cx('btn w-full', connected ? 'btn-secondary' : 'btn-primary')}>
+                {busy ? 'Connecting' : connected ? 'Connect another' : 'Connect trainer'}
               </button>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Heart Rate Monitor (HRS)
-                </span>
-                <span
-                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                    bleTrainer.connectedHrName
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-slate-800 text-slate-400'
-                  }`}
-                >
-                  {bleTrainer.connectedHrName ? `${bleTrainer.hrBpm || '--'} bpm` : 'Optional'}
-                </span>
-              </div>
-              <div className="text-sm font-medium text-white truncate">
-                {bleTrainer.connectedHrName ?? 'No HR Strap Paired'}
-              </div>
-              <button
-                onClick={handlePairHr}
-                disabled={busy || !supported}
-                className="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-semibold text-sm flex items-center justify-center gap-2 border border-slate-700 transition-colors"
-              >
-                <Heart className="w-4 h-4 text-rose-400" />
-                Connect HR Monitor
+            </Panel>
+            <Panel title="Heart rate" aside={bleTrainer.connectedHrName ? `${bleTrainer.hrBpm || 'No'} bpm` : 'Optional'}>
+              <p className="text-mid mb-3 truncate">{bleTrainer.connectedHrName ?? 'A chest strap or armband.'}</p>
+              <button type="button" onClick={handlePairHr} disabled={busy || !supported} className="btn btn-secondary w-full">
+                Connect heart rate
               </button>
-            </div>
+            </Panel>
           </div>
 
-          {/* Input Source & Trainer Difficulty */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                  <Sliders className="w-3.5 h-3.5" /> Active Input Mode
-                </span>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => onToggleVirtual(true)}
-                  className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${
-                    useVirtualTrainer
-                      ? 'bg-yellow-400 text-slate-950 border-yellow-400'
-                      : 'bg-slate-800 text-slate-300 border-slate-700'
-                  }`}
-                >
-                  Virtual Simulator
-                </button>
-                <button
-                  onClick={() => onToggleVirtual(false)}
-                  disabled={!bleTrainer.connectedTrainerName}
-                  className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-40 ${
-                    !useVirtualTrainer && bleTrainer.connectedTrainerName
-                      ? 'bg-sky-500 text-slate-950 border-sky-500'
-                      : 'bg-slate-800 text-slate-300 border-slate-700'
-                  }`}
-                >
-                  Live BLE Trainer
-                </button>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Simulator keys: <kbd className="px-1 bg-slate-800 rounded">W/S</kbd> Watts,{' '}
-                <kbd className="px-1 bg-slate-800 rounded">Space</kbd> 6s Sprint,{' '}
-                <kbd className="px-1 bg-slate-800 rounded">A/D</kbd> Steer draft.
-              </p>
+          <Panel title="Ride with">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button type="button" aria-pressed={!useVirtualTrainer && Boolean(connected)} disabled={!connected} onClick={() => onToggleVirtual(false)} className={choice(!useVirtualTrainer && Boolean(connected))}>
+                <span className="font-semibold block">Your trainer</span>
+                <span className="text-meta text-mid">{connected ? 'Your own watts move the rider.' : 'Connect one first.'}</span>
+              </button>
+              <button type="button" aria-pressed={useVirtualTrainer || !connected} onClick={() => onToggleVirtual(true)} className={choice(useVirtualTrainer || !connected)}>
+                <span className="font-semibold block">The keyboard</span>
+                <span className="text-meta text-mid">W and S change watts, Space sprints, A and D steer.</span>
+              </button>
             </div>
+          </Panel>
 
-            <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Trainer Difficulty (Slope Feel)
-                </span>
-                <span className="font-mono text-sm font-bold text-yellow-400">{trainerDifficulty}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={trainerDifficulty}
-                onChange={(e) => onChangeDifficulty(Number(e.target.value))}
-                className="w-full accent-yellow-400"
-              />
-              <p className="text-[11px] text-slate-400">
-                Scales resistance sent to FTMS trainers on gradients. Does not alter race physics or watts.
-              </p>
-            </div>
-          </div>
+          <Panel title="How much of the hills you feel" aside={`${trainerDifficulty}%`}>
+            <input
+              type="range"
+              aria-label="How much of the hills you feel"
+              min={0}
+              max={100}
+              value={trainerDifficulty}
+              onChange={(e) => onChangeDifficulty(Number(e.target.value))}
+              className="w-full h-8 accent-hi"
+            />
+            <p className="text-mid">Changes the resistance on climbs. Your speed for the same watts stays the same.</p>
+          </Panel>
 
-          {/* Live BLE Diagnostics Ring Buffer */}
-          <div className="rounded-xl bg-slate-950/90 border border-slate-800 overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-2 border-b border-slate-800/80">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Radio className="w-3.5 h-3.5 text-emerald-400" /> BLE Diagnostics Log
-              </span>
-              {bleTrainer.connectedTrainerName && (
-                <button
-                  onClick={() => bleTrainer.disconnectAll()}
-                  className="text-[11px] text-rose-400 hover:underline"
-                >
-                  Disconnect All
-                </button>
-              )}
-            </div>
-            <div className="p-3 h-36 overflow-y-auto font-mono text-[11px] space-y-1">
+          <details className="panel">
+            <summary className="font-semibold cursor-pointer py-1">Connection log</summary>
+            {connected && (
+              <button type="button" onClick={() => bleTrainer.disconnectAll()} className="btn btn-secondary mt-3">Disconnect everything</button>
+            )}
+            <div className="mt-3 h-44 overflow-y-auto text-meta space-y-1" tabIndex={0} role="region" aria-label="Connection log">
               {bleTrainer.logs.length === 0 ? (
-                <div className="text-slate-500">No Bluetooth frames yet. Pair a trainer to inspect live RX/TX packets.</div>
+                <p className="text-mid">Nothing yet. Messages show up here once a device is connected.</p>
               ) : (
                 bleTrainer.logs.map((l, idx) => (
-                  <div key={idx} className="flex gap-2 text-slate-300">
-                    <span className="text-slate-500 shrink-0">{l.timestamp}</span>
-                    <span
-                      className={`shrink-0 font-bold ${
-                        l.dir === 'RX' ? 'text-emerald-400' : l.dir === 'TX' ? 'text-sky-400' : 'text-amber-400'
-                      }`}
-                    >
-                      {l.dir}
-                    </span>
-                    <span className="text-slate-400 shrink-0">{l.service}</span>
-                    <span className="text-white truncate">{l.summary}</span>
-                    <span className="text-slate-600 ml-auto hidden sm:inline truncate">{l.hex}</span>
+                  <div key={idx} className="flex gap-3">
+                    <span className="text-mid shrink-0">{l.timestamp}</span>
+                    <span className="shrink-0 w-8">{l.dir}</span>
+                    <span className="text-mid shrink-0">{l.service}</span>
+                    <span className="truncate" title={l.hex}>{l.summary}</span>
                   </div>
                 ))
               )}
             </div>
-          </div>
+          </details>
         </div>
       </div>
     </div>

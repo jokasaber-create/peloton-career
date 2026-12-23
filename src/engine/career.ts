@@ -21,6 +21,12 @@ import { ABILITY_META, getEquipmentById } from '../data/equipmentAndSkills';
 import { TDF_MINI_TOUR_STAGES } from '../data/stages';
 import { getSeasonCalendar } from '../data/seasonCalendar';
 import { buildCalibration } from './physiology';
+import { applyRaceDepth, closeSeason, goalReputation, newSeasonGoals, withAchievements } from './careerDepth';
+import { addNews, previewNews } from './news';
+import { EMPTY_TOTALS } from './palmares';
+
+export const REST_DAY_FRESHNESS = 22;
+export const REST_DAY_FITNESS = -1;
 
 export const TIER_THRESHOLDS: Record<TeamTier, number> = {
   continental: 0,
@@ -94,6 +100,15 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     wins: 0,
     podiums: 0,
     top10s: 0,
+    seasonGoals: [],
+    seasonStartReputation: 0,
+    seasonHistory: [],
+    personalBests: {},
+    achievements: {},
+    totals: { ...EMPTY_TOTALS },
+    rival: null,
+    news: [],
+    seenTips: [],
   };
 }
 
@@ -120,6 +135,7 @@ export function getSeasonYear(seasonNumber: number): number {
  */
 export function generateContractOffers(career: CareerState): ContractOffer[] {
   const offers: ContractOffer[] = [];
+  const standing = goalReputation(career);
   const tiers = TIER_ORDER.slice(0, TIER_ORDER.indexOf(career.seasonTier) + 1).reverse();
 
   for (const tier of tiers) {
@@ -148,7 +164,7 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
       const role: RiderRole =
         !eligible
           ? 'domestique'
-          : tier === 'continental' && career.reputation > 90
+          : tier === 'continental' && (career.reputation > 90 || standing.provenLeader)
           ? 'leader'
           : tier === 'proteam' && career.reputation > 260
           ? 'puncheur'
@@ -158,7 +174,7 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
         teamId: team.id,
         role,
         winBonusPct: role === 'leader' ? 35 : role === 'free_role' ? 25 : 15,
-        salaryPerRace: team.baseSalary + (role === 'leader' ? 140 : 0),
+        salaryPerRace: Math.round((team.baseSalary + (role === 'leader' ? 140 : 0)) * standing.payMult),
         racesPerSeason: 5,
         minReputation: team.minReputation,
         summary: eligible
@@ -249,13 +265,21 @@ export function applyContract(career: CareerState, offer: ContractOffer): Career
   const isFreshSeason =
     (career.calendarIndex ?? 0) === 0 &&
     Object.keys(career.calendarResults ?? {}).length === 0;
-  return {
+  const team = getTeamById(offer.teamId);
+  const signed: CareerState = {
     ...career,
     teamId: offer.teamId,
     role: offer.role,
     contract: offer,
-    seasonTier: isFreshSeason ? getTeamById(offer.teamId).tier : career.seasonTier,
+    seasonTier: isFreshSeason ? team.tier : career.seasonTier,
+    seasonStartReputation: isFreshSeason ? career.reputation : career.seasonStartReputation,
   };
+  const withGoals = { ...signed, seasonGoals: newSeasonGoals(signed) };
+  return withAchievements(
+    addNews(withGoals, [
+      { kind: 'team', headline: `${career.riderName} signs with ${team.shortName} for ${getSeasonYear(career.seasonNumber)}` },
+    ])
+  ).career;
 }
 
 /**
@@ -348,13 +372,17 @@ export function upgradeAbility(career: CareerState, key: AbilityKey): CareerStat
 
 export function applyRestDay(career: CareerState): CareerState {
   if ((career.trainingDaysLeft ?? 0) <= 0) return career;
-  return {
+  return endPrepDay({
     ...career,
     seasonDay: career.seasonDay + 1,
     trainingDaysLeft: Math.max(0, (career.trainingDaysLeft ?? 0) - 1),
-    freshness: Math.min(100, career.freshness + 22),
-    fitness: Math.max(40, (career.fitness ?? 62) - 1),
-  };
+    freshness: Math.min(100, career.freshness + REST_DAY_FRESHNESS),
+    fitness: Math.max(40, (career.fitness ?? 62) + REST_DAY_FITNESS),
+  });
+}
+
+function endPrepDay(career: CareerState): CareerState {
+  return career.trainingDaysLeft === 0 ? addNews(career, previewNews(career)) : career;
 }
 
 /** Length of the workout as ridden, i.e. the sum of its blocks. */
@@ -441,7 +469,7 @@ export function applyWorkoutCompletion(
   return {
     log,
     leveledUp,
-    career: {
+    career: withAchievements(endPrepDay({
       ...career,
       seasonDay: career.seasonDay + 1,
       trainingDaysLeft: Math.max(0, (career.trainingDaysLeft ?? 0) - 1),
@@ -451,7 +479,8 @@ export function applyWorkoutCompletion(
       abilities: { ...career.abilities, [workout.targetSkill]: nextLevel },
       skillXp: { ...career.skillXp, [workout.targetSkill]: remXp },
       workoutLogs: [log, ...career.workoutLogs].slice(0, 40),
-    },
+      totals: { ...career.totals, workouts: career.totals.workouts + 1 },
+    })).career,
   };
 }
 
@@ -540,7 +569,7 @@ export function applyRaceCompletion(
   results: RaceResultEntry[],
   objectives: CoachObjective[],
   maxWatts: number,
-  rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number }
+  rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; best6sW?: number; best20mW?: number }
 ): { career: CareerState; record: RaceResultRecord } {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const rewards = computeRaceRewards(stage, player.position, objectives, career);
@@ -619,6 +648,7 @@ export function applyRaceCompletion(
   let promotedToLeader = false;
   if (
     nextTrust >= 75 &&
+    player.position <= 10 && // trust opens the door, a result takes the rider through it
     (career.role === 'free_role' || career.role === 'domestique' || career.role === 'puncheur')
   ) {
     nextRole = 'leader';
@@ -653,6 +683,10 @@ export function applyRaceCompletion(
   const nextFitness = Math.min(100, prevFitness + 3);
   const fitnessDelta = nextFitness - prevFitness;
 
+  const teamBest = results
+    .filter((r) => r.isPlayer || r.teamId === career.teamId)
+    .reduce((best, r) => Math.min(best, r.position), player.position);
+
   const record: RaceResultRecord = {
     id: `race-${Date.now()}`,
     date: new Date().toISOString(),
@@ -679,11 +713,15 @@ export function applyRaceCompletion(
     freshnessDelta,
     fitnessDelta,
     promotedToLeader,
+    seasonNumber: career.seasonNumber,
+    teamBest,
     ...(rideSummary
       ? {
           avgSpeedKmh: rideSummary.avgSpeedKmh,
           workKj: rideSummary.workKj,
           avgDraftPct: rideSummary.avgDraftPct,
+          best6sW: rideSummary.best6sW,
+          best20mW: rideSummary.best20mW,
         }
       : {}),
   };
@@ -700,6 +738,7 @@ export function applyRaceCompletion(
       position: player.position,
       completedAt: new Date().toISOString(),
       objectivesCompleted: record.objectivesCompleted,
+      teamBest,
     };
     if (nextCalIdx + 1 >= cal.length) {
       nextSeasonDone = true;
@@ -708,34 +747,34 @@ export function applyRaceCompletion(
     }
   }
 
-  return {
-    record,
-    career: {
-      ...career,
-      seasonDay: career.seasonDay + 1,
-      calendarIndex: nextCalIdx,
-      trainingDaysLeft: 2,
-      calendarResults: nextCalResults,
-      seasonCompleted: nextSeasonDone,
-      role: nextRole,
-      contract: nextContract,
-      freshness: nextFreshness,
-      fitness: nextFitness,
-      managerTrust: nextTrust,
-      seasonStandings: nextStandings,
-      reputation: career.reputation + rewards.rep,
-      skillPoints: career.skillPoints + rewards.sp,
-      cash: career.cash + rewards.cash,
-      wins: career.wins + (player.position === 1 ? 1 : 0),
-      podiums: career.podiums + (player.position <= 3 ? 1 : 0),
-      top10s: career.top10s + (player.position <= 10 ? 1 : 0),
-      miniTour: nextMiniTour,
-      history: [record, ...career.history].slice(0, 50),
-    },
+  const next: CareerState = {
+    ...career,
+    seasonDay: career.seasonDay + 1,
+    calendarIndex: nextCalIdx,
+    trainingDaysLeft: 2,
+    calendarResults: nextCalResults,
+    seasonCompleted: nextSeasonDone,
+    role: nextRole,
+    contract: nextContract,
+    freshness: nextFreshness,
+    fitness: nextFitness,
+    managerTrust: nextTrust,
+    seasonStandings: nextStandings,
+    reputation: career.reputation + rewards.rep,
+    skillPoints: career.skillPoints + rewards.sp,
+    cash: career.cash + rewards.cash,
+    wins: career.wins + (player.position === 1 ? 1 : 0),
+    podiums: career.podiums + (player.position <= 3 ? 1 : 0),
+    top10s: career.top10s + (player.position <= 10 ? 1 : 0),
+    miniTour: nextMiniTour,
+    history: [record, ...career.history].slice(0, 50),
   };
+  return applyRaceDepth(career, next, stage, results, objectives, record);
 }
 
-export function startNextSeason(career: CareerState): CareerState {
+/** Pays the season goals, files the season and opens the next one unsigned. */
+export function startNextSeason(finished: CareerState): CareerState {
+  const { career } = closeSeason(finished);
   return {
     ...career,
     seasonNumber: career.seasonNumber + 1,
@@ -746,6 +785,8 @@ export function startNextSeason(career: CareerState): CareerState {
     calendarResults: {},
     seasonCompleted: false,
     seasonStandings: {},
+    seasonGoals: [],
+    seasonStartReputation: career.reputation,
     miniTour: null,
     freshness: 96,
     fitness: career.fitness ?? 62,

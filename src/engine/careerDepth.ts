@@ -1,0 +1,211 @@
+import {
+  CareerState,
+  CoachObjective,
+  RaceResultEntry,
+  RaceResultRecord,
+  SeasonGoal,
+  SeasonHistoryEntry,
+  StageDefinition,
+  TeamTier,
+} from '../types/game';
+import { getTeamById } from '../data/teamsAndRiders';
+import { getSeasonCalendar } from '../data/seasonCalendar';
+import { getStageById } from '../data/stages';
+import { formatTierLabel } from '../utils/format';
+import { getNextSeasonTier } from './career';
+import { addNews, raceNews } from './news';
+import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
+import { updateRival } from './rival';
+import { generateSeasonGoals, getSeasonRank, isGoalMet } from './seasonGoals';
+
+export function withAchievements(career: CareerState): { career: CareerState; ids: string[] } {
+  const { career: next, unlocked } = unlockAchievements(career);
+  return {
+    career: addNews(next, unlocked.map((a) => ({ kind: 'milestone' as const, headline: `Milestone: ${a.title}`, body: a.description }))),
+    ids: unlocked.map((a) => a.id),
+  };
+}
+
+/** Everything a race adds on top of rewards and standings: totals, bests, rival, milestones and news. */
+export function applyRaceDepth(
+  before: CareerState,
+  after: CareerState,
+  stage: StageDefinition,
+  results: RaceResultEntry[],
+  objectives: CoachObjective[],
+  record: RaceResultRecord
+): { career: CareerState; record: RaceResultRecord } {
+  const { bests, beaten } = updatePersonalBests(before.personalBests, record);
+  const { rival, meeting } = updateRival(after, results, stage.name);
+  const kind = courseKind(stage);
+  const terrain = before.totals.terrainTop10s;
+  const tourFinished = Boolean(before.miniTour?.active && after.miniTour && !after.miniTour.active);
+
+  let next: CareerState = {
+    ...after,
+    personalBests: bests,
+    rival,
+    totals: {
+      races: before.totals.races + 1,
+      workouts: before.totals.workouts,
+      objectives: before.totals.objectives + objectives.filter((o) => o.completed).length,
+      workKj: before.totals.workKj + (record.workKj ?? 0),
+      tours: before.totals.tours + (tourFinished ? 1 : 0),
+      terrainTop10s: record.position <= 10 && !terrain.includes(kind) ? [...terrain, kind] : terrain,
+    },
+  };
+  const withRival: RaceResultRecord = { ...record, newBests: beaten, rivalMeeting: meeting };
+  const unlocked = withAchievements(next);
+  const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids };
+  next = addNews(unlocked.career, raceNews(before, after.rival === rival ? after : { ...after, rival }, stage, results, fullRecord));
+  return {
+    record: fullRecord,
+    career: { ...next, history: [fullRecord, ...next.history.slice(1)] },
+  };
+}
+
+export interface SeasonReview {
+  entry: SeasonHistoryEntry;
+  goals: { goal: SeasonGoal; met: boolean }[];
+  rewardSp: number;
+  rewardCash: number;
+  rewardRep: number;
+  trustDelta: number;
+  nextTier: TeamTier;
+  promoted: boolean;
+}
+
+/** The season as it stands. Goal rewards are paid when the next season starts, so this can be shown any time. */
+export function buildSeasonReview(career: CareerState): SeasonReview {
+  const goals = career.seasonGoals.map((goal) => ({ goal, met: isGoalMet(goal, career) }));
+  const met = goals.filter((g) => g.met);
+  const sum = (f: (g: SeasonGoal) => number) => met.reduce((s, g) => s + f(g.goal), 0);
+  const rewardRep = sum((g) => g.rewardRep);
+  const results = Object.values(career.calendarResults);
+  const reputation = career.reputation + rewardRep;
+  const nextTier = getNextSeasonTier({ reputation, seasonTier: career.seasonTier });
+  return {
+    entry: {
+      seasonNumber: career.seasonNumber,
+      year: 2025 + career.seasonNumber,
+      tier: career.seasonTier,
+      teamId: getTeamById(career.teamId).id,
+      role: career.role,
+      rank: getSeasonRank(career),
+      points: Object.values(career.seasonStandings).find((s) => s.isPlayer)?.points ?? 0,
+      races: results.length,
+      wins: results.filter((r) => r.position === 1).length,
+      podiums: results.filter((r) => r.position <= 3).length,
+      top10s: results.filter((r) => r.position <= 10).length,
+      goalsMet: met.length,
+      goalsTotal: goals.length,
+      reputation,
+      reputationGained: Math.max(0, reputation - career.seasonStartReputation),
+    },
+    goals,
+    rewardSp: sum((g) => g.rewardSp),
+    rewardCash: sum((g) => g.rewardCash),
+    rewardRep,
+    trustDelta: goals.length > 0 ? Math.round((met.length / goals.length - 0.5) * 20) : 0,
+    nextTier,
+    promoted: nextTier !== career.seasonTier,
+  };
+}
+
+/** Pays the season goals and files the season in the palmares. */
+export function closeSeason(career: CareerState): { career: CareerState; review: SeasonReview } {
+  const review = buildSeasonReview(career);
+  const { entry } = review;
+  if (entry.races === 0) return { career, review };
+  const paid: CareerState = {
+    ...career,
+    skillPoints: career.skillPoints + review.rewardSp,
+    cash: career.cash + review.rewardCash,
+    reputation: career.reputation + review.rewardRep,
+    managerTrust: Math.max(0, Math.min(100, career.managerTrust + review.trustDelta)),
+    seasonHistory: [entry, ...career.seasonHistory],
+  };
+  const news = addNews(paid, [
+    {
+      kind: 'team',
+      headline: `${entry.year} season closed: ${entry.goalsTotal > 0 ? `${entry.goalsMet} of ${entry.goalsTotal} team goals met` : `${entry.races} races finished`}`,
+      body: review.promoted ? `You can sign with a ${formatTierLabel(review.nextTier).replace('UCI ', '')} team for ${entry.year + 1}.` : undefined,
+    },
+  ]);
+  return { career: withAchievements(news).career, review };
+}
+
+/**
+ * How last season's goals change the offers: `payMult` on the race fee, and whether a leader role is on the table.
+ * Neutral when there is no season to judge.
+ */
+export function goalReputation(career: Pick<CareerState, 'seasonHistory' | 'seasonNumber'>): {
+  payMult: number;
+  provenLeader: boolean;
+  text: string | null;
+} {
+  const last = career.seasonHistory.find((s) => s.seasonNumber === career.seasonNumber - 1);
+  if (!last || last.goalsTotal === 0) return { payMult: 1, provenLeader: false, text: null };
+  const share = last.goalsMet / last.goalsTotal;
+  if (share === 1) return { payMult: 1.15, provenLeader: true, text: 'You met every goal last season: race fees are 15% higher.' };
+  if (share >= 0.5) return { payMult: 1.05, provenLeader: false, text: `You met ${last.goalsMet} of ${last.goalsTotal} goals last season: race fees are 5% higher.` };
+  if (share > 0) return { payMult: 1, provenLeader: false, text: `You met ${last.goalsMet} of ${last.goalsTotal} goals last season: standard race fees.` };
+  return { payMult: 0.92, provenLeader: false, text: 'You met none of the goals last season: race fees are 8% lower.' };
+}
+
+export function newSeasonGoals(career: CareerState): SeasonGoal[] {
+  return generateSeasonGoals(career, { ...getTeamById(career.teamId), tier: career.seasonTier }, career.role);
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Fills the fields added with season goals and palmares. Older saves get them rebuilt from what they do store. */
+export function migrateCareerDepth(career: CareerState, saved: Partial<CareerState>): CareerState {
+  const { history, workoutLogs } = career;
+  const seasonRaces = Object.keys(career.calendarResults).length;
+
+  let personalBests = isObject(saved.personalBests) ? (saved.personalBests as CareerState['personalBests']) : null;
+  if (!personalBests) {
+    personalBests = {};
+    for (const h of [...history].reverse()) personalBests = updatePersonalBests(personalBests, h).bests;
+  }
+
+  const terrain = new Set<string>();
+  for (const h of history) {
+    if (h.position > 10) continue;
+    const ev = getSeasonCalendar(h.tier ?? 'continental')?.find((e) => e.id === h.stageId);
+    terrain.add(courseKind(ev ? { format: ev.format, biome: getStageById(ev.baseStageId).biome } : getStageById(h.stageId)));
+  }
+
+  const next: CareerState = {
+    ...career,
+    personalBests,
+    totals: isObject(saved.totals)
+      ? { ...EMPTY_TOTALS, ...saved.totals }
+      : {
+          races: history.length,
+          workouts: workoutLogs.length,
+          objectives: history.reduce((s, h) => s + (h.objectivesCompleted?.length ?? 0), 0),
+          workKj: history.reduce((s, h) => s + (h.workKj ?? 0), 0),
+          tours: career.miniTour && !career.miniTour.active ? 1 : 0,
+          terrainTop10s: [...terrain],
+        },
+    seasonStartReputation:
+      typeof saved.seasonStartReputation === 'number'
+        ? saved.seasonStartReputation
+        : Math.max(0, career.reputation - history.slice(0, seasonRaces).reduce((s, h) => s + (h.earnedRep ?? 0), 0)),
+    seasonHistory: Array.isArray(saved.seasonHistory) ? saved.seasonHistory : [],
+    achievements: isObject(saved.achievements) ? (saved.achievements as CareerState['achievements']) : {},
+    rival: isObject(saved.rival) ? (saved.rival as unknown as CareerState['rival']) : null,
+    news: Array.isArray(saved.news) ? saved.news : [],
+    // Someone who has raced before does not need the introduction
+    seenTips: Array.isArray(saved.seenTips) ? saved.seenTips : history.length > 0 ? ['condition', 'radio'] : [],
+    seasonGoals: Array.isArray(saved.seasonGoals) ? saved.seasonGoals : [],
+  };
+  // A season under way before goals existed gets them now, unless it is already over
+  if (!Array.isArray(saved.seasonGoals) && next.contract && !next.seasonCompleted) {
+    next.seasonGoals = newSeasonGoals(next);
+  }
+  // Milestones reached before they were counted are marked quietly, without news
+  return unlockAchievements(next).career;
+}
