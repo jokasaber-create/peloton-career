@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Award, CheckCircle2, Handshake, Lock, Shield, TrendingUp } from 'lucide-react';
 import { CareerState, ContractOffer } from '../types/game';
 import { generateContractOffers, negotiateContractOffer } from '../engine/career';
@@ -11,19 +11,25 @@ interface ContractViewProps {
 }
 
 export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContract }) => {
-  const initialOffers = useMemo(() => generateContractOffers(career), [career.reputation, career.seasonNumber]);
+  const managerTrust = career.managerTrust ?? 55;
+  const initialOffers = useMemo(
+    () => generateContractOffers(career),
+    [career.reputation, career.seasonNumber, managerTrust]
+  );
   const [offers, setOffers] = useState<ContractOffer[]>(initialOffers);
   const [feedback, setFeedback] = useState<Record<string, { accepted: boolean; message: string }>>({});
 
+  useEffect(() => {
+    setOffers(initialOffers);
+    setFeedback({});
+  }, [initialOffers]);
+
   const handleNegotiate = (offerId: string, demand: 'higher_bonus' | 'leader_role') => {
-    setOffers((prev) =>
-      prev.map((o) => {
-        if (o.id !== offerId) return o;
-        const res = negotiateContractOffer(o, demand, career.reputation);
-        setFeedback((f) => ({ ...f, [offerId]: { accepted: res.accepted, message: res.message } }));
-        return res.offer;
-      })
-    );
+    const target = offers.find((o) => o.id === offerId);
+    if (!target) return;
+    const res = negotiateContractOffer(target, demand, career.reputation, managerTrust);
+    setOffers((prev) => prev.map((o) => (o.id === offerId ? res.offer : o)));
+    setFeedback((f) => ({ ...f, [offerId]: { accepted: res.accepted, message: res.message } }));
   };
 
   return (
@@ -41,10 +47,15 @@ export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContra
           </p>
         </div>
 
-        <div className="flex items-center gap-4 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm tabular-nums">
           <div>
             <span className="text-slate-400 mr-1.5">Current Rep:</span>
             <span className="font-mono font-bold text-yellow-400">{career.reputation}</span>
+          </div>
+          <div className="w-px h-4 bg-slate-700" />
+          <div>
+            <span className="text-slate-400 mr-1.5">Trust:</span>
+            <span className="font-mono font-bold text-sky-400">{managerTrust}/100</span>
           </div>
           <div className="w-px h-4 bg-slate-700" />
           <div>
@@ -169,14 +180,14 @@ export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContra
                   <>
                     <button
                       onClick={() => handleNegotiate(offer.id, 'higher_bonus')}
-                      disabled={offer.negotiated}
+                      disabled={Boolean(offer.negotiatedBonus)}
                       className="flex-1 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-slate-200 border border-slate-700 flex items-center justify-center gap-1.5"
                     >
                       <TrendingUp className="w-3.5 h-3.5 text-emerald-400" /> Ask Bonus
                     </button>
                     <button
                       onClick={() => handleNegotiate(offer.id, 'leader_role')}
-                      disabled={offer.negotiated || offer.role === 'leader'}
+                      disabled={Boolean(offer.negotiatedRole) || offer.role === 'leader'}
                       className="flex-1 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-slate-200 border border-slate-700 flex items-center justify-center gap-1.5"
                     >
                       <Award className="w-3.5 h-3.5 text-yellow-400" /> Ask Leader

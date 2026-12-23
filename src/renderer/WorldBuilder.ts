@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { StageBiome, StageDefinition } from '../types/game';
 import { CourseSpline } from '../engine/CourseSpline';
 import { assetManager, LoadedModelAsset } from './AssetManager';
+import { assetUrl } from '../utils/assetUrl';
 
 export interface BuiltWorld {
   root: THREE.Group;
   sunLight: THREE.DirectionalLight;
-  spectatorAnimators: Array<(t: number) => void>;
+  spectatorAnimators: Array<(t: number, playerDistM: number) => void>;
   crowdLineDists: number[];
   dispose: () => void;
 }
@@ -127,18 +128,110 @@ function createRoadChalkTexture(text: string): THREE.CanvasTexture {
   return tex;
 }
 
+function createKmBoardTexture(label: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 160;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 256, 160);
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(0, 0, 256, 30);
+  ctx.strokeStyle = '#dc2626';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, 246, 150);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 20px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('TO FINISH', 128, 16);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '900 72px "Barlow Condensed", Arial, sans-serif';
+  ctx.fillText(label, 128, 98);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createWaveRippleTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#0284c7';
+  ctx.fillRect(0, 0, 256, 256);
+  // Subtle organic wave crests and glints (tileable sine bands)
+  for (let y = 0; y < 256; y += 8) {
+    const alpha = 0.08 + (Math.sin((y / 256) * Math.PI * 8) * 0.5 + 0.5) * 0.09;
+    ctx.strokeStyle = `rgba(224, 242, 254, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let x = 0; x <= 256; x += 8) {
+      const wy = y + Math.sin((x / 256) * Math.PI * 4 + y * 0.07) * 3.0;
+      if (x === 0) ctx.moveTo(x, wy);
+      else ctx.lineTo(x, wy);
+    }
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(12, 74, 110, 0.16)';
+  for (let i = 0; i < 18; i++) {
+    const rx = ((i * 73) % 256);
+    const ry = ((i * 137) % 256);
+    ctx.fillRect(rx, ry, 28, 4);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(36, 36);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createShorelineEdgeTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0.0, 'rgba(216, 198, 152, 0.0)');
+  grad.addColorStop(0.22, 'rgba(216, 198, 152, 0.42)');
+  grad.addColorStop(0.45, 'rgba(224, 242, 254, 0.58)');
+  grad.addColorStop(0.68, 'rgba(56, 189, 248, 0.42)');
+  grad.addColorStop(1.0, 'rgba(2, 132, 199, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 128);
+  // Subtle foam streaks
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.45)';
+  for (let y = 0; y < 128; y += 16) {
+    const fx = 104 + Math.sin((y / 128) * Math.PI * 4) * 14;
+    ctx.fillRect(fx, y, 8, 10);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function hashSeed(n: number): number {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
   return x - Math.floor(x);
 }
 
+interface PropInstanceTransform {
+  distM: number;
+  matrix: THREE.Matrix4;
+}
+
+const PROP_CHUNK_SIZE_M = 400;
+
 /**
- * Instantiates transforms from a loaded CC0 GLB/GLTF template using InstancedMesh.
- * Normalizes every model's scale factor against its real bounding height so Quaternius/Poly Haven sizes always match cyclists.
+ * Instantiates transforms from a loaded CC0 GLB/GLTF template using 400 m road-chunked InstancedMesh buckets.
+ * Normalizes every model's scale factor against its real bounding height so sizes always match cyclists.
  */
 function scatterInstancedAsset(
   asset: LoadedModelAsset | undefined,
-  transforms: THREE.Matrix4[],
+  transforms: PropInstanceTransform[],
   parent: THREE.Group,
   desiredBaseHeightM: number,
   castShadow = false
@@ -149,18 +242,93 @@ function scatterInstancedAsset(
   const scaleMat = new THREE.Matrix4().makeScale(normScale, normScale, normScale);
   const combined = new THREE.Matrix4();
 
-  for (const part of asset.parts) {
-    const inst = new THREE.InstancedMesh(part.geometry, part.material, transforms.length);
-    inst.castShadow = castShadow;
-    inst.receiveShadow = true;
-
-    for (let i = 0; i < transforms.length; i++) {
-      combined.copy(transforms[i]).multiply(baseShift).multiply(scaleMat).multiply(part.localMatrix);
-      inst.setMatrixAt(i, combined);
+  const chunks = new Map<number, THREE.Matrix4[]>();
+  for (let i = 0; i < transforms.length; i++) {
+    const entry = transforms[i];
+    const chunkId = Math.floor(entry.distM / PROP_CHUNK_SIZE_M);
+    let bucket = chunks.get(chunkId);
+    if (!bucket) {
+      bucket = [];
+      chunks.set(chunkId, bucket);
     }
-    inst.instanceMatrix.needsUpdate = true;
-    parent.add(inst);
+    bucket.push(entry.matrix);
   }
+
+  for (const chunkMatrices of chunks.values()) {
+    for (const part of asset.parts) {
+      const inst = new THREE.InstancedMesh(part.geometry, part.material, chunkMatrices.length);
+      inst.castShadow = castShadow;
+      inst.receiveShadow = true;
+      inst.frustumCulled = true;
+
+      for (let i = 0; i < chunkMatrices.length; i++) {
+        combined.copy(chunkMatrices[i]).multiply(baseShift).multiply(scaleMat).multiply(part.localMatrix);
+        inst.setMatrixAt(i, combined);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      parent.add(inst);
+    }
+  }
+}
+
+async function createProceduralBoulderAsset(maxAniso: number): Promise<LoadedModelAsset> {
+  const rockGeo = new THREE.IcosahedronGeometry(1.1, 1);
+  const posAttr = rockGeo.getAttribute('position');
+  const v = new THREE.Vector3();
+  for (let i = 0; i < posAttr.count; i++) {
+    v.fromBufferAttribute(posAttr, i);
+    // Quantize position so shared non-indexed vertices displace identically without seams
+    const qx = Math.round(v.x * 100);
+    const qy = Math.round(v.y * 100);
+    const qz = Math.round(v.z * 100);
+    const n = hashSeed(qx * 73.1 + qy * 151.7 + qz * 283.3);
+    const scale = 0.78 + n * 0.42;
+    v.multiplyScalar(scale);
+    v.y *= 0.72;
+    posAttr.setXYZ(i, v.x, v.y, v.z);
+  }
+  rockGeo.computeVertexNormals();
+  rockGeo.computeBoundingBox();
+
+  const bbox = rockGeo.boundingBox ?? new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
+  const size = new THREE.Vector3();
+  bbox.getSize(size);
+
+  let rockMat: THREE.MeshStandardMaterial;
+  try {
+    const loader = new THREE.TextureLoader();
+    const [map, normalMap] = await Promise.all([
+      loader.loadAsync(assetUrl('assets/models/boulder_01/textures/boulder_01_diff_1k.jpg')),
+      loader.loadAsync(assetUrl('assets/models/boulder_01/textures/boulder_01_nor_gl_1k.jpg')),
+    ]);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = Math.min(4, maxAniso);
+    normalMap.colorSpace = THREE.NoColorSpace;
+    normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+    rockMat = new THREE.MeshStandardMaterial({
+      map,
+      normalMap,
+      roughness: 0.92,
+      metalness: 0.04,
+      envMapIntensity: 0.45,
+    });
+  } catch {
+    rockMat = new THREE.MeshStandardMaterial({
+      color: '#78716c',
+      roughness: 0.94,
+      metalness: 0.04,
+      envMapIntensity: 0.45,
+    });
+  }
+
+  return {
+    key: 'boulder',
+    baseOffsetY: -bbox.min.y,
+    size,
+    parts: [{ geometry: rockGeo, material: rockMat, localMatrix: new THREE.Matrix4() }],
+  };
 }
 
 function createArchGantry(
@@ -170,7 +338,12 @@ function createArchGantry(
   fgColor: string,
   pos: THREE.Vector3,
   headingRad: number,
-  isFinish = false
+  isFinish = false,
+  track?: {
+    geos: Set<THREE.BufferGeometry>;
+    mats: Set<THREE.Material>;
+    texs: Set<THREE.Texture>;
+  }
 ): THREE.Group {
   const g = new THREE.Group();
   g.position.copy(pos);
@@ -194,7 +367,8 @@ function createArchGantry(
     metalness: 0.05,
     side: THREE.DoubleSide,
   });
-  const banner = new THREE.Mesh(new THREE.BoxGeometry(span + 0.5, 1.35, 0.55), bannerMat);
+  const bannerGeo = new THREE.BoxGeometry(span + 0.5, 1.35, 0.55);
+  const banner = new THREE.Mesh(bannerGeo, bannerMat);
   banner.position.set(0, height - 0.55, 0);
   g.add(banner);
 
@@ -203,10 +377,17 @@ function createArchGantry(
     transparent: true,
     opacity: 0.85,
   });
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF_WIDTH * 2, isFinish ? 0.9 : 0.45), stripMat);
+  const stripGeo = new THREE.PlaneGeometry(ROAD_HALF_WIDTH * 2, isFinish ? 0.9 : 0.45);
+  const strip = new THREE.Mesh(stripGeo, stripMat);
   strip.rotation.x = -Math.PI / 2;
   strip.position.y = 0.04;
   g.add(strip);
+
+  if (track) {
+    track.geos.add(pillarGeo).add(bannerGeo).add(stripGeo);
+    track.mats.add(pillarMat).add(bannerMat).add(stripMat);
+    track.texs.add(bannerTex);
+  }
 
   return g;
 }
@@ -220,18 +401,23 @@ export async function buildRaceWorld(
 ): Promise<BuiltWorld> {
   const root = new THREE.Group();
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const track = {
+    geos: new Set<THREE.BufferGeometry>(),
+    mats: new Set<THREE.Material>(),
+    texs: new Set<THREE.Texture>(),
+  };
 
   onProgress?.(10, 'Loading HDRI sky & atmosphere...');
   const hdri = await assetManager.loadHdri(renderer, stage.hdri);
   scene.environment = hdri.envMap;
   scene.background = hdri.rawBg;
-  scene.backgroundBlurriness = stage.biome === 'alpine' ? 0.01 : 0.02;
+  scene.backgroundBlurriness = 0;
 
   const fogConfig = {
-    coastal: { color: '#cfe4f7', density: 0.00052 },
-    hills: { color: '#cce0cb', density: 0.00068 },
-    boulevard: { color: '#f0cbb0', density: 0.00065 },
-    alpine: { color: '#d7e6f5', density: 0.00046 },
+    coastal: { color: '#cfe4f7', density: 0.00132 },
+    hills: { color: '#cce0cb', density: 0.00152 },
+    boulevard: { color: '#f0cbb0', density: 0.00148 },
+    alpine: { color: '#d7e6f5', density: 0.00126 },
   }[stage.biome];
   scene.fog = new THREE.FogExp2(fogConfig.color, fogConfig.density);
 
@@ -397,10 +583,11 @@ export async function buildRaceWorld(
   roadMesh.receiveShadow = true;
   root.add(roadMesh);
 
+  const roadLineTex = createRoadLineTexture();
   const lineGeo = roadGeo.clone();
   lineGeo.setAttribute('uv', new THREE.Float32BufferAttribute(lineUvs, 2));
   const lineMat = new THREE.MeshBasicMaterial({
-    map: createRoadLineTexture(),
+    map: roadLineTex,
     transparent: true,
     depthWrite: false,
     polygonOffset: true,
@@ -409,6 +596,9 @@ export async function buildRaceWorld(
   const lineMesh = new THREE.Mesh(lineGeo, lineMat);
   lineMesh.position.y = 0.02;
   root.add(lineMesh);
+  track.geos.add(roadGeo).add(lineGeo);
+  track.mats.add(roadMat).add(lineMat);
+  track.texs.add(roadLineTex);
 
   if (cobblePositions.length > 0) {
     const cobGeo = new THREE.BufferGeometry();
@@ -428,6 +618,8 @@ export async function buildRaceWorld(
     const cobMesh = new THREE.Mesh(cobGeo, cobMat);
     cobMesh.receiveShadow = true;
     root.add(cobMesh);
+    track.geos.add(cobGeo);
+    track.mats.add(cobMat);
   }
 
   const terrGeo = new THREE.BufferGeometry();
@@ -450,39 +642,95 @@ export async function buildRaceWorld(
   const terrMesh = new THREE.Mesh(terrGeo, terrMat);
   terrMesh.receiveShadow = true;
   root.add(terrMesh);
+  track.geos.add(terrGeo);
+  track.mats.add(terrMat);
 
-  // Sparkling North Sea water plane for coastal stages
+  const spectatorAnimators: Array<(t: number, playerDistM: number) => void> = [];
+
+  // Sparkling North Sea water plane with scrolling ripples & soft shoreline edge for coastal stages
   if (stage.biome === 'coastal') {
+    const waveTex = createWaveRippleTexture();
     const seaGeo = new THREE.PlaneGeometry(spline.totalLengthM * 2.5, spline.totalLengthM * 2.5);
     const seaMat = new THREE.MeshStandardMaterial({
-      color: '#0284c7',
-      roughness: 0.2,
-      metalness: 0.25,
-      envMapIntensity: 1.3,
+      color: '#0ea5e9',
+      map: waveTex,
+      roughness: 0.22,
+      metalness: 0.22,
+      envMapIntensity: 1.25,
     });
     const sea = new THREE.Mesh(seaGeo, seaMat);
     sea.rotation.x = -Math.PI / 2;
     sea.position.set(200, -1.6, -spline.totalLengthM * 0.45);
     root.add(sea);
+    track.geos.add(seaGeo);
+    track.mats.add(seaMat);
+    track.texs.add(waveTex);
+
+    // Translucent shoreline foam / shallow sand overlap strip hugging right coastal bank
+    const shoreSegs = Math.min(260, Math.max(80, Math.floor(spline.totalLengthM / 28)));
+    const shorePos: number[] = [];
+    const shoreUvs: number[] = [];
+    const shoreIdx: number[] = [];
+    for (let i = 0; i <= shoreSegs; i++) {
+      const d = (i / shoreSegs) * spline.totalLengthM;
+      const ss = spline.sampleAtDistance(d);
+      const inner = ss.position.clone().addScaledVector(ss.right, 24);
+      const outer = ss.position.clone().addScaledVector(ss.right, 52);
+      shorePos.push(inner.x, -1.42, inner.z, outer.x, -1.48, outer.z);
+      shoreUvs.push(0, d / 40, 1, d / 40);
+      if (i < shoreSegs) {
+        const a = i * 2;
+        shoreIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const shoreGeo = new THREE.BufferGeometry();
+    shoreGeo.setAttribute('position', new THREE.Float32BufferAttribute(shorePos, 3));
+    shoreGeo.setAttribute('uv', new THREE.Float32BufferAttribute(shoreUvs, 2));
+    shoreGeo.setIndex(shoreIdx);
+    shoreGeo.computeVertexNormals();
+    const shoreTex = createShorelineEdgeTexture();
+    const shoreMat = new THREE.MeshBasicMaterial({
+      map: shoreTex,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      side: THREE.DoubleSide,
+    });
+    const shoreMesh = new THREE.Mesh(shoreGeo, shoreMat);
+    root.add(shoreMesh);
+    track.geos.add(shoreGeo);
+    track.mats.add(shoreMat);
+    track.texs.add(shoreTex);
+
+    spectatorAnimators.push((t: number, _playerDistM: number) => {
+      waveTex.offset.x = (t * 0.016) % 1;
+      waveTex.offset.y = (t * 0.011) % 1;
+      shoreTex.offset.y = -(t * 0.03) % 1;
+    });
   }
 
   // Distant mountain ring for Alpine depth
   if (stage.biome === 'alpine') {
     const peakMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.9, metalness: 0.04 });
+    track.mats.add(peakMat);
     const mid = spline.sampleAtDistance(spline.totalLengthM * 0.55).position;
     for (let k = 0; k < 20; k++) {
       const ang = (k / 20) * Math.PI * 2;
       const rad = 1100 + hashSeed(k * 9) * 1400;
       const h = 420 + hashSeed(k * 3.7) * 580;
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(280 + hashSeed(k * 5) * 240, h, 7), peakMat);
+      const coneGeo = new THREE.ConeGeometry(280 + hashSeed(k * 5) * 240, h, 7);
+      const cone = new THREE.Mesh(coneGeo, peakMat);
       cone.position.set(mid.x + Math.cos(ang) * rad, mid.y - 140 + h * 0.35, mid.z + Math.sin(ang) * rad);
       cone.rotation.y = ang;
       root.add(cone);
+      track.geos.add(coneGeo);
     }
   }
 
   // --- 2. LOAD & SCATTER CC0 GLB/GLTF MODELS ON EXACT TERRAIN HEIGHT ---
-  onProgress?.(55, 'Loading CC0 3D trees, villages, buildings & boulders...');
+  onProgress?.(55, 'Loading 3D trees, villages & buildings...');
   const modelSpecs = [
     { key: 'pine1', url: 'assets/models/PineTree_1.glb', baseH: 9.5 },
     { key: 'pine2', url: 'assets/models/PineTree_2.glb', baseH: 10.5 },
@@ -496,47 +744,68 @@ export async function buildRaceWorld(
     { key: 'house3', url: 'assets/models/House_3.glb', baseH: 6.8 },
     { key: 'inn', url: 'assets/models/Inn.glb', baseH: 9.2 },
     { key: 'bell', url: 'assets/models/Bell_Tower.glb', baseH: 15.0 },
-    { key: 'bldg1', url: 'assets/models/Building1_Large.glb', baseH: 16.5 },
     { key: 'bldg2', url: 'assets/models/Building2_Large.glb', baseH: 14.5 },
     { key: 'bldg3', url: 'assets/models/Building3_Big.glb', baseH: 18.0 },
     { key: 'lamp1', url: 'assets/models/Streetlight_Single.glb', baseH: 5.8 },
     { key: 'fence', url: 'assets/models/Fence.glb', baseH: 1.3 },
-    { key: 'boulder', url: 'assets/models/boulder_01/boulder_01_1k.gltf', baseH: 2.6 },
   ];
 
   const neededKeys = new Set<string>(['bush', 'lamp1', 'fence']);
   if (stage.biome === 'alpine') {
-    ['pine1', 'pine2', 'pineSnow', 'house1', 'house2', 'inn', 'boulder'].forEach((k) => neededKeys.add(k));
+    ['pine1', 'pine2', 'pineSnow', 'house1', 'house2', 'inn'].forEach((k) => neededKeys.add(k));
   } else if (stage.biome === 'boulevard') {
-    ['oak1', 'oak2', 'birch1', 'bldg1', 'bldg2', 'bldg3', 'house3'].forEach((k) => neededKeys.add(k));
+    ['oak1', 'oak2', 'birch1', 'bldg2', 'bldg3', 'house3'].forEach((k) => neededKeys.add(k));
   } else if (stage.biome === 'hills') {
     ['oak1', 'oak2', 'pine1', 'birch1', 'house1', 'house2', 'inn', 'bell'].forEach((k) => neededKeys.add(k));
   } else {
-    ['pine1', 'birch1', 'house1', 'house3', 'boulder'].forEach((k) => neededKeys.add(k));
+    ['pine1', 'birch1', 'house1', 'house3'].forEach((k) => neededKeys.add(k));
   }
 
-  const assets = await assetManager.preloadBiomeModels(
-    modelSpecs.filter((m) => neededKeys.has(m.key)),
-    (loaded, total, label) => {
-      onProgress?.(55 + Math.round((loaded / total) * 35), `Streaming ${label}...`);
-    }
-  );
+  const [assets, proceduralBoulder] = await Promise.all([
+    assetManager.preloadBiomeModels(
+      modelSpecs.filter((m) => neededKeys.has(m.key)),
+      (loaded, total, label) => {
+        onProgress?.(55 + Math.round((loaded / total) * 35), `Streaming ${label}...`);
+      }
+    ),
+    stage.biome === 'alpine' || stage.biome === 'coastal'
+      ? createProceduralBoulderAsset(maxAniso)
+      : Promise.resolve(null),
+  ]);
+  if (proceduralBoulder) {
+    assets.set('boulder', proceduralBoulder);
+  }
 
-  const buckets: Record<string, THREE.Matrix4[]> = {};
+  const buckets: Record<string, PropInstanceTransform[]> = {};
+  const BOULDER_BASE_H = 2.6;
   const addInstance = (key: string, lat: number, d: number, s: { position: THREE.Vector3; right: THREE.Vector3 }, yaw: number, scaleMult: number) => {
     if (!buckets[key]) buckets[key] = [];
     const wx = s.position.x + s.right.x * lat;
     const wz = s.position.z + s.right.z * lat;
-    const wy = s.position.y + computeTerrainOffsetY(stage.biome, lat, d, s.position.y) - 0.14;
+    const sinkM = key === 'boulder' ? 0.38 * BOULDER_BASE_H * scaleMult : 0.14;
+    const wy = s.position.y + computeTerrainOffsetY(stage.biome, lat, d, s.position.y) - sinkM;
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0));
     m.compose(new THREE.Vector3(wx, wy, wz), q, new THREE.Vector3(scaleMult, scaleMult, scaleMult));
-    buckets[key].push(m);
+    buckets[key].push({ distM: d, matrix: m });
   };
 
   const propStepM = Math.max(16, Math.min(28, spline.totalLengthM / 280));
-  const spectatorAnimators: Array<(t: number) => void> = [];
-  const windmillBlades: THREE.Mesh[] = [];
+  const windmillRotors: THREE.Group[] = [];
+  // Shared 3-blade turbine geometries & single tower/rotor materials across all coastal turbines
+  const turbineTowerGeo = new THREE.CylinderGeometry(0.42, 0.96, 32, 10);
+  const turbineNacelleGeo = new THREE.BoxGeometry(1.5, 1.4, 3.8);
+  const turbineHubGeo = new THREE.ConeGeometry(0.68, 1.6, 10);
+  turbineHubGeo.rotateX(-Math.PI / 2);
+  const turbineBladeGeo = new THREE.CylinderGeometry(0.11, 0.42, 12.0, 6);
+  turbineBladeGeo.scale(1.0, 1.0, 0.35);
+  turbineBladeGeo.translate(0, 6.0, 0);
+  const turbineTowerMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.48, metalness: 0.08 });
+  const turbineRotorMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.4, metalness: 0.06 });
+  if (stage.biome === 'coastal') {
+    track.geos.add(turbineTowerGeo).add(turbineNacelleGeo).add(turbineHubGeo).add(turbineBladeGeo);
+    track.mats.add(turbineTowerMat).add(turbineRotorMat);
+  }
 
   let seedIdx = 1;
   for (let d = 15; d < spline.totalLengthM - 15; d += propStepM) {
@@ -558,7 +827,7 @@ export async function buildRaceWorld(
 
       // Buildings / Houses / Chalets seated flush on terrain
       if (isBoulevardCity) {
-        const bKey = r2 < 0.34 ? 'bldg1' : r2 < 0.67 ? 'bldg2' : 'bldg3';
+        const bKey = r2 < 0.5 ? 'bldg2' : 'bldg3';
         addInstance(bKey, side * (16 + r1 * 5), d, s, s.headingRad + (side > 0 ? -Math.PI / 2 : Math.PI / 2), 0.9 + r3 * 0.3);
         continue;
       }
@@ -580,29 +849,38 @@ export async function buildRaceWorld(
         addInstance('boulder', side * (10 + r3 * 16), d, s, r1 * Math.PI * 2, 0.75 + r3 * 0.85);
       }
 
-      // Coastal wind turbines far inland (authentic Danish coast!)
+      // Coastal 3-blade wind turbines inland (shared tower/rotor materials, oriented into breeze!)
       if (stage.biome === 'coastal' && side < 0 && seedIdx % 28 === 0) {
         const lat = -78 - r2 * 30;
         const wx = s.position.x + s.right.x * lat;
         const wz = s.position.z + s.right.z * lat;
-        const wy = s.position.y + computeTerrainOffsetY(stage.biome, lat, d, s.position.y);
-        const tower = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.45, 0.95, 32, 8),
-          new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.45 })
-        );
-        tower.position.set(wx, wy + 16, wz);
-        const blades = new THREE.Mesh(
-          new THREE.BoxGeometry(0.55, 22, 0.25),
-          new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.4 })
-        );
-        blades.position.set(wx, wy + 31.5, wz + 0.9);
-        const blades2 = new THREE.Mesh(
-          new THREE.BoxGeometry(22, 0.55, 0.25),
-          new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.4 })
-        );
-        blades.add(blades2);
-        windmillBlades.push(blades);
-        root.add(tower, blades);
+        const wy = s.position.y + computeTerrainOffsetY(stage.biome, lat, d, s.position.y) - 0.4;
+
+        const turbineGroup = new THREE.Group();
+        turbineGroup.position.set(wx, wy, wz);
+        turbineGroup.rotation.y = s.headingRad + Math.PI * 0.36;
+
+        const tower = new THREE.Mesh(turbineTowerGeo, turbineTowerMat);
+        tower.position.y = 16;
+        const nacelle = new THREE.Mesh(turbineNacelleGeo, turbineTowerMat);
+        nacelle.position.set(0, 32, 0.25);
+
+        const rotor = new THREE.Group();
+        rotor.position.set(0, 32, -1.85);
+        const hub = new THREE.Mesh(turbineHubGeo, turbineRotorMat);
+        hub.position.z = -0.5;
+        rotor.add(hub);
+        for (let b = 0; b < 3; b++) {
+          const bladePivot = new THREE.Group();
+          bladePivot.rotation.z = (b * Math.PI * 2) / 3;
+          const blade = new THREE.Mesh(turbineBladeGeo, turbineRotorMat);
+          bladePivot.add(blade);
+          rotor.add(bladePivot);
+        }
+
+        turbineGroup.add(tower, nacelle, rotor);
+        windmillRotors.push(rotor);
+        root.add(turbineGroup);
       }
 
       // Trees seated flush on exact terrain offset
@@ -632,10 +910,10 @@ export async function buildRaceWorld(
     }
   }
 
-  if (windmillBlades.length > 0) {
-    spectatorAnimators.push((t: number) => {
-      for (let i = 0; i < windmillBlades.length; i++) {
-        windmillBlades[i].rotation.z = t * 0.85 + i;
+  if (windmillRotors.length > 0) {
+    spectatorAnimators.push((t: number, _playerDistM: number) => {
+      for (let i = 0; i < windmillRotors.length; i++) {
+        windmillRotors[i].rotation.z = -(t * 0.85 + i * 0.9);
       }
     });
   }
@@ -681,7 +959,7 @@ export async function buildRaceWorld(
 
   for (const [k, list] of Object.entries(buckets)) {
     const spec = modelSpecs.find((m) => m.key === k);
-    const baseH = spec?.baseH ?? 5.0;
+    const baseH = k === 'boulder' ? BOULDER_BASE_H : spec?.baseH ?? 5.0;
     const loaded = assets.get(k);
     if (loaded) {
       scatterInstancedAsset(loaded, list, root, baseH, false);
@@ -691,8 +969,14 @@ export async function buildRaceWorld(
       scatterInstancedAsset(fallbackOak, list, root, baseH, false);
     }
   }
+  for (const fb of [fallbackPine, fallbackOak]) {
+    for (const part of fb.parts) {
+      track.geos.add(part.geometry);
+      track.mats.add(part.material);
+    }
+  }
 
-  // --- 3. ARCHES, CHALK DECALS, BARRIERS & SPECTATORS ---
+  // --- 3. ARCHES, KM MARKER BOARDS, CHALK DECALS, BARRIERS & SPECTATORS ---
   const startSample = spline.sampleAtDistance(4);
   root.add(
     createArchGantry(
@@ -701,7 +985,9 @@ export async function buildRaceWorld(
       '#0f172a',
       '#facc15',
       startSample.position,
-      startSample.headingRad
+      startSample.headingRad,
+      false,
+      track
     )
   );
 
@@ -714,7 +1000,47 @@ export async function buildRaceWorld(
     const isFlamme = line.type === 'flamme';
     const bg = isKom ? '#dc2626' : isFlamme ? '#b91c1c' : line.type === 'split' ? '#0284c7' : '#16a34a';
     const sub = isKom ? 'KING OF THE MOUNTAINS' : isFlamme ? '1 KM TO GO' : line.type === 'split' ? 'INTERMEDIATE SPLIT' : 'INTERMEDIATE SPRINT';
-    root.add(createArchGantry(line.label, sub, bg, '#f8fafc', ls.position, ls.headingRad));
+    root.add(createArchGantry(line.label, sub, bg, '#f8fafc', ls.position, ls.headingRad, false, track));
+  }
+
+  // Crisp roadside km-to-go marker boards (5 KM, 4 KM, 3 KM, 2 KM, 1 KM) safely off the verge
+  const kmPostGeo = new THREE.CylinderGeometry(0.055, 0.055, 2.35, 6);
+  const kmSignGeo = new THREE.BoxGeometry(1.55, 0.96, 0.08);
+  const kmPostMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5, metalness: 0.6 });
+  let anyKmBoard = false;
+  for (const km of [5, 4, 3, 2, 1]) {
+    const distM = spline.totalLengthM - km * 1000;
+    if (distM < 180) continue;
+    anyKmBoard = true;
+    const ms = spline.sampleAtDistance(distM);
+    const side = stage.biome === 'coastal' ? -1 : 1;
+    const lat = side * (ROAD_HALF_WIDTH + 2.35);
+    const terrY = computeTerrainOffsetY(stage.biome, lat, distM, ms.position.y);
+    const boardGroup = new THREE.Group();
+    boardGroup.position.copy(ms.position).addScaledVector(ms.right, lat);
+    boardGroup.position.y = ms.position.y + terrY - 0.1;
+    boardGroup.rotation.y = ms.headingRad;
+
+    const pL = new THREE.Mesh(kmPostGeo, kmPostMat);
+    pL.position.set(-0.56, 1.15, 0);
+    const pR = new THREE.Mesh(kmPostGeo, kmPostMat);
+    pR.position.set(0.56, 1.15, 0);
+    const kmTex = createKmBoardTexture(`${km} KM`);
+    const kmFaceMat = new THREE.MeshStandardMaterial({ map: kmTex, roughness: 0.45, metalness: 0.05 });
+    const sign = new THREE.Mesh(kmSignGeo, kmFaceMat);
+    sign.position.set(0, 2.22, 0);
+    boardGroup.add(pL, pR, sign);
+    root.add(boardGroup);
+    track.mats.add(kmFaceMat);
+    track.texs.add(kmTex);
+  }
+  if (anyKmBoard) {
+    track.geos.add(kmPostGeo).add(kmSignGeo);
+    track.mats.add(kmPostMat);
+  } else {
+    kmPostGeo.dispose();
+    kmSignGeo.dispose();
+    kmPostMat.dispose();
   }
 
   const finSample = spline.sampleAtDistance(spline.totalLengthM - 1);
@@ -726,7 +1052,8 @@ export async function buildRaceWorld(
       '#0f172a',
       finSample.position,
       finSample.headingRad,
-      true
+      true,
+      track
     )
   );
 
@@ -735,21 +1062,26 @@ export async function buildRaceWorld(
       'ALLEZ!', 'TURN 12', 'TURN 10', 'TURN 8', 'DUTCH CORNER',
       'TURN 6', 'TURN 4', 'ALLEZ VINGEGAARD', 'ALLEZ POGAČAR', 'TURN 2', "ALPE D'HUEZ",
     ];
+    const chalkGeo = new THREE.PlaneGeometry(5.6, 2.8);
+    track.geos.add(chalkGeo);
     for (let k = 0; k < chalkTexts.length; k++) {
       const d = spline.totalLengthM * (0.24 + (k / chalkTexts.length) * 0.68);
       const cs = spline.sampleAtDistance(d);
+      const chalkTex = createRoadChalkTexture(chalkTexts[k]);
       const decalMat = new THREE.MeshBasicMaterial({
-        map: createRoadChalkTexture(chalkTexts[k]),
+        map: chalkTex,
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
       });
-      const decal = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.8), decalMat);
-      decal.rotation.x = -Math.PI / 2;
-      decal.rotation.z = -cs.headingRad;
+      const decal = new THREE.Mesh(chalkGeo, decalMat);
+      // Lay flat in road plane first, then yaw around world Y to align with headingRad
+      decal.rotation.set(-Math.PI / 2, cs.headingRad, 0, 'YXZ');
       decal.position.copy(cs.position).add(new THREE.Vector3(0, 0.04, 0));
       root.add(decal);
+      track.mats.add(decalMat);
+      track.texs.add(chalkTex);
     }
   }
 
@@ -764,13 +1096,16 @@ export async function buildRaceWorld(
   for (let d = Math.max(0, spline.totalLengthM - 750); d < spline.totalLengthM; d += 7.5) {
     const cs = spline.sampleAtDistance(d);
     for (const side of [-1, 1]) {
-      const bp = cs.position.clone().addScaledVector(cs.right, side * (ROAD_HALF_WIDTH + 1.0));
+      const lat = side * (ROAD_HALF_WIDTH + 1.0);
+      const terrY = computeTerrainOffsetY(stage.biome, lat, d, cs.position.y);
+      const bp = cs.position.clone().addScaledVector(cs.right, lat);
+      bp.y = cs.position.y + terrY;
       const m = new THREE.Matrix4();
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, cs.headingRad, 0));
-      m.compose(new THREE.Vector3(bp.x, bp.y + 0.68, bp.z), q, new THREE.Vector3(1, 1, 1));
+      m.compose(new THREE.Vector3(bp.x, bp.y + 0.62, bp.z), q, new THREE.Vector3(1, 1, 1));
       bodyMatrices.push(m);
       const mh = new THREE.Matrix4();
-      mh.compose(new THREE.Vector3(bp.x, bp.y + 1.38, bp.z), q, new THREE.Vector3(1, 1, 1));
+      mh.compose(new THREE.Vector3(bp.x, bp.y + 1.34, bp.z), q, new THREE.Vector3(1, 1, 1));
       headMatrices.push(mh);
       crowdOffsets.push(hashSeed(d + side) * Math.PI * 2);
     }
@@ -782,7 +1117,10 @@ export async function buildRaceWorld(
   for (let d = Math.max(0, spline.totalLengthM - 280); d < spline.totalLengthM; d += 5.8) {
     const cs = spline.sampleAtDistance(d);
     for (const side of [-1, 1]) {
-      const bp = cs.position.clone().addScaledVector(cs.right, side * (ROAD_HALF_WIDTH + 0.28));
+      const lat = side * (ROAD_HALF_WIDTH + 0.28);
+      const terrY = computeTerrainOffsetY(stage.biome, lat, d, cs.position.y);
+      const bp = cs.position.clone().addScaledVector(cs.right, lat);
+      bp.y = cs.position.y + terrY;
       const m = new THREE.Matrix4();
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, cs.headingRad, 0));
       m.compose(new THREE.Vector3(bp.x, bp.y + 0.52, bp.z), q, new THREE.Vector3(1, 1, 1));
@@ -793,20 +1131,20 @@ export async function buildRaceWorld(
     const barInst = new THREE.InstancedMesh(barrierGeo, barrierMat, barTransforms.length);
     for (let i = 0; i < barTransforms.length; i++) barInst.setMatrixAt(i, barTransforms[i]);
     barInst.instanceMatrix.needsUpdate = true;
+    barInst.computeBoundingSphere();
     root.add(barInst);
+    track.geos.add(barrierGeo);
+    track.mats.add(barrierMat);
+  } else {
+    barrierGeo.dispose();
+    barrierMat.dispose();
   }
 
   if (bodyMatrices.length > 0) {
-    const bodyInst = new THREE.InstancedMesh(
-      spectatorGeo,
-      new THREE.MeshStandardMaterial({ roughness: 0.8 }),
-      bodyMatrices.length
-    );
-    const headInst = new THREE.InstancedMesh(
-      spectatorHeadGeo,
-      new THREE.MeshStandardMaterial({ color: '#e6b89c', roughness: 0.7 }),
-      headMatrices.length
-    );
+    const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+    const headMat = new THREE.MeshStandardMaterial({ color: '#e6b89c', roughness: 0.7 });
+    const bodyInst = new THREE.InstancedMesh(spectatorGeo, bodyMat, bodyMatrices.length);
+    const headInst = new THREE.InstancedMesh(spectatorHeadGeo, headMat, headMatrices.length);
     const col = new THREE.Color();
     for (let i = 0; i < bodyMatrices.length; i++) {
       bodyInst.setMatrixAt(i, bodyMatrices[i]);
@@ -817,13 +1155,19 @@ export async function buildRaceWorld(
     bodyInst.instanceMatrix.needsUpdate = true;
     headInst.instanceMatrix.needsUpdate = true;
     if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
+    bodyInst.computeBoundingSphere();
+    headInst.computeBoundingSphere();
     root.add(bodyInst, headInst);
+    track.geos.add(spectatorGeo).add(spectatorHeadGeo);
+    track.mats.add(bodyMat).add(headMat);
 
     const tmpPos = new THREE.Vector3();
     const tmpQuat = new THREE.Quaternion();
     const tmpScale = new THREE.Vector3();
     const tmpMat = new THREE.Matrix4();
-    spectatorAnimators.push((t: number) => {
+    const crowdGateDistM = spline.totalLengthM - 950;
+    spectatorAnimators.push((t: number, playerDistM: number) => {
+      if (playerDistM <= crowdGateDistM) return;
       for (let i = 0; i < bodyMatrices.length; i += 2) {
         bodyMatrices[i].decompose(tmpPos, tmpQuat, tmpScale);
         tmpPos.y += Math.max(0, Math.sin(t * 7 + crowdOffsets[i])) * 0.14;
@@ -832,6 +1176,9 @@ export async function buildRaceWorld(
       }
       bodyInst.instanceMatrix.needsUpdate = true;
     });
+  } else {
+    spectatorGeo.dispose();
+    spectatorHeadGeo.dispose();
   }
 
   scene.add(root);
@@ -844,14 +1191,32 @@ export async function buildRaceWorld(
     crowdLineDists,
     dispose: () => {
       scene.remove(root);
+      // Release every InstancedMesh GPU instance buffer
       root.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          const m = obj as THREE.Mesh;
-          if (m.geometry && !(m as THREE.InstancedMesh).isInstancedMesh) {
-            m.geometry.dispose();
-          }
+        if ((obj as THREE.InstancedMesh).isInstancedMesh) {
+          (obj as THREE.InstancedMesh).dispose();
         }
       });
+      if (proceduralBoulder) {
+        for (const p of proceduralBoulder.parts) {
+          track.geos.add(p.geometry);
+          const mat = p.material as THREE.MeshStandardMaterial;
+          if (mat.map) track.texs.add(mat.map);
+          if (mat.normalMap) track.texs.add(mat.normalMap);
+          track.mats.add(mat);
+        }
+      }
+      for (const tex of track.texs) tex.dispose();
+      for (const mat of track.mats) mat.dispose();
+      for (const geo of track.geos) geo.dispose();
+      if (stage.biome !== 'coastal') {
+        turbineTowerGeo.dispose();
+        turbineNacelleGeo.dispose();
+        turbineHubGeo.dispose();
+        turbineBladeGeo.dispose();
+        turbineTowerMat.dispose();
+        turbineRotorMat.dispose();
+      }
     },
   };
 }

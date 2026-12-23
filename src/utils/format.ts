@@ -32,3 +32,66 @@ export function formatTierLabel(tier: 'continental' | 'proteam' | 'worldtour'): 
   if (tier === 'proteam') return 'UCI ProTeam';
   return 'UCI Continental';
 }
+
+export type PowerZoneCode = 'Z1' | 'Z2' | 'Z3' | 'Z4' | 'Z5' | 'Z6';
+
+export function getPowerZone(
+  watts: number,
+  ftp: number
+): { zone: PowerZoneCode; label: string; colorClass: string; badgeClass: string } {
+  const pct = watts / Math.max(1, ftp);
+  if (pct < 0.55) {
+    return {
+      zone: 'Z1',
+      label: 'Recovery',
+      colorClass: 'text-slate-300',
+      badgeClass: 'bg-slate-600/90 text-slate-100',
+    };
+  }
+  if (pct < 0.75) {
+    return {
+      zone: 'Z2',
+      label: 'Endurance',
+      colorClass: 'text-sky-400',
+      badgeClass: 'bg-sky-500/90 text-slate-950',
+    };
+  }
+  if (pct < 0.9) {
+    return {
+      zone: 'Z3',
+      label: 'Tempo',
+      colorClass: 'text-emerald-400',
+      badgeClass: 'bg-emerald-500/90 text-slate-950',
+    };
+  }
+  if (pct < 1.05) {
+    return {
+      zone: 'Z4',
+      label: 'Threshold',
+      colorClass: 'text-yellow-400',
+      badgeClass: 'bg-yellow-400 text-slate-950',
+    };
+  }
+  if (pct < 1.2) {
+    return {
+      zone: 'Z5',
+      label: 'VO2 Max',
+      colorClass: 'text-orange-400',
+      badgeClass: 'bg-orange-500 text-slate-950',
+    };
+  }
+  return {
+    zone: 'Z6',
+    label: 'Anaerobic',
+    colorClass: 'text-rose-400',
+    badgeClass: 'bg-rose-500 text-white',
+  };
+}
+
+export function formatClockGap(sec: number, prefix: '+' | '-' = '+'): string {
+  const s = Math.max(0, Math.round(sec));
+  if (s === 0) return 'S.T.';
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${prefix}${m}:${String(r).padStart(2, '0')}`;
+}

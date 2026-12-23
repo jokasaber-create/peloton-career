@@ -3,6 +3,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TeamKit } from '../types/game';
 
 const jerseyTexCache = new Map<string, THREE.CanvasTexture>();
+const jerseyMatCache = new Map<string, THREE.MeshStandardMaterial>();
+const shortsMatCache = new Map<string, THREE.MeshStandardMaterial>();
+const frameMatCache = new Map<string, THREE.MeshStandardMaterial>();
+const helmetMatCache = new Map<string, THREE.MeshStandardMaterial>();
 
 function createJerseyTexture(
   key: string,
@@ -247,7 +251,9 @@ export class CyclistRig {
   private frontCarbonMesh: THREE.Mesh;
   private rearCarbonMesh: THREE.Mesh;
   private shadowMeshes: THREE.Mesh[] = [];
+  private detailParts: THREE.Object3D[] = [];
   private isCastingShadow = false;
+  private isNearDetail = true;
 
   private wheelAngle = 0;
   private tmpHip = new THREE.Vector3();
@@ -269,7 +275,8 @@ export class CyclistRig {
     bikeColor: string,
     rimDepthMm: number,
     helmetColor: string,
-    isPlayer = false
+    isPlayer = false,
+    mutableMaterials = false
   ) {
     this.root.add(this.bikePivot);
 
@@ -278,43 +285,71 @@ export class CyclistRig {
     cShadow.position.set(0, 0.025, 0.02);
     this.root.add(cShadow);
 
-    this.frameMat = new THREE.MeshStandardMaterial({
-      color: bikeColor,
-      roughness: 0.24,
-      metalness: 0.52,
-      envMapIntensity: 1.15,
-    });
+    const useDedicatedMats = isPlayer || mutableMaterials;
 
-    const jerseyTex = createJerseyTexture(
-      `${kit.primary}-${kit.secondary}-${kit.accent}`,
-      kit.primary,
-      kit.secondary,
-      kit.accent,
-      bibNumber,
-      jerseyOverride
-    );
-    const jerseyMat = new THREE.MeshStandardMaterial({
-      map: jerseyTex,
-      roughness: 0.72,
-      metalness: 0.02,
-    });
-    const shortsMat = new THREE.MeshStandardMaterial({
-      color: jerseyOverride === 'yellow' ? '#111827' : kit.shorts,
-      roughness: 0.78,
-      metalness: 0.02,
-    });
-    this.helmetMat = new THREE.MeshStandardMaterial({
-      color:
-        jerseyOverride === 'yellow'
-          ? '#facc15'
-          : jerseyOverride === 'green'
-          ? '#16a34a'
-          : jerseyOverride === 'polka'
-          ? '#ffffff'
-          : helmetColor,
-      roughness: 0.22,
-      metalness: 0.35,
-    });
+    const frameMatCached = !useDedicatedMats ? frameMatCache.get(bikeColor) : undefined;
+    if (frameMatCached) {
+      this.frameMat = frameMatCached;
+    } else {
+      this.frameMat = new THREE.MeshStandardMaterial({
+        color: bikeColor,
+        roughness: 0.24,
+        metalness: 0.52,
+        envMapIntensity: 1.15,
+      });
+      if (!useDedicatedMats) frameMatCache.set(bikeColor, this.frameMat);
+    }
+
+    const jerseyKey = `${kit.primary}-${kit.secondary}-${kit.accent}`;
+    const jerseyFullKey = `${jerseyKey}:${jerseyOverride}:${jerseyOverride === 'none' ? bibNumber % 10 : bibNumber}`;
+    let jerseyMat = !useDedicatedMats ? jerseyMatCache.get(jerseyFullKey) : undefined;
+    if (!jerseyMat) {
+      const jerseyTex = createJerseyTexture(
+        jerseyKey,
+        kit.primary,
+        kit.secondary,
+        kit.accent,
+        bibNumber,
+        jerseyOverride
+      );
+      jerseyMat = new THREE.MeshStandardMaterial({
+        map: jerseyTex,
+        roughness: 0.72,
+        metalness: 0.02,
+      });
+      if (!useDedicatedMats) jerseyMatCache.set(jerseyFullKey, jerseyMat);
+    }
+
+    const resolvedShortsColor = jerseyOverride === 'yellow' ? '#111827' : kit.shorts;
+    let shortsMat = !useDedicatedMats ? shortsMatCache.get(resolvedShortsColor) : undefined;
+    if (!shortsMat) {
+      shortsMat = new THREE.MeshStandardMaterial({
+        color: resolvedShortsColor,
+        roughness: 0.78,
+        metalness: 0.02,
+      });
+      if (!useDedicatedMats) shortsMatCache.set(resolvedShortsColor, shortsMat);
+    }
+
+    const resolvedHelmetColor =
+      jerseyOverride === 'yellow'
+        ? '#facc15'
+        : jerseyOverride === 'green'
+        ? '#16a34a'
+        : jerseyOverride === 'polka'
+        ? '#ffffff'
+        : helmetColor;
+    const helmetMatCached = !useDedicatedMats ? helmetMatCache.get(resolvedHelmetColor) : undefined;
+    if (helmetMatCached) {
+      this.helmetMat = helmetMatCached;
+    } else {
+      this.helmetMat = new THREE.MeshStandardMaterial({
+        color: resolvedHelmetColor,
+        roughness: 0.22,
+        metalness: 0.35,
+      });
+      if (!useDedicatedMats) helmetMatCache.set(resolvedHelmetColor, this.helmetMat);
+    }
 
     const frameMesh = new THREE.Mesh(sharedGeo.frameGeo, this.frameMat);
     const cockpitMesh = new THREE.Mesh(sharedGeo.cockpitGeo, carbonMat);
@@ -393,6 +428,7 @@ export class CyclistRig {
       frameMesh, torso, pelvis, helmet,
       this.thighL, this.shinL, this.thighR, this.shinR,
     ];
+    this.detailParts = [visor, this.shoeL, this.shoeR, this.crankPivot, fMetal, rMetal];
     this.setCastShadow(isPlayer);
 
     if (isPlayer) {
@@ -401,6 +437,7 @@ export class CyclistRig {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.72,
+        depthWrite: false,
       });
       const marker = new THREE.Mesh(sharedGeo.halo, markerMat);
       marker.rotation.x = -Math.PI / 2;
@@ -416,6 +453,14 @@ export class CyclistRig {
     this.isCastingShadow = enabled;
     for (let i = 0; i < this.shadowMeshes.length; i++) {
       this.shadowMeshes[i].castShadow = enabled;
+    }
+  }
+
+  setDetailLevel(near: boolean) {
+    if (this.isNearDetail === near) return;
+    this.isNearDetail = near;
+    for (let i = 0; i < this.detailParts.length; i++) {
+      this.detailParts[i].visible = near;
     }
   }
 

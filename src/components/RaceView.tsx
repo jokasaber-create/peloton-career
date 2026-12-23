@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowUp,
   Camera,
   ChevronDown,
   ChevronUp,
   Flag,
   Pause,
   Play,
+  Radio,
   Sliders,
   Target,
   Volume2,
@@ -22,11 +24,12 @@ import {
   RaceResultEntry,
   RiderCalibration,
   StageDefinition,
+  TeamOrder,
   WorkoutDefinition,
 } from '../types/game';
 import { getDistanceScaleFactor } from '../data/stages';
 import { CourseSpline } from '../engine/CourseSpline';
-import { buildStartList, stepPelotonSimulation } from '../engine/pelotonAI';
+import { buildStartList, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
 import { evaluateObjectives, generateStageObjectives } from '../engine/objectives';
 import {
   buildCalibration,
@@ -38,7 +41,7 @@ import { VirtualTrainerState } from '../hardware/virtualTrainer';
 import { NAMEPLATE_POOL_SIZE, RaceSceneController } from '../renderer/RaceScene';
 import { AudioEngine } from '../renderer/AudioEngine';
 import { ElevationProfile } from './ElevationProfile';
-import { formatGap, formatKm, formatTime } from '../utils/format';
+import { formatClockGap, formatGap, formatKm, formatTime, getPowerZone } from '../utils/format';
 
 interface RaceViewProps {
   mode: 'race' | 'workout' | 'calibration';
@@ -85,22 +88,40 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
+  const [teamOrder, setTeamOrder] = useState<TeamOrder>('sit_in');
   const [showSimBar, setShowSimBar] = useState(true);
   const nameplateElsRef = useRef<Array<HTMLDivElement | null>>(
     Array(NAMEPLATE_POOL_SIZE).fill(null)
   );
+  const fpsElRef = useRef<HTMLSpanElement>(null);
   const [simWatts, setSimWatts] = useState(Math.round(career.calibration.ftp * 0.82));
   const [ergFollow, setErgFollow] = useState(mode !== 'race');
   const [banner, setBanner] = useState<string | null>(null);
 
-  // Live HUD state pushed ~8 Hz from game loop
+  // Live HUD state pushed ~6 Hz from game loop
   const [hud, setHud] = useState<{
     elapsedSec: number;
     distanceTotalM: number;
     player: LiveRiderSimState;
-    riders: LiveRiderSimState[];
+    power3sW: number;
+    riderCount: number;
+    markerDots: Array<{ id: string; distanceM: number; isBreakaway: boolean }>;
     objectives: CoachObjective[];
+    breakawayCount: number;
     gapToBreakSec: number;
+    nearestAheadM: number | null;
+    windArrowDeg: number;
+    windRelLabel: 'HEAD' | 'TAIL' | 'CROSS';
+    nearbyRiders: Array<{
+      id: string;
+      teamCode: string;
+      lastName: string;
+      isPlayer: boolean;
+      isTeammate: boolean;
+      relGapSec: number;
+      wkg: number;
+      position: number;
+    }>;
     nextLineLabel: string | null;
     nextLineDistM: number;
     woInfo?: {
@@ -133,10 +154,19 @@ export const RaceView: React.FC<RaceViewProps> = ({
   useVirtualRef.current = useVirtualTrainer;
   const ergFollowRef = useRef(ergFollow);
   ergFollowRef.current = ergFollow;
+  const teamOrderRef = useRef<TeamOrder>(teamOrder);
+  teamOrderRef.current = teamOrder;
+  const triggerOrderToastRef = useRef<((order: TeamOrder) => void) | null>(null);
 
   // Refs for finish callback triggers from HUD buttons
   const finishWorkoutNowRef = useRef<(() => void) | null>(null);
   const finishCalNowRef = useRef<(() => void) | null>(null);
+
+  const changeTeamOrder = (next: TeamOrder) => {
+    setTeamOrder(next);
+    teamOrderRef.current = next;
+    triggerOrderToastRef.current?.(next);
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -167,21 +197,23 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let breakawayFormed = false;
     let minBreakGapAfterFormed = 999;
 
-    const getBreakawayContext = (player: LiveRiderSimState) => {
-      const sorted = [...activeRiders].sort((a, b) => b.distanceM - a.distanceM);
-      const pelotonAnchor = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.42))] ?? player;
-      const breakRiders = activeRiders.filter((r) => r.groupLabel === 'Breakaway' && !r.isPlayer);
-      if (breakRiders.length === 0) {
+    const stepMetrics: PelotonStepMetrics = {
+      breakawayCount: 0,
+      breakawayGapSec: 0,
+      pelotonDist: 0,
+      pelotonSpeedMs: 10,
+      maxBreakDist: 0,
+    };
+
+    const getBreakawayContext = () => {
+      if (stepMetrics.breakawayCount === 0) {
         return {
           formed: breakawayFormed,
           currentGapSec: 0,
           minGapAfterFormedSec: breakawayFormed ? minBreakGapAfterFormed : 999,
         };
       }
-      const maxBreakDist = Math.max(...breakRiders.map((b) => b.distanceM));
-      const chaseRefDist = Math.max(pelotonAnchor.distanceM, player.distanceM);
-      const refSpeed = Math.max(5, pelotonAnchor.speedMs);
-      const gapSec = Math.max(0, (maxBreakDist - chaseRefDist) / refSpeed);
+      const gapSec = stepMetrics.breakawayGapSec;
       if (gapSec >= 11) breakawayFormed = true;
       if (breakawayFormed) {
         minBreakGapAfterFormed = Math.min(minBreakGapAfterFormed, gapSec);
@@ -200,11 +232,18 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let inZoneSamples = 0;
     let lastBannerClear = 0;
     let lastUiPush = 0;
+    let lastFpsPush = 0;
     let lastPhaseIdx = -1;
     let calPeak6s = 0;
     let cal20mSum = 0;
     let cal20mCount = 0;
-    let cal6sBuffer: number[] = [];
+    const cal6sBuffer: number[] = [];
+    // Zero-GC 3-second rolling power ring buffer (180 ticks @ 60 Hz)
+    const powerBuf = new Float32Array(180);
+    let powerBufIdx = 0;
+    let powerBufCount = 0;
+    let powerBufSum = 0;
+    const playerSampleOut = spline.sampleAtDistance(0);
     let ended = false;
 
     virtualRef.current.setWatts(Math.round(career.calibration.ftp * 0.82));
@@ -217,7 +256,18 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
     const showToast = (msg: string) => {
       setBanner(msg);
-      lastBannerClear = elapsedSec + 3.8;
+      lastBannerClear = elapsedSec + 3.4;
+    };
+
+    triggerOrderToastRef.current = (order: TeamOrder) => {
+      const msg =
+        order === 'chase'
+          ? 'RADIO: Teammates chasing the break!'
+          : order === 'leadout'
+          ? 'RADIO: Leadout train forming!'
+          : 'RADIO: Teammates sitting in';
+      showToast(msg);
+      audio.playBeep(order === 'sit_in' ? 540 : order === 'chase' ? 760 : 880, 0.09, 0.14);
     };
 
     const onResize = () => {
@@ -225,6 +275,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
       sceneCtrl.resize(canvasRef.current.clientWidth, canvasRef.current.clientHeight);
     };
     window.addEventListener('resize', onResize);
+    let resizeObs: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+      resizeObs = new ResizeObserver(() => onResize());
+      resizeObs.observe(canvas.parentElement);
+    }
 
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
@@ -233,6 +288,20 @@ export const RaceView: React.FC<RaceViewProps> = ({
         setCameraMode(next);
       } else if (k === 'p' || k === 'escape') {
         setPaused((p) => !p);
+      } else if (mode === 'race' && stage.format === 'road') {
+        if (k === '1') {
+          setTeamOrder('sit_in');
+          teamOrderRef.current = 'sit_in';
+          triggerOrderToastRef.current?.('sit_in');
+        } else if (k === '2') {
+          setTeamOrder('chase');
+          teamOrderRef.current = 'chase';
+          triggerOrderToastRef.current?.('chase');
+        } else if (k === '3') {
+          setTeamOrder('leadout');
+          teamOrderRef.current = 'leadout';
+          triggerOrderToastRef.current?.('leadout');
+        }
       }
       virtualRef.current.onKeyDown(e);
     };
@@ -267,7 +336,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         true,
         komBestRank,
         sprintBestRank,
-        getBreakawayContext(playerObj),
+        getBreakawayContext(),
         (playerObj.distanceM / Math.max(1, spline.totalLengthM)) * 100
       );
       onFinishRace(results, finalObj, maxPlayerWatts);
@@ -308,7 +377,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
       let lastTime = performance.now();
       let accumulator = 0;
-      const FIXED_DT = 0.05; // 20 Hz physics
+      const FIXED_DT = 1 / 60; // 60 Hz physics
 
       const loop = (now: number) => {
         if (!alive) return;
@@ -319,7 +388,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         const player = activeRiders.find((x) => x.isPlayer)!;
 
         if (!pausedRef.current && !ended) {
-          accumulator += frameDt;
+          accumulator = Math.min(0.08, accumulator + frameDt);
           while (accumulator >= FIXED_DT) {
             accumulator -= FIXED_DT;
             elapsedSec += FIXED_DT;
@@ -405,7 +474,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
             if (mode === 'calibration') {
               cal6sBuffer.push(rawWatts);
-              if (cal6sBuffer.length > 120) cal6sBuffer.shift(); // 6s @ 20Hz
+              if (cal6sBuffer.length > 360) cal6sBuffer.shift(); // 6s @ 60Hz
               const avg6 = cal6sBuffer.reduce((a, b) => a + b, 0) / cal6sBuffer.length;
               if (avg6 > calPeak6s) calPeak6s = Math.round(avg6);
               if (lastPhaseIdx === CALIBRATION_PHASES.length - 1) {
@@ -423,14 +492,17 @@ export const RaceView: React.FC<RaceViewProps> = ({
               abilitiesMult,
               equipmentStats,
               freshness: career.freshness,
+              fitness: career.fitness ?? 62,
               elapsedSec,
               dtSec: FIXED_DT,
               playerRawWatts: rawWatts,
               playerCadenceRpm: cadenceRpm,
               playerHrBpm: hrBpm,
               playerLateralSteer: steer,
+              teamOrder: teamOrderRef.current,
               linesCrossed,
               lineCrossCounts,
+              outMetrics: stepMetrics,
               onLineCrossed: (_id, label, type, rider, rank) => {
                 if (rider.isPlayer) {
                   if (type === 'kom') {
@@ -451,6 +523,19 @@ export const RaceView: React.FC<RaceViewProps> = ({
               },
             });
 
+            // Feed honest applied player watts into 3-second ring buffer (zero GC)
+            const appliedW = player.powerW;
+            if (powerBufCount < 180) {
+              powerBuf[powerBufIdx] = appliedW;
+              powerBufSum += appliedW;
+              powerBufCount++;
+            } else {
+              powerBufSum -= powerBuf[powerBufIdx];
+              powerBuf[powerBufIdx] = appliedW;
+              powerBufSum += appliedW;
+            }
+            powerBufIdx = (powerBufIdx + 1) % 180;
+
             // Loop scenic road smoothly during Workouts / Calibration
             if (mode !== 'race' && player.distanceM >= spline.totalLengthM - 250) {
               for (const r of activeRiders) {
@@ -467,7 +552,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 player.finished,
                 komBestRank,
                 sprintBestRank,
-                getBreakawayContext(player),
+                getBreakawayContext(),
                 (player.distanceM / Math.max(1, spline.totalLengthM)) * 100
               );
               if (player.finished) {
@@ -494,24 +579,97 @@ export const RaceView: React.FC<RaceViewProps> = ({
         }
 
         // Render interpolated 3D scene every frame (0 React re-renders per frame!)
-        const { crowdIntensity } = sceneCtrl.renderFrame(
+        const { crowdIntensity, fps } = sceneCtrl.renderFrame(
           activeRiders,
           frameDt,
           accumulator / FIXED_DT,
           nameplateElsRef.current
         );
+        if (now - lastFpsPush > 500) {
+          lastFpsPush = now;
+          if (fpsElRef.current) {
+            const fpsTxt = `${fps} FPS`;
+            if (fpsElRef.current.textContent !== fpsTxt) fpsElRef.current.textContent = fpsTxt;
+          }
+        }
         if (!pausedRef.current) {
           audio.update(player.speedMs, player.surface === 'cobbles', player.powerW < 20, crowdIntensity, frameDt);
         }
 
-        // Push HUD React snapshot at ~6 Hz
+        // Push HUD React snapshot at ~6 Hz (zero inner-loop sorts/filters!)
         if (now - lastUiPush > 160) {
           lastUiPush = now;
           const nextLineObj = stage.lines.find(
             (l) => l.distKm * 1000 * spline.scaleFactor > player.distanceM
           );
-          const breakRiders = activeRiders.filter((r) => r.groupLabel === 'Breakaway');
-          const gapBreak = breakRiders.length > 0 ? Math.max(0, player.gapToLeaderSec) : 0;
+
+          // Sync simulator slider readout visually on sprint / W / S / Up / Down
+          if (useVirtualRef.current) {
+            const syncW =
+              virtualRef.current.sprintTimerSec > 0
+                ? Math.round(virtualRef.current.currentWatts)
+                : ergFollowRef.current
+                ? Math.round(virtualRef.current.ergWatts)
+                : virtualRef.current.targetWatts;
+            setSimWatts(syncW);
+          }
+
+          // Nearest rider ahead (for dynamic draft cue)
+          let nearestAheadM: number | null = null;
+          if (mode === 'race' && stage.format === 'road') {
+            for (let i = 0; i < activeRiders.length; i++) {
+              const o = activeRiders[i];
+              if (o.isPlayer) continue;
+              const dx = o.distanceM - player.distanceM;
+              if (dx > 0.6 && dx < 14 && Math.abs(o.lateralOffsetM - player.lateralOffsetM) < 2.2) {
+                if (nearestAheadM === null || dx < nearestAheadM) nearestAheadM = dx;
+              }
+            }
+          }
+
+          // Wind relative angle arrow & label
+          spline.sampleAtDistanceInto(player.distanceM, playerSampleOut);
+          const windRad = (stage.windDirectionDeg * Math.PI) / 180;
+          const relRad = windRad - playerSampleOut.headingRad;
+          const cosRel = Math.cos(relRad);
+          // 180 deg points straight down toward rider (headwind), 0 deg straight up (tailwind)
+          const windArrowDeg = Math.round(180 + (relRad * 180) / Math.PI);
+          const windRelLabel: 'HEAD' | 'TAIL' | 'CROSS' =
+            cosRel > 0.45 ? 'HEAD' : cosRel < -0.45 ? 'TAIL' : 'CROSS';
+
+          const power3sW = powerBufCount > 0 ? Math.round(powerBufSum / powerBufCount) : player.powerW;
+
+          // Zwift-style 5-row nearby riders mini-leaderboard (2 ahead, YOU, 2 behind)
+          const pPos = player.position;
+          const minPos = Math.max(1, Math.min(activeRiders.length - 4, pPos - 2));
+          const maxPos = Math.min(activeRiders.length, minPos + 4);
+          const nearbyRiders: Array<{
+            id: string;
+            teamCode: string;
+            lastName: string;
+            isPlayer: boolean;
+            isTeammate: boolean;
+            relGapSec: number;
+            wkg: number;
+            position: number;
+          }> = [];
+          for (let i = 0; i < activeRiders.length; i++) {
+            const r = activeRiders[i];
+            if (r.position >= minPos && r.position <= maxPos) {
+              const parts = r.name.split(' ');
+              nearbyRiders.push({
+                id: r.id,
+                teamCode: r.teamCode,
+                lastName: parts[parts.length - 1] ?? r.name,
+                isPlayer: r.isPlayer,
+                isTeammate: r.isTeammate,
+                relGapSec: r.gapToLeaderSec - player.gapToLeaderSec,
+                wkg: (r.isPlayer ? power3sW : r.powerW) / Math.max(1, r.weightKg),
+                position: r.position,
+              });
+            }
+          }
+          nearbyRiders.sort((a, b) => a.position - b.position);
 
           let woInfo;
           if (mode === 'workout' && workout) {
@@ -565,13 +723,32 @@ export const RaceView: React.FC<RaceViewProps> = ({
             };
           }
 
+          const markerDots: Array<{ id: string; distanceM: number; isBreakaway: boolean }> = [];
+          for (let i = 0; i < activeRiders.length && markerDots.length < 6; i++) {
+            const r = activeRiders[i];
+            if (!r.isPlayer && (r.groupLabel === 'Breakaway' || r.position === 1 || r.position === 12)) {
+              markerDots.push({
+                id: r.id,
+                distanceM: r.distanceM,
+                isBreakaway: r.groupLabel === 'Breakaway',
+              });
+            }
+          }
+
           setHud({
             elapsedSec,
             distanceTotalM: spline.totalLengthM,
             player: { ...player },
-            riders: activeRiders.map((r) => ({ ...r })),
+            power3sW,
+            riderCount: activeRiders.length,
+            markerDots,
             objectives: objectives.map((o) => ({ ...o })),
-            gapToBreakSec: gapBreak,
+            breakawayCount: stepMetrics.breakawayCount,
+            gapToBreakSec: stepMetrics.breakawayGapSec,
+            nearestAheadM,
+            windArrowDeg,
+            windRelLabel,
+            nearbyRiders,
             nextLineLabel: nextLineObj?.label ?? null,
             nextLineDistM: nextLineObj ? nextLineObj.distKm * 1000 * spline.scaleFactor - player.distanceM : 0,
             woInfo,
@@ -587,6 +764,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       alive = false;
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
+      resizeObs?.disconnect();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
       audio.dispose();
@@ -604,6 +782,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const wPrimePct = hud
     ? Math.max(0, Math.min(100, Math.round((hud.player.wPrimeJ / Math.max(1, hud.player.wPrimeMaxJ)) * 100)))
     : 100;
+  const staminaPct = hud
+    ? Math.max(0, Math.min(100, Math.round(hud.player.staminaPct)))
+    : 100;
+  const wPrimeEmpty = hud ? hud.player.wPrimeJ <= 200 || Boolean(hud.player.powerCapped) : false;
+  const pZone = hud ? getPowerZone(hud.power3sW, career.calibration.ftp) : getPowerZone(0, 1);
 
   return (
     <div className="fixed inset-0 z-40 bg-[#070b12] overflow-hidden select-none">
@@ -619,7 +802,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               nameplateElsRef.current[i] = el;
             }}
             style={{ display: 'none' }}
-            className="fixed top-0 left-0 pointer-events-none px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide shadow-md whitespace-nowrap items-center gap-1 will-change-transform data-[tone=mate]:bg-sky-500/85 data-[tone=mate]:text-slate-950 data-[tone=star]:bg-yellow-400/90 data-[tone=star]:text-slate-950 data-[tone=pack]:bg-slate-950/75 data-[tone=pack]:text-slate-100 data-[tone=pack]:border data-[tone=pack]:border-slate-700/70"
+            className="fixed top-0 left-0 pointer-events-none px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide shadow-md whitespace-nowrap items-center gap-1 will-change-transform data-[tone=mate]:bg-sky-500/85 data-[tone=mate]:text-slate-950 data-[tone=star]:bg-slate-900/92 data-[tone=star]:text-amber-300 data-[tone=star]:border data-[tone=star]:border-amber-400/75 data-[tone=pack]:bg-slate-950/75 data-[tone=pack]:text-slate-100 data-[tone=pack]:border data-[tone=pack]:border-slate-700/70"
           />
         ))}
 
@@ -654,7 +837,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       {/* Top Left: Broadcast Position & Gaps + Coach Objectives */}
       {!loading && hud && (
         <div className="absolute top-4 left-4 z-20 flex flex-col gap-2.5 max-w-xs">
-          <div className="rounded-xl bg-slate-950/80 backdrop-blur-md border border-slate-700/70 p-3 tabular-nums shadow-xl">
+          <div className="rounded-xl bg-slate-950/92 border border-slate-700/70 p-3 tabular-nums shadow-xl">
             <div className="flex items-baseline justify-between gap-4">
               {mode === 'race' ? (
                 <>
@@ -663,7 +846,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                     <span className="font-display text-4xl font-extrabold text-yellow-400 leading-none">
                       P{hud.player.position}
                     </span>
-                    <span className="text-xs text-slate-400 ml-1">/ {hud.riders.length}</span>
+                    <span className="text-xs text-slate-400 ml-1">/ {hud.riderCount}</span>
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] uppercase text-slate-400 block">To Finish</span>
@@ -701,7 +884,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
           {/* Live Objectives */}
           {mode === 'race' && hud.objectives.length > 0 && (
-            <div className="rounded-xl bg-slate-950/75 backdrop-blur-md border border-slate-800 p-2.5 space-y-2">
+            <div className="rounded-xl bg-slate-950/92 border border-slate-800 p-2.5 space-y-2">
               {hud.objectives.map((o) => (
                 <div key={o.id} className="space-y-1">
                   <div className="flex items-center justify-between gap-3 text-[11px]">
@@ -721,12 +904,62 @@ export const RaceView: React.FC<RaceViewProps> = ({
               ))}
             </div>
           )}
+          {/* PCM Tactical Team Radio Pill Bar */}
+          {mode === 'race' && stage.format === 'road' && (
+            <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-2 py-1.5 flex items-center gap-1 shadow-lg">
+              <Radio className="w-3.5 h-3.5 text-sky-400 shrink-0 mr-0.5" />
+              {([
+                ['sit_in', '1 Sit In'],
+                ['chase', '2 Chase'],
+                ['leadout', '3 Leadout'],
+              ] as const).map(([ord, lbl]) => {
+                const active = teamOrder === ord;
+                return (
+                  <button
+                    key={ord}
+                    onClick={() => changeTeamOrder(ord)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-colors whitespace-nowrap ${
+                      active
+                        ? ord === 'chase'
+                          ? 'bg-emerald-400 text-slate-950'
+                          : ord === 'leadout'
+                          ? 'bg-yellow-400 text-slate-950'
+                          : 'bg-sky-400 text-slate-950'
+                        : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Top Center: TV Broadcast Group Gap Ticker (Road Race Breakaway) */}
+      {!loading && hud && mode === 'race' && stage.format === 'road' && hud.breakawayCount > 0 && (
+        <div
+          className={`absolute top-4 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full border shadow-xl flex items-center gap-3 text-[11px] font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap ${
+            hud.gapToBreakSec < 10
+              ? 'bg-emerald-500/95 border-emerald-200 text-slate-950'
+              : 'bg-slate-950/92 border-slate-700/80 text-white'
+          }`}
+        >
+          <span className={hud.gapToBreakSec < 10 ? 'text-slate-950' : 'text-sky-400'}>
+            BREAKAWAY ({hud.breakawayCount})
+          </span>
+          <span className="text-sm leading-none">{formatClockGap(hud.gapToBreakSec)}</span>
+          <span className="opacity-70">◀</span>
+          <span className={hud.gapToBreakSec < 10 ? 'text-slate-900' : 'text-yellow-400'}>
+            PELOTON
+          </span>
         </div>
       )}
 
       {/* Top Center: Workout / Calibration Interval HUD */}
       {!loading && hud?.woInfo && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-lg rounded-2xl bg-slate-950/85 backdrop-blur-md border border-emerald-500/40 p-3.5 shadow-2xl">
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-lg rounded-2xl bg-slate-950/92 border border-emerald-500/40 p-3.5 shadow-2xl">
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="text-[10px] uppercase font-bold text-emerald-400">
@@ -757,7 +990,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       )}
 
       {!loading && hud?.calInfo && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-lg rounded-2xl bg-slate-950/85 backdrop-blur-md border border-yellow-400/50 p-3.5 shadow-2xl">
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-lg rounded-2xl bg-slate-950/92 border border-yellow-400/50 p-3.5 shadow-2xl">
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="text-[10px] uppercase font-bold text-yellow-400">
@@ -789,11 +1022,17 @@ export const RaceView: React.FC<RaceViewProps> = ({
       {!loading && hud && (
         <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2">
           <div className="flex items-center gap-1.5">
+            <span
+              ref={fpsElRef}
+              className="px-2 py-1.5 rounded-lg bg-slate-950/92 border border-slate-700/80 text-[10px] font-mono font-semibold text-slate-300 tabular-nums"
+            >
+              60 FPS
+            </span>
             <button
               onClick={() => {
                 if (sceneRef.current) setCameraMode(sceneRef.current.cycleCameraMode());
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-slate-700 text-xs font-semibold text-white hover:border-yellow-400 flex items-center gap-1"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-950/92 border border-slate-700 text-xs font-semibold text-white hover:border-yellow-400 flex items-center gap-1"
               title="Switch Camera (C)"
             >
               <Camera className="w-3.5 h-3.5 text-yellow-400" />
@@ -834,49 +1073,110 @@ export const RaceView: React.FC<RaceViewProps> = ({
           </div>
 
           {mode === 'race' && (
-            <div className="hidden sm:block w-64 rounded-xl bg-slate-950/75 backdrop-blur-md border border-slate-800 p-2">
-              <ElevationProfile
-                stage={stage}
-                scaleFactor={getDistanceScaleFactor(career.distanceScale)}
-                height={68}
-                compact
-                playerDistM={hud.player.distanceM}
-                riders={hud.riders}
-              />
-              <div className="flex justify-between text-[10px] font-mono text-slate-400 px-1">
-                <span className="text-yellow-400 font-bold">{stage.biome.toUpperCase()}</span>
-                <span className="flex items-center gap-1">
-                  <Wind className="w-3 h-3" /> {stage.windSpeedMs.toFixed(1)} m/s
-                </span>
+            <>
+              <div className="hidden sm:block w-64 rounded-xl bg-slate-950/92 border border-slate-800 p-2">
+                <ElevationProfile
+                  stage={stage}
+                  scaleFactor={getDistanceScaleFactor(career.distanceScale)}
+                  height={62}
+                  compact
+                  playerDistM={hud.player.distanceM}
+                  markerDots={hud.markerDots}
+                />
+                <div className="flex justify-between items-center text-[10px] font-mono text-slate-400 px-1 mt-0.5">
+                  <span className="text-yellow-400 font-bold">{stage.biome.toUpperCase()}</span>
+                  <span className="flex items-center gap-1">
+                    <Wind className="w-3 h-3 text-sky-400" />
+                    <ArrowUp
+                      className="w-3 h-3 text-slate-200"
+                      style={{ transform: `rotate(${hud.windArrowDeg}deg)` }}
+                    />
+                    {stage.windSpeedMs.toFixed(1)} m/s
+                    <span className={hud.windRelLabel === 'HEAD' ? 'text-amber-300' : hud.windRelLabel === 'TAIL' ? 'text-emerald-300' : 'text-slate-300'}>
+                      {hud.windRelLabel}
+                    </span>
+                  </span>
+                </div>
               </div>
-            </div>
+
+              {/* Zwift-Style Nearby Riders Mini-Leaderboard */}
+              {hud.nearbyRiders.length > 0 && (
+                <div className="hidden sm:block w-64 rounded-xl bg-slate-950/92 border border-slate-800 p-1.5 space-y-0.5 tabular-nums shadow-xl">
+                  <div className="flex justify-between px-1.5 pb-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                    <span>Nearby Riders</span>
+                    <span>Gap · W/kg</span>
+                  </div>
+                  {hud.nearbyRiders.map((nr) => {
+                    const gapStr =
+                      Math.abs(Math.round(nr.relGapSec)) === 0
+                        ? 'S.T.'
+                        : formatClockGap(Math.abs(nr.relGapSec), nr.relGapSec < 0 ? '-' : '+');
+                    return (
+                      <div
+                        key={nr.id}
+                        className={`flex items-center justify-between gap-2 px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+                          nr.isPlayer
+                            ? 'bg-yellow-400/20 border border-yellow-400/50 text-yellow-200 font-bold'
+                            : nr.isTeammate
+                            ? 'bg-sky-500/12 text-sky-200'
+                            : 'text-slate-300'
+                        }`}
+                      >
+                        <span className="truncate min-w-0 flex items-center gap-1">
+                          <span className="text-[9px] opacity-70 w-4 shrink-0">P{nr.position}</span>
+                          <span className="text-[9px] font-bold opacity-85 shrink-0">{nr.teamCode}</span>
+                          <span className="truncate">{nr.isPlayer ? 'YOU' : nr.lastName}</span>
+                        </span>
+                        <span className="flex items-center gap-2 shrink-0 whitespace-nowrap">
+                          <span className={nr.relGapSec < -0.5 ? 'text-sky-300' : nr.relGapSec > 0.5 ? 'text-slate-400' : 'text-yellow-300'}>
+                            {gapStr}
+                          </span>
+                          <span className="w-8 text-right">{nr.wkg.toFixed(1)}</span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
 
-      {/* Bottom Broadcast Telemetry Dock + Collapsible Simulator Bar */}
+      {/* Bottom Broadcast Telemetry Dock + Slim Single-Row Simulator Bar */}
       {!loading && hud && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-[96%] max-w-4xl flex flex-col gap-2">
-          {/* Simulator Controls */}
+        <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 w-[96%] max-w-4xl flex flex-col items-center gap-1.5">
+          {/* Dynamic Zwift Draft Cue Pill */}
+          {mode === 'race' && stage.format === 'road' && (
+            <div
+              className={`px-3 py-0.5 rounded-full border text-[10px] font-mono font-bold tracking-wide shadow-md whitespace-nowrap tabular-nums ${
+                hud.player.draftFactor >= 0.25
+                  ? 'bg-sky-500/90 border-sky-200 text-slate-950'
+                  : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
+                  ? 'bg-amber-400/92 border-amber-200 text-slate-950'
+                  : 'bg-slate-950/88 border-slate-700/80 text-slate-300'
+              }`}
+            >
+              {hud.player.draftFactor >= 0.25
+                ? `IN THE DRAFT · -${hud.player.draftWattsSaved} W (${Math.round(hud.player.draftFactor * 100)}% slip)`
+                : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
+                ? `CLOSE THE GAP · ${hud.nearestAheadM.toFixed(1)}m`
+                : 'IN THE WIND · A/D steer'}
+            </div>
+          )}
+
+          {/* Slim Single-Row Virtual Trainer Simulator */}
           {useVirtualTrainer && (
-            <div className="rounded-xl bg-slate-950/85 backdrop-blur-md border border-slate-800 px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-yellow-400">
-                  Virtual Trainer Simulator
-                </span>
-                <button
-                  onClick={() => setShowSimBar((v) => !v)}
-                  className="text-slate-400 hover:text-white flex items-center gap-1 text-[10px]"
-                >
-                  {showSimBar ? 'Hide' : 'Show'} {showSimBar ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
-                </button>
-              </div>
-              {showSimBar && (
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="w-full rounded-xl bg-slate-950/92 border border-slate-800 px-2.5 py-1 flex items-center gap-2">
+              <span className="text-[9px] font-bold uppercase tracking-wider text-yellow-400 shrink-0 whitespace-nowrap">
+                Sim {simWatts}W
+              </span>
+              {showSimBar ? (
+                <>
                   <input
                     type="range"
                     min={0}
-                    max={Math.max(600, Math.round(career.calibration.ftp * 2.2))}
+                    max={Math.max(1000, Math.round(career.calibration.power6s * 1.05))}
                     value={simWatts}
                     onChange={(e) => {
                       const val = Number(e.target.value);
@@ -884,9 +1184,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
                       setSimWatts(val);
                       virtualRef.current.setWatts(val);
                     }}
-                    className="flex-1 min-w-[140px] accent-yellow-400"
+                    className="flex-1 min-w-[90px] accent-yellow-400 h-1.5"
                   />
-                  <div className="flex gap-1">
+                  <div className="flex items-center gap-1 shrink-0">
                     {([
                       ['Z2', 0.65],
                       ['Z3', 0.85],
@@ -896,21 +1196,24 @@ export const RaceView: React.FC<RaceViewProps> = ({
                       <button
                         key={lbl}
                         onClick={() => setZoneWatts(pct)}
-                        className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-mono font-bold text-slate-200 border border-slate-700"
+                        className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-mono font-bold text-slate-200 border border-slate-700"
                       >
                         {lbl}
                       </button>
                     ))}
                     <button
-                      onClick={() => virtualRef.current.triggerSprint(6)}
-                      className="px-2.5 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-extrabold flex items-center gap-1"
+                      onClick={() => {
+                        virtualRef.current.triggerSprint(6);
+                        setSimWatts(Math.round(career.calibration.power6s * 0.96));
+                      }}
+                      className="px-2 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-extrabold flex items-center gap-0.5 whitespace-nowrap"
                     >
                       <Zap className="w-3 h-3" /> 6S SPRINT
                     </button>
                     {mode !== 'race' && (
                       <button
                         onClick={() => setErgFollow((f) => !f)}
-                        className={`px-2 py-1 rounded text-[10px] font-bold border ${
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
                           ergFollow
                             ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
                             : 'bg-slate-800 border-slate-700 text-slate-400'
@@ -920,25 +1223,45 @@ export const RaceView: React.FC<RaceViewProps> = ({
                       </button>
                     )}
                   </div>
-                </div>
+                </>
+              ) : (
+                <div className="flex-1" />
               )}
+              <button
+                onClick={() => setShowSimBar((v) => !v)}
+                className="text-slate-400 hover:text-white flex items-center gap-0.5 text-[10px] shrink-0 whitespace-nowrap"
+              >
+                {showSimBar ? 'Hide' : 'Show'}
+                {showSimBar ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+              </button>
             </div>
           )}
 
-          {/* Main Telemetry Bar */}
-          <div className="rounded-2xl bg-slate-950/88 backdrop-blur-md border border-slate-700/80 px-4 py-2.5 shadow-2xl grid grid-cols-4 sm:grid-cols-7 items-center gap-3 tabular-nums">
-            <div>
-              <div className="text-[10px] uppercase text-slate-400">Power</div>
-              <div className="font-mono text-2xl font-extrabold text-yellow-400 leading-none">
-                {hud.player.powerW}<span className="text-xs text-slate-400 ml-0.5">W</span>
+          {/* Main Slim Telemetry Bar */}
+          <div className="w-full rounded-2xl bg-slate-950/92 border border-slate-700/80 px-3.5 py-2 shadow-2xl grid grid-cols-4 sm:grid-cols-7 items-center gap-2.5 tabular-nums">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1 text-[9px] uppercase text-slate-400">
+                <span>3s Pwr</span>
+                <span className={`px-1 rounded text-[9px] font-bold leading-tight ${pZone.badgeClass}`}>
+                  {pZone.zone}
+                </span>
+                {wPrimeEmpty && (
+                  <span className="px-1 rounded bg-rose-600 text-white font-bold text-[8px] leading-tight whitespace-nowrap">
+                    W’ EMPTY
+                  </span>
+                )}
               </div>
-              <div className="text-[10px] font-mono text-slate-300">
-                {(hud.player.powerW / career.calibration.weightKg).toFixed(1)} W/kg
+              <div className={`font-mono text-2xl font-extrabold leading-none ${pZone.colorClass}`}>
+                {hud.power3sW}<span className="text-xs text-slate-400 ml-0.5">W</span>
+              </div>
+              <div className="text-[10px] font-mono text-slate-300 truncate">
+                {(hud.power3sW / career.calibration.weightKg).toFixed(1)} W/kg
+                {hud.player.powerCapped ? ' · CAP' : ''}
               </div>
             </div>
 
             <div>
-              <div className="text-[10px] uppercase text-slate-400">Speed</div>
+              <div className="text-[9px] uppercase text-slate-400">Speed</div>
               <div className="font-mono text-2xl font-bold text-white leading-none">
                 {(hud.player.speedMs * 3.6).toFixed(1)}
               </div>
@@ -946,7 +1269,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             </div>
 
             <div>
-              <div className="text-[10px] uppercase text-slate-400">Grade</div>
+              <div className="text-[9px] uppercase text-slate-400">Grade</div>
               <div
                 className={`font-mono text-2xl font-bold leading-none ${
                   hud.player.gradePct >= 6
@@ -965,39 +1288,61 @@ export const RaceView: React.FC<RaceViewProps> = ({
             </div>
 
             <div>
-              <div className="text-[10px] uppercase text-slate-400">Cadence</div>
+              <div className="text-[9px] uppercase text-slate-400">Cadence</div>
               <div className="font-mono text-xl font-bold text-white leading-none">{Math.round(hud.player.cadenceRpm)}</div>
               <div className="text-[10px] text-slate-400">rpm</div>
             </div>
 
             <div className="hidden sm:block">
-              <div className="text-[10px] uppercase text-slate-400">Heart Rate</div>
+              <div className="text-[9px] uppercase text-slate-400">Heart Rate</div>
               <div className="font-mono text-xl font-bold text-rose-400 leading-none">{Math.round(hud.player.hrBpm)}</div>
               <div className="text-[10px] text-slate-400">bpm</div>
             </div>
 
             <div className="hidden sm:block">
-              <div className="text-[10px] uppercase text-slate-400">Draft Saved</div>
+              <div className="text-[9px] uppercase text-slate-400">Draft Saved</div>
               <div className="font-mono text-xl font-bold text-sky-400 leading-none">
                 -{hud.player.draftWattsSaved}<span className="text-xs ml-0.5">W</span>
               </div>
               <div className="text-[10px] text-slate-400">{Math.round(hud.player.draftFactor * 100)}% slip</div>
             </div>
 
-            <div className="hidden sm:block">
-              <div className="flex justify-between text-[10px] uppercase text-slate-400 mb-1">
-                <span>W’ Tank</span>
-                <span className="font-mono text-emerald-300">{wPrimePct}%</span>
+            {/* Dual Energy System: W' Tank + Stamina */}
+            <div className="hidden sm:flex flex-col gap-1">
+              <div>
+                <div className="flex justify-between text-[9px] uppercase text-slate-400 mb-0.5">
+                  <span className={wPrimeEmpty ? 'text-rose-400 font-bold' : ''}>
+                    {wPrimeEmpty ? "W' EMPTY" : "W' Tank"}
+                  </span>
+                  <span className={`font-mono ${wPrimeEmpty ? 'text-rose-400 font-bold' : 'text-emerald-300'}`}>
+                    {wPrimePct}%
+                  </span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className={`h-full transition-all ${
+                      wPrimeEmpty ? 'bg-rose-600' : wPrimePct > 45 ? 'bg-emerald-400' : wPrimePct > 20 ? 'bg-amber-400' : 'bg-rose-500'
+                    }`}
+                    style={{ width: `${wPrimePct}%` }}
+                  />
+                </div>
               </div>
-              <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
-                <div
-                  className={`h-full transition-all ${
-                    wPrimePct > 45 ? 'bg-emerald-400' : wPrimePct > 20 ? 'bg-amber-400' : 'bg-rose-500'
-                  }`}
-                  style={{ width: `${wPrimePct}%` }}
-                />
+              <div>
+                <div className="flex justify-between text-[9px] uppercase text-slate-400 mb-0.5">
+                  <span>Stamina</span>
+                  <span className={`font-mono ${staminaPct < 30 ? 'text-amber-400 font-bold' : 'text-sky-300'}`}>
+                    {staminaPct}%
+                  </span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className={`h-full transition-all ${
+                      staminaPct > 55 ? 'bg-sky-400' : staminaPct >= 30 ? 'bg-amber-400' : 'bg-rose-500'
+                    }`}
+                    style={{ width: `${staminaPct}%` }}
+                  />
+                </div>
               </div>
-              <div className="text-[9px] text-slate-500 mt-0.5 uppercase">{hud.player.effortState}</div>
             </div>
           </div>
         </div>
@@ -1005,7 +1350,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
       {/* Pause Overlay */}
       {paused && !loading && (
-        <div className="absolute inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center">
+        <div className="absolute inset-0 z-40 bg-black/70 flex items-center justify-center">
           <div className="rounded-2xl bg-[#0e1522] border border-slate-700 p-8 text-center space-y-4 w-80 shadow-2xl">
             <Flag className="w-8 h-8 text-yellow-400 mx-auto" />
             <h2 className="font-display text-3xl font-extrabold text-white">PAUSED</h2>

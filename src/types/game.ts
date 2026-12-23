@@ -10,6 +10,8 @@ export type DistanceScale = 'standard' | 'extended' | 'quick';
 
 export type CameraMode = 'chase' | 'peloton' | 'heli' | 'moto' | 'fpv';
 
+export type TeamOrder = 'sit_in' | 'chase' | 'leadout';
+
 export type ScreenView =
   | 'hub'
   | 'calibration'
@@ -193,6 +195,8 @@ export interface ContractOffer {
   minReputation: number;
   summary: string;
   negotiated: boolean;
+  negotiatedBonus?: boolean;
+  negotiatedRole?: boolean;
   acceptedCounter?: boolean;
 }
 
@@ -272,6 +276,22 @@ export interface RaceResultRecord {
   earnedRep: number;
   objectivesCompleted: string[];
   jerseyEarned?: 'yellow' | 'green' | 'polka';
+  objSp?: number;
+  objCash?: number;
+  objRep?: number;
+  trustDelta?: number;
+  seasonPointsEarned?: number;
+  freshnessDelta?: number;
+  promotedToLeader?: boolean;
+}
+
+export interface SeasonStandingEntry {
+  riderId: string;
+  name: string;
+  teamCode: string;
+  points: number;
+  wins: number;
+  isPlayer?: boolean;
 }
 
 export interface WorkoutLogRecord {
@@ -308,6 +328,9 @@ export interface CareerState {
   skillPoints: number;    // SP currency
   cash: number;           // €
   freshness: number;      // 0..100
+  fitness: number;        // 0..100
+  managerTrust: number;   // 0..100
+  seasonStandings: Record<string, SeasonStandingEntry>;
   abilities: RiderAbilities;
   skillXp: Record<AbilityKey, number>; // 0..100 bonus XP towards free level or SP bonus
   ownedEquipment: string[];
@@ -349,7 +372,9 @@ export interface LiveRiderSimState {
   hrBpm: number;
   wPrimeJ: number;
   wPrimeMaxJ: number;
-  draftFactor: number; // 0..0.38
+  staminaPct: number; // 0..100 aerobic durability reserve
+  powerCapped?: boolean; // true when W' is empty and applied watts are capped
+  draftFactor: number; // 0..0.54
   draftWattsSaved: number;
   gradePct: number;
   surface: SurfaceType;
@@ -360,6 +385,7 @@ export interface LiveRiderSimState {
   sprintPoints: number;
   komPoints: number;
   crankAngleRad: number;
+  prevCrankAngleRad: number;
   position: number;
   gapToLeaderSec: number;
   bikeColor: string;

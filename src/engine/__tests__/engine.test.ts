@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import {
   applyEffectivePower,
   buildCalibration,
   classifyRiderArchetype,
   computeAbilityMultipliers,
   computeEquipmentStats,
+  stepStamina,
   stepWPrime,
 } from '../physiology';
 import { computeDraftFactor, stepRiderPhysics } from '../physics';
@@ -13,6 +15,7 @@ import { getStageById } from '../../data/stages';
 import { buildStartList, stepPelotonSimulation } from '../pelotonAI';
 import {
   applyRaceCompletion,
+  applyRestDay,
   applyWorkoutCompletion,
   createInitialCareer,
   generateContractOffers,
@@ -21,6 +24,7 @@ import {
   startNextSeason,
   upgradeAbility,
 } from '../career';
+import { careerStorage } from '../../storage/careerStorage';
 import { evaluateObjectives, generateStageObjectives } from '../objectives';
 import { getSeasonCalendar } from '../../data/seasonCalendar';
 import { getTeamsByTier } from '../../data/teamsAndRiders';
@@ -147,6 +151,69 @@ describe('terrain geometry verge safety', () => {
         expect(Math.abs(y)).toBeLessThan(0.6);
       }
     }
+  });
+});
+
+describe('smooth spline sampling and 60 Hz crank snapshots', () => {
+  it('produces continuous headingRad across LUT cell boundaries on nordic-coastal-classic', () => {
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 1.0);
+    let prevHeading = spline.sampleAtDistance(0).headingRad;
+    let maxStep = 0;
+    const out = spline.sampleAtDistance(0);
+
+    for (let d = 0.5; d <= 200; d += 0.5) {
+      spline.sampleAtDistanceInto(d, out);
+      let delta = Math.abs(out.headingRad - prevHeading) % (Math.PI * 2);
+      if (delta > Math.PI) delta = Math.PI * 2 - delta;
+      if (delta > maxStep) maxStep = delta;
+      prevHeading = out.headingRad;
+    }
+
+    expect(maxStep).toBeLessThan(0.015);
+  });
+
+  it('initializes and advances prevCrankAngleRad cleanly at 1/60 s steps', () => {
+    const career = createInitialCareer('Test Rider', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 0.25);
+    const list = buildStartList({ stage, career, spline });
+
+    for (const r of list) {
+      expect(r.prevCrankAngleRad).toBe(r.crankAngleRad);
+    }
+
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+    const crossed = new Set<string>();
+    const counts: Record<string, number> = {};
+    const dt = 1 / 60;
+    const beforePlayer = list.find((r) => r.isPlayer)!.crankAngleRad;
+
+    stepPelotonSimulation({
+      riders: list,
+      spline,
+      stage,
+      calibration: career.calibration,
+      abilitiesMult: mults,
+      equipmentStats: eq,
+      freshness: 95,
+      elapsedSec: dt,
+      dtSec: dt,
+      playerRawWatts: 250,
+      playerCadenceRpm: 90,
+      playerHrBpm: 150,
+      playerLateralSteer: 0,
+      linesCrossed: crossed,
+      lineCrossCounts: counts,
+    });
+
+    const player = list.find((r) => r.isPlayer)!;
+    expect(player.prevCrankAngleRad).toBeCloseTo(beforePlayer, 6);
+    const expectedStep = (90 / 60) * Math.PI * 2 * dt;
+    let actualStep = (player.crankAngleRad - player.prevCrankAngleRad + Math.PI * 2) % (Math.PI * 2);
+    if (actualStep > Math.PI) actualStep -= Math.PI * 2;
+    expect(actualStep).toBeCloseTo(expectedStep, 5);
   });
 });
 
@@ -348,3 +415,279 @@ describe('career progression, contracts, workouts & sequential seasons', () => {
     expect(promoted.calendarIndex).toBe(0);
   });
 });
+
+describe('iteration 2 realism fixes & tactical mechanics', () => {
+  it('aligns headingRad with normalized horizontal spline tangent within 1e-3', () => {
+    const stage = getStageById('tdf-alpe-dhuez');
+    const spline = new CourseSpline(stage, 1.0);
+    const upY = new THREE.Vector3(0, 1, 0);
+    const fwd = new THREE.Vector3();
+    const horizTan = new THREE.Vector3();
+
+    for (let frac = 0; frac <= 1; frac += 0.05) {
+      const s = spline.sampleAtDistance(frac * spline.totalLengthM);
+      fwd.set(0, 0, -1).applyAxisAngle(upY, s.headingRad);
+      horizTan.set(s.tangent.x, 0, s.tangent.z).normalize();
+      expect(fwd.x).toBeCloseTo(horizTan.x, 3);
+      expect(fwd.z).toBeCloseTo(horizTan.z, 3);
+      expect(fwd.distanceTo(horizTan)).toBeLessThan(1e-3);
+    }
+  });
+
+  it('drains stamina above 85% FTP and gently recovers in draft below 78% FTP', () => {
+    const ftp = 280;
+    const afterHard = stepStamina(100, ftp * 1.15, ftp, 0, 10, 1.0, 95);
+    expect(afterHard).toBeLessThan(100);
+
+    const afterEasyDraft = stepStamina(60, ftp * 0.55, ftp, 0.4, 10, 1.0, 95);
+    expect(afterEasyDraft).toBeGreaterThan(60);
+    // Gentle recovery cap (~<= 0.25%/s)
+    expect(afterEasyDraft - 60).toBeLessThanOrEqual(2.51);
+
+    // No recovery in wind even at low effort
+    const afterEasyWind = stepStamina(60, ftp * 0.55, ftp, 0.0, 10, 1.0, 95);
+    expect(afterEasyWind).toBe(60);
+  });
+
+  it('nudges player laterally around a blocker during a sprint surge above 125% FTP', () => {
+    const career = createInitialCareer('Test Sprinter', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 0.25);
+    const list = buildStartList({ stage, career, spline });
+    const player = list.find((r) => r.isPlayer)!;
+    const blocker = list.find((r) => !r.isPlayer)!;
+
+    // Position a single rider directly blocking ahead of player on centerline
+    player.distanceM = 100;
+    player.lateralOffsetM = 0;
+    player.targetLateralM = 0;
+    player.speedMs = 11;
+    for (const r of list) {
+      if (!r.isPlayer && r.id !== blocker.id) {
+        r.distanceM = 20;
+        r.lateralOffsetM = 2.5;
+        r.targetLateralM = 2.5;
+      }
+    }
+    blocker.distanceM = 103;
+    blocker.lateralOffsetM = 0.05;
+    blocker.targetLateralM = 0.05;
+    blocker.speedMs = 11;
+
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+    const crossed = new Set<string>();
+    const counts: Record<string, number> = {};
+    for (let i = 0; i < 30; i++) {
+      stepPelotonSimulation({
+        riders: list,
+        spline,
+        stage,
+        calibration: career.calibration,
+        abilitiesMult: mults,
+        equipmentStats: eq,
+        freshness: 95,
+        elapsedSec: i * (1 / 60),
+        dtSec: 1 / 60,
+        playerRawWatts: career.calibration.ftp * 1.45,
+        playerCadenceRpm: 105,
+        playerHrBpm: 175,
+        playerLateralSteer: 0,
+        linesCrossed: crossed,
+        lineCrossCounts: counts,
+      });
+    }
+
+    expect(Math.abs(player.targetLateralM)).toBeGreaterThan(0.25);
+    expect(Math.abs(player.lateralOffsetM)).toBeGreaterThan(0.15);
+    expect(Math.abs(player.lateralOffsetM)).toBeLessThanOrEqual(3.25);
+  });
+
+  it('raises non-star teammate target power when teamOrder is chase vs sit_in', () => {
+    const career = createInitialCareer('Leader Rider', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 0.25);
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+
+    const runOrder = (order: 'sit_in' | 'chase') => {
+      const list = buildStartList({ stage, career, spline, seed: 12345 });
+      // Create a clear breakaway ahead of the pack so chase triggers
+      const breakRiders = list.filter((r) => !r.isPlayer && !r.isTeammate).slice(0, 3);
+      for (const br of breakRiders) {
+        br.distanceM = 220;
+      }
+      const metrics = { breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 0, pelotonSpeedMs: 10, maxBreakDist: 0 };
+      stepPelotonSimulation({
+        riders: list,
+        spline,
+        stage,
+        calibration: career.calibration,
+        abilitiesMult: mults,
+        equipmentStats: eq,
+        freshness: 95,
+        elapsedSec: 20,
+        dtSec: 1 / 60,
+        playerRawWatts: career.calibration.ftp * 0.85,
+        playerCadenceRpm: 88,
+        playerHrBpm: 145,
+        playerLateralSteer: 0,
+        teamOrder: order,
+        linesCrossed: new Set<string>(),
+        lineCrossCounts: {},
+        outMetrics: metrics,
+      });
+      const mates = list.filter((r) => r.isTeammate && !r.isStar);
+      const avgMateW = mates.reduce((s, r) => s + r.powerW, 0) / Math.max(1, mates.length);
+      return { avgMateW, mates, breakawayCount: metrics.breakawayCount };
+    };
+
+    const sitIn = runOrder('sit_in');
+    const chase = runOrder('chase');
+    expect(chase.breakawayCount).toBeGreaterThan(0);
+    expect(chase.avgMateW).toBeGreaterThan(sitIn.avgMateW + 20);
+    expect(chase.mates.every((m) => m.aiIntent === 'chase')).toBe(true);
+  });
+});
+
+describe('iteration 3 progression, balance & legacy save migration', () => {
+  it('drains realistic stamina (0.8–4.5%) over a full 6-second sprint at 883 W / 252 W FTP', () => {
+    let stamina = 100;
+    const dt = 1 / 60;
+    for (let i = 0; i < 360; i++) {
+      stamina = stepStamina(stamina, 883, 252, 0, dt, 1.0, 95);
+    }
+    const drained = 100 - stamina;
+    expect(drained).toBeGreaterThanOrEqual(0.8);
+    expect(drained).toBeLessThanOrEqual(4.5);
+
+    // Sustained 1.05 * FTP drains steadily (~0.09–0.14%/s)
+    const after10sThreshold = stepStamina(100, 252 * 1.05, 252, 0, 10, 1.0, 95);
+    const ratePerSec = (100 - after10sThreshold) / 10;
+    expect(ratePerSec).toBeGreaterThanOrEqual(0.085);
+    expect(ratePerSec).toBeLessThanOrEqual(0.145);
+
+    // enduranceDrainMult scales distinctly from wPrimeMaxMult
+    const mults = computeAbilityMultipliers({
+      sprintExplosiveness: 1,
+      enduranceTank: 4,
+      climbingEfficiency: 1,
+      pelotonDrafting: 1,
+      aeroDescending: 1,
+    });
+    expect(mults.enduranceDrainMult).toBeCloseTo(1 + 3 * 0.14, 5);
+    expect(mults.enduranceDrainMult).toBeGreaterThan(mults.wPrimeMaxMult);
+  });
+
+  it('hard-gates applyRestDay and applyWorkoutCompletion when trainingDaysLeft === 0', () => {
+    const base = {
+      ...createInitialCareer('Gated Rider', 'DEN'),
+      trainingDaysLeft: 0,
+      freshness: 70,
+      fitness: 64,
+      skillPoints: 5,
+    };
+
+    const afterRest = applyRestDay(base);
+    expect(afterRest.freshness).toBe(70);
+    expect(afterRest.fitness).toBe(64);
+    expect(afterRest.trainingDaysLeft).toBe(0);
+    expect(afterRest.seasonDay).toBe(base.seasonDay);
+
+    const wo = getWorkoutById('vo2max-4x4');
+    const woRes = applyWorkoutCompletion(base, wo, 250, 95, 1800);
+    expect(woRes.career.freshness).toBe(70);
+    expect(woRes.career.fitness).toBe(64);
+    expect(woRes.career.skillPoints).toBe(5);
+    expect(woRes.career.skillXp.climbingEfficiency).toBe(0);
+    expect(woRes.log.skillXpGained).toBe(0);
+  });
+
+  it('populates seasonStandings, persists breakdown fields, and promotes to leader at managerTrust >= 75', () => {
+    let career = createInitialCareer('Trust Climber', 'DEN');
+    career = {
+      ...career,
+      role: 'free_role',
+      managerTrust: 62,
+      contract: {
+        id: 'offer-test',
+        teamId: 'coloquick',
+        role: 'free_role',
+        winBonusPct: 25,
+        salaryPerRace: 400,
+        racesPerSeason: 5,
+        minReputation: 0,
+        summary: 'Test offer',
+        negotiated: false,
+      },
+    };
+    const st = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(st, 0.25);
+    const list = buildStartList({ stage: st, career, spline });
+    const objs = generateStageObjectives(st, career.role, career.teamId, list).map((o, idx) => ({
+      ...o,
+      completed: idx === 0 || idx === 1,
+    }));
+    const playerIdx = list.findIndex((r) => r.isPlayer);
+    const ordered = [list[playerIdx], ...list.filter((r) => !r.isPlayer)];
+    const results = ordered.slice(0, 16).map((r, i) => ({
+      riderId: r.id,
+      name: r.name,
+      teamId: r.teamId,
+      teamCode: r.teamCode,
+      nationality: 'DEN',
+      position: i + 1,
+      timeSec: 1800 + i * 5,
+      gapSec: i * 5,
+      avgWatts: 280,
+      sprintPoints: 0,
+      komPoints: 0,
+      isPlayer: r.isPlayer,
+      isTeammate: r.isTeammate,
+    }));
+
+    const { career: next, record } = applyRaceCompletion(career, st, results, objs, 880);
+    expect(next.seasonStandings['player']?.points).toBe(50);
+    expect(next.seasonStandings['player']?.wins).toBe(1);
+    expect(next.seasonStandings[ordered[1].id]?.points).toBe(38);
+    expect(record.seasonPointsEarned).toBe(50);
+    expect(typeof record.objSp).toBe('number');
+    expect(typeof record.objCash).toBe('number');
+    expect(typeof record.objRep).toBe('number');
+    expect(record.objSp).toBeGreaterThan(0);
+    expect(record.objCash).toBeGreaterThan(0);
+    expect(record.objRep).toBeGreaterThan(0);
+    expect(record.trustDelta).toBeGreaterThan(0);
+    expect(next.managerTrust).toBeGreaterThanOrEqual(75);
+    expect(record.promotedToLeader).toBe(true);
+    expect(next.role).toBe('leader');
+    expect(next.contract?.role).toBe('leader');
+    expect(next.contract!.salaryPerRace).toBeGreaterThan(400);
+
+    // Reset standings on next season while preserving fitness and blending trust
+    const s2 = startNextSeason(next);
+    expect(Object.keys(s2.seasonStandings).length).toBe(0);
+    expect(s2.fitness).toBe(next.fitness);
+    expect(s2.managerTrust).toBe(Math.round(next.managerTrust * 0.5 + 55 * 0.5));
+  });
+
+  it('safely migrates legacy JSON save missing managerTrust, fitness, and seasonStandings', () => {
+    const legacy = {
+      app: 'peloton-career',
+      career: {
+        riderName: 'Legacy Pro',
+        nationality: 'DEN',
+        reputation: 45,
+        freshness: 88,
+        calibration: buildCalibration(260, 900, 72),
+      },
+    };
+    const migrated = careerStorage.importJson(JSON.stringify(legacy));
+    expect(migrated.riderName).toBe('Legacy Pro');
+    expect(migrated.managerTrust).toBe(55);
+    expect(migrated.fitness).toBe(62);
+    expect(migrated.seasonStandings).toEqual({});
+    expect(migrated.freshness).toBe(88);
+  });
+});
+

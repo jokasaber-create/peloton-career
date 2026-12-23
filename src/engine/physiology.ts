@@ -92,6 +92,7 @@ export interface AbilityMultipliers {
   sprintPowerMult: number;    // active when > 135% FTP
   wPrimeMaxMult: number;
   wPrimeRecoveryMult: number;
+  enduranceDrainMult: number;
   climbPowerMult: number;     // active when grade >= 4%
   draftBonusAdd: number;      // added draft savings
   cdaMult: number;            // aero multiplier (< 1 is faster)
@@ -108,6 +109,7 @@ export function computeAbilityMultipliers(abilities: RiderAbilities): AbilityMul
     sprintPowerMult: 1 + sLvl * 0.035,
     wPrimeMaxMult: 1 + eLvl * 0.08,
     wPrimeRecoveryMult: 1 + eLvl * 0.1,
+    enduranceDrainMult: 1 + eLvl * 0.14,
     climbPowerMult: 1 + cLvl * 0.025,
     draftBonusAdd: dLvl * 0.035,
     cdaMult: 1 - aLvl * 0.022,
@@ -122,11 +124,20 @@ export function applyEffectivePower(
   ftp: number,
   gradePct: number,
   mults: AbilityMultipliers,
-  freshness: number
+  freshness: number,
+  fitness = 62
 ): number {
   let effective = rawWatts;
-  // Freshness factor: 90-100 = 1.0, down to 0.94 at severe fatigue
-  const freshnessMult = 0.94 + Math.max(0, Math.min(100, freshness)) * 0.0006;
+  const safeFresh = Math.max(0, Math.min(100, freshness));
+  const safeFit = Math.max(0, Math.min(100, fitness));
+  const form = safeFresh * 0.6 + safeFit * 0.4;
+  // Form / Freshness cycle: taper sweet spot up to +2.5% when form >= 80, noticeable drag when freshness < 40
+  let freshnessMult = 0.96 + (form / 80) * 0.04;
+  if (safeFresh < 40) {
+    freshnessMult = 0.95 + (safeFresh / 40) * 0.03;
+  } else if (form >= 80) {
+    freshnessMult = 1.0 + Math.min(0.025, ((form - 80) / 20) * 0.025);
+  }
   effective *= freshnessMult;
 
   if (rawWatts > ftp * 1.35) {
@@ -158,6 +169,43 @@ export function stepWPrime(
   const tauSec = (546 * Math.exp(-0.01 * dcp) + 316) / Math.max(0.8, recoveryMult);
   const next = wPrimeMaxJ - (wPrimeMaxJ - wPrimeJ) * Math.exp(-dtSec / tauSec);
   return Math.min(wPrimeMaxJ, Math.max(0, next));
+}
+
+/**
+ * Aerobic stamina reserve (0..100) for dual energy pacing.
+ * Riding above 85% FTP slowly drains stamina (faster above threshold, eased by enduranceMult & freshness);
+ * spinning easily below 78% FTP inside the draft gently recovers up to ~0.25%/s.
+ */
+export function stepStamina(
+  staminaPct: number,
+  rawPowerW: number,
+  ftp: number,
+  draftFactor: number,
+  dtSec: number,
+  enduranceMult = 1.0,
+  freshness = 95
+): number {
+  const safeFtp = Math.max(1, ftp);
+  const ratio = Math.max(0, rawPowerW) / safeFtp;
+  const safeFresh = Math.max(0, Math.min(100, freshness));
+  const drainResist = Math.max(0.75, enduranceMult) * (0.9 + safeFresh * 0.002);
+
+  let delta = 0;
+  if (ratio > 0.85) {
+    const cappedRatio = Math.min(1.45, Math.max(0.85, ratio));
+    const over = cappedRatio - 0.85;
+    const baseRate =
+      cappedRatio <= 1.0
+        ? over * 0.55
+        : 0.0825 + Math.pow(cappedRatio - 1.0, 1.25) * 1.15;
+    delta = -(baseRate / drainResist) * dtSec;
+  } else if (draftFactor >= 0.22 && ratio < 0.78) {
+    const easeFactor = Math.min(1, (0.78 - ratio) / 0.35);
+    const draftBonus = Math.min(1, draftFactor / 0.40);
+    delta = 0.25 * easeFactor * (0.55 + 0.45 * draftBonus) * dtSec;
+  }
+
+  return Math.max(0, Math.min(100, staminaPct + delta));
 }
 
 export function estimateHeartRate(

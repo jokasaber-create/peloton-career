@@ -2,6 +2,12 @@ import React, { useMemo } from 'react';
 import { LiveRiderSimState, StageDefinition } from '../types/game';
 import { CourseSpline } from '../engine/CourseSpline';
 
+export interface ElevationMarkerDot {
+  id: string;
+  distanceM: number;
+  isBreakaway: boolean;
+}
+
 interface ElevationProfileProps {
   stage: StageDefinition;
   scaleFactor: number;
@@ -9,15 +15,17 @@ interface ElevationProfileProps {
   compact?: boolean;
   playerDistM?: number;
   riders?: LiveRiderSimState[];
+  markerDots?: ElevationMarkerDot[];
 }
 
-export const ElevationProfile: React.FC<ElevationProfileProps> = ({
+export const ElevationProfile: React.FC<ElevationProfileProps> = React.memo(({
   stage,
   scaleFactor,
   height = 104,
   compact = false,
   playerDistM,
   riders,
+  markerDots,
 }) => {
   const data = useMemo(() => {
     const spline = new CourseSpline(stage, scaleFactor);
@@ -111,20 +119,31 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = ({
         })}
 
         {/* Live AI dots */}
-        {riders &&
-          riders
-            .filter((r) => !r.isPlayer && (r.groupLabel === 'Breakaway' || r.position === 1 || r.position === 12))
-            .slice(0, 6)
-            .map((r) => (
+        {markerDots
+          ? markerDots.slice(0, 6).map((dot) => (
               <circle
-                key={r.id}
-                cx={toX(r.distanceM)}
-                cy={toY(getElevAt(r.distanceM))}
+                key={dot.id}
+                cx={toX(dot.distanceM)}
+                cy={toY(getElevAt(dot.distanceM))}
                 r={3}
-                fill={r.groupLabel === 'Breakaway' ? '#38bdf8' : '#e2e8f0'}
+                fill={dot.isBreakaway ? '#38bdf8' : '#e2e8f0'}
                 opacity={0.9}
               />
-            ))}
+            ))
+          : riders &&
+            riders
+              .filter((r) => !r.isPlayer && (r.groupLabel === 'Breakaway' || r.position === 1 || r.position === 12))
+              .slice(0, 6)
+              .map((r) => (
+                <circle
+                  key={r.id}
+                  cx={toX(r.distanceM)}
+                  cy={toY(getElevAt(r.distanceM))}
+                  r={3}
+                  fill={r.groupLabel === 'Breakaway' ? '#38bdf8' : '#e2e8f0'}
+                  opacity={0.9}
+                />
+              ))}
 
         {/* Player live dot */}
         {playerDistM !== undefined && (
@@ -162,4 +181,4 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = ({
       </svg>
     </div>
   );
-};
+});

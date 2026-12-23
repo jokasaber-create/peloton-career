@@ -13,6 +13,7 @@ import {
   WorkoutDefinition,
 } from './types/game';
 import { STAGES, getStageById } from './data/stages';
+import { buildStageFromCalendarEvent, getSeasonCalendar } from './data/seasonCalendar';
 import {
   applyCalibration,
   applyContract,
@@ -21,6 +22,7 @@ import {
   applyWorkoutCompletion,
   createInitialCareer,
   purchaseEquipment,
+  startMiniTour,
   startNextSeason,
   switchLoadoutPreset,
   upgradeAbility,
@@ -121,6 +123,10 @@ export function App() {
   };
 
   const handleRestDay = () => {
+    if ((career.trainingDaysLeft ?? 0) <= 0) {
+      notify('Race Day — enter briefing to race!');
+      return;
+    }
     updateCareer(applyRestDay(career));
     notify('Rest day completed: +22% Freshness.');
   };
@@ -133,6 +139,10 @@ export function App() {
   };
 
   const handleStartWorkout = (workout: WorkoutDefinition) => {
+    if ((career.trainingDaysLeft ?? 0) <= 0) {
+      notify('No training days left — Race Day!');
+      return;
+    }
     setActiveWorkout(workout);
     setSelectedStage(getStageById('ardennes-vejle-hills'));
     setRaceMode('workout');
@@ -147,6 +157,9 @@ export function App() {
   };
 
   const handleStartStage = () => {
+    if (selectedStage.id === 'wt-3-tdf-1' && !career.miniTour?.active) {
+      updateCareer(startMiniTour(career, ['wt-3-tdf-1', 'wt-4-tdf-2', 'wt-5-tdf-3']));
+    }
     setActiveWorkout(undefined);
     setRaceMode('race');
     setView('race');
@@ -306,25 +319,53 @@ export function App() {
           />
         )}
 
-        {view === 'postrace' && postRaceData && (
-          <PostRaceView
-            stage={postRaceData.stage}
-            career={career}
-            results={postRaceData.results}
-            objectives={postRaceData.objectives}
-            record={postRaceData.record}
-            onContinue={() => setView('hub')}
-            onNextTourStage={
-              career.miniTour?.active
-                ? () => {
-                    const nextId = career.miniTour!.stageIds[career.miniTour!.currentStageIdx];
-                    setSelectedStage(getStageById(nextId));
-                    setView('briefing');
-                  }
-                : undefined
-            }
-          />
-        )}
+        {view === 'postrace' && postRaceData && (() => {
+          const resolveStage = (id: string) => {
+            const wtEv = getSeasonCalendar('worldtour').find((ev) => ev.id === id);
+            return wtEv ? buildStageFromCalendarEvent(wtEv) : getStageById(id);
+          };
+          const handleNextTour = career.miniTour?.active
+            ? () => {
+                const nextId = career.miniTour!.stageIds[career.miniTour!.currentStageIdx];
+                setSelectedStage(resolveStage(nextId));
+                setView('briefing');
+              }
+            : undefined;
+          const activeCal = getSeasonCalendar(career.seasonTier ?? 'continental');
+          const nextEv = activeCal[Math.min(activeCal.length - 1, career.calendarIndex ?? 0)];
+          const nextActionLabel = career.miniTour?.active
+            ? 'NEXT TOUR STAGE'
+            : career.seasonCompleted
+            ? `START SEASON ${career.seasonNumber + 1}`
+            : nextEv
+            ? `NEXT: ${nextEv.name.toUpperCase()}`
+            : undefined;
+          const onNextAction = career.miniTour?.active
+            ? handleNextTour
+            : career.seasonCompleted
+            ? handleStartNextSeason
+            : nextEv
+            ? () => {
+                setSelectedStage(buildStageFromCalendarEvent(nextEv));
+                setView('briefing');
+              }
+            : undefined;
+
+          return (
+            <PostRaceView
+              stage={postRaceData.stage}
+              career={career}
+              results={postRaceData.results}
+              objectives={postRaceData.objectives}
+              record={postRaceData.record}
+              onContinue={() => setView('hub')}
+              onNextTourStage={handleNextTour}
+              onOpenGarage={() => setView('garage')}
+              nextActionLabel={nextActionLabel}
+              onNextAction={onNextAction}
+            />
+          );
+        })()}
       </main>
 
       <TrainerModal

@@ -53,8 +53,28 @@ export class RaceSceneController {
   private desiredPos = new THREE.Vector3();
   private desiredLook = new THREE.Vector3();
   private projScratch = new THREE.Vector3();
+  private smoothTangent = new THREE.Vector3(0, 0, -1);
+  private smoothRight = new THREE.Vector3(1, 0, 0);
+  private worldUp = new THREE.Vector3(0, 1, 0);
+  private smoothPlayerLat = 0;
+  private modeOffset = new THREE.Vector3();
+  private modeLookOffset = new THREE.Vector3();
+  private prevModeOffset = new THREE.Vector3();
+  private prevModeLookOffset = new THREE.Vector3();
+  private modeBlend = 1;
+  private prevCameraMode: CameraMode = 'chase';
   private placedPlateX = new Float32Array(NAMEPLATE_POOL_SIZE);
   private placedPlateY = new Float32Array(NAMEPLATE_POOL_SIZE);
+
+  // Zero-GC top-8 nearest non-player shadow casters
+  private prevShadowRigs: Array<CyclistRig | null> = Array(8).fill(null);
+  private shadowCandidateRigs: Array<CyclistRig | null> = Array(8).fill(null);
+  private shadowCandidateDists = new Float32Array(8);
+
+  // Rolling 500ms FPS counter
+  private fpsFrames = 0;
+  private fpsAccumSec = 0;
+  private currentFps = 60;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -70,7 +90,7 @@ export class RaceSceneController {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.25, 2800);
+    this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.25, 950);
     this.resize(canvas.clientWidth || 1280, canvas.clientHeight || 720);
   }
 
@@ -124,8 +144,16 @@ export class RaceSceneController {
     const p = riders.find((x) => x.isPlayer) ?? riders[0];
     if (p) {
       const s = spline.sampleAtDistanceInto(p.distanceM, this.playerSampleScratch);
-      this.camPos.copy(s.position).addScaledVector(s.tangent, -7.2).add(new THREE.Vector3(0, 2.8, 0));
-      this.camLook.copy(s.position).addScaledVector(s.tangent, 16).add(new THREE.Vector3(0, 1.3, 0));
+      this.smoothTangent.copy(s.tangent);
+      this.smoothRight.copy(s.right);
+      this.smoothPlayerLat = p.lateralOffsetM;
+      this.prevCameraMode = this.cameraMode;
+      this.modeBlend = 1;
+      this.pPos.copy(s.position).addScaledVector(s.right, this.smoothPlayerLat);
+      this.camPos.copy(this.pPos).addScaledVector(s.tangent, -6.8).addScaledVector(s.right, 0.25);
+      this.camPos.y += 3.15;
+      this.camLook.copy(this.pPos).addScaledVector(s.tangent, 16);
+      this.camLook.y += 0.68;
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
     }
@@ -139,11 +167,21 @@ export class RaceSceneController {
     dtSec: number,
     interpAlpha: number,
     nameplateEls?: Array<HTMLDivElement | null>
-  ): { crowdIntensity: number } {
+  ): { crowdIntensity: number; fps: number } {
     this.elapsed += dtSec;
-    if (!this.spline) return { crowdIntensity: 0 };
+    if (dtSec > 0) {
+      this.fpsFrames += 1;
+      this.fpsAccumSec += dtSec;
+      if (this.fpsAccumSec >= 0.5) {
+        this.currentFps = Math.round(this.fpsFrames / this.fpsAccumSec);
+        this.fpsFrames = 0;
+        this.fpsAccumSec = 0;
+      }
+    }
+    if (!this.spline) return { crowdIntensity: 0, fps: this.currentFps };
 
     const a = Math.max(0, Math.min(1, interpAlpha));
+    const safeDt = Math.max(0, dtSec);
     const player = riders.find((r) => r.isPlayer) ?? riders[0];
     const playerDist = player
       ? (player.prevDistanceM ?? player.distanceM) + (player.distanceM - (player.prevDistanceM ?? player.distanceM)) * a
@@ -151,6 +189,12 @@ export class RaceSceneController {
     const playerLat = player
       ? (player.prevLateralOffsetM ?? player.lateralOffsetM) + (player.lateralOffsetM - (player.prevLateralOffsetM ?? player.lateralOffsetM)) * a
       : 0;
+
+    // Reset top-8 shadow caster candidate slots (zero allocation)
+    for (let k = 0; k < 8; k++) {
+      this.shadowCandidateRigs[k] = null;
+      this.shadowCandidateDists[k] = Infinity;
+    }
 
     let crowdIntensity = 0;
 
@@ -160,23 +204,85 @@ export class RaceSceneController {
       if (!rig) continue;
 
       const rDist = (r.prevDistanceM ?? r.distanceM) + (r.distanceM - (r.prevDistanceM ?? r.distanceM)) * a;
+      if (!r.isPlayer && this.cameraMode === 'chase' && rDist < playerDist - 4.6) {
+        rig.root.visible = false;
+        continue;
+      }
+      rig.root.visible = true;
       const rLat = (r.prevLateralOffsetM ?? r.lateralOffsetM) + (r.lateralOffsetM - (r.prevLateralOffsetM ?? r.lateralOffsetM)) * a;
+      const prevC = r.prevCrankAngleRad ?? r.crankAngleRad;
+      let deltaC = (r.crankAngleRad - prevC + Math.PI * 2) % (Math.PI * 2);
+      if (deltaC > Math.PI) deltaC -= Math.PI * 2;
+      const rCrank = prevC + deltaC * a;
+
       const s = this.spline.sampleAtDistanceInto(rDist, this.sampleScratch);
 
       rig.root.position.copy(s.position).addScaledVector(s.right, rLat);
       rig.root.rotation.set(Math.atan(s.grade), s.headingRad, 0, 'YXZ');
-      rig.updatePose(r.crankAngleRad, r.speedMs, r.effortState, dtSec);
-      // Only cast dynamic directional shadows for riders within 30 m of player
-      rig.setCastShadow(r.isPlayer || Math.abs(rDist - playerDist) < 30);
+      // Skip 2-bone IK pose updates when non-player rider is behind camera or very far away
+      if (r.isPlayer || (rDist >= playerDist - 12 && Math.abs(rDist - playerDist) <= 48)) {
+        rig.updatePose(rCrank, r.speedMs, r.effortState, safeDt);
+      }
+
+      if (r.isPlayer) {
+        rig.setCastShadow(true);
+        rig.setDetailLevel(true);
+      } else {
+        const distToPlayer = Math.hypot(rDist - playerDist, rLat - playerLat);
+        rig.setDetailLevel(distToPlayer <= 28);
+        if (distToPlayer <= 14 && distToPlayer < this.shadowCandidateDists[7]) {
+          let ins = 7;
+          while (ins > 0 && distToPlayer < this.shadowCandidateDists[ins - 1]) {
+            this.shadowCandidateDists[ins] = this.shadowCandidateDists[ins - 1];
+            this.shadowCandidateRigs[ins] = this.shadowCandidateRigs[ins - 1];
+            ins--;
+          }
+          this.shadowCandidateDists[ins] = distToPlayer;
+          this.shadowCandidateRigs[ins] = rig;
+        }
+      }
+    }
+
+    // Apply shadow toggling strictly to changed rigs (player + at most 8 nearest riders)
+    for (let k = 0; k < 8; k++) {
+      const prevRig = this.prevShadowRigs[k];
+      if (!prevRig) continue;
+      let stillActive = false;
+      for (let j = 0; j < 8; j++) {
+        if (this.shadowCandidateRigs[j] === prevRig) {
+          stillActive = true;
+          break;
+        }
+      }
+      if (!stillActive) prevRig.setCastShadow(false);
+    }
+    for (let k = 0; k < 8; k++) {
+      const cand = this.shadowCandidateRigs[k];
+      if (cand) cand.setCastShadow(true);
+      this.prevShadowRigs[k] = cand;
     }
 
     if (player) {
       const ps = this.spline.sampleAtDistanceInto(playerDist, this.playerSampleScratch);
-      this.pPos.copy(ps.position).addScaledVector(ps.right, playerLat);
+
+      // Frame-rate-independent exponential smoothing ONLY on basis, lateral offset, FOV & mode switch blend
+      const basisS = 1 - Math.exp(-7.5 * safeDt);
+      this.smoothTangent.lerp(ps.tangent, basisS).normalize();
+      this.smoothRight.crossVectors(this.smoothTangent, this.worldUp).normalize();
+      if (this.smoothRight.lengthSq() < 0.001) this.smoothRight.copy(ps.right);
+
+      const latS = 1 - Math.exp(-10 * safeDt);
+      this.smoothPlayerLat += (playerLat - this.smoothPlayerLat) * latS;
+      this.pPos.copy(ps.position).addScaledVector(ps.right, this.smoothPlayerLat);
 
       if (this.world) {
-        this.world.sunLight.position.set(this.pPos.x + 55, this.pPos.y + 85, this.pPos.z + 35);
-        this.world.sunLight.target.position.copy(this.pPos);
+        // Snap directional shadow target to texel grid (90m frustum / 1024px) to prevent edge shimmer
+        const texelStep = 90 / 1024;
+        const sx = Math.round(this.pPos.x / texelStep) * texelStep;
+        const sy = Math.round(this.pPos.y / texelStep) * texelStep;
+        const sz = Math.round(this.pPos.z / texelStep) * texelStep;
+        this.world.sunLight.target.position.set(sx, sy, sz);
+        this.world.sunLight.position.set(sx + 55, sy + 85, sz + 35);
         this.world.sunLight.target.updateMatrixWorld();
 
         for (let i = 0; i < this.world.crowdLineDists.length; i++) {
@@ -185,10 +291,17 @@ export class RaceSceneController {
             crowdIntensity = Math.max(crowdIntensity, 1 - dist / 220);
           }
         }
-        // Animate coastal windmills every frame and crowd near finish
+        // Animate coastal windmills and finish crowd (crowd uploads gated inside WorldBuilder)
         for (let i = 0; i < this.world.spectatorAnimators.length; i++) {
-          this.world.spectatorAnimators[i](this.elapsed);
+          this.world.spectatorAnimators[i](this.elapsed, playerDist);
         }
+      }
+
+      if (this.prevCameraMode !== this.cameraMode) {
+        this.prevModeOffset.subVectors(this.camPos, this.pPos);
+        this.prevModeLookOffset.subVectors(this.camLook, this.pPos);
+        this.modeBlend = 0;
+        this.prevCameraMode = this.cameraMode;
       }
 
       const cobbleShake =
@@ -196,53 +309,76 @@ export class RaceSceneController {
           ? Math.sin(this.elapsed * 42) * 0.04
           : 0;
 
-      if (this.cameraMode === 'chase') {
+      if (this.cameraMode === 'heli') {
         this.desiredPos
           .copy(this.pPos)
-          .addScaledVector(ps.tangent, -6.8)
-          .addScaledVector(ps.right, 0.25);
-        this.desiredPos.y += 2.75 + cobbleShake;
-        this.desiredLook.copy(this.pPos).addScaledVector(ps.tangent, 16);
-        this.desiredLook.y += 1.32;
-      } else if (this.cameraMode === 'peloton') {
-        this.desiredPos
-          .copy(this.pPos)
-          .addScaledVector(ps.tangent, -3.7)
-          .addScaledVector(ps.right, 0.8);
-        this.desiredPos.y += 1.9 + cobbleShake;
-        this.desiredLook.copy(this.pPos).addScaledVector(ps.tangent, 14);
-        this.desiredLook.y += 1.25;
-      } else if (this.cameraMode === 'heli') {
-        this.desiredPos
-          .copy(this.pPos)
-          .addScaledVector(ps.tangent, -24)
-          .addScaledVector(ps.right, 26);
+          .addScaledVector(this.smoothTangent, -24)
+          .addScaledVector(this.smoothRight, 26);
         this.desiredPos.y += 24;
-        this.desiredLook.copy(this.pPos).addScaledVector(ps.tangent, 10);
-      } else if (this.cameraMode === 'moto') {
-        this.desiredPos
-          .copy(this.pPos)
-          .addScaledVector(ps.tangent, 5.2)
-          .addScaledVector(ps.right, 4.2);
-        this.desiredPos.y += 1.85 + cobbleShake;
-        this.desiredLook.copy(this.pPos);
-        this.desiredLook.y += 1.15;
+        this.desiredLook.copy(this.pPos).addScaledVector(this.smoothTangent, 10);
+        const heliS = 1 - Math.exp(-4.5 * safeDt);
+        this.camPos.lerp(this.desiredPos, heliS);
+        this.camLook.lerp(this.desiredLook, heliS);
       } else {
-        this.desiredPos.copy(this.pPos).addScaledVector(ps.tangent, -0.15);
-        this.desiredPos.y += 1.48 + cobbleShake * 1.4;
-        this.desiredLook.copy(this.pPos).addScaledVector(ps.tangent, 25);
-        this.desiredLook.y += 1.15;
+        // Anchor camera directly to interpolated player position + smoothed spline basis (zero longitudinal lag)
+        if (this.cameraMode === 'chase') {
+          this.modeOffset
+            .copy(this.smoothTangent)
+            .multiplyScalar(-6.8)
+            .addScaledVector(this.smoothRight, 0.25);
+          this.modeOffset.y += 3.15 + cobbleShake;
+          this.modeLookOffset.copy(this.smoothTangent).multiplyScalar(16);
+          this.modeLookOffset.y += 0.68;
+        } else if (this.cameraMode === 'peloton') {
+          this.modeOffset
+            .copy(this.smoothTangent)
+            .multiplyScalar(-3.7)
+            .addScaledVector(this.smoothRight, 0.8);
+          this.modeOffset.y += 1.9 + cobbleShake;
+          this.modeLookOffset.copy(this.smoothTangent).multiplyScalar(14);
+          this.modeLookOffset.y += 1.25;
+        } else if (this.cameraMode === 'moto') {
+          this.modeOffset
+            .copy(this.smoothTangent)
+            .multiplyScalar(5.2)
+            .addScaledVector(this.smoothRight, 4.2);
+          this.modeOffset.y += 1.85 + cobbleShake;
+          this.modeLookOffset.set(0, 1.15, 0);
+        } else {
+          this.modeOffset.copy(this.smoothTangent).multiplyScalar(-0.15);
+          this.modeOffset.y += 1.48 + cobbleShake * 1.4;
+          this.modeLookOffset.copy(this.smoothTangent).multiplyScalar(25);
+          this.modeLookOffset.y += 1.15;
+        }
+
+        if (this.modeBlend < 1) {
+          const switchS = 1 - Math.exp(-9.0 * safeDt);
+          this.prevModeOffset.lerp(this.modeOffset, switchS);
+          this.prevModeLookOffset.lerp(this.modeLookOffset, switchS);
+          if (
+            this.prevModeOffset.distanceToSquared(this.modeOffset) < 0.0004 &&
+            this.prevModeLookOffset.distanceToSquared(this.modeLookOffset) < 0.0004
+          ) {
+            this.modeBlend = 1;
+            this.camPos.copy(this.pPos).add(this.modeOffset);
+            this.camLook.copy(this.pPos).add(this.modeLookOffset);
+          } else {
+            this.camPos.copy(this.pPos).add(this.prevModeOffset);
+            this.camLook.copy(this.pPos).add(this.prevModeLookOffset);
+          }
+        } else {
+          this.camPos.copy(this.pPos).add(this.modeOffset);
+          this.camLook.copy(this.pPos).add(this.modeLookOffset);
+        }
       }
 
-      const smooth = this.cameraMode === 'fpv' ? Math.min(1, dtSec * 14) : Math.min(1, dtSec * 6.5);
-      this.camPos.lerp(this.desiredPos, smooth);
-      this.camLook.lerp(this.desiredLook, smooth);
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
 
       const targetFov = this.cameraMode === 'fpv' ? 68 : 54 + Math.min(12, player.speedMs * 0.55);
-      if (Math.abs(this.camera.fov - targetFov) > 0.1) {
-        this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dtSec * 4);
+      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+        const fovS = 1 - Math.exp(-5 * safeDt);
+        this.camera.fov += (targetFov - this.camera.fov) * fovS;
         this.camera.updateProjectionMatrix();
       }
 
@@ -256,7 +392,8 @@ export class RaceSceneController {
           for (let i = 0; i < riders.length && used < nameplateEls.length; i++) {
             const r = riders[i];
             if (r.isPlayer) continue;
-            const distDiff = r.distanceM - player.distanceM;
+            const rDistInterp = (r.prevDistanceM ?? r.distanceM) + (r.distanceM - (r.prevDistanceM ?? r.distanceM)) * a;
+            const distDiff = rDistInterp - playerDist;
             if (distDiff < -4 || distDiff > 38) continue;
             if (!r.isStar && !r.isTeammate && r.position > 6 && distDiff > 14) continue;
 
@@ -267,7 +404,7 @@ export class RaceSceneController {
             if (this.projScratch.z < 0 || this.projScratch.z > 1) continue;
             const sx = (this.projScratch.x * 0.5 + 0.5) * w;
             const sy = (-this.projScratch.y * 0.5 + 0.5) * h;
-            if (sx < 40 || sx > w - 40 || sy < 40 || sy > h - 120) continue;
+            if (sx < 40 || sx > w - 40 || sy < 40 || sy > h - 148) continue;
 
             let overlaps = false;
             for (let p = 0; p < used; p++) {
@@ -303,7 +440,7 @@ export class RaceSceneController {
     }
 
     this.renderer.render(this.scene, this.camera);
-    return { crowdIntensity };
+    return { crowdIntensity, fps: this.currentFps };
   }
 
   private clearRigs() {
@@ -311,6 +448,10 @@ export class RaceSceneController {
       this.scene.remove(rig.root);
     }
     this.rigs.clear();
+    for (let k = 0; k < 8; k++) {
+      this.prevShadowRigs[k] = null;
+      this.shadowCandidateRigs[k] = null;
+    }
   }
 
   dispose() {
@@ -389,7 +530,8 @@ export class GarageTurntableController {
       frameColor,
       rimDepthMm,
       helmetColor,
-      false
+      false,
+      true
     );
     this.rig.setCastShadow(true);
     this.scene.add(this.rig.root);

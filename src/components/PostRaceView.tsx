@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, CheckCircle2, ChevronRight, Flag, Trophy, XCircle } from 'lucide-react';
+import { Award, BatteryCharging, CheckCircle2, ChevronRight, Flag, Shield, Trophy, Wrench, XCircle } from 'lucide-react';
 import {
   CareerState,
   CoachObjective,
@@ -17,6 +17,9 @@ interface PostRaceViewProps {
   record: RaceResultRecord;
   onContinue: () => void;
   onNextTourStage?: () => void;
+  onOpenGarage?: () => void;
+  nextActionLabel?: string;
+  onNextAction?: () => void;
 }
 
 export const PostRaceView: React.FC<PostRaceViewProps> = ({
@@ -27,6 +30,9 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
   record,
   onContinue,
   onNextTourStage,
+  onOpenGarage,
+  nextActionLabel,
+  onNextAction,
 }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
 
@@ -68,6 +74,67 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
         </div>
       </div>
 
+      {/* Progression Breakdown Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
+        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3.5 flex flex-col gap-1">
+          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
+            <Shield className="w-3.5 h-3.5 text-sky-400" /> Manager Trust
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span
+              className={`font-mono text-xl font-bold ${
+                (record.trustDelta ?? 0) > 0
+                  ? 'text-emerald-400'
+                  : (record.trustDelta ?? 0) < 0
+                  ? 'text-rose-400'
+                  : 'text-slate-300'
+              }`}
+            >
+              {(record.trustDelta ?? 0) >= 0 ? `+${record.trustDelta ?? 0}` : record.trustDelta}
+            </span>
+            <span className="text-xs font-mono text-slate-400">{career.managerTrust ?? 55}/100</span>
+          </div>
+          {record.promotedToLeader && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-yellow-400 text-slate-950 text-[10px] font-extrabold uppercase tracking-wide w-fit mt-0.5">
+              <Award className="w-3 h-3" /> PROMOTED TO PROTECTED LEADER
+            </span>
+          )}
+        </div>
+
+        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3.5 flex flex-col gap-1">
+          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
+            <Trophy className="w-3.5 h-3.5 text-yellow-400" /> Season Points
+          </div>
+          <div className="font-mono text-xl font-bold text-yellow-300">
+            +{record.seasonPointsEarned ?? 0} <span className="text-xs text-slate-400">PTS</span>
+          </div>
+          <div className="text-[11px] text-slate-400">Top-15 UCI classification</div>
+        </div>
+
+        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3.5 flex flex-col gap-1">
+          <div className="text-[10px] uppercase text-slate-400">Objective Bonus</div>
+          <div className="font-mono text-sm font-bold text-emerald-300 leading-tight mt-0.5">
+            +{record.objSp ?? 0} SP · +€{record.objCash ?? 0} · +{record.objRep ?? 0} REP
+          </div>
+          <div className="text-[11px] text-slate-400">
+            {record.objectivesCompleted.length} of {objectives.length} completed
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3.5 flex flex-col gap-1">
+          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
+            <BatteryCharging className="w-3.5 h-3.5 text-amber-400" /> Freshness
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="font-mono text-xl font-bold text-amber-300">
+              {(record.freshnessDelta ?? 0) >= 0 ? `+${record.freshnessDelta ?? 0}` : record.freshnessDelta}%
+            </span>
+            <span className="text-xs font-mono text-slate-400">Now {career.freshness}%</span>
+          </div>
+          <div className="text-[11px] text-slate-400">Fitness +3 → {career.fitness ?? 62}%</div>
+        </div>
+      </div>
+
       {/* Coach Objectives Summary */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {objectives.map((obj) => (
@@ -93,7 +160,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
             <div className="text-right font-mono text-xs shrink-0">
               {obj.completed ? (
                 <span className="text-emerald-300 font-bold">
-                  +{obj.rewardSp} SP · +€{obj.rewardCash}
+                  +{obj.rewardSp} SP · +€{obj.rewardCash} · +{obj.rewardRep} REP
                 </span>
               ) : (
                 <span className="text-slate-500">Missed</span>
@@ -172,12 +239,27 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
           )}
 
           <div className="space-y-2.5">
-            {career.miniTour?.active && onNextTourStage && (
+            {onNextAction && nextActionLabel ? (
+              <button
+                onClick={onNextAction}
+                className="w-full py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-display text-2xl font-extrabold tracking-wide flex items-center justify-center gap-2 shadow-lg"
+              >
+                {nextActionLabel} <ChevronRight className="w-5 h-5" />
+              </button>
+            ) : career.miniTour?.active && onNextTourStage ? (
               <button
                 onClick={onNextTourStage}
-                className="w-full py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-display text-2xl font-extrabold tracking-wide flex items-center justify-center gap-2"
+                className="w-full py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-display text-2xl font-extrabold tracking-wide flex items-center justify-center gap-2 shadow-lg"
               >
                 NEXT TOUR STAGE <ChevronRight className="w-5 h-5" />
+              </button>
+            ) : null}
+            {onOpenGarage && (career.skillPoints >= 10 || career.cash >= 1000) && (
+              <button
+                onClick={onOpenGarage}
+                className="w-full py-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 font-semibold text-sm border border-sky-400/40 flex items-center justify-center gap-2"
+              >
+                <Wrench className="w-4 h-4" /> Open 3D Garage / Skills
               </button>
             )}
             <button

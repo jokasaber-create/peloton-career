@@ -26,6 +26,8 @@ export class CourseSpline {
   private lutDistances: number[];
   private lutSurfaces: SurfaceType[];
   private lutGrades: number[];
+  private lutTangents: THREE.Vector3[];
+  private lutCurvatures: number[];
   private samplesCount = 1200;
 
   constructor(stage: StageDefinition, scaleFactor = 1.0) {
@@ -41,6 +43,8 @@ export class CourseSpline {
     this.lutDistances = [];
     this.lutSurfaces = [];
     this.lutGrades = [];
+    this.lutTangents = [];
+    this.lutCurvatures = [];
 
     let accDist = 0;
     const rawPts: THREE.Vector3[] = [];
@@ -88,15 +92,38 @@ export class CourseSpline {
       const g = dx > 1 ? THREE.MathUtils.clamp(dy / dx, -0.18, 0.18) : 0;
       this.lutGrades.push(g);
     }
+
+    // Precompute smooth tangents and unsigned curvature along LUT once
+    for (let i = 0; i <= this.samplesCount; i++) {
+      const t0 = this.lutPoints[Math.max(0, i - 1)];
+      const t1 = this.lutPoints[Math.min(this.samplesCount, i + 1)];
+      const tan = new THREE.Vector3().subVectors(t1, t0).normalize();
+      if (tan.lengthSq() < 0.001) tan.set(0, 0, -1);
+      this.lutTangents.push(tan);
+    }
+
+    const vA = new THREE.Vector3();
+    const vB = new THREE.Vector3();
+    for (let i = 0; i <= this.samplesCount; i++) {
+      const prev = this.lutPoints[Math.max(0, i - 3)];
+      const curr = this.lutPoints[i];
+      const next = this.lutPoints[Math.min(this.samplesCount, i + 3)];
+      vA.subVectors(curr, prev).setY(0);
+      vB.subVectors(next, curr).setY(0);
+      const lenA = vA.length();
+      const lenB = vB.length();
+      let curvature = 0;
+      if (lenA > 0.1 && lenB > 0.1) {
+        curvature = vA.angleTo(vB) / ((lenA + lenB) * 0.5);
+      }
+      this.lutCurvatures.push(curvature);
+    }
   }
 
   private _up = new THREE.Vector3(0, 1, 0);
-  private _vA = new THREE.Vector3();
-  private _vB = new THREE.Vector3();
 
   sampleAtDistanceInto(distM: number, out: CourseSample): CourseSample {
     const d = THREE.MathUtils.clamp(distM, 0, this.totalLengthM);
-    const ratio = d / this.totalLengthM;
 
     let lo = 0;
     let hi = this.samplesCount;
@@ -112,9 +139,7 @@ export class CourseSpline {
 
     out.position.lerpVectors(this.lutPoints[lo], this.lutPoints[hi], alpha);
 
-    const t0 = this.lutPoints[Math.max(0, lo - 1)];
-    const t1 = this.lutPoints[Math.min(this.samplesCount, hi + 1)];
-    out.tangent.subVectors(t1, t0).normalize();
+    out.tangent.lerpVectors(this.lutTangents[lo], this.lutTangents[hi], alpha).normalize();
     if (out.tangent.lengthSq() < 0.001) out.tangent.set(0, 0, -1);
 
     out.right.crossVectors(out.tangent, this._up).normalize();
@@ -126,21 +151,12 @@ export class CourseSpline {
     out.grade = g0 + (g1 - g0) * alpha;
     out.gradePct = out.grade * 100;
 
-    const prev = this.lutPoints[Math.max(0, lo - 3)];
-    const curr = this.lutPoints[lo];
-    const next = this.lutPoints[Math.min(this.samplesCount, hi + 3)];
-    this._vA.subVectors(curr, prev).setY(0);
-    this._vB.subVectors(next, curr).setY(0);
-    const lenA = this._vA.length();
-    const lenB = this._vB.length();
-    let curvature = 0;
-    if (lenA > 0.1 && lenB > 0.1) {
-      curvature = this._vA.angleTo(this._vB) / ((lenA + lenB) * 0.5);
-    }
+    const c0 = this.lutCurvatures[lo];
+    const c1 = this.lutCurvatures[hi];
+    out.curvature = c0 + (c1 - c0) * alpha;
 
-    out.curvature = curvature;
-    out.headingRad = Math.atan2(out.tangent.x, -out.tangent.z);
-    out.surface = this.lutSurfaces[Math.round(ratio * this.samplesCount)] ?? 'asphalt';
+    out.headingRad = Math.atan2(-out.tangent.x, -out.tangent.z);
+    out.surface = this.lutSurfaces[alpha < 0.5 ? lo : hi] ?? 'asphalt';
     out.distanceM = d;
     return out;
   }

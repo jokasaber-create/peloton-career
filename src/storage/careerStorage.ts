@@ -43,6 +43,10 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     trainingDaysLeft: typeof partial.trainingDaysLeft === 'number' ? partial.trainingDaysLeft : 2,
     calendarResults: partial.calendarResults && typeof partial.calendarResults === 'object' ? partial.calendarResults : {},
     seasonCompleted: Boolean(partial.seasonCompleted),
+    fitness: typeof partial.fitness === 'number' ? Math.max(0, Math.min(100, partial.fitness)) : 62,
+    managerTrust: typeof partial.managerTrust === 'number' ? Math.max(0, Math.min(100, partial.managerTrust)) : 55,
+    seasonStandings:
+      partial.seasonStandings && typeof partial.seasonStandings === 'object' ? partial.seasonStandings : {},
     calibration: { ...base.calibration, ...(partial.calibration ?? {}) },
     abilities: { ...base.abilities, ...(partial.abilities ?? {}) },
     skillXp: { ...base.skillXp, ...(partial.skillXp ?? {}) },

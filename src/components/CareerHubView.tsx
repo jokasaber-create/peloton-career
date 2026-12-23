@@ -11,6 +11,7 @@ import {
   Flame,
   Lock,
   Mountain,
+  Shield,
   Target,
   Trophy,
   Zap,
@@ -51,6 +52,27 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const activeStage = buildStageFromCalendarEvent(activeEvent);
   const nextTierUnlocked = career.reputation >= TIER_THRESHOLDS.proteam;
   const wtUnlocked = career.reputation >= TIER_THRESHOLDS.worldtour;
+  const fitness = Math.round(career.fitness ?? 62);
+  const freshness = Math.round(career.freshness);
+  const form = Math.round(freshness * 0.6 + fitness * 0.4);
+  const managerTrust = Math.round(career.managerTrust ?? 55);
+  const trainingDaysLeft = career.trainingDaysLeft ?? 0;
+  const canTrain = trainingDaysLeft > 0 && !career.seasonCompleted;
+
+  const standingsSorted = Object.values(career.seasonStandings ?? {}).sort(
+    (a, b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name)
+  );
+  const topStandings = standingsSorted.slice(0, 8);
+  const playerStandingIdx = standingsSorted.findIndex((s) => s.isPlayer);
+  const playerStanding = playerStandingIdx >= 0 ? standingsSorted[playerStandingIdx] : null;
+  const leaderEntry = standingsSorted[0] ?? null;
+  const rivalCallout = (() => {
+    if (!leaderEntry || standingsSorted.length === 0) return null;
+    if (leaderEntry.isPlayer) return { text: 'Season Leader!', isLeader: true };
+    const playerPts = playerStanding?.points ?? 0;
+    const diff = Math.max(0, leaderEntry.points - playerPts);
+    return { text: `${diff} pts behind ${leaderEntry.name}`, isLeader: false };
+  })();
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -84,40 +106,88 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             </p>
           </div>
 
-          <div className="space-y-1.5 max-w-xl">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-300">
-                {progress.nextTier
-                  ? `Road to ${formatTierLabel(progress.nextTier)}`
-                  : 'UCI WorldTour License Unlocked — Tour de France Ready'}
-              </span>
-              <span className="font-mono text-yellow-400 font-semibold">
-                {career.reputation} / {progress.nextReq} REP
-              </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-300">
+                  {progress.nextTier
+                    ? `Road to ${formatTierLabel(progress.nextTier)}`
+                    : 'UCI WorldTour License Unlocked — Tour de France Ready'}
+                </span>
+                <span className="font-mono text-yellow-400 font-semibold">
+                  {career.reputation} / {progress.nextReq} REP
+                </span>
+              </div>
+              <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-yellow-400 to-amber-500 transition-all duration-500"
+                  style={{ width: `${Math.max(4, progress.pct)}%` }}
+                />
+              </div>
             </div>
-            <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-yellow-400 to-amber-500 transition-all duration-500"
-                style={{ width: `${Math.max(4, progress.pct)}%` }}
-              />
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-300 flex items-center gap-1.5">
+                  <Shield className="w-3.5 h-3.5 text-sky-400" />
+                  Manager Trust
+                  <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-amber-300 font-bold">
+                    {formatRole(career.role)}
+                  </span>
+                </span>
+                <span className="font-mono text-sky-400 font-semibold">{managerTrust}/100</span>
+              </div>
+              <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    managerTrust >= 75
+                      ? 'bg-gradient-to-r from-amber-400 to-yellow-300'
+                      : managerTrust >= 45
+                      ? 'bg-gradient-to-r from-sky-500 to-emerald-400'
+                      : 'bg-gradient-to-r from-rose-500 to-amber-400'
+                  }`}
+                  style={{ width: `${Math.max(4, managerTrust)}%` }}
+                />
+              </div>
             </div>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3 tabular-nums">
-          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800">
+          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 col-span-2 sm:col-span-1">
             <div className="text-[11px] uppercase text-slate-500 flex items-center gap-1">
-              <BatteryCharging className="w-3.5 h-3.5 text-emerald-400" /> Freshness
+              <BatteryCharging className="w-3.5 h-3.5 text-emerald-400" /> Condition & Form
             </div>
-            <div
-              className={`font-mono text-2xl font-bold mt-1 ${
-                career.freshness >= 75 ? 'text-emerald-400' : career.freshness >= 50 ? 'text-amber-400' : 'text-rose-400'
+            <div className="flex items-baseline justify-between mt-1">
+              <span
+                className={`font-mono text-2xl font-bold ${
+                  form >= 80 ? 'text-yellow-300' : form >= 65 ? 'text-emerald-400' : 'text-amber-400'
+                }`}
+              >
+                {form}% <span className="text-[10px] uppercase font-sans text-slate-400">Form</span>
+              </span>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] text-slate-300 mt-0.5 font-mono">
+              <span className="text-sky-300">Fit {fitness}%</span>
+              <span className="text-slate-600">·</span>
+              <span
+                className={
+                  freshness >= 75 ? 'text-emerald-400' : freshness >= 50 ? 'text-amber-400' : 'text-rose-400'
+                }
+              >
+                Fresh {freshness}%
+              </span>
+            </div>
+            <button
+              onClick={onRestDay}
+              disabled={!canTrain}
+              className={`text-[11px] font-medium mt-1 block ${
+                canTrain
+                  ? 'text-sky-400 hover:text-sky-300 cursor-pointer'
+                  : 'text-slate-500 cursor-not-allowed'
               }`}
             >
-              {career.freshness}%
-            </div>
-            <button onClick={onRestDay} className="text-[11px] text-sky-400 hover:text-sky-300 font-medium mt-0.5">
-              Rest Day (+22%) →
+              {canTrain ? 'Rest Day (+22%) →' : 'Race Day — Enter Briefing'}
             </button>
           </div>
           <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800">
@@ -182,7 +252,43 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                 {activeEvent.categoryLabel}
               </span>
               <span className="text-xs text-slate-400">
-                Race {activeIdx + 1} of {calendar.length} · {career.trainingDaysLeft > 0 ? `${career.trainingDaysLeft} training day(s) available` : 'Race Day!'}
+                Race {activeIdx + 1} of {calendar.length}
+              </span>
+            </div>
+            {/* Visual Pre-Race Preparation Strip */}
+            <div className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800 text-[11px] font-semibold">
+              <span
+                className={`px-2 py-0.5 rounded flex items-center gap-1 ${
+                  trainingDaysLeft >= 2
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                    : 'bg-slate-900 text-slate-500 line-through'
+                }`}
+              >
+                {trainingDaysLeft < 2 && <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />}
+                Prep Day 1
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-600" />
+              <span
+                className={`px-2 py-0.5 rounded flex items-center gap-1 ${
+                  trainingDaysLeft === 1
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                    : trainingDaysLeft >= 2
+                    ? 'bg-slate-900 text-slate-400 border border-slate-800'
+                    : 'bg-slate-900 text-slate-500 line-through'
+                }`}
+              >
+                {trainingDaysLeft === 0 && <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />}
+                Prep Day 2
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-600" />
+              <span
+                className={`px-2 py-0.5 rounded flex items-center gap-1 ${
+                  trainingDaysLeft <= 0
+                    ? 'bg-yellow-400 text-slate-950 font-extrabold'
+                    : 'bg-slate-900 text-slate-400 border border-slate-800'
+                }`}
+              >
+                <Flag className="w-3 h-3 shrink-0" /> Race Day
               </span>
             </div>
             <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-white tracking-wide leading-tight">
@@ -309,53 +415,153 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         </div>
       </section>
 
-      {/* Training Workouts + Recent History */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <section className="xl:col-span-2 space-y-3">
+      {/* Training Workouts */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-2xl font-bold text-white tracking-wide flex items-center gap-2">
             <Dumbbell className="w-5 h-5 text-emerald-400" />
             TRAINING DAYS BETWEEN RACES (3D ERG WORKOUTS)
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {WORKOUT_CATALOG.map((wo) => {
-              const icon =
-                wo.category === 'sprint' ? (
-                  <Zap className="w-4 h-4 text-emerald-400" />
-                ) : wo.category === 'vo2' ? (
-                  <Flame className="w-4 h-4 text-rose-400" />
-                ) : wo.category === 'recovery' ? (
-                  <BatteryCharging className="w-4 h-4 text-sky-400" />
-                ) : (
-                  <Activity className="w-4 h-4 text-yellow-400" />
-                );
-              return (
-                <div
-                  key={wo.id}
-                  className="rounded-xl bg-[#0e1522] border border-slate-800 p-4 flex flex-col gap-2.5 hover:border-emerald-400/40 transition-colors"
-                >
-                  <div className="flex items-center justify-between">
-                    {icon}
-                    <span className="text-[11px] font-mono text-slate-400">{wo.estMinutes} min</span>
-                  </div>
-                  <div>
-                    <div className="font-semibold text-white text-sm">{wo.name}</div>
-                    <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">{wo.description}</div>
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-800/80">
-                    <span className="text-emerald-400 font-medium">+{wo.skillXp} Skill XP</span>
-                    <span className={wo.freshnessDelta >= 0 ? 'text-sky-400' : 'text-amber-400'}>
-                      {wo.freshnessDelta >= 0 ? `+${wo.freshnessDelta}%` : `${wo.freshnessDelta}%`} Fresh
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => onStartWorkout(wo)}
-                    className="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-xs font-semibold text-slate-200 transition-colors"
-                  >
-                    Start Workout
-                  </button>
-                </div>
+          {!canTrain && !career.seasonCompleted && (
+            <span className="px-3 py-1 rounded-full bg-yellow-400/15 border border-yellow-400/40 text-yellow-300 text-xs font-bold">
+              Race Day — Enter Briefing
+            </span>
+          )}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {WORKOUT_CATALOG.map((wo) => {
+            const icon =
+              wo.category === 'sprint' ? (
+                <Zap className="w-4 h-4 text-emerald-400" />
+              ) : wo.category === 'vo2' ? (
+                <Flame className="w-4 h-4 text-rose-400" />
+              ) : wo.category === 'recovery' ? (
+                <BatteryCharging className="w-4 h-4 text-sky-400" />
+              ) : (
+                <Activity className="w-4 h-4 text-yellow-400" />
               );
-            })}
+            return (
+              <div
+                key={wo.id}
+                className={`rounded-xl bg-[#0e1522] border border-slate-800 p-4 flex flex-col gap-2.5 transition-colors ${
+                  canTrain ? 'hover:border-emerald-400/40' : 'opacity-60'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  {icon}
+                  <span className="text-[11px] font-mono text-slate-400">{wo.estMinutes} min</span>
+                </div>
+                <div>
+                  <div className="font-semibold text-white text-sm">{wo.name}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">{wo.description}</div>
+                </div>
+                <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-800/80">
+                  <span className="text-emerald-400 font-medium">
+                    +{wo.skillXp} XP · +{wo.category === 'recovery' ? 2 : 5} Fit
+                  </span>
+                  <span className={wo.freshnessDelta >= 0 ? 'text-sky-400' : 'text-amber-400'}>
+                    {wo.freshnessDelta >= 0 ? `+${wo.freshnessDelta}%` : `${wo.freshnessDelta}%`} Fresh
+                  </span>
+                </div>
+                <button
+                  onClick={() => onStartWorkout(wo)}
+                  disabled={!canTrain}
+                  className={`w-full py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    canTrain
+                      ? 'bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200'
+                      : 'bg-slate-900 border border-slate-800 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  {canTrain ? 'Start Workout' : 'Race Day — Enter Briefing'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Season Standings + Recent Results */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-2xl font-bold text-white tracking-wide flex items-center gap-2">
+              <Award className="w-5 h-5 text-sky-400" />
+              SEASON {career.seasonNumber} STANDINGS
+            </h2>
+            {rivalCallout && (
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                  rivalCallout.isLeader
+                    ? 'bg-yellow-400/20 border-yellow-400/50 text-yellow-300'
+                    : 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                }`}
+              >
+                {rivalCallout.text}
+              </span>
+            )}
+          </div>
+          <div className="rounded-2xl bg-[#0e1522] border border-slate-800 divide-y divide-slate-800/80 overflow-hidden tabular-nums">
+            {topStandings.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400">
+                Complete your first race to populate the Season UCI Standings.
+              </div>
+            ) : (
+              <>
+                {topStandings.map((entry, idx) => (
+                  <div
+                    key={entry.riderId}
+                    className={`px-4 py-2.5 flex items-center justify-between gap-3 text-xs ${
+                      entry.isPlayer ? 'bg-yellow-400/15 text-white font-semibold' : 'text-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`font-mono font-bold w-5 shrink-0 ${
+                          idx === 0 ? 'text-yellow-400' : 'text-slate-500'
+                        }`}
+                      >
+                        {idx + 1}.
+                      </span>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 shrink-0">
+                        {entry.teamCode}
+                      </span>
+                      <span className="truncate">
+                        {entry.name}
+                        {entry.isPlayer && <span className="text-[10px] text-yellow-400 ml-1">(YOU)</span>}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0 font-mono">
+                      {entry.wins > 0 && (
+                        <span className="text-[10px] text-emerald-400 font-bold">{entry.wins}W</span>
+                      )}
+                      <span className="font-bold text-white w-14 text-right">{entry.points} pts</span>
+                    </div>
+                  </div>
+                ))}
+                {playerStanding && playerStandingIdx >= 8 && (
+                  <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs bg-yellow-400/15 text-white font-semibold border-t border-yellow-400/35">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="font-mono font-bold w-5 shrink-0 text-yellow-400">
+                        {playerStandingIdx + 1}.
+                      </span>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300 shrink-0">
+                        {playerStanding.teamCode}
+                      </span>
+                      <span className="truncate">
+                        {playerStanding.name}
+                        <span className="text-[10px] text-yellow-400 ml-1">(YOU)</span>
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0 font-mono">
+                      {playerStanding.wins > 0 && (
+                        <span className="text-[10px] text-emerald-400 font-bold">{playerStanding.wins}W</span>
+                      )}
+                      <span className="font-bold text-white w-14 text-right">{playerStanding.points} pts</span>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </section>
 
@@ -376,6 +582,9 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                     <div className="text-sm font-semibold text-white">{h.stageName}</div>
                     <div className="text-[11px] text-slate-400 tabular-nums">
                       {formatTime(h.timeSec)} · {h.avgWatts} W avg · +{h.earnedRep} REP
+                      {typeof h.seasonPointsEarned === 'number' && h.seasonPointsEarned > 0
+                        ? ` · +${h.seasonPointsEarned} pts`
+                        : ''}
                     </div>
                   </div>
                   <div

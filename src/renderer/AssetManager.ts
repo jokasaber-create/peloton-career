@@ -70,7 +70,7 @@ class AssetManagerImpl {
       fallback.mapping = THREE.EquirectangularReflectionMapping;
       fallback.colorSpace = THREE.SRGBColorSpace;
       const entry = { envMap: fallback, rawBg: fallback };
-      this.hdriCache.set(url, entry);
+      this.hdriCache.set(resolvedUrl, entry);
       return entry;
     }
   }
