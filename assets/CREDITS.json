@@ -1,0 +1,281 @@
+{
+  "license": "CC0-1.0",
+  "totalBytes": 26280252,
+  "assets": [
+    {
+      "dest": "hdri/alps_field_1k.hdr",
+      "bytes": 1614313,
+      "source": "Poly Haven (CC0 1.0) — alps_field",
+      "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/alps_field_1k.hdr",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "hdri/coastal_sky_1k.hdr",
+      "bytes": 1435119,
+      "source": "Poly Haven (CC0 1.0) — kloofendal_48d_partly_cloudy_puresky",
+      "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "hdri/meadow_2_1k.hdr",
+      "bytes": 1552993,
+      "source": "Poly Haven (CC0 1.0) — meadow_2",
+      "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/meadow_2_1k.hdr",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "hdri/dusk_boulevard_1k.hdr",
+      "bytes": 1166018,
+      "source": "Poly Haven (CC0 1.0) — qwantani_dusk_2_puresky",
+      "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/qwantani_dusk_2_puresky_1k.hdr",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "textures/asphalt_diff.jpg",
+      "bytes": 731707,
+      "source": "Poly Haven (CC0 1.0) — asphalt_02 Diffuse",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_diff_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "textures/asphalt_nor.jpg",
+      "bytes": 1240122,
+      "source": "Poly Haven (CC0 1.0) — asphalt_02 Normal",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_nor_gl_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "textures/asphalt_rough.jpg",
+      "bytes": 544032,
+      "source": "Poly Haven (CC0 1.0) — asphalt_02 Roughness",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_rough_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "textures/cobble_diff.jpg",
+      "bytes": 811243,
+      "source": "Poly Haven (CC0 1.0) — cobblestone_pavement Diffuse",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_pavement/cobblestone_pavement_diff_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "textures/cobble_nor.jpg",
+      "bytes": 606222,
+      "source": "Poly Haven (CC0 1.0) — cobblestone_pavement Normal",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_pavement/cobblestone_pavement_nor_gl_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "textures/cobble_rough.jpg",
+      "bytes": 239176,
+      "source": "Poly Haven (CC0 1.0) — cobblestone_pavement Roughness",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_pavement/cobblestone_pavement_rough_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "textures/grass_diff.jpg",
+      "bytes": 666655,
+      "source": "Poly Haven (CC0 1.0) — aerial_grass_rock Diffuse",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_diff_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "textures/grass_nor.jpg",
+      "bytes": 904956,
+      "source": "Poly Haven (CC0 1.0) — aerial_grass_rock Normal",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_nor_gl_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "textures/grass_rough.jpg",
+      "bytes": 362214,
+      "source": "Poly Haven (CC0 1.0) — aerial_grass_rock Roughness",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_rough_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "textures/cliff_diff.jpg",
+      "bytes": 859756,
+      "source": "Poly Haven (CC0 1.0) — cliff_side Diffuse",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_diff_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "textures/cliff_nor.jpg",
+      "bytes": 1007837,
+      "source": "Poly Haven (CC0 1.0) — cliff_side Normal",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_nor_gl_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "textures/cliff_rough.jpg",
+      "bytes": 422579,
+      "source": "Poly Haven (CC0 1.0) — cliff_side Roughness",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_rough_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/PineTree_1.glb",
+      "bytes": 106060,
+      "source": "Quaternius (CC0 1.0) — nature_pack/PineTree_1.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/PineTree_1.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/PineTree_2.glb",
+      "bytes": 93688,
+      "source": "Quaternius (CC0 1.0) — nature_pack/PineTree_2.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/PineTree_2.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/PineTree_Snow_1.glb",
+      "bytes": 107116,
+      "source": "Quaternius (CC0 1.0) — nature_pack/PineTree_Snow_1.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/PineTree_Snow_1.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/CommonTree_1.glb",
+      "bytes": 158708,
+      "source": "Quaternius (CC0 1.0) — nature_pack/CommonTree_1.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/CommonTree_1.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/CommonTree_2.glb",
+      "bytes": 162108,
+      "source": "Quaternius (CC0 1.0) — nature_pack/CommonTree_2.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/CommonTree_2.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/BirchTree_1.glb",
+      "bytes": 98204,
+      "source": "Quaternius (CC0 1.0) — nature_pack/BirchTree_1.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/BirchTree_1.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/BirchTree_2.glb",
+      "bytes": 90348,
+      "source": "Quaternius (CC0 1.0) — nature_pack/BirchTree_2.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/BirchTree_2.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/Bush_1.glb",
+      "bytes": 21348,
+      "source": "Quaternius (CC0 1.0) — nature_pack/Bush_1.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/Bush_1.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/House_1.glb",
+      "bytes": 410268,
+      "source": "Quaternius (CC0 1.0) — medieval_village_pack/House_1.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/medieval_village_pack/House_1.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/House_2.glb",
+      "bytes": 509876,
+      "source": "Quaternius (CC0 1.0) — medieval_village_pack/House_2.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/medieval_village_pack/House_2.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/House_3.glb",
+      "bytes": 258580,
+      "source": "Quaternius (CC0 1.0) — medieval_village_pack/House_3.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/medieval_village_pack/House_3.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/Inn.glb",
+      "bytes": 468600,
+      "source": "Quaternius (CC0 1.0) — medieval_village_pack/Inn.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/medieval_village_pack/Inn.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/Bell_Tower.glb",
+      "bytes": 728440,
+      "source": "Quaternius (CC0 1.0) — medieval_village_pack/Bell_Tower.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/medieval_village_pack/Bell_Tower.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/Fence.glb",
+      "bytes": 12348,
+      "source": "Quaternius (CC0 1.0) — medieval_village_pack/Fence.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/medieval_village_pack/Fence.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/Building1_Large.glb",
+      "bytes": 1937948,
+      "source": "Quaternius (CC0 1.0) — buildings_pack_2/Building1_Large.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/buildings_pack_2/Building1_Large.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/Building2_Large.glb",
+      "bytes": 631096,
+      "source": "Quaternius (CC0 1.0) — buildings_pack_2/Building2_Large.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/buildings_pack_2/Building2_Large.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/Building3_Big.glb",
+      "bytes": 353968,
+      "source": "Quaternius (CC0 1.0) — buildings_pack_2/Building3_Big.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/buildings_pack_2/Building3_Big.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/Streetlight_Single.glb",
+      "bytes": 58844,
+      "source": "Quaternius (CC0 1.0) — street_pack/Streetlight_Single.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/street_pack/Streetlight_Single.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/Streetlight_Double.glb",
+      "bytes": 135776,
+      "source": "Quaternius (CC0 1.0) — street_pack/Streetlight_Double.glb",
+      "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/street_pack/Streetlight_Double.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/boulder_01/boulder_01_1k.gltf",
+      "bytes": 2773,
+      "source": "Poly Haven (CC0 1.0) — boulder_01",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/boulder_01/textures/boulder_01_arm_1k.jpg",
+      "bytes": 659386,
+      "source": "Poly Haven (CC0 1.0) — boulder_01/textures/boulder_01_arm_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/boulder_01/textures/boulder_01_diff_1k.jpg",
+      "bytes": 987467,
+      "source": "Poly Haven (CC0 1.0) — boulder_01/textures/boulder_01_diff_1k.jpg",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/boulder_01/boulder_01.bin",
+      "bytes": 2938808,
+      "source": "Poly Haven (CC0 1.0) — boulder_01/boulder_01.bin",
+      "license": "CC0-1.0"
+    },
+    {
+      "dest": "models/boulder_01/textures/boulder_01_nor_gl_1k.jpg",
+      "bytes": 1183552,
+      "source": "Poly Haven (CC0 1.0) — boulder_01/textures/boulder_01_nor_gl_1k.jpg",
+      "license": "CC0-1.0"
+    }
+  ]
+}
