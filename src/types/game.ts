@@ -149,6 +149,7 @@ export interface StageDefinition {
   description: string;
   isTourStage?: boolean;
   tourStageNumber?: number;
+  preBreakaway?: boolean;
   featuredRivals: string[]; // rider IDs
 }
 
@@ -285,6 +286,9 @@ export interface RaceResultRecord {
   freshnessDelta?: number;
   fitnessDelta?: number;
   promotedToLeader?: boolean;
+  avgSpeedKmh?: number;
+  workKj?: number;
+  avgDraftPct?: number;
 }
 
 export interface SeasonStandingEntry {

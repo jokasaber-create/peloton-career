@@ -9,6 +9,7 @@ export class VirtualTrainerState {
   ergWatts = 200;
   sprintTimerSec = 0;
   lateralSteer = 0;
+  pointerSteer = 0;
   private keys = new Set<string>();
 
   onKeyDown = (e: KeyboardEvent) => {
@@ -38,10 +39,24 @@ export class VirtualTrainerState {
     this.targetWatts = Math.max(0, Math.min(1800, Math.round(w)));
   }
 
+  setPointerSteer(dir: number) {
+    this.pointerSteer = dir;
+    if (dir !== 0) {
+      this.lateralSteer = dir;
+    } else {
+      let steer = 0;
+      if (this.keys.has('a') || this.keys.has('arrowleft')) steer -= 1;
+      if (this.keys.has('d') || this.keys.has('arrowright')) steer += 1;
+      this.lateralSteer = steer;
+    }
+  }
+
   step(dtSec: number, ftp: number, peak6s: number) {
-    let steer = 0;
-    if (this.keys.has('a') || this.keys.has('arrowleft')) steer -= 1;
-    if (this.keys.has('d') || this.keys.has('arrowright')) steer += 1;
+    let steer = this.pointerSteer;
+    if (steer === 0) {
+      if (this.keys.has('a') || this.keys.has('arrowleft')) steer -= 1;
+      if (this.keys.has('d') || this.keys.has('arrowright')) steer += 1;
+    }
     this.lateralSteer = steer;
 
     let desired = this.ergFollow ? this.ergWatts : this.targetWatts;

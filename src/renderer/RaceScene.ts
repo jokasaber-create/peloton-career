@@ -447,6 +447,7 @@ export class RaceSceneController {
             if (sx < 40 || sx > w - 40 || sy < 40 || sy > h - 165) continue;
             if (sy < 110 && Math.abs(sx - w * 0.5) < 220) continue;
             if (sy < 210 && sx < 300) continue;
+            if (sy < 290 && sx > w - 280) continue;
 
             let overlaps = false;
             for (let p = 0; p < used; p++) {

@@ -21,7 +21,7 @@ import { CourseSpline } from '../engine/CourseSpline';
 import { generateStageObjectives } from '../engine/objectives';
 import { computeEquipmentStats } from '../engine/physiology';
 import { ElevationProfile } from './ElevationProfile';
-import { formatTierLabel } from '../utils/format';
+import { formatRole, formatTierLabel } from '../utils/format';
 
 interface BriefingViewProps {
   stage: StageDefinition;
@@ -135,9 +135,20 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Sports Director Objectives */}
         <div className="lg:col-span-2 rounded-2xl bg-[#0e1522] border border-slate-800 p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <Target className="w-5 h-5 text-yellow-400" />
-            <h2 className="font-display text-2xl font-bold text-white">SPORTS DIRECTOR BRIEFING</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Target className="w-5 h-5 text-yellow-400" />
+              <h2 className="font-display text-2xl font-bold text-white">SPORTS DIRECTOR BRIEFING</h2>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-slate-950 border border-sky-500/35 text-[11px] text-slate-300">
+              <span className="font-bold text-sky-300">{formatRole(career.role)}</span>
+              {' · '}
+              {career.role === 'leader'
+                ? 'Teammates respond immediately to 2 Chase & 3 Leadout.'
+                : career.role === 'free_role'
+                ? 'Hit daily goals to raise Manager Trust toward Leadership.'
+                : 'Ride smart in the draft and earn trust for promotions.'}
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

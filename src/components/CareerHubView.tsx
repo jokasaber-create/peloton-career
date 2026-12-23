@@ -23,6 +23,7 @@ import { WORKOUT_CATALOG } from '../data/workouts';
 import { getRiderById, getTeamById } from '../data/teamsAndRiders';
 import { getNextTierProgress, TIER_THRESHOLDS } from '../engine/career';
 import { getDistanceScaleFactor } from '../data/stages';
+import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
 import { ElevationProfile } from './ElevationProfile';
 import { formatRole, formatTierLabel, formatTime } from '../utils/format';
 
@@ -59,6 +60,13 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const managerTrust = Math.round(career.managerTrust ?? 55);
   const trainingDaysLeft = career.trainingDaysLeft ?? 0;
   const canTrain = trainingDaysLeft > 0 && !career.seasonCompleted;
+  const hasAffordableSkill = ABILITY_META.some((a) => {
+    const lvl = career.abilities[a.key];
+    return lvl < 5 && career.skillPoints >= a.costs[lvl - 1];
+  });
+  const hasAffordableGear = EQUIPMENT_CATALOG.some(
+    (item) => !career.ownedEquipment.includes(item.id) && career.cash >= item.price
+  );
 
   const standingsSorted = Object.values(career.seasonStandings ?? {}).sort(
     (a, b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name)
@@ -226,15 +234,37 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             </div>
             <div className="text-[11px] text-slate-400">{career.top10s} Top-10 finishes</div>
           </div>
-          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800">
-            <div className="text-[11px] uppercase text-slate-500">Upgrades Ready</div>
+          <div
+            className={`p-3.5 rounded-xl bg-slate-950/80 border ${
+              hasAffordableSkill ? 'border-sky-400/55' : 'border-slate-800'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="text-[11px] uppercase text-slate-500">Upgrades Ready</div>
+              {hasAffordableSkill && (
+                <span className="px-1.5 py-0.5 rounded bg-sky-400/20 border border-sky-400/50 text-[9px] font-bold uppercase tracking-wide text-sky-300 leading-none whitespace-nowrap">
+                  Upgrade Ready
+                </span>
+              )}
+            </div>
             <div className="font-mono text-xl font-bold text-sky-400 mt-1">{career.skillPoints} SP</div>
             <button onClick={() => onNavigate('garage')} className="text-[11px] text-slate-300 hover:text-white mt-0.5">
               Upgrade Skills →
             </button>
           </div>
-          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800">
-            <div className="text-[11px] uppercase text-slate-500">Team Budget</div>
+          <div
+            className={`p-3.5 rounded-xl bg-slate-950/80 border ${
+              hasAffordableGear ? 'border-emerald-400/55' : 'border-slate-800'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="text-[11px] uppercase text-slate-500">Team Budget</div>
+              {hasAffordableGear && (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-400/20 border border-emerald-400/50 text-[9px] font-bold uppercase tracking-wide text-emerald-300 leading-none whitespace-nowrap">
+                  Upgrade Ready
+                </span>
+              )}
+            </div>
             <div className="font-mono text-xl font-bold text-emerald-400 mt-1">€{career.cash.toLocaleString()}</div>
             <button onClick={() => onNavigate('garage')} className="text-[11px] text-slate-300 hover:text-white mt-0.5">
               Open 3D Garage →

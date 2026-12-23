@@ -52,7 +52,12 @@ interface RaceViewProps {
   controlsDisabled?: boolean;
   onExit: () => void;
   onOpenTrainer: () => void;
-  onFinishRace: (results: RaceResultEntry[], objectives: CoachObjective[], maxWatts: number) => void;
+  onFinishRace: (
+    results: RaceResultEntry[],
+    objectives: CoachObjective[],
+    maxWatts: number,
+    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number }
+  ) => void;
   onFinishWorkout: (avgWatts: number, compliancePct: number, durationSec: number) => void;
   onFinishCalibration: (cal: RiderCalibration) => void;
 }
@@ -180,6 +185,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
   };
 
   useEffect(() => {
+    if (paused || loading || controlsDisabled) {
+      virtualRef.current.setPointerSteer(0);
+    }
+  }, [paused, loading, controlsDisabled]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     let alive = true;
@@ -253,6 +264,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let wattSum = 0;
     let wattSamples = 0;
     let totalWorkJ = 0;
+    let speedSumMs = 0;
+    let draftSumPct = 0;
     let maxPlayerWatts = 0;
     let inZoneSamples = 0;
     let lastBannerClear = 0;
@@ -369,7 +382,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
         getBreakawayContext(),
         (playerObj.distanceM / Math.max(1, spline.totalLengthM)) * 100
       );
-      onFinishRace(results, finalObj, maxPlayerWatts);
+      const rideSummary = {
+        avgSpeedKmh: Number(((speedSumMs / Math.max(1, wattSamples)) * 3.6).toFixed(1)),
+        workKj: Math.round(totalWorkJ / 1000),
+        avgDraftPct: Math.round(draftSumPct / Math.max(1, wattSamples)),
+      };
+      onFinishRace(results, finalObj, maxPlayerWatts, rideSummary);
     };
 
     const handleCompleteWorkout = () => {
@@ -405,7 +423,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
       setLoading(false);
       audio.start();
       if (mode === 'race' && breakawayFormed) {
-        showToast('RADIO: 4-rider breakaway is up the road — reel them in!');
+        const gapTxt = formatClockGap(initBreakGapSec);
+        if (objectives.some((o) => o.type === 'chase_breakaway')) {
+          showToast(`RADIO: 4-rider breakaway holds ${gapTxt} — use 2 Chase or pull to reel them in!`);
+        } else {
+          showToast(`RADIO: 4-rider breakaway holds ${gapTxt} — stay sheltered in the pack.`);
+        }
       }
 
       let lastTime = performance.now();
@@ -487,7 +510,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
               rawWatts = bleTrainer.powerW;
               cadenceRpm = bleTrainer.cadenceRpm;
               hrBpm = bleTrainer.hrBpm;
-              steer = virtualRef.current.lateralSteer;
+              steer = virtualRef.current.pointerSteer !== 0
+                ? virtualRef.current.pointerSteer
+                : virtualRef.current.lateralSteer;
             } else {
               const vs = virtualRef.current.step(FIXED_DT, career.calibration.ftp, career.calibration.power6s);
               rawWatts = vs.powerW;
@@ -557,6 +582,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 }
               },
             });
+
+            speedSumMs += player.speedMs;
+            draftSumPct += player.draftFactor * 100;
 
             // Feed honest applied player watts into 3-second ring buffer (zero GC)
             const appliedW = player.powerW;
@@ -1039,34 +1067,72 @@ export const RaceView: React.FC<RaceViewProps> = ({
               ))}
             </div>
           )}
-          {/* PCM Tactical Team Radio Pill Bar */}
+          {/* PCM Tactical Team Radio Pill Bar + Hold-to-Steer */}
           {mode === 'race' && stage.format === 'road' && (
-            <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-2 py-1.5 flex items-center gap-1 shadow-lg">
-              <Radio className="w-3.5 h-3.5 text-sky-400 shrink-0 mr-0.5" />
-              {([
-                ['sit_in', '1 Sit In'],
-                ['chase', '2 Chase'],
-                ['leadout', '3 Leadout'],
-              ] as const).map(([ord, lbl]) => {
-                const active = teamOrder === ord;
-                return (
-                  <button
-                    key={ord}
-                    onClick={() => changeTeamOrder(ord)}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-colors whitespace-nowrap ${
-                      active
-                        ? ord === 'chase'
-                          ? 'bg-emerald-400 text-slate-950'
-                          : ord === 'leadout'
-                          ? 'bg-yellow-400 text-slate-950'
-                          : 'bg-sky-400 text-slate-950'
-                        : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                );
-              })}
+            <div className="flex items-center gap-1.5">
+              <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-2 py-1.5 flex items-center gap-1 shadow-lg">
+                <Radio className="w-3.5 h-3.5 text-sky-400 shrink-0 mr-0.5" />
+                {([
+                  ['sit_in', '1 Sit In'],
+                  ['chase', '2 Chase'],
+                  ['leadout', '3 Leadout'],
+                ] as const).map(([ord, lbl]) => {
+                  const active = teamOrder === ord;
+                  return (
+                    <button
+                      key={ord}
+                      onClick={() => changeTeamOrder(ord)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-colors whitespace-nowrap ${
+                        active
+                          ? ord === 'chase'
+                            ? 'bg-emerald-400 text-slate-950'
+                            : ord === 'leadout'
+                            ? 'bg-yellow-400 text-slate-950'
+                            : 'bg-sky-400 text-slate-950'
+                          : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-1 py-1.5 flex items-center gap-0.5 shadow-lg">
+                <button
+                  type="button"
+                  aria-label="Steer left"
+                  title="Hold to steer left (A)"
+                  disabled={paused || loading || controlsDisabled}
+                  onPointerDown={() => {
+                    if (!paused && !loading && !controlsDisabled) {
+                      virtualRef.current.setPointerSteer(-1);
+                    }
+                  }}
+                  onPointerUp={() => virtualRef.current.setPointerSteer(0)}
+                  onPointerLeave={() => virtualRef.current.setPointerSteer(0)}
+                  onPointerCancel={() => virtualRef.current.setPointerSteer(0)}
+                  className="px-2 py-0.5 rounded-md bg-slate-800/90 hover:bg-slate-700 active:bg-sky-400 active:text-slate-950 disabled:opacity-40 text-[10px] font-bold text-slate-200 select-none touch-none"
+                >
+                  ◀
+                </button>
+                <button
+                  type="button"
+                  aria-label="Steer right"
+                  title="Hold to steer right (D)"
+                  disabled={paused || loading || controlsDisabled}
+                  onPointerDown={() => {
+                    if (!paused && !loading && !controlsDisabled) {
+                      virtualRef.current.setPointerSteer(1);
+                    }
+                  }}
+                  onPointerUp={() => virtualRef.current.setPointerSteer(0)}
+                  onPointerLeave={() => virtualRef.current.setPointerSteer(0)}
+                  onPointerCancel={() => virtualRef.current.setPointerSteer(0)}
+                  className="px-2 py-0.5 rounded-md bg-slate-800/90 hover:bg-slate-700 active:bg-sky-400 active:text-slate-950 disabled:opacity-40 text-[10px] font-bold text-slate-200 select-none touch-none"
+                >
+                  ▶
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -1421,11 +1487,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 {(hud.power3sW / career.calibration.weightKg).toFixed(1)} W/kg
                 {Math.abs(hud.player.powerW - hud.power3sW) >= 25 && (
                   <span
+                    title="Live instant power"
                     className={`ml-1 font-bold ${
                       hud.player.powerW > hud.power3sW ? 'text-emerald-300' : 'text-sky-300'
                     }`}
                   >
-                    · LIVE {hud.player.powerW}W
+                    · {hud.player.powerW}W
                   </span>
                 )}
               </div>

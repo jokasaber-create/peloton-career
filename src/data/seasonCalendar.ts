@@ -15,6 +15,7 @@ export interface CalendarEvent {
   objectivePreview: string;
   description: string;
   featuredRivals: string[];
+  preBreakaway?: boolean;
   isTourStage?: boolean;
   tourStageNumber?: number;
 }
@@ -30,6 +31,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'continental',
       baseStageId: 'nordic-coastal-classic',
       format: 'road',
+      preBreakaway: true,
       dailyObjectiveTheme: 'sprint_chase',
       objectivePreview: 'Top 10 in Harbor Sprint · Bring breakaway under 10s',
       description:
@@ -45,6 +47,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'continental',
       baseStageId: 'ardennes-vejle-hills',
       format: 'road',
+      preBreakaway: false,
       dailyObjectiveTheme: 'kom_finish',
       objectivePreview: 'Finish Top 10 · Top 5 at Côte de Kiddesvej',
       description:
@@ -60,6 +63,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'continental',
       baseStageId: 'coastal-chrono-tt',
       format: 'tt',
+      preBreakaway: false,
       dailyObjectiveTheme: 'tt_rival',
       objectivePreview: 'Finish Top 8 · Beat Continental TT Leader',
       description:
@@ -75,6 +79,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'continental',
       baseStageId: 'tdf-boulevard-sprint',
       format: 'road',
+      preBreakaway: true,
       dailyObjectiveTheme: 'sprint_finale',
       objectivePreview: 'Top 10 in the Sprint · Bring breakaway under 10s',
       description:
@@ -90,6 +95,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'continental',
       baseStageId: 'tdf-alpe-dhuez',
       format: 'road',
+      preBreakaway: false,
       distanceKmOverride: 16.0,
       dailyObjectiveTheme: 'mountain_gc',
       objectivePreview: 'Finish Top 10 · Top 5 at Dutch Corner KOM',
@@ -109,6 +115,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'proteam',
       baseStageId: 'nordic-coastal-classic',
       format: 'road',
+      preBreakaway: true,
       dailyObjectiveTheme: 'sprint_chase',
       objectivePreview: 'Top 10 in Harbor Sprint · Bring breakaway under 10s',
       description: 'Step up to UCI ProSeries speed against Tudor, Pinarello-Q36.5, Unibet Rose Rockets, TotalEnergies, and Cofidis.',
@@ -123,6 +130,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'proteam',
       baseStageId: 'ardennes-vejle-hills',
       format: 'road',
+      preBreakaway: false,
       dailyObjectiveTheme: 'kom_finish',
       objectivePreview: 'Finish Top 8 · Top 5 at Côte de Kiddesvej',
       description: 'Puncheur showdown against Julian Alaphilippe, Marc Hirschi, Tom Pidcock, and Alex Aranburu.',
@@ -137,6 +145,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'proteam',
       baseStageId: 'coastal-chrono-tt',
       format: 'tt',
+      preBreakaway: false,
       dailyObjectiveTheme: 'tt_rival',
       objectivePreview: 'Finish Top 8 · Beat Niklas Larsen',
       description: 'High-speed coastal time trial against seasoned ProTeam engines.',
@@ -151,6 +160,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'proteam',
       baseStageId: 'tdf-boulevard-sprint',
       format: 'road',
+      preBreakaway: true,
       dailyObjectiveTheme: 'sprint_finale',
       objectivePreview: 'Top 10 in the Sprint · Bring breakaway under 10s',
       description: 'Fast boulevard sprint showdown against Arvid de Kleijn, Bryan Coquard, and Lukas Kubis.',
@@ -165,6 +175,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'proteam',
       baseStageId: 'tdf-alpe-dhuez',
       format: 'road',
+      preBreakaway: false,
       dailyObjectiveTheme: 'mountain_gc',
       objectivePreview: 'Finish Top 8 · Top 5 at Dutch Corner KOM',
       description: 'Earning strong points here unlocks WorldTour contract offers for the Tour de France.',
@@ -182,6 +193,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'worldtour',
       baseStageId: 'nordic-coastal-classic',
       format: 'road',
+      preBreakaway: true,
       dailyObjectiveTheme: 'sprint_chase',
       objectivePreview: 'Top 10 in Sprint · Bring breakaway under 10s',
       description: 'Cobbled coastal showdown against Mads Pedersen, Mathieu van der Poel, and Wout van Aert.',
@@ -196,6 +208,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'worldtour',
       baseStageId: 'ardennes-vejle-hills',
       format: 'road',
+      preBreakaway: false,
       dailyObjectiveTheme: 'kom_finish',
       objectivePreview: 'Finish Top 10 · Top 5 at Côte de Kiddesvej',
       description: 'Punchy monument terrain against Tadej Pogačar, Remco Evenepoel, and Mattias Skjelmose.',
@@ -210,6 +223,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'worldtour',
       baseStageId: 'coastal-chrono-tt',
       format: 'tt',
+      preBreakaway: false,
       dailyObjectiveTheme: 'tt_rival',
       objectivePreview: 'Finish Top 12 · Beat Remco Evenepoel',
       description: 'Opening Tour de France time trial against Ganna, Evenepoel, Tarling, Vingegaard, and Pogačar.',
@@ -226,6 +240,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'worldtour',
       baseStageId: 'tdf-boulevard-sprint',
       format: 'road',
+      preBreakaway: true,
       dailyObjectiveTheme: 'sprint_finale',
       objectivePreview: 'Top 10 in the Sprint · Bring breakaway under 10s',
       description: 'Blistering WorldTour sprint battle onto the cobbled Parisian boulevard.',
@@ -242,6 +257,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       tier: 'worldtour',
       baseStageId: 'tdf-alpe-dhuez',
       format: 'road',
+      preBreakaway: false,
       dailyObjectiveTheme: 'mountain_gc',
       objectivePreview: 'Finish Top 12 · Top 5 at Dutch Corner KOM',
       description: 'The ultimate test of cycling against Pogačar, Vingegaard, and Evenepoel on Alpe d’Huez.',
@@ -260,9 +276,14 @@ export function buildStageFromCalendarEvent(ev: CalendarEvent): StageDefinition 
   const baseDistanceKm = ev.distanceKmOverride ?? base.baseDistanceKm;
   let lines = base.lines;
   if (ev.distanceKmOverride !== undefined) {
-    lines = base.lines.filter(
-      (line) => line.type !== 'flamme' && line.distKm < baseDistanceKm - 0.1
-    );
+    const scaleRatio = baseDistanceKm / Math.max(1, base.baseDistanceKm);
+    lines = base.lines
+      .filter((line) => line.type !== 'flamme')
+      .map((line) => ({
+        ...line,
+        distKm: Math.round(line.distKm * scaleRatio * 10) / 10,
+      }))
+      .filter((line) => line.distKm < baseDistanceKm - 0.1);
     if (baseDistanceKm > 2) {
       lines.push({
         id: 'flamme',
@@ -282,6 +303,7 @@ export function buildStageFromCalendarEvent(ev: CalendarEvent): StageDefinition 
     region: ev.region,
     tier: ev.tier,
     format: ev.format,
+    preBreakaway: ev.preBreakaway ?? base.preBreakaway,
     baseDistanceKm,
     lines,
     description: ev.description,

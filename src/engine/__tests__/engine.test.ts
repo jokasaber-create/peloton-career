@@ -1256,7 +1256,7 @@ describe('iteration 5.1 surgical fixes', () => {
     const flamme = stage.lines.find((l) => l.type === 'flamme');
     expect(flamme).toBeDefined();
     expect(flamme!.distKm).toBeCloseTo(15.0, 5);
-    expect(stage.lines.some((l) => l.id === 'kom-1' && l.distKm === 10.3)).toBe(true);
+    expect(stage.lines.some((l) => l.id === 'kom-1' && l.distKm === 8.5)).toBe(true);
   });
 
   it('preserves multi-word European surname prefixes in formatSurname', () => {
@@ -1503,6 +1503,181 @@ describe('iteration 6 easy flat drafting, dynamic tempo & pre-established breaka
       expect(list.filter((r) => r.groupLabel === 'Breakaway').length).toBe(0);
       expect(list.filter((r) => r.isBreakawayRider).length).toBe(4);
     }
+  });
+});
+
+describe('iteration 7 teammate-led chase, steady speed curve, line scaling & ride analytics', () => {
+  it('makes active non-star teammates genuinely lead 2 Chase with strictly higher power than cruising rivals', () => {
+    const career = createInitialCareer('Chase Director', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 0.25);
+    const list = buildStartList({ stage, career, spline, seed: 42 });
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+    const metrics = {
+      breakawayCount: 0,
+      breakawayGapSec: 0,
+      pelotonDist: 0,
+      pelotonSpeedMs: 10,
+      maxBreakDist: 0,
+      pelotonPaceLabel: 'Steady' as 'Steady' | 'Tempo' | 'Chasing' | 'Finale',
+    };
+
+    stepPelotonSimulation({
+      riders: list,
+      spline,
+      stage,
+      calibration: career.calibration,
+      abilitiesMult: mults,
+      equipmentStats: eq,
+      freshness: 95,
+      elapsedSec: 12,
+      dtSec: 1 / 60,
+      playerRawWatts: career.calibration.ftp * 0.9,
+      playerCadenceRpm: 90,
+      playerHrBpm: 155,
+      playerLateralSteer: 0,
+      teamOrder: 'chase',
+      linesCrossed: new Set<string>(),
+      lineCrossCounts: {},
+      outMetrics: metrics,
+    });
+
+    const mates = list.filter((r) => r.isTeammate && !r.isStar);
+    const cruisingRivals = list.filter(
+      (r) => !r.isPlayer && !r.isTeammate && !r.isBreakawayRider && r.aiIntent === 'cruise'
+    );
+    expect(mates.length).toBeGreaterThan(0);
+    expect(cruisingRivals.length).toBeGreaterThan(0);
+    expect(metrics.pelotonPaceLabel).toBe('Chasing');
+
+    const avgMateW = mates.reduce((s, r) => s + r.powerW, 0) / mates.length;
+    const avgRivalW = cruisingRivals.reduce((s, r) => s + r.powerW, 0) / cruisingRivals.length;
+    expect(avgMateW).toBeGreaterThan(avgRivalW + 25);
+    expect(mates.every((m) => m.aiIntent === 'chase')).toBe(true);
+  });
+
+  it('keeps flat Steady peloton speed >= 35 km/h while Z2 65% FTP player sits comfortably in >= 30% draft after 20s', () => {
+    const career = createInitialCareer('Smooth Drafter', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 1.0);
+    const list = buildStartList({ stage, career, spline, seed: 42 });
+    for (const r of list) {
+      if (!r.isBreakawayRider) {
+        r.distanceM = 3000 + (r.distanceM - 12);
+        r.prevDistanceM = r.distanceM;
+      } else {
+        r.distanceM = 3220;
+        r.prevDistanceM = r.distanceM;
+      }
+    }
+    const mults = computeAbilityMultipliers(career.abilities);
+    const eq = computeEquipmentStats(career.equipped);
+    const metrics = {
+      breakawayCount: 0,
+      breakawayGapSec: 0,
+      pelotonDist: 0,
+      pelotonSpeedMs: 10,
+      maxBreakDist: 0,
+      pelotonPaceLabel: 'Steady' as 'Steady' | 'Tempo' | 'Chasing' | 'Finale',
+    };
+    const dt = 1 / 60;
+    const crossed = new Set<string>();
+    const counts: Record<string, number> = {};
+    for (let i = 0; i < 1200; i++) {
+      stepPelotonSimulation({
+        riders: list,
+        spline,
+        stage,
+        calibration: career.calibration,
+        abilitiesMult: mults,
+        equipmentStats: eq,
+        freshness: 95,
+        elapsedSec: 10 + i * dt,
+        dtSec: dt,
+        playerRawWatts: career.calibration.ftp * 0.65,
+        playerCadenceRpm: 88,
+        playerHrBpm: 138,
+        playerLateralSteer: 0,
+        teamOrder: 'sit_in',
+        linesCrossed: crossed,
+        lineCrossCounts: counts,
+        outMetrics: metrics,
+      });
+    }
+
+    const player = list.find((r) => r.isPlayer)!;
+    const speedKmh = metrics.pelotonSpeedMs * 3.6;
+    expect(metrics.pelotonPaceLabel).toBe('Steady');
+    expect(speedKmh).toBeGreaterThanOrEqual(35);
+    expect(player.groupLabel).toBe('Peloton');
+    expect(player.draftFactor).toBeGreaterThanOrEqual(0.3);
+  });
+
+  it('scales Dutch Corner KOM proportionally (~8.5 km, < 9.5 km) and sets Flamme Rouge at 15.0 km on conti-5-isere', () => {
+    const contiCal = getSeasonCalendar('continental');
+    const isereEv = contiCal.find((ev) => ev.id === 'conti-5-isere')!;
+    const stage = buildStageFromCalendarEvent(isereEv);
+    const kom = stage.lines.find((l) => l.id === 'kom-1');
+    const flamme = stage.lines.find((l) => l.type === 'flamme');
+    expect(stage.baseDistanceKm).toBe(16.0);
+    expect(kom).toBeDefined();
+    expect(kom!.distKm).toBeCloseTo(8.5, 1);
+    expect(kom!.distKm).toBeLessThan(9.5);
+    expect(flamme).toBeDefined();
+    expect(flamme!.distKm).toBeCloseTo(15.0, 5);
+  });
+
+  it('honors explicit preBreakaway: false even when a stage has a sprint line', () => {
+    const career = createInitialCareer('No PreBreak', 'DEN');
+    const base = getStageById('nordic-coastal-classic');
+    expect(base.lines.some((l) => l.type === 'sprint')).toBe(true);
+    const customStage = { ...base, preBreakaway: false };
+    const spline = new CourseSpline(customStage, 0.25);
+    const list = buildStartList({ stage: customStage, career, spline, seed: 42 });
+    expect(list.filter((r) => r.groupLabel === 'Breakaway').length).toBe(0);
+    expect(list.filter((r) => r.isBreakawayRider).length).toBe(4);
+  });
+
+  it('persists avgSpeedKmh, workKj, and avgDraftPct on RaceResultRecord in applyRaceCompletion', () => {
+    const career = createInitialCareer('Analytics Pro', 'DEN');
+    const stage = getStageById('nordic-coastal-classic');
+    const spline = new CourseSpline(stage, 0.25);
+    const list = buildStartList({ stage, career, spline, seed: 42 });
+    const objs = generateStageObjectives(stage, career.role, career.teamId, list);
+    const results = list.slice(0, 6).map((r, i) => ({
+      riderId: r.id,
+      name: r.name,
+      teamId: r.teamId,
+      teamCode: r.teamCode,
+      nationality: 'DEN',
+      position: i + 1,
+      timeSec: 600 + i * 4,
+      gapSec: i * 4,
+      avgWatts: 255,
+      sprintPoints: 0,
+      komPoints: 0,
+      isPlayer: r.isPlayer,
+      isTeammate: r.isTeammate,
+    }));
+
+    const { record, career: next } = applyRaceCompletion(career, stage, results, objs, 890, {
+      avgSpeedKmh: 39.4,
+      workKj: 215,
+      avgDraftPct: 41,
+    });
+    expect(record.avgSpeedKmh).toBe(39.4);
+    expect(record.workKj).toBe(215);
+    expect(record.avgDraftPct).toBe(41);
+    expect(next.history[0].avgSpeedKmh).toBe(39.4);
+    expect(next.history[0].workKj).toBe(215);
+    expect(next.history[0].avgDraftPct).toBe(41);
+
+    // Backward-compatible without 6th arg
+    const legacyRes = applyRaceCompletion(career, stage, results, objs, 850);
+    expect(legacyRes.record.avgSpeedKmh).toBeUndefined();
+    expect(legacyRes.record.workKj).toBeUndefined();
+    expect(legacyRes.record.avgDraftPct).toBeUndefined();
   });
 });
 

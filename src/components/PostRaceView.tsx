@@ -1,5 +1,20 @@
 import React from 'react';
-import { Award, BatteryCharging, CheckCircle2, ChevronRight, Flag, Shield, Trophy, Wrench, XCircle } from 'lucide-react';
+import {
+  Activity,
+  Award,
+  BatteryCharging,
+  CheckCircle2,
+  ChevronRight,
+  Flag,
+  Flame,
+  Gauge,
+  Shield,
+  Trophy,
+  Wind,
+  Wrench,
+  XCircle,
+  Zap,
+} from 'lucide-react';
 import {
   CareerState,
   CoachObjective,
@@ -70,6 +85,54 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
           <div className="px-4 py-3 rounded-xl bg-slate-950/90 border border-yellow-500/30">
             <div className="text-[10px] uppercase text-slate-400">Reputation</div>
             <div className="font-mono text-2xl font-bold text-yellow-400">+{record.earnedRep}</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Ride Telemetry Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 tabular-nums">
+        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3 flex flex-col gap-0.5">
+          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
+            <Gauge className="w-3.5 h-3.5 text-yellow-400" /> Avg Speed
+          </div>
+          <div className="font-mono text-xl font-bold text-white">
+            {record.avgSpeedKmh !== undefined ? record.avgSpeedKmh.toFixed(1) : '--'}{' '}
+            {record.avgSpeedKmh !== undefined && (
+              <span className="text-xs text-slate-400">km/h</span>
+            )}
+          </div>
+        </div>
+        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3 flex flex-col gap-0.5">
+          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
+            <Activity className="w-3.5 h-3.5 text-emerald-400" /> Avg Power
+          </div>
+          <div className="font-mono text-xl font-bold text-emerald-400">
+            {player.avgWatts} <span className="text-xs text-slate-400">W</span>
+          </div>
+        </div>
+        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3 flex flex-col gap-0.5">
+          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
+            <Zap className="w-3.5 h-3.5 text-amber-400" /> Max Sprint
+          </div>
+          <div className="font-mono text-xl font-bold text-amber-300">
+            {record.maxWatts} <span className="text-xs text-slate-400">W</span>
+          </div>
+        </div>
+        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3 flex flex-col gap-0.5">
+          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
+            <Flame className="w-3.5 h-3.5 text-rose-400" /> Total Work
+          </div>
+          <div className="font-mono text-xl font-bold text-white">
+            {record.workKj !== undefined ? record.workKj : '--'}{' '}
+            {record.workKj !== undefined && <span className="text-xs text-slate-400">kJ</span>}
+          </div>
+        </div>
+        <div className="rounded-xl bg-[#0e1522] border border-slate-800 p-3 flex flex-col gap-0.5 col-span-2 sm:col-span-1">
+          <div className="text-[10px] uppercase text-slate-400 flex items-center gap-1.5">
+            <Wind className="w-3.5 h-3.5 text-sky-400" /> Avg Draft
+          </div>
+          <div className="font-mono text-xl font-bold text-sky-400">
+            {record.avgDraftPct !== undefined ? `${record.avgDraftPct}%` : '--'}
           </div>
         </div>
       </div>

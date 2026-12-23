@@ -168,14 +168,16 @@ export function App() {
   const handleFinishRace = (
     results: RaceResultEntry[],
     objectives: CoachObjective[],
-    maxWatts: number
+    maxWatts: number,
+    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number }
   ) => {
     const { career: next, record } = applyRaceCompletion(
       career,
       selectedStage,
       results,
       objectives,
-      maxWatts
+      maxWatts,
+      rideSummary
     );
     updateCareer(next);
     setPostRaceData({ stage: selectedStage, results, objectives, record });

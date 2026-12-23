@@ -51,7 +51,8 @@ for (let i = 0; i < TEAMS_2026.length; i++) {
 }
 
 function stageHasPreBreakaway(stage: StageDefinition): boolean {
-  return stage.format !== 'tt' && stage.biome !== 'alpine' && stage.lines.some((l) => l.type === 'sprint');
+  if (stage.preBreakaway !== undefined) return stage.preBreakaway;
+  return stage.format !== 'tt' && (stage.biome === 'coastal' || stage.biome === 'boulevard');
 }
 
 function compareByDistDesc(a: LiveRiderSimState, b: LiveRiderSimState): number {
@@ -282,7 +283,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
         br.lateralOffsetM = bLat;
         br.prevLateralOffsetM = bLat;
         br.targetLateralM = bLat;
-        br.speedMs = 10.6;
+        br.speedMs = 9.9;
         br.groupLabel = 'Breakaway';
         br.aiIntent = 'break';
         br.draftFactor = k === 0 ? 0 : 0.36;
@@ -434,7 +435,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
   // Dynamic Peloton Tempo Director (zero-GC scalar math)
   let pelotonTempoMult =
-    0.86 +
+    0.89 +
     Math.sin(elapsedSec * 0.045) * 0.065 +
     0.12 * Math.pow(Math.max(0, Math.sin(elapsedSec * 0.028 - 0.6)), 4);
 
@@ -464,12 +465,13 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     }
   }
 
-  const isChasing =
-    !isTT &&
-    ((teamOrder === 'chase' && breakawayCountPre > 0) ||
-      (raceProgress > 0.48 && breakawayGapSecPre > 12));
-  if (isChasing) {
-    pelotonTempoMult = Math.max(pelotonTempoMult, teamOrder === 'chase' ? 1.16 : 1.05);
+  const isPlayerOrderedChase = !isTT && teamOrder === 'chase' && breakawayCountPre > 0;
+  const isAutoLateChase = !isTT && raceProgress > 0.48 && breakawayGapSecPre > 12;
+  const isChasing = isPlayerOrderedChase || isAutoLateChase;
+  if (isPlayerOrderedChase) {
+    pelotonTempoMult = Math.max(pelotonTempoMult, 1.03);
+  } else if (isAutoLateChase) {
+    pelotonTempoMult = Math.max(pelotonTempoMult, 1.05);
   }
 
   const distToFinish = totalDist - pelotonDist;
@@ -485,7 +487,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     playerRef.distanceM > pelotonDist + 5 &&
     ctx.playerRawWatts >= calibration.ftp * 0.88
   ) {
-    pelotonTempoMult += 0.08;
+    pelotonTempoMult += 0.05;
   }
 
   const pelotonPaceLabel: NonNullable<PelotonStepMetrics['pelotonPaceLabel']> = isFinale
@@ -601,7 +603,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const dx = o.distanceM - r.distanceM;
             if (dx < 1.6 || dx > 12.0) continue;
             const dy = Math.abs(o.lateralOffsetM - r.lateralOffsetM);
-            if (dy > 2.2) continue;
+            if (dy > 2.5) continue;
             const score = dx + dy * 2.5;
             if (score < bestScore) {
               bestScore = score;
@@ -609,7 +611,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             }
           }
           if (bestTarget) {
-            r.targetLateralM += (bestTarget.lateralOffsetM - r.targetLateralM) * Math.min(1, dtSec * 2.0);
+            const followRate =
+              pelotonPaceLabel === 'Tempo' || pelotonPaceLabel === 'Chasing' ? 2.6 : 2.0;
+            r.targetLateralM += (bestTarget.lateralOffsetM - r.targetLateralM) * Math.min(1, dtSec * followRate);
           }
         }
       } else {
@@ -661,11 +665,11 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     } else {
       const aiScale = r.aiScale ?? 1.0;
       const baseAiFtp = playerFtpWkg * r.weightKg * aiScale;
-      const frontBasePct = 0.88 * pelotonTempoMult;
+      const frontBasePct = 0.91 * pelotonTempoMult;
       // Sheltered AI riders modulate effort so the pack cruises cleanly at Z2/low Z3 in the draft
       let targetPct =
         !isTT && r.draftFactor >= 0.14
-          ? frontBasePct * (1 - r.draftFactor * 0.48)
+          ? frontBasePct * (1 - r.draftFactor * 0.50)
           : frontBasePct;
       let intent: LiveRiderSimState['aiIntent'] = 'cruise';
       let isBreakActive = false;
@@ -692,7 +696,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
                 ? 0.88
                 : 1.0 - ((gapAhead - 140) / 240) * 0.12;
             const fatigueBias = raceProgress > 0.55 ? 0.92 : 1.0;
-            const frontPct = 0.90 * gapBias * fatigueBias;
+            const frontPct = 0.87 * gapBias * fatigueBias;
             const mySlot = _breakSlots[i];
             if (mySlot === rotLead) {
               targetPct = frontPct;
@@ -764,7 +768,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         // PCM Tactical Team Radio orders for active teammates
         if (r.isTeammate) {
           if (teamOrder === 'chase' && !r.isStar && breakawayCountPre > 0) {
-            targetPct = Math.max(targetPct, 1.16);
+            targetPct = Math.max(targetPct, 1.20);
             intent = 'chase';
           } else if (teamOrder === 'leadout' && !r.isStar && playerRef && !isTT && myDistToFinish >= 450) {
             const slotIdx = _leadoutSlots[i];
@@ -846,8 +850,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           desiredLat = -0.35;
         } else if (isLeadoutTrainRider && playerRef) {
           desiredLat = playerRef.lateralOffsetM;
-        } else if (r.isTeammate && teamOrder === 'chase' && intent === 'chase') {
-          desiredLat = (baseLane * 0.9) * widthScale;
+        } else if (r.isTeammate && !r.isStar && teamOrder === 'chase' && intent === 'chase') {
+          desiredLat = baseLane * 0.65 * widthScale;
         } else if (intent === 'sprint' || intent === 'attack') {
           desiredLat = (baseLane >= 0 ? 1.55 : -1.55) * Math.max(0.7, widthScale) + Math.sin(elapsedSec * 0.4 + r.bibNumber) * 0.35;
         }
@@ -997,13 +1001,17 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
   if (ctx.outMetrics) {
     const pelDistOut = pelAnchor?.distanceM ?? 0;
-    const refSpeed = Math.max(5, pelAnchor?.speedMs ?? 10);
+    const refSpeed = pelAnchor?.finished
+      ? Math.max(9.5, pelAnchor.speedMs)
+      : Math.max(5, pelAnchor?.speedMs ?? 10);
     ctx.outMetrics.breakawayCount = breakawayCount;
     ctx.outMetrics.maxBreakDist = maxBreakDist;
     ctx.outMetrics.pelotonDist = pelDistOut;
     ctx.outMetrics.pelotonSpeedMs = refSpeed;
     ctx.outMetrics.breakawayGapSec =
-      breakawayCount > 0 ? Math.max(0, (maxBreakDist - pelDistOut) / refSpeed) : 0;
+      breakawayCount > 0 && maxBreakDist > pelDistOut
+        ? (maxBreakDist - pelDistOut) / refSpeed
+        : 0;
     ctx.outMetrics.pelotonPaceLabel = pelotonPaceLabel;
   }
 }

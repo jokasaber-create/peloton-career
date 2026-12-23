@@ -444,7 +444,8 @@ export function applyRaceCompletion(
   stage: StageDefinition,
   results: RaceResultEntry[],
   objectives: CoachObjective[],
-  maxWatts: number
+  maxWatts: number,
+  rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number }
 ): { career: CareerState; record: RaceResultRecord } {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const rewards = computeRaceRewards(stage, player.position, objectives, career);
@@ -581,6 +582,13 @@ export function applyRaceCompletion(
     freshnessDelta,
     fitnessDelta,
     promotedToLeader,
+    ...(rideSummary
+      ? {
+          avgSpeedKmh: rideSummary.avgSpeedKmh,
+          workKj: rideSummary.workKj,
+          avgDraftPct: rideSummary.avgDraftPct,
+        }
+      : {}),
   };
 
   const cal = getSeasonCalendar(career.seasonTier ?? 'continental');
