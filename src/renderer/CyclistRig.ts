@@ -198,6 +198,8 @@ export class CyclistRig {
   private isNearDetail = true;
 
   private wheelAngle = 0;
+  private lifeSec = 0;
+  private lifePhase = 0;
   private tmpHip = new THREE.Vector3();
   private tmpFoot = new THREE.Vector3();
   private tmpPedal = new THREE.Vector3();
@@ -222,6 +224,7 @@ export class CyclistRig {
     mutableMaterials = false
   ) {
     this.root.add(this.bikePivot);
+    this.lifePhase = bibNumber * 1.93;
 
     // Lightweight grounded contact shadow disc (zero GPU shadow map cost!)
     const cShadow = new THREE.Mesh(contactShadowGeo, contactShadowMat);
@@ -515,7 +518,13 @@ export class CyclistRig {
     this.solveLegIK(this.tmpHip, this.tmpPedal, 0.2 + Math.sin(crankAngleRad) * 0.14, this.thighR, this.shinR, this.shoeR);
 
     const lean = this.torsoGroup.rotation.x;
-    this.headGroup.rotation.x = -lean - 0.12; // eyes stay on the road
+    // Small habits: a glance to the side now and then, shoulders rolling with the pedals
+    this.lifeSec += dtSec;
+    const glance = Math.sin(this.lifeSec * 0.31 + this.lifePhase) * Math.sin(this.lifeSec * 0.83 + this.lifePhase * 2.7);
+    this.headGroup.rotation.y = effort === 'sprint' ? 0 : Math.sign(glance) * Math.max(0, Math.abs(glance) - 0.55) * 1.5;
+    this.headGroup.rotation.z = Math.sin(crankAngleRad) * (standingAmt ? 0.07 : 0.018);
+    this.torsoGroup.rotation.z = Math.sin(crankAngleRad) * (standingAmt ? 0.05 : 0.016);
+    this.headGroup.rotation.x = -lean - 0.12 + Math.sin(this.lifeSec * 0.5 + this.lifePhase) * 0.04; // eyes stay on the road
     const shY = 1.02 + Math.cos(lean) * 0.4;
     const shZ = 0.16 + Math.sin(lean) * 0.4;
     const handY = (isTuck || effort === 'sprint' ? 0.79 : 0.905) - this.bodyPivot.position.y;

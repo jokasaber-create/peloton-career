@@ -1,0 +1,146 @@
+import * as THREE from 'three';
+import { StageWeather } from '../data/weather';
+
+export interface AtmosphereTargets {
+  scene: THREE.Scene;
+  sun: THREE.DirectionalLight;
+  hemi: THREE.HemisphereLight;
+  roadMats: THREE.MeshStandardMaterial[];
+}
+
+const LOOK: Record<StageWeather, { sun: string; sunI: number; hemiI: number; env: number; sky: number; fogMul: number; fogTint: string; fogMix: number }> = {
+  sunny: { sun: '#fff6e0', sunI: 1.08, hemiI: 1, env: 1, sky: 1, fogMul: 1, fogTint: '#ffffff', fogMix: 0 },
+  golden: { sun: '#ffb566', sunI: 1.3, hemiI: 0.8, env: 0.78, sky: 0.86, fogMul: 1.25, fogTint: '#f7c795', fogMix: 0.7 },
+  overcast: { sun: '#e6edf5', sunI: 0.85, hemiI: 1.15, env: 1.5, sky: 1.1, fogMul: 1.7, fogTint: '#bcc7d1', fogMix: 0.75 },
+  rain: { sun: '#d5e0ec', sunI: 0.62, hemiI: 1.0, env: 1.7, sky: 1.05, fogMul: 2.6, fogTint: '#98a5b2', fogMix: 0.9 },
+};
+
+/** Closed cloud cover as a full panorama: soft layered banks, brighter towards the horizon. */
+function createCloudSky(dark: boolean): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 512;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(W, H);
+  const N = 64;
+  const grid = new Float32Array(N * N);
+  let seed = dark ? 11 : 29;
+  for (let i = 0; i < grid.length; i++) {
+    seed = (seed * 16807) % 2147483647;
+    grid[i] = seed / 2147483647;
+  }
+  const noise = (x: number, y: number, period: number) => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const fx = x - xi;
+    const fy = y - yi;
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const g = (a: number, b: number) => grid[((b % N) + N) % N * N + (((a % period) + period) % period)];
+    return (g(xi, yi) * (1 - sx) + g(xi + 1, yi) * sx) * (1 - sy) + (g(xi, yi + 1) * (1 - sx) + g(xi + 1, yi + 1) * sx) * sy;
+  };
+  for (let y = 0; y < H; y++) {
+    const up = Math.max(0, 1 - y / (H * 0.5)); // 1 straight up, 0 at the horizon
+    for (let x = 0; x < W; x++) {
+      const u = x / W;
+      // Clouds flatten into bands near the horizon
+      const v = 7 / (up * 3 + 0.9);
+      const n = noise(u * 8, v * 1.1, 8) * 0.5 + noise(u * 16, v * 2.3 + 7, 16) * 0.28 + noise(u * 32, v * 4.7 + 3, 32) * 0.15 + noise(u * 64, v * 9 + 5, 64) * 0.07;
+      const lum = (dark ? 96 : 150) + (n - 0.5) * (dark ? 95 : 105) + (1 - up) ** 3 * (dark ? 44 : 50);
+      const i = (y * W + x) * 4;
+      img.data[i] = lum * 0.95;
+      img.data[i + 1] = lum * 0.99;
+      img.data[i + 2] = lum * 1.06;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Where the sun stands relative to the rider, shared with the shadow camera. */
+export function getSunOffset(weather: StageWeather): THREE.Vector3 {
+  return weather === 'golden' ? new THREE.Vector3(74, 40, 30) : new THREE.Vector3(55, 85, 35);
+}
+
+/** Tunes light, haze and road surface to the weather. Returns a per-frame updater for falling rain, if any. */
+export function applyWeather(weather: StageWeather, t: AtmosphereTargets): { update: (camera: THREE.Camera, elapsed: number) => void; dispose: () => void } {
+  const L = LOOK[weather];
+  t.sun.color.set(L.sun);
+  t.sun.intensity *= L.sunI;
+  t.hemi.intensity *= L.hemiI;
+  t.scene.environmentIntensity = L.env;
+  t.scene.backgroundIntensity = L.sky;
+  if (t.scene.fog instanceof THREE.FogExp2) {
+    t.scene.fog.density *= L.fogMul;
+    t.scene.fog.color.lerp(new THREE.Color(L.fogTint), L.fogMix);
+  }
+  let sky: THREE.CanvasTexture | null = null;
+  if (weather === 'overcast' || weather === 'rain') {
+    sky = createCloudSky(weather === 'rain');
+    t.scene.background = sky;
+    t.scene.environment = sky;
+  }
+  if (weather !== 'rain') return { update: () => {}, dispose: () => sky?.dispose() };
+
+  for (const m of t.roadMats) {
+    // Wet asphalt: darker, and glossy enough to mirror the sky
+    m.color.multiplyScalar(0.55);
+    m.roughness = 0.34;
+    m.metalness = 0.12;
+    m.envMapIntensity = 1.3;
+    m.normalScale.multiplyScalar(0.45);
+  }
+  const COUNT = 1700;
+  const pos = new Float32Array(COUNT * 6);
+  const end = new Float32Array(COUNT * 2);
+  for (let i = 0; i < COUNT; i++) {
+    const x = Math.random() * 40 - 20;
+    const y = Math.random() * 16;
+    const z = Math.random() * 40 - 20;
+    pos.set([x, y, z, x, y, z], i * 6);
+    end.set([0, 1], i * 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('tail', new THREE.BufferAttribute(end, 1));
+  const uniforms = { uT: { value: 0 }, uCam: { value: new THREE.Vector3() } };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      attribute float tail; uniform float uT; uniform vec3 uCam; varying float vA;
+      void main() {
+        vec3 p = position;
+        p.y -= uT * 13.0; p.x += uT * 1.6;
+        // Wrap the drops in a box that follows the camera
+        p.xz = mod(p.xz - uCam.xz + 20.0, 40.0) - 20.0;
+        p.y = mod(p.y - uCam.y + 8.0, 16.0) - 8.0;
+        vA = (1.0 - tail) * smoothstep(20.0, 8.0, length(p.xz)) * smoothstep(1.0, 3.5, length(p));
+        p += uCam + vec3(-0.07, 0.62, 0.0) * tail;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: 'varying float vA; void main() { gl_FragColor = vec4(0.82, 0.88, 0.95, vA * 0.6); }',
+  });
+  const rain = new THREE.LineSegments(geo, mat);
+  rain.frustumCulled = false;
+  t.scene.add(rain);
+  return {
+    update: (camera, elapsed) => {
+      uniforms.uT.value = elapsed;
+      uniforms.uCam.value.copy(camera.position);
+    },
+    dispose: () => {
+      sky?.dispose();
+      t.scene.remove(rain);
+      geo.dispose();
+      mat.dispose();
+    },
+  };
+}

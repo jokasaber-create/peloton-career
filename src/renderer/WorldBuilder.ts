@@ -3,6 +3,8 @@ import { StageBiome, StageDefinition } from '../types/game';
 import { CourseSpline } from '../engine/CourseSpline';
 import { assetManager, LoadedModelAsset } from './AssetManager';
 import { assetUrl } from '../utils/assetUrl';
+import { StageWeather } from '../data/weather';
+import { applyWeather } from './atmosphere';
 import {
   addBarriers,
   addCrowd,
@@ -23,6 +25,8 @@ export interface BuiltWorld {
   sunLight: THREE.DirectionalLight;
   spectatorAnimators: Array<(t: number, playerDistM: number) => void>;
   crowdLineDists: number[];
+  /** Falling rain and the like; call once per frame with the active camera. */
+  updateWeather: (camera: THREE.Camera, elapsed: number) => void;
   /** Drops roadside decoration on slow graphics hardware. */
   setLowDetail: () => void;
   dispose: () => void;
@@ -401,7 +405,8 @@ export async function buildRaceWorld(
   scene: THREE.Scene,
   stage: StageDefinition,
   spline: CourseSpline,
-  onProgress?: (pct: number, label: string) => void
+  onProgress?: (pct: number, label: string) => void,
+  weather: StageWeather = 'sunny'
 ): Promise<BuiltWorld> {
   const root = new THREE.Group();
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
@@ -614,6 +619,7 @@ export async function buildRaceWorld(
   root.add(lineMesh);
   track.geos.add(roadGeo).add(lineGeo);
   track.mats.add(roadMat).add(lineMat);
+  const roadMats = [roadMat];
   track.texs.add(roadLineTex);
 
   if (cobblePositions.length > 0) {
@@ -636,6 +642,7 @@ export async function buildRaceWorld(
     root.add(cobMesh);
     track.geos.add(cobGeo);
     track.mats.add(cobMat);
+    roadMats.push(cobMat);
   }
 
   const terrGeo = new THREE.BufferGeometry();
@@ -1122,6 +1129,8 @@ export async function buildRaceWorld(
   addBarriers(detail, barrierFromM, L, stage.name);
   addFinishVillage(detail);
 
+  const atmosphere = applyWeather(weather, { scene, sun: sunLight, hemi, roadMats });
+
   scene.add(root);
   onProgress?.(100, 'Course ready');
 
@@ -1130,12 +1139,14 @@ export async function buildRaceWorld(
     sunLight,
     spectatorAnimators,
     crowdLineDists,
+    updateWeather: atmosphere.update,
     setLowDetail: () => {
       root.traverse((obj) => {
         if (obj.userData.decoration) obj.visible = false;
       });
     },
     dispose: () => {
+      atmosphere.dispose();
       scene.remove(root);
       // Release every InstancedMesh GPU instance buffer
       root.traverse((obj) => {

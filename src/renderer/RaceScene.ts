@@ -7,6 +7,9 @@ import {
 import { getTeamById } from '../data/teamsAndRiders';
 import { CourseSample, CourseSpline } from '../engine/CourseSpline';
 import { CyclistRig } from './CyclistRig';
+import { getStageWeather } from '../data/weather';
+import { getSunOffset } from './atmosphere';
+import { RaceVehicles } from './raceVehicles';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { assetManager } from './AssetManager';
 import { formatSurname } from '../utils/format';
@@ -84,6 +87,9 @@ export class RaceSceneController {
   private fpsAccumSec = 0;
   private currentFps = 60;
 
+  private sunOffset = new THREE.Vector3(55, 85, 35);
+  private vehicles: RaceVehicles | null = null;
+
   // Adaptive quality: sharpness first gives way, then the roadside grass, until the ride is smooth
   private pixelRatio = 1;
   private slowWindows = 0;
@@ -143,15 +149,21 @@ export class RaceSceneController {
     stage: StageDefinition,
     spline: CourseSpline,
     riders: LiveRiderSimState[],
-    onProgress?: (pct: number, label: string) => void
+    onProgress?: (pct: number, label: string) => void,
+    opts: { seasonNumber?: number } = {}
   ) {
+    this.vehicles?.dispose();
+    this.vehicles = null;
     this.clearRigs();
     if (this.world) {
       this.world.dispose();
       this.world = null;
     }
     this.spline = spline;
-    this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress);
+    const weather = getStageWeather(stage, opts.seasonNumber);
+    this.sunOffset.copy(getSunOffset(weather));
+    this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather);
+    if (stage.format === 'road') this.vehicles = new RaceVehicles(this.scene, spline);
 
     for (const r of riders) {
       const team = getTeamById(r.teamId);
@@ -225,11 +237,13 @@ export class RaceSceneController {
     }
 
     let crowdIntensity = 0;
+    let leaderDist = 0;
 
     for (let i = 0; i < riders.length; i++) {
       const r = riders[i];
       const rig = this.rigs.get(r.id);
       if (!rig) continue;
+      if (r.distanceM > leaderDist) leaderDist = r.distanceM;
 
       const rDist = (r.prevDistanceM ?? r.distanceM) + (r.distanceM - (r.prevDistanceM ?? r.distanceM)) * a;
       if (!r.isPlayer && this.cameraMode === 'chase' && rDist < playerDist - 3.0) {
@@ -310,7 +324,7 @@ export class RaceSceneController {
         const sy = Math.round(this.pPos.y / texelStep) * texelStep;
         const sz = Math.round(this.pPos.z / texelStep) * texelStep;
         this.world.sunLight.target.position.set(sx, sy, sz);
-        this.world.sunLight.position.set(sx + 55, sy + 85, sz + 35);
+        this.world.sunLight.position.set(sx, sy, sz).add(this.sunOffset);
         this.world.sunLight.target.updateMatrixWorld();
 
         for (let i = 0; i < this.world.crowdLineDists.length; i++) {
@@ -504,6 +518,8 @@ export class RaceSceneController {
       }
     }
 
+    this.vehicles?.update(leaderDist, playerDist, this.elapsed, safeDt);
+    this.world?.updateWeather(this.camera, this.elapsed);
     this.renderer.render(this.scene, this.camera);
     return { crowdIntensity, fps: this.currentFps };
   }
@@ -521,6 +537,8 @@ export class RaceSceneController {
   }
 
   dispose() {
+    this.vehicles?.dispose();
+    this.vehicles = null;
     this.clearRigs();
     this.world?.dispose();
     this.renderer.dispose();

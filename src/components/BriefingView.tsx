@@ -11,6 +11,7 @@ import { planStageObjectives } from '../engine/objectives';
 import { sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
 import { formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
+import { getStageWeather, WEATHER_LABEL } from '../data/weather';
 import { cx, formatEuro, Page, Panel, TeamBadge, Tip } from './ui';
 
 interface BriefingViewProps {
@@ -69,7 +70,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
       <section className="paper on-paper px-6 sm:px-8 py-6">
         <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
           <div className="flex-1 min-w-80">
-            <p className="font-semibold text-print-mid">{formatTierLabel(stage.tier)}, {stage.region}</p>
+            <p className="font-semibold text-print-mid">{formatTierLabel(stage.tier)}, {stage.region}. {WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)]}.</p>
             <h1 className="font-display text-hero font-extrabold mt-1">{stage.name}</h1>
             <p className="text-lead mt-2 max-w-[70ch]"><b>{kindText.label}.</b> {kindText.summary}</p>
           </div>
