@@ -12,6 +12,7 @@ import {
 } from '../types/game';
 import { getRidersByTeam, getTeamById, getTeamsByTier, TEAMS_2026 } from '../data/teamsAndRiders';
 import { CourseSample, CourseSpline } from './CourseSpline';
+import { rankTourGc } from './career';
 import { GapClock } from './gapClock';
 import { computeDraftFactor, stepRiderPhysics } from './physics';
 import {
@@ -328,11 +329,10 @@ function getTourJerseyForRider(
   career: CareerState
 ): 'none' | 'yellow' | 'green' | 'polka' {
   if (!career.miniTour?.active) return 'none';
-  const entries = Object.values(career.miniTour.standings);
-  if (entries.length === 0 || entries.every((e) => e.stagesDone === 0)) return 'none';
+  const entries = rankTourGc(career.miniTour);
+  if (entries.length === 0 || entries[0].stagesDone === 0) return 'none';
 
-  const yellowLeader = [...entries].sort((a, b) => a.gcTimeSec - b.gcTimeSec)[0];
-  if (yellowLeader?.riderId === riderId) return 'yellow';
+  if (entries[0].riderId === riderId) return 'yellow';
 
   const greenLeader = [...entries].sort((a, b) => b.sprintPoints - a.sprintPoints)[0];
   if (greenLeader && greenLeader.sprintPoints > 0 && greenLeader.riderId === riderId) return 'green';
@@ -364,6 +364,67 @@ const CHASE_TEMPO_BOOST = 0.06;
 const CHASE_TEMPO_BOOST_LEADER = 0.08;
 /** Extra FTP fraction the break finds under an ordered chase, phased in as the bunch gets within 200 m. */
 const BREAK_CHASE_RESPONSE = 0.10;
+
+/**
+ * Continental climbing pace as a share of the rider's own FTP. The bunch eases into it between a false
+ * flat and a proper climb, and it hardens through the race so only the best climbers are left late on.
+ */
+const CLIMB_RAMP_START_PCT = 1.5;
+const CLIMB_RAMP_FULL_PCT = 5;
+const CLIMB_BASE_PCT = 0.998;
+const HILLS_BASE_PCT = 0.93;
+const CLIMB_SKILL_PCT = 0.013;
+const CLIMB_LATE_PCT = 0.05;
+/** The best climbers ride as a group around the rider in this place on the road, until the finale. */
+const CLIMB_GROUP_PLACE = 4;
+const CLIMB_GROUP_REACH_M = 60;
+/** Extra bunch tempo in Continental hill races when the player rides clear, full at this many metres. */
+const HILL_CHASE_BOOST = 0.28;
+const HILL_CHASE_FULL_M = 45;
+
+/** Bunch sprints: riders wind it up from here and open their own sprint a few seconds from the line. */
+const SPRINT_WINDUP_M = 450;
+const INTERMEDIATE_WINDUP_M = 260;
+const SPRINT_WINDUP_SEC = 32;
+/** On an uphill finish 450 m takes far too long to sprint, so the kick also waits for this. */
+const FINISH_KICK_SEC = 45;
+const SPRINT_LAUNCH_MIN_SEC = 7;
+const SPRINT_LAUNCH_SPREAD_SEC = 7;
+/** Share of a rider's peak spent on holding position once the wind-up is at full pace. */
+const SPRINT_WINDUP_SHARE = 0.54;
+/** Rating at which an AI rider's peak equals the player's own 6 s W/kg. */
+const SPRINT_PAR_RATING = 75;
+/** Sprinters who see the player jump early open up to this much sooner themselves. */
+const SPRINT_REACT_SEC = 4;
+const SPRINT_PEAK_SEC = 5;
+/** "3 Leadout" finale: the train fights for position, then opens the sprint for the player. */
+const LEADOUT_RUN_IN_M = 1800;
+const LEADOUT_LAUNCH_SEC = 17;
+const LEADOUT_TRAIN_REACH_M = 14;
+const SPRINT_FADE_TAU_SEC = 12;
+/** Riders do not empty the tank for an intermediate sprint. */
+const INTERMEDIATE_EFFORT = 0.85;
+const SPRINT_SIT_UP_MIN_SEC = 26;
+const SPRINT_SIT_UP_MAX_SEC = 45;
+const SPRINT_TIER_MULT: Record<TeamTier, number> = { continental: 1, proteam: 1.03, worldtour: 1.06 };
+
+/**
+ * Peak sprint watts, scaled from the player's 6 s W/kg. The best Continental sprinters (72-73) nearly match
+ * the player; ratings carry most of the step up to ProTeam and WorldTour.
+ */
+function sprintPeakWatts(r: LiveRiderSimState, player6sWkg: number, tier: TeamTier, gradePct: number): number {
+  // Uphill kicks reward punch over pure top speed
+  const skill = gradePct > 4 ? (r.ratings.sprint + r.ratings.hills) / 2 : r.ratings.sprint;
+  const share = Math.max(0.65, 1 + (skill - SPRINT_PAR_RATING) * 0.022);
+  return player6sWkg * r.weightKg * share * SPRINT_TIER_MULT[tier];
+}
+
+/** Share of the peak still available `sec` after opening the sprint: a short jump, a peak, then a fade. */
+function sprintPowerShare(sec: number): number {
+  if (sec < 1) return 0.7 + 0.3 * sec;
+  if (sec < SPRINT_PEAK_SEC) return 1;
+  return 0.5 + 0.5 * Math.exp(-(sec - SPRINT_PEAK_SEC) / SPRINT_FADE_TAU_SEC);
+}
 
 export interface PelotonStepMetrics {
   breakawayCount: number;
@@ -423,6 +484,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const totalDist = spline.totalLengthM;
   const isTT = stage.format === 'tt';
   const playerFtpWkg = calibration.ftp / calibration.weightKg;
+  const player6sWkg = calibration.power6s / calibration.weightKg;
   const teamOrder: TeamOrder = ctx.teamOrder ?? 'sit_in';
 
   // Record previous positions & reuse preallocated ranking scratch array (zero GC!)
@@ -442,6 +504,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const pelotonAnchorIdx = Math.min(_sortedRiders.length - 1, Math.floor(_sortedRiders.length * 0.42));
   const pelotonDist = _sortedRiders[pelotonAnchorIdx]?.distanceM ?? leaderDist;
   const pelotonSpeedMs = _sortedRiders[pelotonAnchorIdx]?.speedMs ?? 10.0;
+  const climbGroupDist = _sortedRiders[Math.min(_sortedRiders.length - 1, CLIMB_GROUP_PLACE)]?.distanceM ?? leaderDist;
 
   let breakawayCountPre = 0;
   let maxBreakDistPre = 0;
@@ -545,6 +608,13 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     pelotonTempoMult += 0.05;
   }
 
+  const climbGroupChasing = playerRef !== null && playerRef.distanceM > climbGroupDist + 20;
+  const isContiHills = stage.tier === 'continental' && (stage.biome === 'alpine' || stage.biome === 'hills');
+  if (isContiHills && playerRef && playerRef.distanceM > pelotonDist + 15) {
+    // Nobody is let go on a false flat, and on the climb the best stop waiting for each other
+    pelotonTempoMult += HILL_CHASE_BOOST * Math.min(1, (playerRef.distanceM - pelotonDist - 15) / HILL_CHASE_FULL_M);
+  }
+
   const pelotonPaceLabel: NonNullable<PelotonStepMetrics['pelotonPaceLabel']> = isFinale
     ? 'Finale'
     : isChasing
@@ -592,6 +662,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       }
     }
   }
+
+  const playerHasJumped =
+    playerRef !== null && ctx.playerRawWatts > calibration.ftp * 2.2 && playerRef.distanceM > pelotonDist - 5;
 
   let attackerName: string | undefined;
   let attackerDist = -Infinity;
@@ -738,6 +811,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           : frontBasePct;
       let intent: LiveRiderSimState['aiIntent'] = 'cruise';
       let isBreakActive = false;
+      let sprintLineM = Infinity; // metres to the line this rider is sprinting for
+      let sprintEffort = 1;
+      // "3 Leadout": metres this teammate is short of (+) or past (-) the slot ahead of the player
+      let trainDeltaM = Infinity;
 
       const grade = sample.gradePct;
       const myDistToFinish = totalDist - r.distanceM;
@@ -787,9 +864,29 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           }
         }
 
+        if (isContiHills && grade > CLIMB_RAMP_START_PCT && (!isBreakActive || grade >= CLIMB_RAMP_FULL_PCT)) {
+          const skill = stage.biome === 'alpine' ? r.ratings.mountain : (r.ratings.mountain + r.ratings.hills) / 2;
+          const climbPct =
+            (stage.biome === 'alpine' ? CLIMB_BASE_PCT : HILLS_BASE_PCT) +
+            (skill - 70) * CLIMB_SKILL_PCT +
+            CLIMB_LATE_PCT * raceProgress;
+          const t = Math.min(1, (grade - CLIMB_RAMP_START_PCT) / (CLIMB_RAMP_FULL_PCT - CLIMB_RAMP_START_PCT));
+          let groupPct = 0;
+          const toGroupM = climbGroupDist - r.distanceM;
+          if (Math.abs(toGroupM) < CLIMB_GROUP_REACH_M && raceProgress < 0.9) {
+            // Wait for company when clear of it, dig in to stay with it while there is something left
+            const canDig = r.wPrimeJ > r.wPrimeMaxJ * 0.15;
+            groupPct = Math.max(
+              climbGroupChasing ? -0.02 : -0.1,
+              Math.min(canDig ? 0.03 : 0, toGroupM * 0.005 + (climbGroupChasing ? 0.03 : 0))
+            );
+          }
+          targetPct += (climbPct + groupPct - targetPct) * t * t * (3 - 2 * t);
+        } else if (grade >= 5.0) {
+          targetPct = 0.94 + (r.ratings.mountain - 70) * 0.01;
+        }
+
         if (grade >= 5.0) {
-          const climbSkill = (r.ratings.mountain - 70) * 0.01;
-          targetPct = 0.94 + climbSkill;
           if (r.isStar && grade >= 7.0 && raceProgress > 0.42 && r.wPrimeJ > r.wPrimeMaxJ * 0.25) {
             targetPct += 0.13;
             intent = 'attack';
@@ -805,10 +902,12 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
         if (upcomingLine) {
           const distToLine = upcomingLine.distKm * 1000 * spline.scaleFactor - r.distanceM;
-          if (distToLine > 0 && distToLine < 260) {
+          if (distToLine > 0 && distToLine < INTERMEDIATE_WINDUP_M) {
             if (upcomingLine.type === 'sprint' && (r.role === 'sprinter' || r.isStar) && r.wPrimeJ > r.wPrimeMaxJ * 0.2) {
               targetPct = 1.42;
               intent = 'sprint';
+              sprintLineM = distToLine;
+              sprintEffort = INTERMEDIATE_EFFORT;
             } else if (upcomingLine.type === 'kom' && (r.role === 'climber' || r.isStar) && r.wPrimeJ > r.wPrimeMaxJ * 0.2) {
               targetPct = 1.22;
               intent = 'attack';
@@ -816,20 +915,22 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           }
         }
 
-        if (myDistToFinish < 2800 && myDistToFinish >= 450) {
+        if (myDistToFinish < 2800 && myDistToFinish >= SPRINT_WINDUP_M) {
           if (r.role === 'domestique') {
             targetPct = Math.max(targetPct, 1.02);
             intent = 'leadout';
           } else if (r.role === 'sprinter' || r.role === 'leader') {
             targetPct = Math.max(targetPct, 0.94);
           }
-        } else if (myDistToFinish < 450 && r.wPrimeJ > 600) {
+        } else if (myDistToFinish < SPRINT_WINDUP_M && (r.wPrimeJ > 600 || r.sprintLaunchSec !== undefined)) {
           if (stage.biome === 'alpine') {
             targetPct = Math.max(targetPct, 1.16 + (r.ratings.accel - 65) * 0.008);
             intent = 'attack';
-          } else {
+          } else if (myDistToFinish < FINISH_KICK_SEC * r.speedMs) {
             targetPct = Math.max(targetPct, 1.4 + (r.ratings.sprint - 68) * 0.02);
             intent = 'sprint';
+            sprintLineM = myDistToFinish;
+            sprintEffort = 1;
           }
         }
 
@@ -850,8 +951,16 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const slotIdx = _leadoutSlots[i];
             const slotDist = playerRef.distanceM + 2.4 + slotIdx * 2.3;
             const leadDelta = slotDist - r.distanceM;
+            // Fight for position on the run-in, so the train keeps up when the player moves up the bunch
+            const runInBoost = myDistToFinish < LEADOUT_RUN_IN_M ? 0.25 : 0;
             const leadPct =
-              leadDelta > 3.0 ? 1.14 : leadDelta > 0 ? 1.07 : leadDelta > -3.0 ? 1.0 : 0.86;
+              leadDelta > 3.0
+                ? 1.14 + runInBoost
+                : leadDelta > 0
+                ? 1.07 + runInBoost
+                : leadDelta > -3.0
+                ? 1.0 + runInBoost * 0.5
+                : 0.86;
             if (leadDelta <= -3.0 && intent !== 'sprint' && intent !== 'attack') {
               targetPct = leadPct;
             } else {
@@ -861,6 +970,11 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
               intent = 'leadout';
             }
           }
+        }
+
+        if (r.isTeammate && teamOrder === 'leadout' && !r.isStar && playerRef && sprintLineM === myDistToFinish) {
+          trainDeltaM = playerRef.distanceM + 2.4 + _leadoutSlots[i] * 2.3 - r.distanceM;
+          if (Math.abs(trainDeltaM) > LEADOUT_TRAIN_REACH_M) trainDeltaM = Infinity;
         }
 
         // Gradual peloton chase once past 40% so breaks are realistically catchable!
@@ -885,7 +999,37 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       }
 
       const wave = Math.sin(elapsedSec * 0.35 + r.bibNumber * 1.7) * 0.025;
-      const aiWatts = Math.max(60, baseAiFtp * (targetPct + wave));
+      let aiWatts = Math.max(60, baseAiFtp * (targetPct + wave));
+      if (sprintLineM < Infinity) {
+        const peak = sprintPeakWatts(r, player6sWkg, stage.tier, grade) * sprintEffort;
+        // The pace winds up towards the launch, so an early long-range jump gets no free gap
+        const secToLine = sprintLineM / Math.max(3, r.speedMs);
+        if (secToLine < SPRINT_WINDUP_SEC) {
+          const windup = Math.min(1, (2 * (SPRINT_WINDUP_SEC - secToLine)) / SPRINT_WINDUP_SEC);
+          aiWatts = Math.max(aiWatts, peak * SPRINT_WINDUP_SHARE * (0.75 + 0.25 * windup));
+        }
+        const inTrain = trainDeltaM < Infinity;
+        // Lead-out men open early and burn out in front, so the player comes off a fast wheel
+        const launchSec = inTrain
+          ? LEADOUT_LAUNCH_SEC
+          : SPRINT_LAUNCH_MIN_SEC +
+            laneHash(r.bibNumber + 31) * SPRINT_LAUNCH_SPREAD_SEC +
+            (playerHasJumped && r.ratings.sprint >= 70 ? SPRINT_REACT_SEC : 0);
+        if (r.sprintLaunchSec === undefined && sprintLineM < launchSec * r.speedMs) r.sprintLaunchSec = elapsedSec;
+        if (r.sprintLaunchSec !== undefined && r.wPrimeJ > 400) {
+          aiWatts = Math.max(aiWatts, peak * sprintPowerShare(elapsedSec - r.sprintLaunchSec));
+        }
+        // Do not ride the player off the wheel, but never drop below the old finishing effort either
+        if (inTrain && trainDeltaM < -2.5) aiWatts = Math.max(aiWatts * 0.7, baseAiFtp * 1.4);
+      } else if (r.sprintLaunchSec !== undefined) {
+        // Over an intermediate line: sit up and drift back instead of riding away with the points
+        const sinceLaunchSec = elapsedSec - r.sprintLaunchSec;
+        const isBack =
+          sinceLaunchSec > SPRINT_SIT_UP_MAX_SEC ||
+          (sinceLaunchSec > SPRINT_SIT_UP_MIN_SEC && r.distanceM < pelotonDist + 6);
+        if (isBack) r.sprintLaunchSec = undefined;
+        else aiWatts = Math.min(aiWatts, baseAiFtp * 0.55);
+      }
       effectivePower = aiWatts;
       r.powerW = Math.round(aiWatts);
       r.aiIntent = intent;
@@ -932,7 +1076,11 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
         let desiredLat = (baseLane + weave) * 2.9 * widthScale;
         const isLeadoutTrainRider =
-          r.isTeammate && !r.isStar && teamOrder === 'leadout' && Boolean(playerRef) && myDistToFinish >= 450;
+          r.isTeammate &&
+          !r.isStar &&
+          teamOrder === 'leadout' &&
+          Boolean(playerRef) &&
+          (myDistToFinish >= SPRINT_WINDUP_M || trainDeltaM < Infinity);
         const isBreakPacelineRider = isBreakActive && r.distanceM >= pelotonDist + 20;
         if (isBreakPacelineRider) {
           desiredLat = -0.35;

@@ -22,6 +22,7 @@ import {
   RaceResultRecord,
   StageDefinition,
 } from '../types/game';
+import { rankTourGc } from '../engine/career';
 import { formatGap, formatTime } from '../utils/format';
 
 interface PostRaceViewProps {
@@ -55,9 +56,8 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
   const winnerSec = Math.round(results[0].timeSec);
   const gapTo = (r: RaceResultEntry) => formatGap(Math.round(r.timeSec) - winnerSec);
 
-  const tourStandings = career.miniTour
-    ? Object.values(career.miniTour.standings).sort((a, b) => a.gcTimeSec - b.gcTimeSec)
-    : [];
+  const tourStandings = career.miniTour?.stageIds.includes(stage.id) ? rankTourGc(career.miniTour) : [];
+  const gcRows = tourStandings.map((s, idx) => ({ s, idx })).filter(({ s, idx }) => idx < 8 || s.isPlayer);
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -291,14 +291,17 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({
                 <h2 className="font-display text-xl font-bold text-yellow-400">GC STANDINGS</h2>
               </div>
               <div className="divide-y divide-slate-800/60 text-xs tabular-nums">
-                {tourStandings.slice(0, 8).map((s, idx) => (
+                {gcRows.map(({ s, idx }) => (
                   <div
                     key={s.riderId}
-                    className={`px-4 py-2 flex items-center justify-between ${s.isPlayer ? 'bg-yellow-400/15 text-white font-semibold' : 'text-slate-300'}`}
+                    className={`px-4 py-2 flex items-center justify-between gap-3 ${
+                      idx > 8 ? 'border-t-2 border-slate-700' : ''
+                    } ${s.isPlayer ? 'bg-yellow-400/15 text-white font-semibold' : 'text-slate-300'}`}
                   >
                     <span>
                       <span className="font-mono text-slate-500 mr-2">{idx + 1}.</span>
                       {s.name}
+                      {s.isPlayer && <span className="text-[10px] text-yellow-400 ml-1">(YOU)</span>}
                     </span>
                     <span className="font-mono">
                       {idx === 0 ? formatTime(s.gcTimeSec) : formatGap(Math.round(s.gcTimeSec) - Math.round(tourStandings[0].gcTimeSec))}

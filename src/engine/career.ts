@@ -12,6 +12,7 @@ import {
   StageDefinition,
   Team,
   TeamTier,
+  TourStandingEntry,
   WorkoutDefinition,
   WorkoutLogRecord,
 } from '../types/game';
@@ -513,6 +514,13 @@ export function computeRaceRewards(
   };
 }
 
+/** Tour riders who have finished every stage so far, best time first. Anyone who missed a stage is out of the GC. */
+export function rankTourGc(tour: MiniTourState): TourStandingEntry[] {
+  const all = Object.values(tour.standings);
+  const stagesRaced = all.reduce((most, e) => Math.max(most, e.stagesDone), 0);
+  return all.filter((e) => e.stagesDone === stagesRaced).sort((a, b) => a.gcTimeSec - b.gcTimeSec);
+}
+
 const SEASON_POINTS_TABLE = [50, 38, 30, 24, 20, 16, 14, 12, 10, 8, 6, 5, 4, 3, 2];
 
 export function startMiniTour(career: CareerState, stageIds: string[] = TDF_MINI_TOUR_STAGES): CareerState {
@@ -538,7 +546,9 @@ export function applyRaceCompletion(
   const rewards = computeRaceRewards(stage, player.position, objectives, career);
 
   // Update Mini-Tour standings if active
-  let nextMiniTour = career.miniTour;
+  // A finished tour stays only until the next race outside it
+  const isTourRace = Boolean(career.miniTour?.stageIds.includes(stage.id));
+  let nextMiniTour = career.miniTour?.active || isTourRace ? career.miniTour : null;
   let jerseyEarned: 'yellow' | 'green' | 'polka' | undefined;
 
   if (nextMiniTour?.active && nextMiniTour.stageIds[nextMiniTour.currentStageIdx] === stage.id) {
@@ -558,8 +568,8 @@ export function applyRaceCompletion(
       };
     }
 
-    const list = Object.values(standings);
-    const yellow = [...list].sort((a, b) => a.gcTimeSec - b.gcTimeSec)[0];
+    const list = rankTourGc({ ...nextMiniTour, standings });
+    const yellow = list[0];
     const green = [...list].sort((a, b) => b.sprintPoints - a.sprintPoints)[0];
     const polka = [...list].sort((a, b) => b.komPoints - a.komPoints)[0];
     if (yellow?.isPlayer) jerseyEarned = 'yellow';
@@ -736,6 +746,7 @@ export function startNextSeason(career: CareerState): CareerState {
     calendarResults: {},
     seasonCompleted: false,
     seasonStandings: {},
+    miniTour: null,
     freshness: 96,
     fitness: career.fitness ?? 62,
     managerTrust: Math.round((career.managerTrust ?? 55) * 0.5 + 55 * 0.5),

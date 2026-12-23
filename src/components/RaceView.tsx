@@ -45,6 +45,7 @@ import { VirtualTrainerState } from '../hardware/virtualTrainer';
 import { NAMEPLATE_POOL_SIZE, RaceSceneController } from '../renderer/RaceScene';
 import { AudioEngine } from '../renderer/AudioEngine';
 import { ElevationProfile } from './ElevationProfile';
+import { getHudLayout } from '../utils/hudLayout';
 import { formatClockGap, formatGap, formatKm, formatSurname, formatTime, getPowerZone } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
@@ -112,7 +113,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const nameplateElsRef = useRef<Array<HTMLDivElement | null>>(
     Array(NAMEPLATE_POOL_SIZE).fill(null)
   );
-  const fpsElRef = useRef<HTMLSpanElement>(null);
+  const fpsElRef = useRef<HTMLDivElement>(null);
+  const [hudLayout, setHudLayout] = useState(() => getHudLayout(window.innerWidth, window.innerHeight));
+  // Panels the rider nameplates must keep clear of: left, centre, right, dock
+  const hudPanelElsRef = useRef<Array<HTMLDivElement | null>>([null, null, null, null]);
   const [simWatts, setSimWatts] = useState(Math.round(career.calibration.ftp * 0.68));
   const [ergFollow, setErgFollow] = useState(mode !== 'race');
   const [banner, setBanner] = useState<string | null>(null);
@@ -341,7 +345,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
     const onResize = () => {
       if (!canvasRef.current) return;
-      sceneCtrl.resize(canvasRef.current.clientWidth, canvasRef.current.clientHeight);
+      const w = canvasRef.current.clientWidth;
+      const h = canvasRef.current.clientHeight;
+      sceneCtrl.resize(w, h);
+      const next = getHudLayout(w, h);
+      sceneCtrl.hudScale = next.scale;
+      setHudLayout((prev) =>
+        prev.scale === next.scale && prev.narrow === next.narrow && prev.short === next.short ? prev : next
+      );
     };
     window.addEventListener('resize', onResize);
     let resizeObs: ResizeObserver | null = null;
@@ -725,6 +736,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
             const fpsTxt = `${fps} FPS`;
             if (fpsElRef.current.textContent !== fpsTxt) fpsElRef.current.textContent = fpsTxt;
           }
+          // Measured twice a second, so the zones follow the HUD whatever its scale and content
+          for (let i = 0; i < hudPanelElsRef.current.length; i++) {
+            const box = hudPanelElsRef.current[i]?.getBoundingClientRect();
+            sceneCtrl.hudPanels[i * 4] = box?.left ?? 0;
+            sceneCtrl.hudPanels[i * 4 + 1] = box?.top ?? 0;
+            sceneCtrl.hudPanels[i * 4 + 2] = box?.right ?? 0;
+            sceneCtrl.hudPanels[i * 4 + 3] = box?.bottom ?? 0;
+          }
         }
         if (!pausedRef.current) {
           audio.update(
@@ -1008,6 +1027,124 @@ export const RaceView: React.FC<RaceViewProps> = ({
         : null
       : null;
 
+  // On a narrow screen the side panels meet in the middle, so race messages sit above the dock instead
+  const centerInDock = hudLayout.narrow && mode === 'race';
+
+  // Broadcast pills, interval panel and messages share one column, so they stack instead of covering each other
+  const centerColumn = (
+    <>
+      {hud?.woInfo && (
+        <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-emerald-500/40 p-3.5 shadow-2xl">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <div className="text-[12px] uppercase font-bold text-emerald-400">
+                Block {hud.woInfo.idx + 1} / {hud.woInfo.count} · {hud.woInfo.label}
+              </div>
+              <div className="text-sm text-slate-300">{hud.woInfo.cue}</div>
+            </div>
+            <div className="text-right font-mono shrink-0">
+              <div className={`text-5xl leading-none font-extrabold ${hud.woInfo.inZone ? 'text-emerald-400' : 'text-amber-400'}`}>
+                {hud.woInfo.targetWatts} W
+              </div>
+              <div className="mt-1 text-[13px] text-slate-300">{formatTime(hud.woInfo.leftSec)} left · {hud.woInfo.targetCadence} rpm</div>
+            </div>
+          </div>
+          <div className="mt-2 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div className="h-full bg-emerald-400 transition-all" style={{ width: `${hud.woInfo.progressPct}%` }} />
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-3 text-[13px]">
+            <span className="text-slate-400 font-mono whitespace-nowrap">Compliance: {hud.woInfo.compliancePct}%</span>
+            <button
+              onClick={() => finishWorkoutNowRef.current?.()}
+              className="text-emerald-300 hover:underline font-semibold text-right"
+            >
+              Finish now ·{' '}
+              <span className="font-mono tabular-nums">{hud.woInfo.rewardText}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {hud?.calInfo && (
+        <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-yellow-400/50 p-3.5 shadow-2xl">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <div className="text-[12px] uppercase font-bold text-yellow-400">
+                Phase {hud.calInfo.phaseIdx + 1} / {CALIBRATION_PHASES.length} · {hud.calInfo.label}
+              </div>
+              <div className="text-sm text-slate-200">{hud.calInfo.cue}</div>
+            </div>
+            <div className="text-right font-mono shrink-0">
+              <div className="text-5xl leading-none font-extrabold text-yellow-400">{hud.calInfo.targetWatts} W</div>
+              <div className="mt-1 text-[13px] text-slate-300">{formatTime(hud.calInfo.leftSec)} left</div>
+            </div>
+          </div>
+          <div className="mt-2 flex items-center justify-between text-[13px] font-mono">
+            <span className="text-emerald-400">Peak 6s: {hud.calInfo.peak6s} W</span>
+            <span className="text-orange-400">20m Avg: {hud.calInfo.avg20m} W</span>
+            {hud.calInfo.canFinishEarly && (
+              <button
+                onClick={() => finishCalNowRef.current?.()}
+                className="text-yellow-300 hover:underline font-sans font-semibold"
+              >
+                Finish & Apply
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {mode === 'race' && countdownPill && (
+        <div
+          className={`px-4 py-1 rounded-full border shadow-xl text-base font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap ${countdownPill.cls}`}
+        >
+          {countdownPill.text}
+        </div>
+      )}
+      {mode === 'race' && stage.format === 'road' && hud && hud.breakawayCount > 0 && (
+        <div
+          className={`px-4 py-1.5 rounded-full border shadow-xl flex items-center gap-3 text-sm font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap ${
+            hud.gapToBreakSec < 10
+              ? 'bg-emerald-500/95 border-emerald-200 text-slate-950'
+              : 'bg-slate-950/92 border-slate-700/80 text-white'
+          }`}
+        >
+          <span className={hud.gapToBreakSec < 10 ? 'text-slate-950' : 'text-sky-400'}>
+            BREAKAWAY ({hud.breakawayCount})
+          </span>
+          <span className="text-2xl leading-none">{formatClockGap(hud.gapToBreakSec)}</span>
+          <span className="opacity-70">◀</span>
+          <span className={hud.gapToBreakSec < 10 ? 'text-slate-900' : 'text-yellow-400'}>
+            PELOTON
+          </span>
+          {hud.playerToBreakM === null && hud.closingSecPerKm !== null && (
+            <span className="pl-3 border-l border-current/30">
+              {formatClosingRate(hud.closingSecPerKm)}
+            </span>
+          )}
+        </div>
+      )}
+      {mode === 'race' && stage.format === 'road' && hud && hud.playerToBreakM !== null && (
+        <div className="px-3 py-1 rounded-full border border-yellow-400/50 bg-slate-950/92 shadow-xl flex items-center gap-2 text-sm font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap text-yellow-300">
+          <span>YOU ▶ BREAK {Math.round(hud.playerToBreakM)} m</span>
+          {hud.closingSecPerKm !== null && (
+            <span className="text-white">{formatClosingRate(hud.closingSecPerKm)}</span>
+          )}
+        </div>
+      )}
+      {banner &&
+        (banner.startsWith('RADIO:') ? (
+          <div className="px-4 py-1.5 rounded-full bg-slate-950/92 border border-sky-400/50 text-sky-200 font-semibold text-sm tracking-wide shadow-xl max-w-full text-center flex items-center gap-1.5">
+            <Radio className="w-4 h-4 text-sky-400 shrink-0" />
+            <span>{banner}</span>
+          </div>
+        ) : (
+          <div className="px-6 py-2 rounded-full bg-yellow-400 text-slate-950 font-display text-2xl font-extrabold tracking-wide shadow-2xl max-w-full text-center">
+            {banner}
+          </div>
+        ))}
+    </>
+  );
+
   return (
     <div className="fixed inset-0 z-40 bg-[#070b12] overflow-hidden select-none">
       {/* 3D WebGL2 Canvas */}
@@ -1021,8 +1158,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             ref={(el) => {
               nameplateElsRef.current[i] = el;
             }}
-            style={{ display: 'none' }}
-            className="fixed top-0 left-0 pointer-events-none px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide shadow-md whitespace-nowrap items-center gap-1 will-change-transform data-[tone=mate]:bg-sky-500/85 data-[tone=mate]:text-slate-950 data-[tone=star]:bg-slate-900/92 data-[tone=star]:text-amber-300 data-[tone=star]:border data-[tone=star]:border-amber-400/75 data-[tone=pack]:bg-slate-950/75 data-[tone=pack]:text-slate-100 data-[tone=pack]:border data-[tone=pack]:border-slate-700/70"
+            style={{ display: 'none', fontSize: 11 * hudLayout.scale }}
+            className="fixed top-0 left-0 pointer-events-none px-2 py-0.5 rounded-md font-bold tracking-wide shadow-md whitespace-nowrap items-center gap-1 will-change-transform data-[tone=mate]:bg-sky-500/85 data-[tone=mate]:text-slate-950 data-[tone=star]:bg-slate-900/92 data-[tone=star]:text-amber-300 data-[tone=star]:border data-[tone=star]:border-amber-400/75 data-[tone=pack]:bg-slate-950/75 data-[tone=pack]:text-slate-100 data-[tone=pack]:border data-[tone=pack]:border-slate-700/70"
           />
         ))}
 
@@ -1047,673 +1184,587 @@ export const RaceView: React.FC<RaceViewProps> = ({
         </div>
       )}
 
-      {/* Event Banner Toast */}
-      {banner && !loading && (
-        banner.startsWith('RADIO:') ? (
-          <div className="absolute top-24 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full bg-slate-950/92 border border-sky-400/50 text-sky-200 font-semibold text-xs tracking-wide shadow-xl whitespace-nowrap flex items-center gap-1.5">
-            <Radio className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-            <span>{banner}</span>
+      {/* Race HUD, scaled as one piece so it can be read from the bike */}
+      <div
+        className="absolute top-0 left-0 z-20 origin-top-left pointer-events-none"
+        style={{
+          width: `${100 / hudLayout.scale}%`,
+          height: `${100 / hudLayout.scale}%`,
+          transform: `scale(${hudLayout.scale})`,
+        }}
+      >
+        {!loading && !centerInDock && (
+          <div
+            ref={(el) => {
+              hudPanelElsRef.current[1] = el;
+            }}
+            className={`absolute left-1/2 -translate-x-1/2 z-20 w-full flex flex-col items-center gap-1.5 px-4 ${
+              mode === 'race' ? 'top-4 max-w-[600px]' : `max-w-[560px] ${hudLayout.narrow ? 'top-24' : 'top-4'}`
+            }`}
+          >
+            {centerColumn}
           </div>
-        ) : (
-          <div className="absolute top-24 left-1/2 -translate-x-1/2 z-30 px-6 py-2 rounded-full bg-yellow-400 text-slate-950 font-display text-2xl font-extrabold tracking-wide shadow-2xl whitespace-nowrap">
-            {banner}
-          </div>
-        )
-      )}
+        )}
 
-      {/* Top Left: Broadcast Position & Gaps + Coach Objectives */}
-      {!loading && hud && (
-        <div className="absolute top-4 left-4 z-20 flex flex-col gap-2.5 max-w-xs">
-          <div className="rounded-xl bg-slate-950/92 border border-slate-700/70 p-3 tabular-nums shadow-xl">
-            <div className="flex items-baseline justify-between gap-4">
-              {mode === 'race' ? (
-                <>
+        {/* Top Left: Broadcast Position & Gaps + Coach Objectives */}
+        {!loading && hud && (
+          <div
+            ref={(el) => {
+              hudPanelElsRef.current[0] = el;
+            }}
+            className="absolute top-4 left-4 z-20 flex flex-col gap-2.5 w-max max-w-[340px] pointer-events-auto"
+          >
+            <div className="rounded-xl bg-slate-950/92 border border-slate-700/70 p-3 tabular-nums shadow-xl">
+              <div className="flex items-baseline justify-between gap-4">
+                {mode === 'race' ? (
+                  <>
+                    <div>
+                      <span className="text-[12px] uppercase text-slate-400 block">Position</span>
+                      <span className="font-display text-4xl font-extrabold text-yellow-400 leading-none">
+                        P{hud.player.position}
+                      </span>
+                      <span className="text-xs text-slate-400 ml-1">/ {hud.riderCount}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[12px] uppercase text-slate-400 block">To Finish</span>
+                      {remainingM < 999.5 ? (
+                        <span
+                          className={`font-mono text-2xl font-bold leading-none ${
+                            remainingM < 300 ? 'text-rose-400' : 'text-yellow-400'
+                          }`}
+                        >
+                          {Math.max(0, Math.round(remainingM))}
+                          <span className="text-xs opacity-80 ml-0.5">m</span>
+                        </span>
+                      ) : (
+                        <span className="font-mono text-2xl font-bold text-white leading-none">
+                          {formatKm(remainingM)}
+                          <span className="text-xs text-slate-400 ml-0.5">km</span>
+                        </span>
+                      )}
+                    </div>
+                  </>
+                ) : (
                   <div>
-                    <span className="text-[10px] uppercase text-slate-400 block">Position</span>
-                    <span className="font-display text-4xl font-extrabold text-yellow-400 leading-none">
-                      P{hud.player.position}
+                    <span className="text-[12px] uppercase text-emerald-400 block font-semibold">
+                      {mode === 'workout' ? workout?.name : '20m + 6s CP Calibration'}
                     </span>
-                    <span className="text-xs text-slate-400 ml-1">/ {hud.riderCount}</span>
+                    <span className="font-mono text-2xl font-bold text-white">{formatTime(hud.elapsedSec)}</span>
                   </div>
-                  <div className="text-right">
-                    <span className="text-[10px] uppercase text-slate-400 block">To Finish</span>
-                    {remainingM < 999.5 ? (
-                      <span
-                        className={`font-mono text-2xl font-bold leading-none ${
-                          remainingM < 300 ? 'text-rose-400' : 'text-yellow-400'
-                        }`}
-                      >
-                        {Math.max(0, Math.round(remainingM))}
-                        <span className="text-xs opacity-80 ml-0.5">m</span>
-                      </span>
-                    ) : (
-                      <span className="font-mono text-2xl font-bold text-white leading-none">
-                        {formatKm(remainingM)}
-                        <span className="text-xs text-slate-400 ml-0.5">km</span>
-                      </span>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <div>
-                  <span className="text-[10px] uppercase text-emerald-400 block font-semibold">
-                    {mode === 'workout' ? workout?.name : '20m + 6s CP Calibration'}
+                )}
+              </div>
+
+              {mode === 'race' && (
+                <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[13px] font-mono whitespace-nowrap">
+                  <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">
+                    {hud.player.groupLabel === 'Peloton' && hud.pelotonPaceLabel
+                      ? `Peloton · ${hud.pelotonPaceLabel}`
+                      : hud.player.groupLabel}
                   </span>
-                  <span className="font-mono text-2xl font-bold text-white">{formatTime(hud.elapsedSec)}</span>
+                  <span className="text-yellow-300 text-xl font-extrabold leading-none">
+                    <span className="text-[12px] font-medium text-slate-400 mr-1">Gap</span>
+                    {formatGap(hud.player.gapToLeaderSec)}
+                  </span>
+                  <span className="text-slate-400">{formatTime(hud.elapsedSec)}</span>
+                </div>
+              )}
+
+              {hud.nextLineLabel && mode === 'race' && (
+                <div className="mt-1.5 text-[12px] text-emerald-300 font-semibold flex items-center justify-between">
+                  <span>Next: {hud.nextLineLabel}</span>
+                  <span className="font-mono">
+                    {hud.nextLineDistM < 999.5
+                      ? `${Math.max(0, Math.round(hud.nextLineDistM))} m`
+                      : `${formatKm(hud.nextLineDistM)} km`}
+                  </span>
                 </div>
               )}
             </div>
 
-            {mode === 'race' && (
-              <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-mono whitespace-nowrap">
-                <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">
-                  {hud.player.groupLabel === 'Peloton' && hud.pelotonPaceLabel
-                    ? `Peloton · ${hud.pelotonPaceLabel}`
-                    : hud.player.groupLabel}
-                </span>
-                <span className="text-yellow-300">Gap: {formatGap(hud.player.gapToLeaderSec)}</span>
-                <span className="text-slate-400">{formatTime(hud.elapsedSec)}</span>
+            {/* Live Objectives */}
+            {mode === 'race' && hud.objectives.length > 0 && (
+              <div className="rounded-xl bg-slate-950/92 border border-slate-800 p-2.5 space-y-2">
+                {hud.objectives.map((o) => (
+                  <div key={o.id} className="space-y-1">
+                    <div className="flex items-center justify-between gap-3 text-[13px]">
+                      <span className="font-semibold text-white flex items-center gap-1 min-w-0 truncate">
+                        <Target className={`w-3 h-3 shrink-0 ${o.completed ? 'text-emerald-400' : 'text-yellow-400'}`} />
+                        <span className="truncate">{o.title}</span>
+                      </span>
+                      <span className="font-mono text-[12px] text-slate-300 shrink-0 whitespace-nowrap">{o.currentDisplay}</span>
+                    </div>
+                    <div className="h-1 rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className={`h-full transition-all ${o.completed ? 'bg-emerald-400' : 'bg-yellow-400'}`}
+                        style={{ width: `${Math.round(o.progress * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
-
-            {hud.nextLineLabel && mode === 'race' && (
-              <div className="mt-1.5 text-[10px] text-emerald-300 font-semibold flex items-center justify-between">
-                <span>Next: {hud.nextLineLabel}</span>
-                <span className="font-mono">
-                  {hud.nextLineDistM < 999.5
-                    ? `${Math.max(0, Math.round(hud.nextLineDistM))} m`
-                    : `${formatKm(hud.nextLineDistM)} km`}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Live Objectives */}
-          {mode === 'race' && hud.objectives.length > 0 && (
-            <div className="rounded-xl bg-slate-950/92 border border-slate-800 p-2.5 space-y-2">
-              {hud.objectives.map((o) => (
-                <div key={o.id} className="space-y-1">
-                  <div className="flex items-center justify-between gap-3 text-[11px]">
-                    <span className="font-semibold text-white flex items-center gap-1 min-w-0 truncate">
-                      <Target className={`w-3 h-3 shrink-0 ${o.completed ? 'text-emerald-400' : 'text-yellow-400'}`} />
-                      <span className="truncate">{o.title}</span>
-                    </span>
-                    <span className="font-mono text-[10px] text-slate-300 shrink-0 whitespace-nowrap">{o.currentDisplay}</span>
-                  </div>
-                  <div className="h-1 rounded-full bg-slate-800 overflow-hidden">
-                    <div
-                      className={`h-full transition-all ${o.completed ? 'bg-emerald-400' : 'bg-yellow-400'}`}
-                      style={{ width: `${Math.round(o.progress * 100)}%` }}
-                    />
-                  </div>
+            {/* PCM Tactical Team Radio Pill Bar + Hold-to-Steer */}
+            {mode === 'race' && stage.format === 'road' && (
+              <div className="flex items-center gap-1.5">
+                <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-2 py-1.5 flex items-center gap-1 shadow-lg">
+                  <Radio className="w-3.5 h-3.5 text-sky-400 shrink-0 mr-0.5" />
+                  {([
+                    ['sit_in', '1 Sit In'],
+                    ['chase', '2 Chase'],
+                    ['leadout', '3 Leadout'],
+                  ] as const).map(([ord, lbl]) => {
+                    const active = teamOrder === ord;
+                    return (
+                      <button
+                        key={ord}
+                        onClick={() => changeTeamOrder(ord)}
+                        className={`px-2 py-0.5 rounded-md text-[12px] font-bold tracking-wide transition-colors whitespace-nowrap ${
+                          active
+                            ? ord === 'chase'
+                              ? 'bg-emerald-400 text-slate-950'
+                              : ord === 'leadout'
+                              ? 'bg-yellow-400 text-slate-950'
+                              : 'bg-sky-400 text-slate-950'
+                            : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
-          )}
-          {/* PCM Tactical Team Radio Pill Bar + Hold-to-Steer */}
-          {mode === 'race' && stage.format === 'road' && (
-            <div className="flex items-center gap-1.5">
-              <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-2 py-1.5 flex items-center gap-1 shadow-lg">
-                <Radio className="w-3.5 h-3.5 text-sky-400 shrink-0 mr-0.5" />
-                {([
-                  ['sit_in', '1 Sit In'],
-                  ['chase', '2 Chase'],
-                  ['leadout', '3 Leadout'],
-                ] as const).map(([ord, lbl]) => {
-                  const active = teamOrder === ord;
-                  return (
-                    <button
-                      key={ord}
-                      onClick={() => changeTeamOrder(ord)}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-colors whitespace-nowrap ${
-                        active
-                          ? ord === 'chase'
-                            ? 'bg-emerald-400 text-slate-950'
-                            : ord === 'leadout'
-                            ? 'bg-yellow-400 text-slate-950'
-                            : 'bg-sky-400 text-slate-950'
-                          : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-1 py-1.5 flex items-center gap-0.5 shadow-lg">
-                <button
-                  type="button"
-                  aria-label="Steer left"
-                  title="Hold to steer left (A)"
-                  disabled={paused || loading || controlsDisabled}
-                  onPointerDown={() => {
-                    if (!paused && !loading && !controlsDisabled) {
-                      virtualRef.current.setPointerSteer(-1);
-                    }
-                  }}
-                  onPointerUp={() => virtualRef.current.setPointerSteer(0)}
-                  onPointerLeave={() => virtualRef.current.setPointerSteer(0)}
-                  onPointerCancel={() => virtualRef.current.setPointerSteer(0)}
-                  className="px-2 py-0.5 rounded-md bg-slate-800/90 hover:bg-slate-700 active:bg-sky-400 active:text-slate-950 disabled:opacity-40 text-[10px] font-bold text-slate-200 select-none touch-none"
-                >
-                  ◀
-                </button>
-                <button
-                  type="button"
-                  aria-label="Steer right"
-                  title="Hold to steer right (D)"
-                  disabled={paused || loading || controlsDisabled}
-                  onPointerDown={() => {
-                    if (!paused && !loading && !controlsDisabled) {
-                      virtualRef.current.setPointerSteer(1);
-                    }
-                  }}
-                  onPointerUp={() => virtualRef.current.setPointerSteer(0)}
-                  onPointerLeave={() => virtualRef.current.setPointerSteer(0)}
-                  onPointerCancel={() => virtualRef.current.setPointerSteer(0)}
-                  className="px-2 py-0.5 rounded-md bg-slate-800/90 hover:bg-slate-700 active:bg-sky-400 active:text-slate-950 disabled:opacity-40 text-[10px] font-bold text-slate-200 select-none touch-none"
-                >
-                  ▶
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Top Center: Broadcast Countdown Pill + Group Gap Ticker */}
-      {!loading &&
-        hud &&
-        mode === 'race' &&
-        (countdownPill || (stage.format === 'road' && hud.breakawayCount > 0)) && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 pointer-events-none">
-            {countdownPill && (
-              <div
-                className={`px-4 py-1 rounded-full border shadow-xl text-xs font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap ${countdownPill.cls}`}
-              >
-                {countdownPill.text}
-              </div>
-            )}
-            {stage.format === 'road' && hud.breakawayCount > 0 && (
-              <div
-                className={`px-4 py-1.5 rounded-full border shadow-xl flex items-center gap-3 text-[11px] font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap ${
-                  hud.gapToBreakSec < 10
-                    ? 'bg-emerald-500/95 border-emerald-200 text-slate-950'
-                    : 'bg-slate-950/92 border-slate-700/80 text-white'
-                }`}
-              >
-                <span className={hud.gapToBreakSec < 10 ? 'text-slate-950' : 'text-sky-400'}>
-                  BREAKAWAY ({hud.breakawayCount})
-                </span>
-                <span className="text-sm leading-none">{formatClockGap(hud.gapToBreakSec)}</span>
-                <span className="opacity-70">◀</span>
-                <span className={hud.gapToBreakSec < 10 ? 'text-slate-900' : 'text-yellow-400'}>
-                  PELOTON
-                </span>
-                {hud.playerToBreakM === null && hud.closingSecPerKm !== null && (
-                  <span className="pl-3 border-l border-current/30">
-                    {formatClosingRate(hud.closingSecPerKm)}
-                  </span>
-                )}
-              </div>
-            )}
-            {stage.format === 'road' && hud.playerToBreakM !== null && (
-              <div className="px-3 py-1 rounded-full border border-yellow-400/50 bg-slate-950/92 shadow-xl flex items-center gap-2 text-[11px] font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap text-yellow-300">
-                <span>YOU ▶ BREAK {Math.round(hud.playerToBreakM)} m</span>
-                {hud.closingSecPerKm !== null && (
-                  <span className="text-white">{formatClosingRate(hud.closingSecPerKm)}</span>
-                )}
+                <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-1 py-1.5 flex items-center gap-0.5 shadow-lg">
+                  <button
+                    type="button"
+                    aria-label="Steer left"
+                    title="Hold to steer left (A)"
+                    disabled={paused || loading || controlsDisabled}
+                    onPointerDown={() => {
+                      if (!paused && !loading && !controlsDisabled) {
+                        virtualRef.current.setPointerSteer(-1);
+                      }
+                    }}
+                    onPointerUp={() => virtualRef.current.setPointerSteer(0)}
+                    onPointerLeave={() => virtualRef.current.setPointerSteer(0)}
+                    onPointerCancel={() => virtualRef.current.setPointerSteer(0)}
+                    className="px-2 py-0.5 rounded-md bg-slate-800/90 hover:bg-slate-700 active:bg-sky-400 active:text-slate-950 disabled:opacity-40 text-[12px] font-bold text-slate-200 select-none touch-none"
+                  >
+                    ◀
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Steer right"
+                    title="Hold to steer right (D)"
+                    disabled={paused || loading || controlsDisabled}
+                    onPointerDown={() => {
+                      if (!paused && !loading && !controlsDisabled) {
+                        virtualRef.current.setPointerSteer(1);
+                      }
+                    }}
+                    onPointerUp={() => virtualRef.current.setPointerSteer(0)}
+                    onPointerLeave={() => virtualRef.current.setPointerSteer(0)}
+                    onPointerCancel={() => virtualRef.current.setPointerSteer(0)}
+                    className="px-2 py-0.5 rounded-md bg-slate-800/90 hover:bg-slate-700 active:bg-sky-400 active:text-slate-950 disabled:opacity-40 text-[12px] font-bold text-slate-200 select-none touch-none"
+                  >
+                    ▶
+                  </button>
+                </div>
               </div>
             )}
           </div>
         )}
 
-      {/* Top Center: Workout / Calibration Interval HUD */}
-      {!loading && hud?.woInfo && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-lg rounded-2xl bg-slate-950/92 border border-emerald-500/40 p-3.5 shadow-2xl">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <div className="text-[10px] uppercase font-bold text-emerald-400">
-                Block {hud.woInfo.idx + 1} / {hud.woInfo.count} · {hud.woInfo.label}
-              </div>
-              <div className="text-xs text-slate-300">{hud.woInfo.cue}</div>
-            </div>
-            <div className="text-right font-mono shrink-0">
-              <div className={`text-2xl font-bold ${hud.woInfo.inZone ? 'text-emerald-400' : 'text-amber-400'}`}>
-                {hud.woInfo.targetWatts} W
-              </div>
-              <div className="text-[11px] text-slate-400">{formatTime(hud.woInfo.leftSec)} left · {hud.woInfo.targetCadence} rpm</div>
-            </div>
-          </div>
-          <div className="mt-2 h-1.5 rounded-full bg-slate-800 overflow-hidden">
-            <div className="h-full bg-emerald-400 transition-all" style={{ width: `${hud.woInfo.progressPct}%` }} />
-          </div>
-          <div className="mt-2 flex items-center justify-between gap-3 text-[11px]">
-            <span className="text-slate-400 font-mono whitespace-nowrap">Compliance: {hud.woInfo.compliancePct}%</span>
-            <button
-              onClick={() => finishWorkoutNowRef.current?.()}
-              className="text-emerald-300 hover:underline font-semibold text-right"
-            >
-              Finish now ·{' '}
-              <span className="font-mono tabular-nums">{hud.woInfo.rewardText}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {!loading && hud?.calInfo && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-lg rounded-2xl bg-slate-950/92 border border-yellow-400/50 p-3.5 shadow-2xl">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <div className="text-[10px] uppercase font-bold text-yellow-400">
-                Phase {hud.calInfo.phaseIdx + 1} / {CALIBRATION_PHASES.length} · {hud.calInfo.label}
-              </div>
-              <div className="text-xs text-slate-200">{hud.calInfo.cue}</div>
-            </div>
-            <div className="text-right font-mono shrink-0">
-              <div className="text-2xl font-bold text-yellow-400">{formatTime(hud.calInfo.leftSec)}</div>
-              <div className="text-[11px] text-slate-400">Target {hud.calInfo.targetWatts} W</div>
-            </div>
-          </div>
-          <div className="mt-2 flex items-center justify-between text-[11px] font-mono">
-            <span className="text-emerald-400">Peak 6s: {hud.calInfo.peak6s} W</span>
-            <span className="text-orange-400">20m Avg: {hud.calInfo.avg20m} W</span>
-            {hud.calInfo.canFinishEarly && (
+        {/* Top Right: Elevation Profile & Controls */}
+        {!loading && hud && (
+          <div
+            ref={(el) => {
+              hudPanelElsRef.current[2] = el;
+            }}
+            className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2 pointer-events-auto"
+          >
+            <div className="flex items-center gap-1.5">
               <button
-                onClick={() => finishCalNowRef.current?.()}
-                className="text-yellow-300 hover:underline font-sans font-semibold"
+                onClick={() => {
+                  if (sceneRef.current) setCameraMode(sceneRef.current.cycleCameraMode());
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-950/92 border border-slate-700 text-xs font-semibold text-white hover:border-yellow-400 flex items-center gap-1"
+                title="Switch Camera (C)"
               >
-                Finish & Apply
+                <Camera className="w-3.5 h-3.5 text-yellow-400" />
+                <span className="uppercase">{cameraMode}</span>
               </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Top Right: Elevation Profile & Controls */}
-      {!loading && hud && (
-        <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2">
-          <div className="flex items-center gap-1.5">
-            <span
-              ref={fpsElRef}
-              className="px-2 py-1.5 rounded-lg bg-slate-950/92 border border-slate-700/80 text-[10px] font-mono font-semibold text-slate-300 tabular-nums"
-            >
-              60 FPS
-            </span>
-            <button
-              onClick={() => {
-                if (sceneRef.current) setCameraMode(sceneRef.current.cycleCameraMode());
-              }}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-950/92 border border-slate-700 text-xs font-semibold text-white hover:border-yellow-400 flex items-center gap-1"
-              title="Switch Camera (C)"
-            >
-              <Camera className="w-3.5 h-3.5 text-yellow-400" />
-              <span className="uppercase">{cameraMode}</span>
-            </button>
-            <button
-              onClick={() => {
-                const next = !muted;
-                setMuted(next);
-                audioRef.current?.setMuted(next);
-              }}
-              className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200 hover:border-yellow-400"
-              title="Mute / Unmute"
-            >
-              {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              onClick={onOpenTrainer}
-              className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200 hover:border-sky-400"
-              title="Trainer Settings"
-            >
-              <Sliders className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => setPaused((p) => !p)}
-              className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200 hover:border-yellow-400"
-              title="Pause (P)"
-            >
-              {paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              onClick={onExit}
-              className="p-2 rounded-lg bg-slate-950/80 border border-rose-500/40 text-rose-300 hover:bg-rose-500/20"
-              title="Exit Stage"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {mode === 'race' && (
-            <>
-              <div className="hidden sm:block w-64 rounded-xl bg-slate-950/92 border border-slate-800 p-2">
-                <div className="h-4 mb-1 flex items-center justify-end">
-                  {hud.climbAheadPct !== null && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[9px] font-mono font-bold uppercase tracking-wide leading-none">
-                      CLIMB AHEAD +{hud.climbAheadPct.toFixed(1)}%
-                    </span>
-                  )}
-                </div>
-                <ElevationProfile
-                  stage={stage}
-                  scaleFactor={getDistanceScaleFactor(career.distanceScale)}
-                  height={62}
-                  compact
-                  playerDistM={hud.player.distanceM}
-                  markerDots={hud.markerDots}
-                />
-                <div className="flex justify-between items-center text-[10px] font-mono text-slate-400 px-1 mt-0.5">
-                  <span className="text-yellow-400 font-bold">{stage.biome.toUpperCase()}</span>
-                  <span className="flex items-center gap-1">
-                    <Wind className="w-3 h-3 text-sky-400" />
-                    <ArrowUp
-                      className="w-3 h-3 text-slate-200"
-                      style={{ transform: `rotate(${hud.windArrowDeg}deg)` }}
-                    />
-                    {stage.windSpeedMs.toFixed(1)} m/s
-                    <span className={hud.windRelLabel === 'HEAD' ? 'text-amber-300' : hud.windRelLabel === 'TAIL' ? 'text-emerald-300' : 'text-slate-300'}>
-                      {hud.windRelLabel}
-                    </span>
-                  </span>
-                </div>
-              </div>
-
-              {/* Zwift-Style Nearby Riders Mini-Leaderboard */}
-              {hud.nearbyRiders.length > 0 && (
-                <div className="hidden sm:block w-64 rounded-xl bg-slate-950/92 border border-slate-800 p-1.5 space-y-0.5 tabular-nums shadow-xl">
-                  <div className="flex justify-between px-1.5 pb-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                    <span>Nearby Riders</span>
-                    <span>Gap · W/kg</span>
-                  </div>
-                  {hud.nearbyRiders.map((nr) => {
-                    const gapStr =
-                      Math.abs(Math.round(nr.relGapSec)) === 0
-                        ? 'S.T.'
-                        : formatClockGap(Math.abs(nr.relGapSec), nr.relGapSec < 0 ? '-' : '+');
-                    return (
-                      <div
-                        key={nr.id}
-                        className={`flex items-center justify-between gap-2 px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
-                          nr.isPlayer
-                            ? 'bg-yellow-400/20 border border-yellow-400/50 text-yellow-200 font-bold'
-                            : nr.isTeammate
-                            ? 'bg-sky-500/12 text-sky-200'
-                            : 'text-slate-300'
-                        }`}
-                      >
-                        <span className="truncate min-w-0 flex items-center gap-1">
-                          <span className="text-[9px] opacity-70 w-4 shrink-0">P{nr.position}</span>
-                          <span className="text-[9px] font-bold opacity-85 shrink-0">{nr.teamCode}</span>
-                          <span className="truncate">{nr.isPlayer ? 'YOU' : nr.lastName}</span>
-                          {nr.isPulling && (
-                            <span className="shrink-0 px-1 rounded bg-emerald-400 text-slate-950 text-[8px] font-extrabold leading-tight">
-                              PULL
-                            </span>
-                          )}
-                        </span>
-                        <span className="flex items-center gap-2 shrink-0 whitespace-nowrap">
-                          <span className={nr.relGapSec < -0.5 ? 'text-sky-300' : nr.relGapSec > 0.5 ? 'text-slate-400' : 'text-yellow-300'}>
-                            {gapStr}
-                          </span>
-                          <span className="w-8 text-right">{nr.wkg.toFixed(1)}</span>
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Bottom Broadcast Telemetry Dock + Slim Single-Row Simulator Bar */}
-      {!loading && hud && (
-        <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 w-[96%] max-w-4xl flex flex-col items-center gap-1.5">
-          {/* Dynamic Draft / Aero Tuck / Surface Cue Pill */}
-          {mode === 'race' &&
-            (stage.format === 'road' ||
-              hud.player.effortState === 'tuck' ||
-              hud.player.surface === 'cobbles') && (
-            <div
-              className={`px-3 py-0.5 rounded-full border text-[10px] font-mono font-bold tracking-wide shadow-md whitespace-nowrap tabular-nums ${
-                hud.player.effortState === 'tuck'
-                  ? 'bg-indigo-500/92 border-indigo-200 text-white'
-                  : hud.player.draftFactor >= 0.25
-                  ? 'bg-sky-500/90 border-sky-200 text-slate-950'
-                  : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
-                  ? 'bg-amber-400/92 border-amber-200 text-slate-950'
-                  : 'bg-slate-950/88 border-slate-700/80 text-slate-300'
-              }`}
-            >
-              {hud.player.effortState === 'tuck'
-                ? 'AERO TUCK · -22% DRAG'
-                : hud.player.draftFactor >= 0.25
-                ? `IN THE DRAFT · -${hud.player.draftWattsSaved} W (${Math.round(hud.player.draftFactor * 100)}% slip)`
-                : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
-                ? `CLOSE THE GAP · ${hud.nearestAheadM.toFixed(1)}m`
-                : stage.format === 'tt'
-                ? 'SOLO TT'
-                : 'IN THE WIND · A/D steer'}
-              {hud.player.surface === 'cobbles' ? ' · COBBLES' : ''}
-            </div>
-          )}
-
-          {/* Slim Single-Row Virtual Trainer Simulator */}
-          {useVirtualTrainer && (
-            <div className="w-full rounded-xl bg-slate-950/92 border border-slate-800 px-2.5 py-1 flex items-center gap-2">
-              <span className="text-[9px] font-bold uppercase tracking-wider text-yellow-400 shrink-0 whitespace-nowrap">
-                Sim {simWatts}W
-              </span>
-              {showSimBar ? (
-                <>
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(1000, Math.round(career.calibration.power6s * 1.05))}
-                    value={simWatts}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      setErgFollow(false);
-                      setSimWatts(val);
-                      virtualRef.current.setWatts(val);
-                    }}
-                    className="flex-1 min-w-[90px] accent-yellow-400 h-1.5"
-                  />
-                  <div className="flex items-center gap-1 shrink-0">
-                    {([
-                      ['Z2', 0.65],
-                      ['Z3', 0.85],
-                      ['FTP', 1.0],
-                      ['VO2', 1.18],
-                    ] as const).map(([lbl, pct]) => (
-                      <button
-                        key={lbl}
-                        onClick={() => setZoneWatts(pct)}
-                        className={`py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-200 border border-slate-700 ${
-                          lbl === 'VO2' ? 'px-2 font-sans tracking-wide' : 'px-1.5 font-mono'
-                        }`}
-                      >
-                        {lbl}
-                      </button>
-                    ))}
-                    <button
-                      onClick={() => {
-                        virtualRef.current.triggerSprint(6);
-                        setSimWatts(Math.round(career.calibration.power6s * 0.96));
-                      }}
-                      className="px-2 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-extrabold flex items-center gap-0.5 whitespace-nowrap"
-                    >
-                      <Zap className="w-3 h-3" /> 6S SPRINT
-                    </button>
-                    {mode !== 'race' && (
-                      <button
-                        onClick={() => setErgFollow((f) => !f)}
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
-                          ergFollow
-                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                            : 'bg-slate-800 border-slate-700 text-slate-400'
-                        }`}
-                      >
-                        ERG
-                      </button>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <div className="flex-1" />
-              )}
               <button
-                onClick={() => setShowSimBar((v) => !v)}
-                className="text-slate-400 hover:text-white flex items-center gap-0.5 text-[10px] shrink-0 whitespace-nowrap"
+                onClick={() => {
+                  const next = !muted;
+                  setMuted(next);
+                  audioRef.current?.setMuted(next);
+                }}
+                className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200 hover:border-yellow-400"
+                title="Mute / Unmute"
               >
-                {showSimBar ? 'Hide' : 'Show'}
-                {showSimBar ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+                {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
               </button>
-            </div>
-          )}
-
-          {/* Main Slim Telemetry Bar */}
-          <div className="w-full rounded-2xl bg-slate-950/92 border border-slate-700/80 px-3.5 py-2 shadow-2xl grid grid-cols-4 sm:grid-cols-7 items-center gap-2.5 tabular-nums">
-            <div className="min-w-0 overflow-hidden">
-              <div className="flex items-center gap-1 text-[9px] uppercase text-slate-400 whitespace-nowrap">
-                <span>3s Pwr</span>
-                <span className={`px-1 rounded text-[9px] font-bold leading-tight ${pZone.badgeClass}`}>
-                  {pZone.zone}
-                </span>
-              </div>
-              <div className={`font-mono text-2xl font-extrabold leading-none ${pZone.colorClass}`}>
-                {hud.power3sW}<span className="text-xs text-slate-400 ml-0.5">W</span>
-              </div>
-              <div className="text-[10px] font-mono text-slate-300 truncate">
-                {(hud.power3sW / career.calibration.weightKg).toFixed(1)} W/kg
-                {Math.abs(hud.player.powerW - hud.power3sW) >= 25 && (
-                  <span
-                    title="Live instant power"
-                    className={`ml-1 font-bold ${
-                      hud.player.powerW > hud.power3sW ? 'text-emerald-300' : 'text-sky-300'
-                    }`}
-                  >
-                    · {hud.player.powerW}W
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-[9px] uppercase text-slate-400">Speed</div>
-              <div className="font-mono text-2xl font-bold text-white leading-none">
-                {(hud.player.speedMs * 3.6).toFixed(1)}
-              </div>
-              <div className="text-[10px] text-slate-400">km/h</div>
-            </div>
-
-            <div>
-              <div className="text-[9px] uppercase text-slate-400">Grade</div>
-              <div
-                className={`font-mono text-2xl font-bold leading-none ${
-                  hud.player.gradePct >= 6
-                    ? 'text-rose-400'
-                    : hud.player.gradePct >= 2
-                    ? 'text-amber-300'
-                    : hud.player.gradePct <= -2
-                    ? 'text-sky-400'
-                    : 'text-emerald-300'
-                }`}
-              >
-                {hud.player.gradePct >= 0 ? '+' : ''}
-                {hud.player.gradePct.toFixed(1)}%
-              </div>
-              <div className="text-[10px] uppercase text-slate-400">{hud.player.surface}</div>
-            </div>
-
-            <div>
-              <div className="text-[9px] uppercase text-slate-400">Cadence</div>
-              <div className="font-mono text-xl font-bold text-white leading-none">{Math.round(hud.player.cadenceRpm)}</div>
-              <div className="text-[10px] text-slate-400">rpm</div>
-            </div>
-
-            <div className="hidden sm:block">
-              <div className="text-[9px] uppercase text-slate-400">Heart Rate</div>
-              <div className="font-mono text-xl font-bold text-rose-400 leading-none">{Math.round(hud.player.hrBpm)}</div>
-              <div className="text-[10px] text-slate-400">bpm</div>
-            </div>
-
-            <div className="hidden sm:block">
-              <div className="text-[9px] uppercase text-slate-400">Draft Saved</div>
-              <div className="font-mono text-xl font-bold text-sky-400 leading-none">
-                -{hud.player.draftWattsSaved}<span className="text-xs ml-0.5">W</span>
-              </div>
-              <div className="text-[10px] text-slate-400">{Math.round(hud.player.draftFactor * 100)}% slip</div>
-            </div>
-
-            {/* Bike-Computer Telemetry: AVG / WORK + Live State / Boost Badge */}
-            <div className="hidden sm:flex flex-col items-end justify-center gap-0.5 min-w-0 overflow-hidden">
-              <div className="text-[9px] uppercase text-slate-400 leading-none truncate max-w-full">Avg / Work</div>
-              <div className="font-mono text-sm font-bold text-white leading-tight whitespace-nowrap truncate max-w-full">
-                AVG {hud.avgPowerW}<span className="text-emerald-400">W</span>
-              </div>
-              <div className="font-mono text-[10px] text-slate-300 leading-none whitespace-nowrap truncate max-w-full">
-                {hud.workKj} kJ
-              </div>
-              <span
-                className={`mt-0.5 px-1.5 py-0.5 rounded border text-[8px] font-bold uppercase tracking-wide leading-none whitespace-nowrap truncate max-w-full ${rideBadge.cls}`}
-              >
-                {rideBadge.label}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Pause Overlay */}
-      {paused && !loading && (
-        <div className="absolute inset-0 z-40 bg-black/70 flex items-center justify-center px-4">
-          <div className="rounded-2xl bg-[#0e1522] border border-slate-700 p-6 text-center space-y-4 w-80 shadow-2xl">
-            <Flag className="w-8 h-8 text-yellow-400 mx-auto" />
-            <h2 className="font-display text-3xl font-extrabold text-white">PAUSED</h2>
-            <div className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 text-left space-y-1.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 pb-0.5">
-                Controls
-              </div>
-              <div className="flex items-center justify-between text-[11px] gap-2">
-                <span className="font-mono text-yellow-300 font-semibold whitespace-nowrap">A / D · ◀ / ▶</span>
-                <span className="text-slate-300">Steer</span>
-              </div>
-              <div className="flex items-center justify-between text-[11px] gap-2">
-                <span className="font-mono text-sky-300 font-semibold whitespace-nowrap">1 / 2 / 3</span>
-                <span className="text-slate-300">Team Radio</span>
-              </div>
-              <div className="flex items-center justify-between text-[11px] gap-2">
-                <span className="font-mono text-slate-200 font-semibold whitespace-nowrap">C</span>
-                <span className="text-slate-300">Camera</span>
-              </div>
-              <div className="flex items-center justify-between text-[11px] gap-2">
-                <span className="font-mono text-slate-200 font-semibold whitespace-nowrap">P / Esc</span>
-                <span className="text-slate-300">Pause</span>
-              </div>
-              <div className="flex items-center justify-between text-[11px] gap-2">
-                <span className="font-mono text-emerald-300 font-semibold whitespace-nowrap">W / S / Space</span>
-                <span className="text-slate-300">Sim Power &amp; Sprint</span>
-              </div>
-            </div>
-            <div className="space-y-2">
               <button
-                onClick={() => setPaused(false)}
-                className="w-full py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-bold"
+                onClick={onOpenTrainer}
+                className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200 hover:border-sky-400"
+                title="Trainer Settings"
               >
-                Resume Riding
+                <Sliders className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setPaused((p) => !p)}
+                className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200 hover:border-yellow-400"
+                title="Pause (P)"
+              >
+                {paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
               </button>
               <button
                 onClick={onExit}
-                className="w-full py-2.5 rounded-xl bg-slate-800 text-rose-300 font-semibold border border-slate-700"
+                className="p-2 rounded-lg bg-slate-950/80 border border-rose-500/40 text-rose-300 hover:bg-rose-500/20"
+                title="Exit Stage"
               >
-                Exit to Calendar
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
+
+            {mode === 'race' && (
+              <>
+                <div className="hidden sm:block w-72 rounded-xl bg-slate-950/92 border border-slate-800 p-2">
+                  <div className="h-4 mb-1 flex items-center justify-end">
+                    {hud.climbAheadPct !== null && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[11px] font-mono font-bold uppercase tracking-wide leading-none">
+                        CLIMB AHEAD +{hud.climbAheadPct.toFixed(1)}%
+                      </span>
+                    )}
+                  </div>
+                  <ElevationProfile
+                    stage={stage}
+                    scaleFactor={getDistanceScaleFactor(career.distanceScale)}
+                    height={62}
+                    compact
+                    playerDistM={hud.player.distanceM}
+                    markerDots={hud.markerDots}
+                  />
+                  <div className="flex justify-between items-center text-[12px] font-mono text-slate-400 px-1 mt-0.5">
+                    <span className="text-yellow-400 font-bold">{stage.biome.toUpperCase()}</span>
+                    <span className="flex items-center gap-1">
+                      <Wind className="w-3 h-3 text-sky-400" />
+                      <ArrowUp
+                        className="w-3 h-3 text-slate-200"
+                        style={{ transform: `rotate(${hud.windArrowDeg}deg)` }}
+                      />
+                      {stage.windSpeedMs.toFixed(1)} m/s
+                      <span className={hud.windRelLabel === 'HEAD' ? 'text-amber-300' : hud.windRelLabel === 'TAIL' ? 'text-emerald-300' : 'text-slate-300'}>
+                        {hud.windRelLabel}
+                      </span>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Zwift-Style Nearby Riders Mini-Leaderboard */}
+                {hud.nearbyRiders.length > 0 && !(hudLayout.narrow && hudLayout.short) && (
+                  <div className="hidden sm:block w-72 rounded-xl bg-slate-950/92 border border-slate-800 p-1.5 space-y-0.5 tabular-nums shadow-xl">
+                    <div className="flex justify-between px-1.5 pb-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      <span>Nearby Riders</span>
+                      <span>Gap · W/kg</span>
+                    </div>
+                    {hud.nearbyRiders.map((nr) => {
+                      const gapStr =
+                        Math.abs(Math.round(nr.relGapSec)) === 0
+                          ? 'S.T.'
+                          : formatClockGap(Math.abs(nr.relGapSec), nr.relGapSec < 0 ? '-' : '+');
+                      return (
+                        <div
+                          key={nr.id}
+                          className={`flex items-center justify-between gap-2 px-1.5 py-0.5 rounded-md text-[12px] font-mono ${
+                            nr.isPlayer
+                              ? 'bg-yellow-400/20 border border-yellow-400/50 text-yellow-200 font-bold'
+                              : nr.isTeammate
+                              ? 'bg-sky-500/12 text-sky-200'
+                              : 'text-slate-300'
+                          }`}
+                        >
+                          <span className="truncate min-w-0 flex items-center gap-1">
+                            <span className="text-[11px] opacity-70 w-6 shrink-0">P{nr.position}</span>
+                            <span className="text-[11px] font-bold opacity-85 shrink-0">{nr.teamCode}</span>
+                            <span className="truncate">{nr.isPlayer ? 'YOU' : nr.lastName}</span>
+                            {nr.isPulling && (
+                              <span className="shrink-0 px-1 rounded bg-emerald-400 text-slate-950 text-[10px] font-extrabold leading-tight">
+                                PULL
+                              </span>
+                            )}
+                          </span>
+                          <span className="flex items-center gap-2 shrink-0 whitespace-nowrap">
+                            <span className={nr.relGapSec < -0.5 ? 'text-sky-300' : nr.relGapSec > 0.5 ? 'text-slate-400' : 'text-yellow-300'}>
+                              {gapStr}
+                            </span>
+                            <span className="w-8 text-right">{nr.wkg.toFixed(1)}</span>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
           </div>
-        </div>
-      )}
+        )}
+
+        {/* Bottom Broadcast Telemetry Dock + Slim Single-Row Simulator Bar */}
+        {!loading && hud && (
+          <div
+            ref={(el) => {
+              hudPanelElsRef.current[3] = el;
+            }}
+            className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 w-[96%] max-w-5xl flex flex-col items-center gap-1.5 pointer-events-auto"
+          >
+            {centerInDock && centerColumn}
+            {/* Dynamic Draft / Aero Tuck / Surface Cue Pill */}
+            {mode === 'race' &&
+              (stage.format === 'road' ||
+                hud.player.effortState === 'tuck' ||
+                hud.player.surface === 'cobbles') && (
+              <div
+                className={`px-4 py-1 rounded-full border text-base font-mono font-extrabold tracking-wide shadow-md whitespace-nowrap tabular-nums ${
+                  hud.player.effortState === 'tuck'
+                    ? 'bg-indigo-500/92 border-indigo-200 text-white'
+                    : hud.player.draftFactor >= 0.25
+                    ? 'bg-sky-500/90 border-sky-200 text-slate-950'
+                    : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
+                    ? 'bg-amber-400/92 border-amber-200 text-slate-950'
+                    : 'bg-slate-950/88 border-slate-700/80 text-slate-300'
+                }`}
+              >
+                {hud.player.effortState === 'tuck'
+                  ? 'AERO TUCK · -22% DRAG'
+                  : hud.player.draftFactor >= 0.25
+                  ? `IN THE DRAFT · -${hud.player.draftWattsSaved} W (${Math.round(hud.player.draftFactor * 100)}% slip)`
+                  : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
+                  ? `CLOSE THE GAP · ${hud.nearestAheadM.toFixed(1)}m`
+                  : stage.format === 'tt'
+                  ? 'SOLO TT'
+                  : 'IN THE WIND · A/D steer'}
+                {hud.player.surface === 'cobbles' ? ' · COBBLES' : ''}
+              </div>
+            )}
+
+            {/* Slim Single-Row Virtual Trainer Simulator */}
+            {useVirtualTrainer && (
+              <div className="w-full rounded-xl bg-slate-950/92 border border-slate-800 px-2.5 py-1 flex items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-yellow-400 shrink-0 whitespace-nowrap">
+                  Sim {simWatts}W
+                </span>
+                {showSimBar ? (
+                  <>
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(1000, Math.round(career.calibration.power6s * 1.05))}
+                      value={simWatts}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setErgFollow(false);
+                        setSimWatts(val);
+                        virtualRef.current.setWatts(val);
+                      }}
+                      className="flex-1 min-w-[90px] accent-yellow-400 h-1.5"
+                    />
+                    <div className="flex items-center gap-1 shrink-0">
+                      {([
+                        ['Z2', 0.65],
+                        ['Z3', 0.85],
+                        ['FTP', 1.0],
+                        ['VO2', 1.18],
+                      ] as const).map(([lbl, pct]) => (
+                        <button
+                          key={lbl}
+                          onClick={() => setZoneWatts(pct)}
+                          className={`py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[12px] font-bold text-slate-200 border border-slate-700 ${
+                            lbl === 'VO2' ? 'px-2 font-sans tracking-wide' : 'px-1.5 font-mono'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                      <button
+                        onClick={() => {
+                          virtualRef.current.triggerSprint(6);
+                          setSimWatts(Math.round(career.calibration.power6s * 0.96));
+                        }}
+                        className="px-2 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[12px] font-extrabold flex items-center gap-0.5 whitespace-nowrap"
+                      >
+                        <Zap className="w-3 h-3" /> 6S SPRINT
+                      </button>
+                      {mode !== 'race' && (
+                        <button
+                          onClick={() => setErgFollow((f) => !f)}
+                          className={`px-1.5 py-0.5 rounded text-[12px] font-bold border ${
+                            ergFollow
+                              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                              : 'bg-slate-800 border-slate-700 text-slate-400'
+                          }`}
+                        >
+                          ERG
+                        </button>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex-1" />
+                )}
+                <button
+                  onClick={() => setShowSimBar((v) => !v)}
+                  className="text-slate-400 hover:text-white flex items-center gap-0.5 text-[12px] shrink-0 whitespace-nowrap"
+                >
+                  {showSimBar ? 'Hide' : 'Show'}
+                  {showSimBar ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+                </button>
+              </div>
+            )}
+
+            {/* Main Slim Telemetry Bar */}
+            <div className="w-full rounded-2xl bg-slate-950/92 border border-slate-700/80 px-4 py-2 shadow-2xl grid grid-cols-4 sm:grid-cols-[1.8fr_1fr_1.15fr_1.3fr_0.8fr_0.8fr_1.1fr] items-center gap-2.5 tabular-nums">
+              <div className="min-w-0 overflow-hidden">
+                <div className="flex items-center gap-1 text-[11px] uppercase text-slate-400 whitespace-nowrap">
+                  <span>3s Pwr</span>
+                  <span className={`px-1 rounded text-[11px] font-bold leading-tight ${pZone.badgeClass}`}>
+                    {pZone.zone}
+                  </span>
+                </div>
+                <div className={`font-mono text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-none ${pZone.colorClass}`}>
+                  {hud.power3sW}<span className="text-lg text-slate-400 ml-0.5">W</span>
+                </div>
+                <div className="text-[12px] font-mono text-slate-300 truncate">
+                  {(hud.power3sW / career.calibration.weightKg).toFixed(1)} W/kg
+                  {Math.abs(hud.player.powerW - hud.power3sW) >= 25 && (
+                    <span
+                      title="Live instant power"
+                      className={`ml-1 font-bold ${
+                        hud.player.powerW > hud.power3sW ? 'text-emerald-300' : 'text-sky-300'
+                      }`}
+                    >
+                      · {hud.player.powerW}W
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[11px] uppercase text-slate-400">Speed</div>
+                <div className="font-mono text-2xl font-bold text-white leading-none">
+                  {(hud.player.speedMs * 3.6).toFixed(1)}
+                </div>
+                <div className="text-[12px] text-slate-400">km/h</div>
+              </div>
+
+              <div>
+                <div className="text-[11px] uppercase text-slate-400">Grade</div>
+                <div
+                  className={`font-mono text-2xl font-bold leading-none ${
+                    hud.player.gradePct >= 6
+                      ? 'text-rose-400'
+                      : hud.player.gradePct >= 2
+                      ? 'text-amber-300'
+                      : hud.player.gradePct <= -2
+                      ? 'text-sky-400'
+                      : 'text-emerald-300'
+                  }`}
+                >
+                  {hud.player.gradePct >= 0 ? '+' : ''}
+                  {hud.player.gradePct.toFixed(1)}%
+                </div>
+                <div className="text-[12px] uppercase text-slate-400">{hud.player.surface}</div>
+              </div>
+
+              <div className="hidden sm:block">
+                <div className="text-[11px] uppercase text-slate-400">Draft Saved</div>
+                <div className="font-mono text-3xl font-extrabold text-sky-400 leading-none">
+                  {hud.player.draftWattsSaved > 0 ? '-' : ''}{hud.player.draftWattsSaved}<span className="text-xs ml-0.5">W</span>
+                </div>
+                <div className="text-[12px] text-slate-400">{Math.round(hud.player.draftFactor * 100)}% slip</div>
+              </div>
+
+              <div>
+                <div className="text-[11px] uppercase text-slate-400">Cadence</div>
+                <div className="font-mono text-xl font-bold text-white leading-none">{Math.round(hud.player.cadenceRpm)}</div>
+                <div className="text-[12px] text-slate-400">rpm</div>
+              </div>
+
+              <div className="hidden sm:block">
+                <div className="text-[11px] uppercase text-slate-400">Heart Rate</div>
+                <div className="font-mono text-xl font-bold text-rose-400 leading-none">{Math.round(hud.player.hrBpm)}</div>
+                <div className="text-[12px] text-slate-400">bpm</div>
+              </div>
+
+              {/* Bike-Computer Telemetry: AVG / WORK + Live State / Boost Badge */}
+              <div className="hidden sm:flex flex-col items-end justify-center gap-0.5 min-w-0 overflow-hidden">
+                <div className="text-[11px] uppercase text-slate-400 leading-none truncate max-w-full">Avg / Work</div>
+                <div className="font-mono text-sm font-bold text-white leading-tight whitespace-nowrap truncate max-w-full">
+                  AVG {hud.avgPowerW}<span className="text-emerald-400">W</span>
+                </div>
+                <div className="font-mono text-[12px] text-slate-300 leading-none whitespace-nowrap truncate max-w-full">
+                  {hud.workKj} kJ
+                </div>
+                <span
+                  className={`mt-0.5 px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase tracking-wide leading-none whitespace-nowrap truncate max-w-full ${rideBadge.cls}`}
+                >
+                  {rideBadge.label}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Pause Overlay */}
+        {paused && !loading && (
+          <div className="absolute inset-0 z-40 bg-black/70 pointer-events-auto flex items-center justify-center px-4">
+            <div className="rounded-2xl bg-[#0e1522] border border-slate-700 p-6 text-center space-y-4 w-80 shadow-2xl">
+              <Flag className="w-8 h-8 text-yellow-400 mx-auto" />
+              <h2 className="font-display text-3xl font-extrabold text-white">PAUSED</h2>
+              <div className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 text-left space-y-1.5">
+                <div className="text-[12px] font-bold uppercase tracking-wider text-slate-400 pb-0.5">
+                  Controls
+                </div>
+                <div className="flex items-center justify-between text-[13px] gap-2">
+                  <span className="font-mono text-yellow-300 font-semibold whitespace-nowrap">A / D · ◀ / ▶</span>
+                  <span className="text-slate-300">Steer</span>
+                </div>
+                <div className="flex items-center justify-between text-[13px] gap-2">
+                  <span className="font-mono text-sky-300 font-semibold whitespace-nowrap">1 / 2 / 3</span>
+                  <span className="text-slate-300">Team Radio</span>
+                </div>
+                <div className="flex items-center justify-between text-[13px] gap-2">
+                  <span className="font-mono text-slate-200 font-semibold whitespace-nowrap">C</span>
+                  <span className="text-slate-300">Camera</span>
+                </div>
+                <div className="flex items-center justify-between text-[13px] gap-2">
+                  <span className="font-mono text-slate-200 font-semibold whitespace-nowrap">P / Esc</span>
+                  <span className="text-slate-300">Pause</span>
+                </div>
+                <div className="flex items-center justify-between text-[13px] gap-2">
+                  <span className="font-mono text-emerald-300 font-semibold whitespace-nowrap">W / S / Space</span>
+                  <span className="text-slate-300">Sim Power &amp; Sprint</span>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <button
+                  onClick={() => setPaused(false)}
+                  className="w-full py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-bold"
+                >
+                  Resume Riding
+                </button>
+                <button
+                  onClick={onExit}
+                  className="w-full py-2.5 rounded-xl bg-slate-800 text-rose-300 font-semibold border border-slate-700"
+                >
+                  Exit to Calendar
+                </button>
+              </div>
+              <div ref={fpsElRef} className="text-[11px] font-mono text-slate-500 tabular-nums" />
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

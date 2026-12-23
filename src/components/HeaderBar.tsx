@@ -74,7 +74,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </button>
 
         {/* Center Navigation */}
-        <nav className="hidden md:flex items-center gap-1 bg-slate-900/70 p-1 rounded-xl border border-slate-800 shrink-0">
+        <nav className="hidden lg:flex items-center gap-1 bg-slate-900/70 p-1 rounded-xl border border-slate-800 shrink-0">
           {navItems.map((item) => {
             const active = activeView === item.id;
             return (
@@ -170,7 +170,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       </div>
 
       {/* Mobile Nav */}
-      <div className="flex md:hidden border-t border-slate-800/80 px-2 py-1.5 gap-1 overflow-x-auto">
+      <div className="flex lg:hidden border-t border-slate-800/80 px-2 py-1.5 gap-1 overflow-x-auto">
         {navItems.map((item) => {
           const active = activeView === item.id;
           return (

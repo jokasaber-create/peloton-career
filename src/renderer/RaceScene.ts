@@ -10,6 +10,7 @@ import { CyclistRig } from './CyclistRig';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { assetManager } from './AssetManager';
 import { formatSurname } from '../utils/format';
+import { isUnderHud } from '../utils/hudLayout';
 
 export const NAMEPLATE_POOL_SIZE = 6;
 
@@ -64,6 +65,9 @@ export class RaceSceneController {
   private prevModeLookOffset = new THREE.Vector3();
   private modeBlend = 1;
   private prevCameraMode: CameraMode = 'chase';
+  /** Screen boxes of the HUD panels (left, top, right, bottom each) that nameplates stay clear of. */
+  readonly hudPanels = new Float32Array(16);
+  hudScale = 1;
   private placedPlateX = new Float32Array(NAMEPLATE_POOL_SIZE);
   private placedPlateY = new Float32Array(NAMEPLATE_POOL_SIZE);
   private nameplateOrder = new Int16Array(64);
@@ -444,16 +448,14 @@ export class RaceSceneController {
             if (this.projScratch.z < 0 || this.projScratch.z > 1) continue;
             const sx = (this.projScratch.x * 0.5 + 0.5) * w;
             const sy = (-this.projScratch.y * 0.5 + 0.5) * h;
-            if (sx < 40 || sx > w - 40 || sy < 40 || sy > h - 165) continue;
-            if (sy < 140 && Math.abs(sx - w * 0.5) < 220) continue;
-            if (sy < 210 && sx < 300) continue;
-            if (sy < 335 && sx > w - 320) continue;
+            if (sx < 40 || sx > w - 40 || sy < 40 || sy > h) continue;
+            if (isUnderHud(sx, sy, this.hudScale, this.hudPanels)) continue;
 
             let overlaps = false;
             for (let p = 0; p < used; p++) {
               if (
-                Math.abs(sx - this.placedPlateX[p]) < 128 &&
-                Math.abs(sy - this.placedPlateY[p]) < 30
+                Math.abs(sx - this.placedPlateX[p]) < 132 * this.hudScale &&
+                Math.abs(sy - this.placedPlateY[p]) < 30 * this.hudScale
               ) {
                 overlaps = true;
                 break;
