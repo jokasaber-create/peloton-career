@@ -1,0 +1,130 @@
+import { CareerState } from '../types/game';
+import { createInitialCareer } from '../engine/career';
+
+const STORAGE_KEY = 'peloton-career-save-v1';
+const DB_NAME = 'peloton_career_idb';
+const STORE_NAME = 'saves';
+const SAVE_RECORD_KEY = 'active_career';
+
+export interface CareerStorageAdapter {
+  load(): Promise<CareerState>;
+  save(state: CareerState): Promise<void>;
+  reset(): Promise<CareerState>;
+  exportJson(state: CareerState): string;
+  importJson(jsonText: string): CareerState;
+}
+
+function openDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
+  const base = createInitialCareer(partial.riderName, partial.nationality);
+  return {
+    ...base,
+    ...partial,
+    calibration: { ...base.calibration, ...(partial.calibration ?? {}) },
+    abilities: { ...base.abilities, ...(partial.abilities ?? {}) },
+    skillXp: { ...base.skillXp, ...(partial.skillXp ?? {}) },
+    equipped: { ...base.equipped, ...(partial.equipped ?? {}) },
+    aeroPreset: { ...base.aeroPreset, ...(partial.aeroPreset ?? {}) },
+    climbingPreset: { ...base.climbingPreset, ...(partial.climbingPreset ?? {}) },
+    ownedEquipment: Array.isArray(partial.ownedEquipment) ? partial.ownedEquipment : base.ownedEquipment,
+    history: Array.isArray(partial.history) ? partial.history : [],
+    workoutLogs: Array.isArray(partial.workoutLogs) ? partial.workoutLogs : [],
+  };
+}
+
+class LocalCareerStorage implements CareerStorageAdapter {
+  async load(): Promise<CareerState> {
+    const db = await openDb();
+    if (db) {
+      const fromIdb = await new Promise<CareerState | null>((resolve) => {
+        try {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const req = tx.objectStore(STORE_NAME).get(SAVE_RECORD_KEY);
+          req.onsuccess = () => resolve((req.result as CareerState) ?? null);
+          req.onerror = () => resolve(null);
+        } catch {
+          resolve(null);
+        }
+      });
+      if (fromIdb) return mergeWithDefaults(fromIdb);
+    }
+
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        return mergeWithDefaults(JSON.parse(raw) as Partial<CareerState>);
+      }
+    } catch {
+      // ignore storage corruption
+    }
+    return createInitialCareer();
+  }
+
+  async save(state: CareerState): Promise<void> {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore quota error
+    }
+    const db = await openDb();
+    if (db) {
+      await new Promise<void>((resolve) => {
+        try {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          tx.objectStore(STORE_NAME).put(state, SAVE_RECORD_KEY);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch {
+          resolve();
+        }
+      });
+    }
+  }
+
+  async reset(): Promise<CareerState> {
+    const fresh = createInitialCareer();
+    await this.save(fresh);
+    return fresh;
+  }
+
+  exportJson(state: CareerState): string {
+    return JSON.stringify(
+      {
+        app: 'peloton-career',
+        exportedAt: new Date().toISOString(),
+        career: state,
+      },
+      null,
+      2
+    );
+  }
+
+  importJson(jsonText: string): CareerState {
+    const parsed = JSON.parse(jsonText);
+    const data = parsed?.career ?? parsed;
+    if (!data || typeof data !== 'object' || !data.calibration) {
+      throw new Error('Invalid Peloton Career save file.');
+    }
+    return mergeWithDefaults(data as Partial<CareerState>);
+  }
+}
+
+export const careerStorage: CareerStorageAdapter = new LocalCareerStorage();

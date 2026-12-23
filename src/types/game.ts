@@ -1,0 +1,413 @@
+export type TeamTier = 'continental' | 'proteam' | 'worldtour';
+
+export type RiderRole = 'leader' | 'domestique' | 'sprinter' | 'climber' | 'puncheur' | 'tt_specialist' | 'free_role';
+
+export type SurfaceType = 'asphalt' | 'cobbles';
+
+export type StageBiome = 'coastal' | 'hills' | 'boulevard' | 'alpine';
+
+export type DistanceScale = 'standard' | 'extended' | 'quick';
+
+export type CameraMode = 'chase' | 'peloton' | 'heli' | 'moto' | 'fpv';
+
+export type ScreenView =
+  | 'hub'
+  | 'calibration'
+  | 'contracts'
+  | 'briefing'
+  | 'race'
+  | 'postrace'
+  | 'garage';
+
+export interface RiderCalibration {
+  power20m: number; // W
+  power6s: number;  // W
+  weightKg: number; // kg
+  ftp: number;      // Math.round(power20m * 0.95)
+  wPrimeMax: number; // J
+  maxHr: number;    // bpm
+  calibratedAt: string;
+}
+
+export type AbilityKey =
+  | 'sprintExplosiveness'
+  | 'enduranceTank'
+  | 'climbingEfficiency'
+  | 'pelotonDrafting'
+  | 'aeroDescending';
+
+export type RiderAbilities = Record<AbilityKey, number>; // 1..5
+
+export type EquipmentSlot = 'frame' | 'wheels' | 'helmet' | 'drivetrain';
+
+export interface EquipmentItem {
+  id: string;
+  slot: EquipmentSlot;
+  name: string;
+  brand: string;
+  tier: 1 | 2 | 3 | 4;
+  price: number;
+  weightKg: number;
+  cdaDelta: number; // negative = faster (more aero)
+  crr: number;      // only relevant for wheels/drivetrain; otherwise 0
+  rimDepthMm?: number; // visual 3D wheels
+  colorHex?: string;   // visual 3D frame/helmet finish
+  style?: 'allround' | 'aero' | 'climbing' | 'tt';
+  description: string;
+}
+
+export interface EquippedLoadout {
+  frame: string;
+  wheels: string;
+  helmet: string;
+  drivetrain: string;
+}
+
+export interface TeamKit {
+  primary: string;
+  secondary: string;
+  accent: string;
+  shorts: string;
+  helmet: string;
+  bike: string;
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  shortName: string;
+  code: string;
+  country: string;
+  tier: TeamTier;
+  bikeBrand: string;
+  kit: TeamKit;
+  minReputation: number;
+  baseSalary: number;
+  prestige: number; // 1..100
+}
+
+export interface RiderRatings {
+  flat: number;     // 50..85
+  mountain: number; // 50..85
+  hills: number;    // 50..85
+  sprint: number;   // 50..85
+  accel: number;    // 50..85
+  tt: number;       // 50..85
+  cobbles: number;  // 50..85
+  stamina: number;  // 50..85
+  recovery: number; // 50..85
+}
+
+export interface ProRider {
+  id: string;
+  name: string;
+  teamId: string;
+  nationality: string;
+  age: number;
+  weightKg: number;
+  role: RiderRole;
+  ratings: RiderRatings;
+  isStar?: boolean;
+}
+
+export interface CourseWaypoint {
+  distKm: number;
+  x: number;
+  y: number; // elevation in meters
+  z: number;
+  surface: SurfaceType;
+  landmark?: string;
+}
+
+export interface SprintOrKomLine {
+  id: string;
+  type: 'sprint' | 'kom' | 'split' | 'flamme';
+  label: string;
+  distKm: number;
+  points: number[];
+}
+
+export interface StageDefinition {
+  id: string;
+  name: string;
+  subtitle: string;
+  region: string;
+  biome: StageBiome;
+  hdri: string;
+  tier: TeamTier;
+  format: 'road' | 'tt';
+  baseDistanceKm: number;
+  elevationGainM: number;
+  estMinutesStandard: string;
+  estMinutesExtended: string;
+  windSpeedMs: number;
+  windDirectionDeg: number; // relative to start heading
+  waypoints: CourseWaypoint[];
+  lines: SprintOrKomLine[];
+  description: string;
+  isTourStage?: boolean;
+  tourStageNumber?: number;
+  featuredRivals: string[]; // rider IDs
+}
+
+export interface CoachObjective {
+  id: string;
+  kind: 'primary' | 'bonus';
+  type: 'finish_top' | 'beat_rival' | 'kom_top' | 'sprint_top' | 'breakaway_time' | 'protect_captain' | 'avg_watt_ratio' | 'tt_target';
+  title: string;
+  description: string;
+  targetValue: number;
+  rivalId?: string;
+  rivalName?: string;
+  rewardSp: number;
+  rewardCash: number;
+  rewardRep: number;
+  progress: number; // 0..1
+  completed: boolean;
+  currentDisplay?: string;
+}
+
+export interface ContractOffer {
+  id: string;
+  teamId: string;
+  role: RiderRole;
+  winBonusPct: number;
+  salaryPerRace: number;
+  racesPerSeason: number;
+  minReputation: number;
+  summary: string;
+  negotiated: boolean;
+  acceptedCounter?: boolean;
+}
+
+export interface WorkoutInterval {
+  id: string;
+  label: string;
+  durationSec: number;
+  targetFtpPct: number; // e.g., 0.55..1.65
+  targetCadence: number;
+  cue: string;
+}
+
+export interface WorkoutDefinition {
+  id: string;
+  name: string;
+  subtitle: string;
+  category: 'sprint' | 'vo2' | 'threshold' | 'tt' | 'recovery';
+  targetSkill: AbilityKey;
+  skillXp: number;
+  freshnessDelta: number; // negative = fatigue, positive = recovery
+  estMinutes: number;
+  description: string;
+  intervals: WorkoutInterval[];
+}
+
+export interface RaceResultEntry {
+  riderId: string;
+  name: string;
+  teamId: string;
+  teamCode: string;
+  nationality: string;
+  position: number;
+  timeSec: number;
+  gapSec: number;
+  avgWatts: number;
+  sprintPoints: number;
+  komPoints: number;
+  isPlayer: boolean;
+  isTeammate: boolean;
+}
+
+export interface TourStandingEntry {
+  riderId: string;
+  name: string;
+  teamId: string;
+  teamCode: string;
+  isPlayer: boolean;
+  gcTimeSec: number;
+  sprintPoints: number;
+  komPoints: number;
+  stagesDone: number;
+}
+
+export interface MiniTourState {
+  active: boolean;
+  name: string;
+  stageIds: string[];
+  currentStageIdx: number;
+  standings: Record<string, TourStandingEntry>;
+}
+
+export interface RaceResultRecord {
+  id: string;
+  date: string;
+  stageId: string;
+  stageName: string;
+  tier: TeamTier;
+  distanceScale: DistanceScale;
+  position: number;
+  totalRiders: number;
+  timeSec: number;
+  gapSec: number;
+  avgWatts: number;
+  maxWatts: number;
+  earnedSp: number;
+  earnedCash: number;
+  earnedRep: number;
+  objectivesCompleted: string[];
+  jerseyEarned?: 'yellow' | 'green' | 'polka';
+}
+
+export interface WorkoutLogRecord {
+  id: string;
+  date: string;
+  workoutId: string;
+  workoutName: string;
+  targetSkill: AbilityKey;
+  avgWatts: number;
+  compliancePct: number;
+  skillXpGained: number;
+  freshnessDelta: number;
+  durationSec: number;
+}
+
+export interface CareerState {
+  version: number;
+  riderName: string;
+  nationality: string;
+  age: number;
+  seasonDay: number;
+  seasonNumber: number;
+  calibrated: boolean;
+  calibration: RiderCalibration;
+  teamId: string | null;
+  contract: ContractOffer | null;
+  role: RiderRole;
+  reputation: number;     // 0..1000+
+  skillPoints: number;    // SP currency
+  cash: number;           // €
+  freshness: number;      // 0..100
+  abilities: RiderAbilities;
+  skillXp: Record<AbilityKey, number>; // 0..100 bonus XP towards free level or SP bonus
+  ownedEquipment: string[];
+  equipped: EquippedLoadout;
+  climbingPreset: EquippedLoadout;
+  aeroPreset: EquippedLoadout;
+  activePreset: 'aero' | 'climbing';
+  trainerDifficulty: number; // 0..100%
+  distanceScale: DistanceScale;
+  miniTour: MiniTourState | null;
+  history: RaceResultRecord[];
+  workoutLogs: WorkoutLogRecord[];
+  wins: number;
+  podiums: number;
+  top10s: number;
+}
+
+export interface LiveRiderSimState {
+  id: string;
+  name: string;
+  teamId: string;
+  teamCode: string;
+  isPlayer: boolean;
+  isTeammate: boolean;
+  isStar: boolean;
+  bibNumber: number;
+  jerseyOverride: 'none' | 'yellow' | 'green' | 'polka';
+  role: RiderRole;
+  ratings: RiderRatings;
+  weightKg: number;
+  distanceM: number;
+  lateralOffsetM: number; // -3.6..+3.6
+  targetLateralM: number;
+  speedMs: number;
+  powerW: number;
+  cadenceRpm: number;
+  hrBpm: number;
+  wPrimeJ: number;
+  wPrimeMaxJ: number;
+  draftFactor: number; // 0..0.38
+  draftWattsSaved: number;
+  gradePct: number;
+  surface: SurfaceType;
+  effortState: 'seated' | 'standing' | 'sprint' | 'tuck';
+  groupLabel: 'Breakaway' | 'Chase' | 'Peloton' | 'Dropped' | 'Solo';
+  finished: boolean;
+  finishTimeSec: number;
+  sprintPoints: number;
+  komPoints: number;
+  crankAngleRad: number;
+  position: number;
+  gapToLeaderSec: number;
+  bikeColor: string;
+  rimDepthMm: number;
+  helmetColor: string;
+  aiIntent?: 'cruise' | 'break' | 'chase' | 'leadout' | 'sprint' | 'attack' | 'protect' | 'recover';
+  aiScale?: number;
+  aiFatigue?: number;
+  breakawayTimeSec?: number;
+  splitsSec?: Record<string, number>;
+}
+
+export interface RaceSnapshot {
+  mode: 'race' | 'workout' | 'calibration';
+  stageId: string;
+  elapsedSec: number;
+  distanceTotalM: number;
+  paused: boolean;
+  finished: boolean;
+  player: LiveRiderSimState;
+  riders: LiveRiderSimState[];
+  objectives: CoachObjective[];
+  gapToBreakSec: number;
+  gapToPelotonSec: number;
+  activeGroupCount: number;
+  breakawayCount: number;
+  windSpeedMs: number;
+  windHeadwindMs: number;
+  nextLine: { label: string; type: string; distRemainingM: number } | null;
+  bannerMessage: string | null;
+  workoutProgress?: {
+    workoutName: string;
+    intervalIndex: number;
+    intervalCount: number;
+    intervalLabel: string;
+    intervalCue: string;
+    intervalTimeLeftSec: number;
+    targetWatts: number;
+    targetCadence: number;
+    totalElapsedSec: number;
+    totalDurationSec: number;
+    compliancePct: number;
+    inTargetZone: boolean;
+  };
+  calibrationProgress?: {
+    phaseIndex: number;
+    phaseCount: number;
+    phaseLabel: string;
+    phaseCue: string;
+    phaseTimeLeftSec: number;
+    recordedPeak6s: number;
+    recorded20mAvg: number;
+    targetWatts: number;
+    canFinishEarly: boolean;
+  };
+  splits?: { label: string; playerSec: number; bestAiSec: number; deltaSec: number }[];
+}
+
+export interface BleFrameLog {
+  timestamp: string;
+  dir: 'RX' | 'TX' | 'SYS';
+  service: string;
+  hex: string;
+  summary: string;
+}
+
+export interface TrainerTelemetryInput {
+  powerW: number;
+  cadenceRpm: number;
+  hrBpm: number;
+  lateralSteer: number; // -1..1
+  source: 'ble' | 'virtual';
+  connectedName?: string;
+}

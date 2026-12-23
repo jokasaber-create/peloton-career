@@ -1,0 +1,178 @@
+import { EquippedLoadout, RiderAbilities, RiderCalibration } from '../types/game';
+import { getEquipmentById } from '../data/equipmentAndSkills';
+
+export interface DerivedEquipmentStats {
+  bikeWeightKg: number;
+  totalCdaDelta: number;
+  crr: number;
+  rimDepthMm: number;
+  frameColorHex: string;
+  helmetColorHex: string;
+}
+
+/** Computes RiderCalibration strictly from 20-min power, max 6-sec power, and weight (kg). */
+export function buildCalibration(power20m: number, power6s: number, weightKg: number): RiderCalibration {
+  const safe20m = Math.max(80, Math.min(600, Math.round(power20m)));
+  const safe6s = Math.max(Math.round(safe20m * 1.4), Math.min(2200, Math.round(power6s)));
+  const safeWeight = Math.max(42, Math.min(130, Number(weightKg.toFixed(1))));
+  const ftp = Math.round(safe20m * 0.95);
+
+  // Derive W' from anaerobic sprint ratio (6s/20m) scaled to body mass
+  const sprintRatio = safe6s / Math.max(1, safe20m);
+  const wPrimePerKg = Math.max(180, Math.min(390, 155 + (sprintRatio - 2.2) * 85));
+  const wPrimeMax = Math.round(Math.max(13000, Math.min(30000, wPrimePerKg * safeWeight)));
+
+  return {
+    power20m: safe20m,
+    power6s: safe6s,
+    weightKg: safeWeight,
+    ftp,
+    wPrimeMax,
+    maxHr: 192,
+    calibratedAt: new Date().toISOString(),
+  };
+}
+
+export function classifyRiderArchetype(cal: RiderCalibration): {
+  label: string;
+  description: string;
+  color: string;
+} {
+  const wkg = cal.ftp / cal.weightKg;
+  const ratio = cal.power6s / Math.max(1, cal.power20m);
+  if (ratio >= 4.2) {
+    return {
+      label: 'Pure Sprinter',
+      description: 'Explosive 6-second kick built for boulevard leadouts and bunch finishes.',
+      color: '#10b981',
+    };
+  }
+  if (wkg >= 4.1 && ratio < 3.4) {
+    return {
+      label: 'Grand Tour Climber',
+      description: 'High W/kg engine made to dance up Alpe d’Huez and fight for the yellow jersey.',
+      color: '#ef4444',
+    };
+  }
+  if (ratio >= 3.55) {
+    return {
+      label: 'Puncheur / Classics',
+      description: 'Punchy acceleration over short steep walls and cobbled sectors.',
+      color: '#facc15',
+    };
+  }
+  return {
+    label: 'All-Rounder / Rouleur',
+    description: 'Balanced threshold power and durability across flats, TTs, and hills.',
+    color: '#38bdf8',
+  };
+}
+
+export function computeEquipmentStats(equipped: EquippedLoadout): DerivedEquipmentStats {
+  const frame = getEquipmentById(equipped.frame);
+  const wheels = getEquipmentById(equipped.wheels);
+  const helmet = getEquipmentById(equipped.helmet);
+  const drive = getEquipmentById(equipped.drivetrain);
+
+  const bikeWeightKg = Math.max(6.4, frame.weightKg + wheels.weightKg + helmet.weightKg + drive.weightKg);
+  const totalCdaDelta = frame.cdaDelta + wheels.cdaDelta + helmet.cdaDelta + drive.cdaDelta;
+  const crr = Math.max(0.0022, wheels.crr + drive.crr);
+
+  return {
+    bikeWeightKg: Number(bikeWeightKg.toFixed(2)),
+    totalCdaDelta: Number(totalCdaDelta.toFixed(4)),
+    crr: Number(crr.toFixed(5)),
+    rimDepthMm: wheels.rimDepthMm ?? 24,
+    frameColorHex: frame.colorHex ?? '#64748b',
+    helmetColorHex: helmet.colorHex ?? '#94a3b8',
+  };
+}
+
+export interface AbilityMultipliers {
+  sprintPowerMult: number;    // active when > 135% FTP
+  wPrimeMaxMult: number;
+  wPrimeRecoveryMult: number;
+  climbPowerMult: number;     // active when grade >= 4%
+  draftBonusAdd: number;      // added draft savings
+  cdaMult: number;            // aero multiplier (< 1 is faster)
+}
+
+export function computeAbilityMultipliers(abilities: RiderAbilities): AbilityMultipliers {
+  const sLvl = Math.max(0, (abilities.sprintExplosiveness ?? 1) - 1);
+  const eLvl = Math.max(0, (abilities.enduranceTank ?? 1) - 1);
+  const cLvl = Math.max(0, (abilities.climbingEfficiency ?? 1) - 1);
+  const dLvl = Math.max(0, (abilities.pelotonDrafting ?? 1) - 1);
+  const aLvl = Math.max(0, (abilities.aeroDescending ?? 1) - 1);
+
+  return {
+    sprintPowerMult: 1 + sLvl * 0.035,
+    wPrimeMaxMult: 1 + eLvl * 0.08,
+    wPrimeRecoveryMult: 1 + eLvl * 0.1,
+    climbPowerMult: 1 + cLvl * 0.025,
+    draftBonusAdd: dLvl * 0.035,
+    cdaMult: 1 - aLvl * 0.022,
+  };
+}
+
+/**
+ * Applies Rider Ability upgrades onto real hometrainer watts without mutating telemetry display.
+ */
+export function applyEffectivePower(
+  rawWatts: number,
+  ftp: number,
+  gradePct: number,
+  mults: AbilityMultipliers,
+  freshness: number
+): number {
+  let effective = rawWatts;
+  // Freshness factor: 90-100 = 1.0, down to 0.94 at severe fatigue
+  const freshnessMult = 0.94 + Math.max(0, Math.min(100, freshness)) * 0.0006;
+  effective *= freshnessMult;
+
+  if (rawWatts > ftp * 1.35) {
+    effective *= mults.sprintPowerMult;
+  }
+  if (gradePct >= 4.0) {
+    effective *= mults.climbPowerMult;
+  }
+  return effective;
+}
+
+/**
+ * Skiba W'bal depletion and exponential recovery.
+ */
+export function stepWPrime(
+  wPrimeJ: number,
+  wPrimeMaxJ: number,
+  powerW: number,
+  cpW: number,
+  dtSec: number,
+  recoveryMult = 1.0
+): number {
+  if (powerW > cpW) {
+    const drained = (powerW - cpW) * dtSec;
+    return Math.max(0, wPrimeJ - drained);
+  }
+  const dcp = cpW - powerW;
+  // Skiba tau approximation
+  const tauSec = (546 * Math.exp(-0.01 * dcp) + 316) / Math.max(0.8, recoveryMult);
+  const next = wPrimeMaxJ - (wPrimeMaxJ - wPrimeJ) * Math.exp(-dtSec / tauSec);
+  return Math.min(wPrimeMaxJ, Math.max(0, next));
+}
+
+export function estimateHeartRate(
+  currentHr: number,
+  powerW: number,
+  ftp: number,
+  maxHr: number,
+  dtSec: number
+): number {
+  const restHr = 54;
+  const pct = Math.max(0, Math.min(1.55, powerW / Math.max(1, ftp)));
+  const target =
+    pct <= 1.0
+      ? restHr + (maxHr - restHr) * (0.28 + 0.62 * Math.pow(pct, 0.92))
+      : maxHr * Math.min(1.0, 0.9 + (pct - 1.0) * 0.2);
+  const tau = target > currentHr ? 14 : 26;
+  return currentHr + (target - currentHr) * (1 - Math.exp(-dtSec / tau));
+}
