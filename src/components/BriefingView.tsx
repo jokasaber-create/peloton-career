@@ -19,6 +19,7 @@ import { getRiderById, getTeamById } from '../data/teamsAndRiders';
 import { buildStartList } from '../engine/pelotonAI';
 import { CourseSpline } from '../engine/CourseSpline';
 import { planStageObjectives } from '../engine/objectives';
+import { isBunchSprintStage, sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
 import { computeEquipmentStats } from '../engine/physiology';
 import { ElevationProfile } from './ElevationProfile';
 import { formatRole, formatTierLabel } from '../utils/format';
@@ -46,7 +47,15 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     const spline = new CourseSpline(stage, scaleFactor);
     const list = buildStartList({ stage, career, spline });
     const objs = planStageObjectives(stage, career);
-    return { list, objs };
+    const endM = spline.totalLengthM;
+    const runInM = Math.min(1000, endM);
+    const rise = spline.sampleAtDistance(endM).position.y - spline.sampleAtDistance(endM - runInM).position.y;
+    const gradePct = (rise / runInM) * 100;
+    // Rounded to what a rider can judge on the road
+    const sprintGoM = isBunchSprintStage(stage, gradePct)
+      ? Math.round(sprintGoDistanceM(TYPICAL_RUN_IN_MS, gradePct) / 10) * 10
+      : null;
+    return { list, objs, sprintGoM };
   }, [stage, career.teamId, career.role, career.calibration.ftp, scaleFactor]);
 
   const eq = computeEquipmentStats(career.equipped);
@@ -176,6 +185,29 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
               </div>
             ))}
           </div>
+
+          {preview.sprintGoM !== null && (
+            <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Sprint plan · Bunch finish likely
+              </div>
+              <ol className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-400">
+                {([
+                  ['1.5 km to go', 'Move up into the top 8. Call 3 Leadout for a fast wheel.'],
+                  ['Final kilometre', 'Hold the wheel and save your legs.'],
+                  [`About ${preview.sprintGoM} m`, 'GO! All out, and keep pushing to the line.'],
+                ] as const).map(([when, what], i) => (
+                  <li key={when} className="flex gap-2">
+                    <span className="font-display text-2xl leading-none font-extrabold text-yellow-400">{i + 1}</span>
+                    <span>
+                      <span className="block font-bold text-white">{when}</span>
+                      {what}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
 
           {/* Race Length & Equipment Preset */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-800">

@@ -402,6 +402,7 @@ export interface LiveRiderSimState {
   aiFatigue?: number;
   isBreakawayRider?: boolean;
   sprintLaunchSec?: number; // race time when the current sprint was opened
+  leadoutPeelSide?: -1 | 1; // set once a lead-out man has done his pull: the road edge he drifts to
   isChasePulling?: boolean; // currently one of the 2 teammates on the front in "2 Chase"
   breakawayTimeSec?: number;
   splitsSec?: Record<string, number>;

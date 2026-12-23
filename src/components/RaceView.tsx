@@ -36,6 +36,14 @@ import { GapTrend } from '../engine/gapTrend';
 import { evaluateObjectives, planStageObjectives } from '../engine/objectives';
 import { buildRaceResults } from '../engine/raceResults';
 import {
+  COACH_COMPANY_M,
+  createSprintCoach,
+  SPRINT_CUE_TEXT,
+  SprintCoachInput,
+  SprintCue,
+  updateSprintCoach,
+} from '../engine/sprintCoach';
+import {
   buildCalibration,
   computeAbilityMultipliers,
   computeEquipmentStats,
@@ -155,6 +163,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     nextLineType: 'sprint' | 'kom' | 'split' | 'flamme' | null;
     nextLineDistM: number;
     climbAheadPct: number | null;
+    sprintCue: SprintCue | null;
     woInfo?: {
       label: string;
       cue: string;
@@ -272,6 +281,20 @@ export const RaceView: React.FC<RaceViewProps> = ({
       playerToBreakSec: null,
     };
     const gapTrend = new GapTrend();
+    const sprintCoach = createSprintCoach();
+    const coachInput: SprintCoachInput = {
+      elapsedSec: 0,
+      finishM: Infinity,
+      intermediateM: Infinity,
+      speedMs: 0,
+      gradePct: 0,
+      powerW: 0,
+      ftp: career.calibration.ftp,
+      companyCount: 0,
+      groupPlace: 1,
+      hasWheelAhead: false,
+    };
+    let announcedLeadoutGo = false;
     let wasBridging = false;
 
     const getBreakawayContext = () => {
@@ -787,6 +810,47 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
           }
 
+          let sprintCue: SprintCue | null = null;
+          if (mode === 'race' && stage.format === 'road') {
+            let company = 0;
+            let ahead = 0;
+            let isServed = false;
+            for (let i = 0; i < activeRiders.length; i++) {
+              const o = activeRiders[i];
+              const dx = o.distanceM - player.distanceM;
+              if (o.isPlayer || Math.abs(dx) > COACH_COMPANY_M) continue;
+              company++;
+              if (dx > 0) ahead++;
+              if (o.leadoutPeelSide !== undefined) isServed = true;
+            }
+            const prevCue = sprintCoach.cue;
+            coachInput.elapsedSec = elapsedSec;
+            coachInput.finishM = spline.totalLengthM - player.distanceM;
+            coachInput.intermediateM =
+              nextLineObj?.type === 'sprint'
+                ? nextLineObj.distKm * 1000 * spline.scaleFactor - player.distanceM
+                : Infinity;
+            coachInput.speedMs = player.speedMs;
+            coachInput.gradePct = player.gradePct;
+            coachInput.powerW = player.powerW;
+            coachInput.companyCount = company;
+            coachInput.groupPlace = ahead + 1;
+            coachInput.hasWheelAhead = nearestAheadM !== null;
+            sprintCue = updateSprintCoach(sprintCoach, coachInput);
+            if (sprintCue === 'go' && prevCue !== 'go') {
+              audio.playBeep(980, 0.3, 0.24);
+              if (
+                !announcedLeadoutGo &&
+                isServed &&
+                sprintCoach.target === 'finish' &&
+                teamOrderRef.current === 'leadout'
+              ) {
+                announcedLeadoutGo = true;
+                showToast('RADIO: Your turn, GO!');
+              }
+            }
+          }
+
           // Wind relative angle arrow & label + zero-GC climb lookahead ([120, 240, 350] m ahead)
           spline.sampleAtDistanceInto(player.distanceM, playerSampleOut);
           let maxAheadGradePct = -999;
@@ -953,6 +1017,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             nextLineType: nextLineObj?.type ?? null,
             nextLineDistM: nextLineObj ? nextLineObj.distKm * 1000 * spline.scaleFactor - player.distanceM : 0,
             climbAheadPct,
+            sprintCue,
             woInfo,
             calInfo,
           });
@@ -1098,6 +1163,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
           className={`px-4 py-1 rounded-full border shadow-xl text-base font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap ${countdownPill.cls}`}
         >
           {countdownPill.text}
+        </div>
+      )}
+      {hud?.sprintCue && (
+        <div
+          className={`px-6 py-1.5 rounded-2xl border-2 shadow-2xl font-display font-extrabold tracking-wide leading-none whitespace-nowrap ${
+            hud.sprintCue === 'go'
+              ? 'bg-emerald-400 border-white text-slate-950 text-7xl'
+              : hud.sprintCue === 'keep_pushing' || hud.sprintCue === 'to_the_line'
+              ? 'bg-emerald-400 border-emerald-200 text-slate-950 text-5xl'
+              : hud.sprintCue === 'move_up'
+              ? 'bg-orange-500 border-orange-200 text-slate-950 text-5xl'
+              : 'bg-slate-950/92 border-slate-500 text-white text-5xl'
+          }`}
+        >
+          {SPRINT_CUE_TEXT[hud.sprintCue]}
         </div>
       )}
       {mode === 'race' && stage.format === 'road' && hud && hud.breakawayCount > 0 && (
@@ -1588,8 +1668,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                       ))}
                       <button
                         onClick={() => {
-                          virtualRef.current.triggerSprint(6);
-                          setSimWatts(Math.round(career.calibration.power6s * 0.96));
+                          virtualRef.current.triggerSprint();
                         }}
                         className="px-2 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[12px] font-extrabold flex items-center gap-0.5 whitespace-nowrap"
                       >

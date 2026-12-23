@@ -100,8 +100,13 @@ describe('bunch sprint', () => {
     expect(weak.topSpeedKmh).toBeGreaterThan(55);
     expect(weak.topSpeedKmh).toBeLessThan(66);
 
-    const places = [180, 220, 260].map((m) => finish({ watts: allOut, jumpAtM: m, order: 'leadout' }).place);
-    expect(Math.min(...places)).toBeLessThanOrEqual(3);
+    const finishes = [180, 220, 260].map((m) => finish({ watts: allOut, jumpAtM: m, order: 'leadout' }));
+    expect(Math.min(...finishes.map((f) => f.place))).toBeLessThanOrEqual(3);
+
+    // The lead-out men swing off after their pull instead of taking the places
+    const train = finishes[1].riders.filter((r) => r.isTeammate && !r.isStar);
+    expect(train.filter((r) => r.leadoutPeelSide !== undefined).length).toBeGreaterThan(1);
+    expect(train.filter((r) => r.position <= 6).length).toBeLessThanOrEqual(1);
   }, 30_000);
 
   it('rewards 3 Leadout for the same effort', () => {

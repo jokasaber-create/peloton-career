@@ -24,6 +24,7 @@ import {
   stepStamina,
   stepWPrime,
 } from './physiology';
+import { sprintGoDistanceM } from './sprintCoach';
 
 export interface RaceFieldConfig {
   stage: StageDefinition;
@@ -401,6 +402,14 @@ const SPRINT_PEAK_SEC = 5;
 const LEADOUT_RUN_IN_M = 1800;
 const LEADOUT_LAUNCH_SEC = 17;
 const LEADOUT_TRAIN_REACH_M = 14;
+/** The last man swings off this far before the player's jump, each man ahead of him this much sooner. */
+const LEADOUT_PEEL_LEAD_M = 10;
+const LEADOUT_PEEL_STEP_M = 35;
+/** Teammates only sacrifice their own finish for a player who is this close. */
+const LEADOUT_SERVE_REACH_M = 60;
+const LEADOUT_SIT_UP_PCT = 0.3;
+/** The train stops accelerating this far ahead of the bunch's midpoint: it leads the sprint, it does not attack. */
+const LEADOUT_CLEAR_M = 15;
 const SPRINT_FADE_TAU_SEC = 12;
 /** Riders do not empty the tank for an intermediate sprint. */
 const INTERMEDIATE_EFFORT = 0.85;
@@ -952,7 +961,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const slotDist = playerRef.distanceM + 2.4 + slotIdx * 2.3;
             const leadDelta = slotDist - r.distanceM;
             // Fight for position on the run-in, so the train keeps up when the player moves up the bunch
-            const runInBoost = myDistToFinish < LEADOUT_RUN_IN_M ? 0.25 : 0;
+            const runInBoost =
+              myDistToFinish < LEADOUT_RUN_IN_M && r.distanceM < pelotonDist + LEADOUT_CLEAR_M ? 0.25 : 0;
             const leadPct =
               leadDelta > 3.0
                 ? 1.14 + runInBoost
@@ -960,7 +970,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
                 ? 1.07 + runInBoost
                 : leadDelta > -3.0
                 ? 1.0 + runInBoost * 0.5
-                : 0.86;
+                : Math.max(0.6, 0.86 + Math.min(0, leadDelta + 8) * 0.03); // too far up the road: wait for the player
             if (leadDelta <= -3.0 && intent !== 'sprint' && intent !== 'attack') {
               targetPct = leadPct;
             } else {
@@ -974,8 +984,20 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
         if (r.isTeammate && teamOrder === 'leadout' && !r.isStar && playerRef && sprintLineM === myDistToFinish) {
           trainDeltaM = playerRef.distanceM + 2.4 + _leadoutSlots[i] * 2.3 - r.distanceM;
-          if (Math.abs(trainDeltaM) > LEADOUT_TRAIN_REACH_M) trainDeltaM = Infinity;
+          if (trainDeltaM > LEADOUT_TRAIN_REACH_M || trainDeltaM < -LEADOUT_SERVE_REACH_M) trainDeltaM = Infinity;
+          if (r.leadoutPeelSide === undefined && Math.abs(playerRef.distanceM - r.distanceM) < LEADOUT_SERVE_REACH_M) {
+            const peelM =
+              sprintGoDistanceM(playerRef.speedMs, playerRef.gradePct) +
+              LEADOUT_PEEL_LEAD_M +
+              _leadoutSlots[i] * LEADOUT_PEEL_STEP_M;
+            if (myDistToFinish < peelM) {
+              // Swing off to the nearer edge, unless the player is already riding along it
+              const nearSide = playerRef.lateralOffsetM >= 0 ? 1 : -1;
+              r.leadoutPeelSide = Math.abs(playerRef.lateralOffsetM) < 1.4 ? nearSide : nearSide === 1 ? -1 : 1;
+            }
+          }
         }
+        if (r.leadoutPeelSide !== undefined) intent = 'recover';
 
         // Gradual peloton chase once past 40% so breaks are realistically catchable!
         if (intent === 'cruise' && r.role === 'domestique' && raceProgress > 0.4 && leaderDist - pelotonDist > 90) {
@@ -1015,12 +1037,17 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           : SPRINT_LAUNCH_MIN_SEC +
             laneHash(r.bibNumber + 31) * SPRINT_LAUNCH_SPREAD_SEC +
             (playerHasJumped && r.ratings.sprint >= 70 ? SPRINT_REACT_SEC : 0);
-        if (r.sprintLaunchSec === undefined && sprintLineM < launchSec * r.speedMs) r.sprintLaunchSec = elapsedSec;
+        // If the player goes early, the train goes with them
+        if (r.sprintLaunchSec === undefined && (sprintLineM < launchSec * r.speedMs || (inTrain && playerHasJumped))) {
+          r.sprintLaunchSec = elapsedSec;
+        }
         if (r.sprintLaunchSec !== undefined && r.wPrimeJ > 400) {
           aiWatts = Math.max(aiWatts, peak * sprintPowerShare(elapsedSec - r.sprintLaunchSec));
         }
         // Do not ride the player off the wheel, but never drop below the old finishing effort either
-        if (inTrain && trainDeltaM < -2.5) aiWatts = Math.max(aiWatts * 0.7, baseAiFtp * 1.4);
+        if (inTrain && trainDeltaM < -2.5) {
+          aiWatts = trainDeltaM < -9 ? baseAiFtp * 0.8 : Math.max(aiWatts * 0.7, baseAiFtp * 1.4);
+        }
       } else if (r.sprintLaunchSec !== undefined) {
         // Over an intermediate line: sit up and drift back instead of riding away with the points
         const sinceLaunchSec = elapsedSec - r.sprintLaunchSec;
@@ -1030,6 +1057,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         if (isBack) r.sprintLaunchSec = undefined;
         else aiWatts = Math.min(aiWatts, baseAiFtp * 0.55);
       }
+      if (r.leadoutPeelSide !== undefined) aiWatts = Math.min(aiWatts, baseAiFtp * LEADOUT_SIT_UP_PCT);
       effectivePower = aiWatts;
       r.powerW = Math.round(aiWatts);
       r.aiIntent = intent;
@@ -1082,7 +1110,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           Boolean(playerRef) &&
           (myDistToFinish >= SPRINT_WINDUP_M || trainDeltaM < Infinity);
         const isBreakPacelineRider = isBreakActive && r.distanceM >= pelotonDist + 20;
-        if (isBreakPacelineRider) {
+        if (r.leadoutPeelSide !== undefined) {
+          desiredLat = r.leadoutPeelSide * 3;
+        } else if (isBreakPacelineRider) {
           desiredLat = -0.35;
         } else if (isLeadoutTrainRider && playerRef) {
           desiredLat = playerRef.lateralOffsetM;
