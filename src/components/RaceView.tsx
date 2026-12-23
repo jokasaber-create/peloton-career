@@ -54,6 +54,8 @@ import { NAMEPLATE_POOL_SIZE, RaceSceneController } from '../renderer/RaceScene'
 import { AudioEngine } from '../renderer/AudioEngine';
 import { ElevationProfile } from './ElevationProfile';
 import { getHudLayout } from '../utils/hudLayout';
+import { getRaceDirector } from '../engine/raceDirector';
+import { energyState, EnergyState, riderEnergyPct, teammateJob, TeammateJob } from '../engine/teamEnergy';
 import { formatClockGap, formatGap, formatKm, formatSurname, formatTime, getPowerZone } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
@@ -91,6 +93,19 @@ const CALIBRATION_PHASES = [
   { label: 'Prep Recovery', durationSec: 120, targetPct: 0.52, cue: 'Deep breaths, prepare for 20-minute effort.' },
   { label: '20-Min Threshold Effort', durationSec: 1200, targetPct: 1.04, cue: 'Hold highest sustainable power for 20 minutes.' },
 ];
+
+const ENERGY_BAR_CLS: Record<EnergyState, string> = {
+  FRESH: 'bg-emerald-400',
+  OK: 'bg-lime-300',
+  TIRED: 'bg-amber-400',
+  EMPTY: 'bg-rose-500',
+};
+const ENERGY_TEXT_CLS: Record<EnergyState, string> = {
+  FRESH: 'text-emerald-300',
+  OK: 'text-lime-200',
+  TIRED: 'text-amber-300',
+  EMPTY: 'text-rose-400',
+};
 
 export const RaceView: React.FC<RaceViewProps> = ({
   mode,
@@ -159,6 +174,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
       wkg: number;
       position: number;
     }>;
+    teammates: Array<{ id: string; lastName: string; energyPct: number; state: EnergyState; job: TeammateJob }>;
+    isBreakEstablished: boolean;
+    chasingTeamCode: string | null;
     nextLineLabel: string | null;
     nextLineType: 'sprint' | 'kom' | 'split' | 'flamme' | null;
     nextLineDistM: number;
@@ -231,7 +249,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
     const scaleFactor = mode === 'race' ? getDistanceScaleFactor(career.distanceScale) : 1.0;
     const spline = new CourseSpline(stage, scaleFactor);
-    const riders = buildStartList({ stage, career, spline });
+    // A new seed for every start, so no two races are ridden the same way
+    const riders = buildStartList({ stage, career, spline, seed: 1 + Math.floor(Math.random() * 1_000_000) });
     // In workout / calibration mode, keep just player + a couple pacers for immersive 3D feel
     const activeRiders =
       mode === 'race'
@@ -263,7 +282,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
     let breakawayFormed = initBreakRiders.length > 0;
     let minBreakGapAfterFormed = breakawayFormed ? initBreakGapSec : 999;
-    let announcedBreak = breakawayFormed;
+    const director = mode === 'race' && stage.format === 'road' ? getRaceDirector(activeRiders) : undefined;
+    let radioSeq = 0;
+    let playerInBreakSec = 0;
     let announcedBreakClosing = false;
     let announcedFlamme = false;
     const announcedAttackers = new Set<string>();
@@ -279,6 +300,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
       activeAttackerName: undefined,
       playerToBreakM: null,
       playerToBreakSec: null,
+      isBreakEstablished: breakawayFormed,
+      isPlayerInBreak: false,
+      chasingTeamCode: undefined,
     };
     const gapTrend = new GapTrend();
     const sprintCoach = createSprintCoach();
@@ -302,11 +326,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
         return {
           formed: breakawayFormed,
           currentGapSec: 0,
-          minGapAfterFormedSec: breakawayFormed ? minBreakGapAfterFormed : 999,
+          minGapAfterFormedSec: breakawayFormed ? 0 : 999,
+          playerInBreakSec,
         };
       }
       const gapSec = stepMetrics.breakawayGapSec;
-      if (gapSec >= 11) breakawayFormed = true;
+      // Short-lived attacks do not count: only a break the bunch has let go
+      if (gapSec >= 11 && stepMetrics.isBreakEstablished) breakawayFormed = true;
       if (breakawayFormed) {
         minBreakGapAfterFormed = Math.min(minBreakGapAfterFormed, gapSec);
       }
@@ -314,6 +340,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         formed: breakawayFormed,
         currentGapSec: gapSec,
         minGapAfterFormedSec: minBreakGapAfterFormed,
+        playerInBreakSec,
       };
     };
 
@@ -358,7 +385,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
     triggerOrderToastRef.current = (order: TeamOrder) => {
       const msg =
         order === 'chase'
-          ? 'RADIO: Teammates chasing the break!'
+          ? stepMetrics.breakawayCount > 0
+            ? 'RADIO: Teammates chasing!'
+            : 'RADIO: Teammates ready to chase the next break'
           : order === 'leadout'
           ? 'RADIO: Leadout train forming!'
           : 'RADIO: Teammates sitting in';
@@ -497,9 +526,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
       if (mode === 'race' && breakawayFormed) {
         const gapTxt = formatClockGap(initBreakGapSec);
         if (objectives.some((o) => o.type === 'chase_breakaway')) {
-          showToast(`RADIO: 4-rider breakaway holds ${gapTxt} — use 2 Chase or pull to reel them in!`);
+          showToast(`RADIO: ${initBreakRiders.length}-rider breakaway holds ${gapTxt} — use 2 Chase or pull to reel them in!`);
         } else {
-          showToast(`RADIO: 4-rider breakaway holds ${gapTxt} — stay sheltered in the pack.`);
+          showToast(`RADIO: ${initBreakRiders.length}-rider breakaway holds ${gapTxt} — stay sheltered in the pack.`);
         }
       }
 
@@ -702,14 +731,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 }
               }
               if (stage.format === 'road') {
-                if (!announcedBreak && stepMetrics.breakawayCount > 0 && stepMetrics.breakawayGapSec >= 8) {
-                  announcedBreak = true;
-                  showToast(
-                    stepMetrics.breakawayCount === 1
-                      ? 'BREAKAWAY! 1 rider attacks off the front'
-                      : `BREAKAWAY! ${stepMetrics.breakawayCount} riders attack off the front`
-                  );
-                } else if (!announcedBreakClosing && breakawayFormed && stepMetrics.breakawayGapSec < 10) {
+                if (stepMetrics.isPlayerInBreak) playerInBreakSec += FIXED_DT;
+                if (director && director.radioSeq !== radioSeq) {
+                  radioSeq = director.radioSeq;
+                  showToast(`RADIO: ${director.radio}`);
+                } else if (!announcedBreakClosing && breakawayFormed && stepMetrics.isBreakEstablished && stepMetrics.breakawayGapSec < 10) {
                   announcedBreakClosing = true;
                   showToast('PELOTON CLOSING — Breakaway under 10s!');
                 }
@@ -913,6 +939,22 @@ export const RaceView: React.FC<RaceViewProps> = ({
           }
           nearbyRiders.sort((a, b) => a.position - b.position);
 
+          const teammates: NonNullable<typeof hud>['teammates'] = [];
+          if (mode === 'race' && stage.format === 'road') {
+            for (let i = 0; i < activeRiders.length; i++) {
+              const r = activeRiders[i];
+              if (!r.isTeammate) continue;
+              const energyPct = Math.round(riderEnergyPct(r));
+              teammates.push({
+                id: r.id,
+                lastName: formatSurname(r.name),
+                energyPct,
+                state: energyState(energyPct),
+                job: teammateJob(r, teamOrderRef.current),
+              });
+            }
+          }
+
           let woInfo;
           if (mode === 'workout' && workout) {
             let tCursor = 0;
@@ -1013,6 +1055,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
             windArrowDeg,
             windRelLabel,
             nearbyRiders,
+            teammates,
+            isBreakEstablished: !!stepMetrics.isBreakEstablished,
+            chasingTeamCode: stepMetrics.chasingTeamCode ?? null,
             nextLineLabel: nextLineObj?.label ?? null,
             nextLineType: nextLineObj?.type ?? null,
             nextLineDistM: nextLineObj ? nextLineObj.distKm * 1000 * spline.scaleFactor - player.distanceM : 0,
@@ -1183,18 +1228,18 @@ export const RaceView: React.FC<RaceViewProps> = ({
       {mode === 'race' && stage.format === 'road' && hud && hud.breakawayCount > 0 && (
         <div
           className={`px-4 py-1.5 rounded-full border shadow-xl flex items-center gap-3 text-sm font-mono font-extrabold tracking-wider tabular-nums whitespace-nowrap ${
-            hud.gapToBreakSec < 10
+            hud.isBreakEstablished && hud.gapToBreakSec < 10
               ? 'bg-emerald-500/95 border-emerald-200 text-slate-950'
               : 'bg-slate-950/92 border-slate-700/80 text-white'
           }`}
         >
-          <span className={hud.gapToBreakSec < 10 ? 'text-slate-950' : 'text-sky-400'}>
-            BREAKAWAY ({hud.breakawayCount})
+          <span className={hud.isBreakEstablished && hud.gapToBreakSec < 10 ? 'text-slate-950' : 'text-sky-400'}>
+            {hud.isBreakEstablished ? 'BREAKAWAY' : 'ATTACK'} ({hud.breakawayCount})
           </span>
           <span className="text-2xl leading-none">{formatClockGap(hud.gapToBreakSec)}</span>
           <span className="opacity-70">◀</span>
-          <span className={hud.gapToBreakSec < 10 ? 'text-slate-900' : 'text-yellow-400'}>
-            PELOTON
+          <span className={hud.isBreakEstablished && hud.gapToBreakSec < 10 ? 'text-slate-900' : 'text-yellow-400'}>
+            PELOTON{hud.chasingTeamCode ? ` · ${hud.chasingTeamCode}` : ''}
           </span>
           {hud.playerToBreakM === null && hud.closingSecPerKm !== null && (
             <span className="pl-3 border-l border-current/30">
@@ -1449,6 +1494,31 @@ export const RaceView: React.FC<RaceViewProps> = ({
                     ▶
                   </button>
                 </div>
+              </div>
+            )}
+            {/* What each teammate has left, right under the orders that spend it */}
+            {hud.teammates.length > 0 && (
+              <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-2 py-1.5 space-y-0.5 tabular-nums shadow-lg text-[12px] leading-tight">
+                {hud.teammates.map((m) => (
+                  <div key={m.id} className="flex items-center gap-1.5 whitespace-nowrap">
+                    <span className="w-[86px] truncate font-semibold text-sky-200">{m.lastName}</span>
+                    <span className="flex-1 min-w-[48px] h-2 rounded-full bg-slate-800 overflow-hidden">
+                      <span
+                        className={`block h-full rounded-full ${ENERGY_BAR_CLS[m.state]}`}
+                        style={{ width: `${m.energyPct}%` }}
+                      />
+                    </span>
+                    <span className="w-8 text-right font-mono text-slate-200">{m.energyPct}%</span>
+                    <span className={`w-10 text-[11px] font-bold ${ENERGY_TEXT_CLS[m.state]}`}>{m.state}</span>
+                    <span
+                      className={`w-[70px] text-right text-[11px] font-bold ${
+                        m.job === 'PULLING' || m.job === 'IN BREAK' || m.job === 'LEADOUT' ? 'text-white' : 'text-slate-400'
+                      }`}
+                    >
+                      {m.job}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </div>

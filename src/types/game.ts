@@ -149,7 +149,7 @@ export interface StageDefinition {
   description: string;
   isTourStage?: boolean;
   tourStageNumber?: number;
-  preBreakaway?: boolean;
+  preBreakaway?: boolean; // forces an opening break on or off; unset leaves it to the race seed
   featuredRivals: string[]; // rider IDs
 }
 
@@ -401,8 +401,11 @@ export interface LiveRiderSimState {
   aiScale?: number;
   aiFatigue?: number;
   isBreakawayRider?: boolean;
+  staminaCapPct?: number; // most the long reserve can still recover to today
+  isSpent?: boolean; // too empty to work for the team until he has recovered a bit
   sprintLaunchSec?: number; // race time when the current sprint was opened
   leadoutPeelSide?: -1 | 1; // set once a lead-out man has done his pull: the road edge he drifts to
+  leadoutLegs?: number; // 0..1, how much a lead-out man had left when the final run-in began
   isChasePulling?: boolean; // currently one of the 2 teammates on the front in "2 Chase"
   breakawayTimeSec?: number;
   splitsSec?: Record<string, number>;

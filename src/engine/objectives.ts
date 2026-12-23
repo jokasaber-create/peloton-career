@@ -106,7 +106,7 @@ export function generateStageObjectives(
       kind: 'bonus',
       type: 'chase_breakaway',
       title: 'Bring breakaway under 10s',
-      description: 'Help pull the peloton back until the early breakaway gap drops below 10 seconds.',
+      description: 'Once a break is let go, help bring it back under 10 seconds. Riding in the break yourself counts too.',
       targetValue: 10,
       rewardSp: Math.round(9 * mult),
       rewardCash: Math.round(360 * mult),
@@ -187,6 +187,9 @@ export function generateStageObjectives(
   return objectives;
 }
 
+/** Riding in the break this long does the same job for the team as bringing it back. */
+const BREAK_RIDE_SEC = 60;
+
 export function evaluateObjectives(
   objectives: CoachObjective[],
   player: LiveRiderSimState,
@@ -194,7 +197,12 @@ export function evaluateObjectives(
   finished: boolean,
   komBestRank: number | null,
   sprintBestRank: number | null,
-  breakawayContext?: { formed: boolean; currentGapSec: number; minGapAfterFormedSec: number },
+  breakawayContext?: {
+    formed: boolean;
+    currentGapSec: number;
+    minGapAfterFormedSec: number;
+    playerInBreakSec?: number;
+  },
   progressPct = 0
 ): CoachObjective[] {
   return objectives.map((obj) => {
@@ -233,9 +241,21 @@ export function evaluateObjectives(
         next.currentDisplay = `Now P${player.position}`;
       }
     } else if (obj.type === 'chase_breakaway') {
-      if (!breakawayContext || !breakawayContext.formed) {
-        next.progress = 0.1;
-        next.currentDisplay = 'Break forming...';
+      const inBreakSec = breakawayContext?.playerInBreakSec ?? 0;
+      if (obj.completed) {
+        // Done is done, whatever the gap does afterwards
+      } else if (inBreakSec >= BREAK_RIDE_SEC) {
+        next.completed = true;
+        next.progress = 1;
+        next.currentDisplay = 'In the break!';
+      } else if (inBreakSec > 0) {
+        next.progress = inBreakSec / BREAK_RIDE_SEC;
+        next.currentDisplay = 'In the break';
+      } else if (!breakawayContext || !breakawayContext.formed) {
+        // No break ever got clear, so there was nothing to bring back
+        next.completed = finished;
+        next.progress = finished ? 1 : 0;
+        next.currentDisplay = finished ? 'No break got away' : 'No break yet';
       } else {
         const bestGap = Math.min(breakawayContext.currentGapSec, breakawayContext.minGapAfterFormedSec);
         if (bestGap <= obj.targetValue) {

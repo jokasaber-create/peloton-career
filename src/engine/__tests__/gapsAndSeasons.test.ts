@@ -69,7 +69,7 @@ function rideRace(tier: TeamTier, eventId: string, teamId: string, ftpPct: numbe
       outMetrics,
       gapClock,
     });
-    if (firstBreakGapSec === 0) firstBreakGapSec = outMetrics.breakawayGapSec;
+    if (firstBreakGapSec === 0 && outMetrics.isBreakEstablished) firstBreakGapSec = outMetrics.breakawayGapSec;
     if (outMetrics.breakawayCount === 0) trend.reset();
     else trend.sample(elapsedSec, outMetrics.pelotonDist, outMetrics.breakawayGapSec);
     maxRate = Math.max(maxRate, Math.abs(trend.closingSecPerKm() ?? 0));
@@ -158,7 +158,7 @@ describe('real time gaps', () => {
   it('starts every race from a clean clock', () => {
     const first = rideRace('continental', 'conti-1-skagen', 'coloquick', 0.72);
     const second = rideRace('continental', 'conti-1-skagen', 'coloquick', 0.72);
-    expect(first.firstBreakGapSec).toBeGreaterThan(20);
+    expect(first.firstBreakGapSec).toBeGreaterThan(3); // measured as the break is let go, not at the start
     expect(second.firstBreakGapSec).toBe(first.firstBreakGapSec);
     expect(second.results).toEqual(first.results);
   }, 30_000);

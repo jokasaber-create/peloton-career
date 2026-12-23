@@ -1031,7 +1031,7 @@ describe('iteration 5 live race drama, leadout train & sprint sync', () => {
 
   it('surges active breakaway leader harder at 100m gap than at 260m and 400m', () => {
     const career = createInitialCareer('Break Watcher', 'DEN');
-    const stage = getStageById('nordic-coastal-classic');
+    const stage = { ...getStageById('nordic-coastal-classic'), preBreakaway: true };
     const spline = new CourseSpline(stage, 1.0);
     const mults = computeAbilityMultipliers(career.abilities);
     const eq = computeEquipmentStats(career.equipped);
@@ -1274,7 +1274,7 @@ describe('iteration 5.1 surgical fixes', () => {
 
   it('ramps breakaway surge smoothly without step jumps across 140 m and 380 m', () => {
     const career = createInitialCareer('Smooth Break', 'DEN');
-    const stage = getStageById('nordic-coastal-classic');
+    const stage = { ...getStageById('nordic-coastal-classic'), preBreakaway: true };
     const spline = new CourseSpline(stage, 1.0);
     const mults = computeAbilityMultipliers(career.abilities);
     const eq = computeEquipmentStats(career.equipped);
@@ -1367,7 +1367,7 @@ describe('iteration 6 easy flat drafting, dynamic tempo & pre-established breaka
 
   it('spawns 4-rider breakaway >= 180m ahead on nordic-coastal-classic and closes >= 4s in 35s under active chase', () => {
     const career = createInitialCareer('Chase Captain', 'DEN');
-    const stage = getStageById('nordic-coastal-classic');
+    const stage = { ...getStageById('nordic-coastal-classic'), preBreakaway: true };
     const spline = new CourseSpline(stage, 0.25);
     const list = buildStartList({ stage, career, spline, seed: 42 });
     const player = list.find((r) => r.isPlayer)!;
@@ -1430,7 +1430,7 @@ describe('iteration 6 easy flat drafting, dynamic tempo & pre-established breaka
 
   it('produces dynamic speed rhythm (+4 km/h faster in final 1.2 km Finale than calm cruise)', () => {
     const career = createInitialCareer('Tempo Meter', 'DEN');
-    const stage = getStageById('nordic-coastal-classic');
+    const stage = { ...getStageById('nordic-coastal-classic'), preBreakaway: true };
     const spline = new CourseSpline(stage, 1.0);
     const mults = computeAbilityMultipliers(career.abilities);
     const eq = computeEquipmentStats(career.equipped);
@@ -1503,7 +1503,7 @@ describe('iteration 6 easy flat drafting, dynamic tempo & pre-established breaka
       const spline = new CourseSpline(stage, 1.0);
       const list = buildStartList({ stage, career, spline, seed: 42 });
       expect(list.filter((r) => r.groupLabel === 'Breakaway').length).toBe(0);
-      expect(list.filter((r) => r.isBreakawayRider).length).toBe(4);
+      expect(list.filter((r) => r.isBreakawayRider).length).toBe(0);
     }
   });
 });
@@ -1511,7 +1511,7 @@ describe('iteration 6 easy flat drafting, dynamic tempo & pre-established breaka
 describe('iteration 7 teammate-led chase, steady speed curve, line scaling & ride analytics', () => {
   it('makes active non-star teammates genuinely lead 2 Chase with strictly higher power than cruising rivals', () => {
     const career = createInitialCareer('Chase Director', 'DEN');
-    const stage = getStageById('nordic-coastal-classic');
+    const stage = { ...getStageById('nordic-coastal-classic'), preBreakaway: true };
     const spline = new CourseSpline(stage, 0.25);
     const list = buildStartList({ stage, career, spline, seed: 42 });
     const mults = computeAbilityMultipliers(career.abilities);
@@ -1561,7 +1561,7 @@ describe('iteration 7 teammate-led chase, steady speed curve, line scaling & rid
 
   it('keeps flat Steady peloton speed >= 35 km/h while Z2 65% FTP player sits comfortably in >= 30% draft after 20s', () => {
     const career = createInitialCareer('Smooth Drafter', 'DEN');
-    const stage = getStageById('nordic-coastal-classic');
+    const stage = { ...getStageById('nordic-coastal-classic'), preBreakaway: true };
     const spline = new CourseSpline(stage, 1.0);
     const list = buildStartList({ stage, career, spline, seed: 42 });
     for (const r of list) {
@@ -1638,7 +1638,7 @@ describe('iteration 7 teammate-led chase, steady speed curve, line scaling & rid
     const spline = new CourseSpline(customStage, 0.25);
     const list = buildStartList({ stage: customStage, career, spline, seed: 42 });
     expect(list.filter((r) => r.groupLabel === 'Breakaway').length).toBe(0);
-    expect(list.filter((r) => r.isBreakawayRider).length).toBe(4);
+    expect(list.filter((r) => r.isBreakawayRider).length).toBe(0);
   });
 
   it('persists avgSpeedKmh, workKj, and avgDraftPct on RaceResultRecord in applyRaceCompletion', () => {
@@ -1726,7 +1726,7 @@ describe('iteration 8 BLE steering, rotating 2-rider chase train & live star att
 
   it('rotates a 2-rider teammate chase train every 10s and applies the Protected Leader power perk', () => {
     const career = createInitialCareer('Leader Chase', 'DEN');
-    const stage = getStageById('nordic-coastal-classic');
+    const stage = { ...getStageById('nordic-coastal-classic'), preBreakaway: true };
     const spline = new CourseSpline(stage, 0.25);
     const mults = computeAbilityMultipliers(career.abilities);
     const eq = computeEquipmentStats(career.equipped);
@@ -1876,7 +1876,7 @@ describe('iteration 9 breakaway closing rate, bridging distance & chase pull mar
 
   const stepOnce = (opts: { playerAheadM: number; teamOrder: 'sit_in' | 'chase'; elapsedSec?: number }) => {
     const career = createInitialCareer('Bridge Test', 'DEN');
-    const stage = getStageById('nordic-coastal-classic');
+    const stage = { ...getStageById('nordic-coastal-classic'), preBreakaway: true };
     const spline = new CourseSpline(stage, 0.25);
     const list = buildStartList({ stage, career, spline, seed: 42 });
     const metrics: PelotonStepMetrics = {
@@ -1939,7 +1939,7 @@ describe('iteration 10 2 Chase tows the bunch instead of riding away from it', (
   const rideTo = (stageId: string, teamOrder: 'sit_in' | 'chase', stopAtProgress: number) => {
     const career = createInitialCareer('Tow Test', 'DEN');
     const event = getSeasonCalendar('continental').find((e) => e.id === stageId)!;
-    const stage = buildStageFromCalendarEvent(event);
+    const stage = { ...buildStageFromCalendarEvent(event), preBreakaway: true };
     const spline = new CourseSpline(stage, 0.5);
     const list = buildStartList({ stage, career, spline, seed: 42 });
     const metrics: PelotonStepMetrics = {
