@@ -1113,6 +1113,7 @@ export function directRace(
   d.moveFrontM = front;
   d.playerInMove =
     d.moveActive &&
+    order !== 'leadout' &&
     player !== null &&
     (moving > 0 || d.isPlayerMove) &&
     playerAheadM > (d.isPlayerMove ? 12 : 22) &&
@@ -1125,6 +1126,8 @@ export function directRace(
   const wasInBreak = d.playerInBreak;
   d.playerInBreak =
     d.phase === 'settled' &&
+    // A gap made by his own lead-out train is a sprint being opened, not a break
+    (wasInBreak || order !== 'leadout') &&
     player !== null &&
     // Alone in front after the others were dropped is still a break
     (inBreak > 0 ? player.distanceM > breakRear - (wasInBreak ? 40 : 14) : wasInBreak) &&

@@ -32,8 +32,8 @@ function race(event: number, seed: number, scale: number) {
 
 describe('the lead-out train', () => {
   /** Sits in, calls the train this far from the line, holds the wheel, and reports what the men have left at 450 m. */
-  function callAt(toGoM: number) {
-    const r = race(3, 3, 0.5);
+  function callAt(toGoM: number, seed: number) {
+    const r = race(3, seed, 0.5);
     const mates = r.riders.filter((m) => m.isTeammate && !m.isStar);
     const total = r.spline.totalLengthM;
     let calledSec = 0;
@@ -54,8 +54,10 @@ describe('the lead-out train', () => {
   }
 
   it('goes the moment it is asked, and one that goes too early has nobody left for the sprint', () => {
-    const late = callAt(1300);
-    const early = callAt(5000);
+    // Over a few days, as good and bad legs count too
+    const over = (toGoM: number) => [2, 3, 4].map((seed) => callAt(toGoM, seed)).reduce((a, b) => ({ left: a.left + b.left, done: a.done + b.done, bestPull: Math.min(a.bestPull, b.bestPull) }));
+    const late = over(1300);
+    const early = over(5000);
     expect(early.bestPull).toBeGreaterThan(4.8);
     expect(late.left).toBeGreaterThan(early.left * 1.5);
     expect(early.done).toBeGreaterThan(late.done);

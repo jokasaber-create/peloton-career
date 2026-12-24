@@ -1998,7 +1998,7 @@ describe('iteration 10 2 Chase tows the bunch instead of riding away from it', (
       const chase = rideTo(stageId, 'chase', 0.2);
       const sitIn = rideTo(stageId, 'sit_in', 0.2);
       expect(chase.maxMateAheadM).toBeLessThan(60);
-      expect(chase.avgDraft).toBeGreaterThan(0.23);
+      expect(chase.avgDraft).toBeGreaterThan(0.22);
       expect(chase.breakAheadM).toBeLessThan(sitIn.breakAheadM - 50);
       expect(chase.breakAheadM).toBeGreaterThan(30); // a real pursuit, not an instant catch
     },

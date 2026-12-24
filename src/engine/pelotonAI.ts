@@ -170,7 +170,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
   for (let k = 0; k < 4; k++) formRng();
   const playerTeam = getTeamById(career.teamId ?? 'coloquick');
 
-  const playerFtpWkg = career.calibration.ftp / career.calibration.weightKg;
+  const playerFtpWkg = fieldFtpWkg(career.calibration.ftp / career.calibration.weightKg);
   const tierBaseScale: Record<TeamTier, number> = {
     continental: 0.99, // Natural, competitive Top-10 battle in the draft!
     proteam: 1.07,     // Demands first upgrades + strong drafting
@@ -438,6 +438,10 @@ const BREAK_CHASE_RESPONSE = 0.10;
  * through the race so only the best climbers are left late on.
  */
 const CLIMB_RAMP_FULL_PCT = 5;
+/** The field follows the player's own level, but not all the way: a rider with a big engine has to notice it. */
+const FIELD_PAR_WKG = 3.4;
+const FIELD_FOLLOWS = 0.93;
+const fieldFtpWkg = (wkg: number) => (wkg <= FIELD_PAR_WKG ? wkg : FIELD_PAR_WKG + (wkg - FIELD_PAR_WKG) * FIELD_FOLLOWS);
 /**
  * What each level makes of its climbers. Continental ratings lie close together, so there every point counts;
  * higher up the ratings themselves already spread the field.
@@ -457,7 +461,7 @@ interface ClimbField {
   giveUpBelow: number;
 }
 const CLIMB_FIELD: Record<TeamTier, ClimbField> = {
-  continental: { rampFromPct: 1.5, alpinePct: 1.045, hillsPct: 1.012, refRating: 70, skillPct: 0.011, topAbove: 69, topPct: 0.004, giveUpBelow: 69 },
+  continental: { rampFromPct: 1.5, alpinePct: 1.022, hillsPct: 0.99, refRating: 70, skillPct: 0.011, topAbove: 69, topPct: 0.004, giveUpBelow: 69 },
   proteam: { rampFromPct: 2.5, alpinePct: 0.985, hillsPct: 1.0, refRating: 75, skillPct: 0.01, topAbove: 76, topPct: 0.007, giveUpBelow: 66 },
   worldtour: { rampFromPct: 2.5, alpinePct: 0.915, hillsPct: 0.97, refRating: 74, skillPct: 0.003, topAbove: 82, topPct: 0.01, giveUpBelow: 68 },
 };
@@ -786,7 +790,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
   const totalDist = spline.totalLengthM;
   const isTT = stage.format === 'tt';
-  const playerFtpWkg = calibration.ftp / calibration.weightKg;
+  const playerFtpWkg = fieldFtpWkg(calibration.ftp / calibration.weightKg);
   const player6sWkg = calibration.power6s / calibration.weightKg;
   const givenOrder: TeamOrder = ctx.teamOrder ?? 'sit_in';
 
