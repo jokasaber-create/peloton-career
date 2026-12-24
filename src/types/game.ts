@@ -1,3 +1,5 @@
+import type { RiderLook } from '../data/riderLook';
+
 export type TeamTier = 'continental' | 'proteam' | 'worldtour';
 
 export type RiderRole = 'leader' | 'domestique' | 'sprinter' | 'climber' | 'puncheur' | 'tt_specialist' | 'free_role' | 'breakaway';
@@ -483,6 +485,7 @@ export interface CareerState {
   podiums: number;
   top10s: number;
   challenges: Partial<Record<ChallengeId, number>>; // levels reached and paid
+  look: RiderLook;
   framePaint: string | null;
   ownedPaints: string[];
   leaderOffer: 'none' | 'open' | 'declined'; // a leader place offered during the season

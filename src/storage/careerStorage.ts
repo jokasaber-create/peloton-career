@@ -1,4 +1,5 @@
 import { CareerState } from '../types/game';
+import { readLook } from '../data/riderLook';
 import { createInitialCareer, normalizeSeasonContract } from '../engine/career';
 import { migrateCareerDepth } from '../engine/careerDepth';
 
@@ -47,6 +48,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     fitness: typeof partial.fitness === 'number' ? Math.max(0, Math.min(100, partial.fitness)) : 62,
     managerTrust: typeof partial.managerTrust === 'number' ? Math.max(0, Math.min(100, partial.managerTrust)) : 55,
     challenges: partial.challenges && typeof partial.challenges === 'object' ? partial.challenges : {},
+    look: readLook(partial.look),
     framePaint: typeof partial.framePaint === 'string' ? partial.framePaint : null,
     ownedPaints: Array.isArray(partial.ownedPaints) ? partial.ownedPaints : [],
     leaderOffer: partial.leaderOffer === 'open' || partial.leaderOffer === 'declined' ? partial.leaderOffer : 'none',

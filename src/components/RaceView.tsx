@@ -644,7 +644,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           if (!alive) return;
           setLoadPct(pct);
           setLoadLabel(lbl);
-        }, { seasonNumber: career.seasonNumber });
+        }, { seasonNumber: career.seasonNumber, look: career.look });
       } catch (err) {
         console.warn('Stage asset load warning:', err);
       }

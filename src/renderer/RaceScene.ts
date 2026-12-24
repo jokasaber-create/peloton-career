@@ -7,6 +7,8 @@ import {
 import { getTeamById } from '../data/teamsAndRiders';
 import { CourseSample, CourseSpline } from '../engine/CourseSpline';
 import { CyclistRig } from './CyclistRig';
+import { loadRiderAssets } from './riderAssets';
+import { DEFAULT_LOOK, lookForRider, RiderLook } from '../data/riderLook';
 import { getStageWeather } from '../data/weather';
 import { getSunOffset } from './atmosphere';
 import { Confetti } from './confetti';
@@ -17,6 +19,9 @@ import { formatSurname } from '../utils/format';
 import { isUnderHud } from '../utils/hudLayout';
 
 export const NAMEPLATE_POOL_SIZE = 6;
+
+/** How many riders besides the player are drawn with the full model. */
+const FULL_DETAIL_RIDERS = 3;
 
 export class RaceSceneController {
   readonly renderer: THREE.WebGLRenderer;
@@ -129,6 +134,11 @@ export class RaceSceneController {
     this.finish = { t: 0, won, confetti: null };
   }
 
+  /** Within six metres of the player, where every rider shows at least the middle level of detail. */
+  private isClose(rig: CyclistRig): boolean {
+    return rig.root.position.distanceToSquared(this.pPos) < 36;
+  }
+
   private adaptQuality() {
     if (this.fixedQuality || document.hidden) return;
     this.slowWindows = this.currentFps < 47 ? this.slowWindows + 1 : 0;
@@ -158,7 +168,7 @@ export class RaceSceneController {
     spline: CourseSpline,
     riders: LiveRiderSimState[],
     onProgress?: (pct: number, label: string) => void,
-    opts: { seasonNumber?: number } = {}
+    opts: { seasonNumber?: number; look?: RiderLook } = {}
   ) {
     this.vehicles?.dispose();
     this.vehicles = null;
@@ -173,17 +183,20 @@ export class RaceSceneController {
     this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather);
     if (stage.format === 'road') this.vehicles = new RaceVehicles(this.scene, spline);
 
+    await loadRiderAssets();
     for (const r of riders) {
       const team = getTeamById(r.teamId);
-      const rig = new CyclistRig(
-        team.kit,
-        r.bibNumber,
-        r.jerseyOverride,
-        r.bikeColor,
-        r.rimDepthMm,
-        r.helmetColor,
-        r.isPlayer
-      );
+      const rig = new CyclistRig({
+        kit: team.kit,
+        bibNumber: r.bibNumber,
+        jersey: r.jerseyOverride,
+        bikeColor: r.bikeColor,
+        rimDepthMm: r.rimDepthMm,
+        helmetColor: r.helmetColor,
+        look: r.isPlayer ? (opts.look ?? DEFAULT_LOOK) : lookForRider(r.bibNumber),
+        label: team.shortName,
+        isPlayer: r.isPlayer,
+      });
       this.scene.add(rig.root);
       this.rigs.set(r.id, rig);
     }
@@ -282,10 +295,11 @@ export class RaceSceneController {
 
       if (r.isPlayer) {
         rig.setCastShadow(true);
-        rig.setDetailLevel(true);
+        rig.setDetailLevel('near');
       } else {
         const distToPlayer = Math.hypot(rDist - playerDist, rLat - playerLat);
-        rig.setDetailLevel(distToPlayer <= 28);
+        // The very nearest get the full model further down
+        if (distToPlayer > 6) rig.setDetailLevel(distToPlayer <= 16 ? 'mid' : 'far');
         if (distToPlayer <= 14 && distToPlayer < this.shadowCandidateDists[7]) {
           let ins = 7;
           while (ins > 0 && distToPlayer < this.shadowCandidateDists[ins - 1]) {
@@ -297,6 +311,15 @@ export class RaceSceneController {
           this.shadowCandidateRigs[ins] = rig;
         }
       }
+    }
+
+    for (let i = 0; i < riders.length; i++) {
+      const rig = this.rigs.get(riders[i].id);
+      if (!rig || !rig.root.visible || riders[i].isPlayer) continue;
+      let rank = 8;
+      for (let k = 0; k < 8; k++) if (this.shadowCandidateRigs[k] === rig) rank = k;
+      if (rank < FULL_DETAIL_RIDERS && this.shadowCandidateDists[rank] <= 6) rig.setDetailLevel('near');
+      else if (rank < 8 || this.isClose(rig)) rig.setDetailLevel('mid');
     }
 
     // Apply shadow toggling strictly to changed rigs (player + at most 8 nearest riders)
@@ -567,7 +590,7 @@ export class RaceSceneController {
     this.finish?.confetti?.dispose();
     this.finish = null;
     for (const rig of this.rigs.values()) {
-      rig.disposeMutableMaterials();
+      rig.dispose();
       this.scene.remove(rig.root);
     }
     this.rigs.clear();
@@ -582,156 +605,6 @@ export class RaceSceneController {
     this.vehicles = null;
     this.clearRigs();
     this.world?.dispose();
-    this.renderer.dispose();
-  }
-}
-
-/**
- * Interactive 3D Bike Turntable Controller for the Garage view.
- */
-export class GarageTurntableController {
-  private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
-  private camera: THREE.PerspectiveCamera;
-  private rig: CyclistRig | null = null;
-  private raf = 0;
-  private angle = 0.65;
-  private dragging = false;
-  private lastX = 0;
-  private key: THREE.DirectionalLight;
-  private ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  /** Seconds left of the show for a new part, and where the camera looks meanwhile. */
-  private showLeft = 0;
-  private showAtY = 0.76;
-  private lookY = 0.76;
-  private zoom = 1;
-
-  constructor(
-    canvas: HTMLCanvasElement,
-    primaryColor: string,
-    secondaryColor: string,
-    accentColor: string,
-    frameColor: string,
-    rimDepthMm: number,
-    helmetColor: string
-  ) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.setSize(canvas.clientWidth || 520, canvas.clientHeight || 380, false);
-
-    this.camera = new THREE.PerspectiveCamera(
-      27,
-      (canvas.clientWidth || 520) / (canvas.clientHeight || 380),
-      0.1,
-      50
-    );
-    this.camera.position.set(3.2, 1.55, 3.05);
-    this.camera.lookAt(0, 0.76, 0);
-
-    const hemi = new THREE.HemisphereLight('#f8fafc', '#1e293b', 0.9);
-    const key = new THREE.DirectionalLight('#fffbeb', 2.4);
-    key.position.set(3, 5, 4);
-    key.castShadow = true;
-    const rim = new THREE.DirectionalLight('#38bdf8', 1.4);
-    rim.position.set(-4, 2, -3);
-    this.scene.add(hemi, key, rim);
-    this.key = key;
-
-    const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.42, 1.5, 0.14, 48),
-      new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.35, metalness: 0.55 })
-    );
-    plinth.position.y = -0.07;
-    plinth.receiveShadow = true;
-    this.scene.add(plinth);
-
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.42, 0.015, 8, 64),
-      new THREE.MeshBasicMaterial({ color: '#facc15' })
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.005;
-    this.scene.add(ring);
-    this.ring = ring;
-
-    this.rig = new CyclistRig(
-      { primary: primaryColor, secondary: secondaryColor, accent: accentColor, shorts: '#0f172a', helmet: helmetColor, bike: frameColor },
-      1,
-      'none',
-      frameColor,
-      rimDepthMm,
-      helmetColor,
-      false,
-      true
-    );
-    this.rig.setCastShadow(true);
-    this.scene.add(this.rig.root);
-
-    assetManager.loadHdri(this.renderer, 'assets/hdri/alps_field_1k.hdr').then((h) => {
-      this.scene.environment = h.envMap;
-    });
-
-    canvas.addEventListener('pointerdown', (e) => {
-      this.dragging = true;
-      this.lastX = e.clientX;
-    });
-    window.addEventListener('pointerup', this.onUp);
-    window.addEventListener('pointermove', this.onMove);
-
-    let last = performance.now();
-    const tick = (now: number) => {
-      this.raf = requestAnimationFrame(tick);
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      this.showLeft = Math.max(0, this.showLeft - dt);
-      const show = Math.min(1, this.showLeft / 0.9);
-      if (!this.dragging) this.angle += dt * (0.42 + show * show * 7);
-      const ease = Math.min(1, dt * 5);
-      this.lookY += ((this.showLeft > 0.5 ? this.showAtY : 0.76) - this.lookY) * ease;
-      this.zoom += ((this.showLeft > 0.5 ? 1.5 : 1) - this.zoom) * ease;
-      if (Math.abs(this.zoom - this.camera.zoom) > 0.0005) {
-        this.camera.zoom = this.zoom;
-        this.camera.updateProjectionMatrix();
-      }
-      this.camera.lookAt(0, this.lookY, 0);
-      this.key.intensity = 2.4 + show * 3.2;
-      this.ring.scale.setScalar(1 + show * 0.05);
-      if (this.rig) {
-        this.rig.root.rotation.y = this.angle;
-        this.rig.updatePose(now * 0.005, 8, 'seated', dt);
-      }
-      this.renderer.render(this.scene, this.camera);
-    };
-    this.raf = requestAnimationFrame(tick);
-  }
-
-  private onUp = () => {
-    this.dragging = false;
-  };
-  private onMove = (e: PointerEvent) => {
-    if (!this.dragging) return;
-    this.angle += (e.clientX - this.lastX) * 0.012;
-    this.lastX = e.clientX;
-  };
-
-  /** Spins the bike and brings the camera in on the part that was just fitted. */
-  showOff(part: 'frame' | 'wheels' | 'helmet' | 'drivetrain') {
-    this.showLeft = 1.9;
-    this.showAtY = part === 'helmet' ? 1.4 : part === 'frame' ? 0.7 : 0.42;
-  }
-
-  updateVisuals(frameColor: string, rimDepthMm: number, helmetColor: string) {
-    this.rig?.applyEquipmentVisuals(frameColor, rimDepthMm, helmetColor);
-  }
-
-  dispose() {
-    cancelAnimationFrame(this.raf);
-    window.removeEventListener('pointerup', this.onUp);
-    window.removeEventListener('pointermove', this.onMove);
-    this.rig?.disposeMutableMaterials();
     this.renderer.dispose();
   }
 }

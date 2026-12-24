@@ -8,7 +8,7 @@ import { uiSound } from '../renderer/uiSound';
 import { useTween } from './useTween';
 import { REFERENCE_TEXT, referenceTimes, skillEffectText } from '../engine/courseInsight';
 import { computeEquipmentStats } from '../engine/physiology';
-import { GarageTurntableController } from '../renderer/RaceScene';
+import { RiderStudio } from '../renderer/RiderStudio';
 import { formatTime } from '../utils/format';
 import { Check } from 'lucide-react';
 import { cx, formatEuro, Page, Panel } from './ui';
@@ -37,7 +37,7 @@ const Seconds: React.FC<{ label: string; delta: number }> = ({ label, delta }) =
 
 export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, onBuy, onFit, onUpgradeAbility, onSwitchPreset, onPaint }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const ctrlRef = useRef<GarageTurntableController | null>(null);
+  const ctrlRef = useRef<RiderStudio | null>(null);
   const team = getTeamById(career.teamId);
   /** A part or paint under the pointer, shown on the bike before it is bought. */
   const [tryOn, setTryOn] = useState<{ item?: EquipmentItem; paint?: string | null } | null>(null);
@@ -49,15 +49,14 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
 
   useEffect(() => {
     if (!canvasRef.current) return;
-    const ctrl = new GarageTurntableController(
-      canvasRef.current,
-      team.kit.primary,
-      team.kit.secondary,
-      team.kit.accent,
-      lookFrame,
-      eqStats.rimDepthMm,
-      eqStats.helmetColorHex
-    );
+    const ctrl = new RiderStudio(canvasRef.current, {
+      kit: team.kit,
+      label: team.shortName,
+      frameColor: lookFrame,
+      rimDepthMm: eqStats.rimDepthMm,
+      helmetColor: eqStats.helmetColorHex,
+      look: career.look,
+    });
     ctrlRef.current = ctrl;
     return () => {
       ctrl.dispose();

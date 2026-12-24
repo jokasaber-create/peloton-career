@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { TeamKit } from '../types/game';
-import { RiderGeometryLevel, riderGeometry } from './cyclistGeometry';
+import { RiderLook } from '../data/riderLook';
+import { CRANK, crankGeometry, drivetrainGeometry, lensGeometry, RimKey, WHEEL_R, wheelGeometry } from './cyclistGeometry';
+import { DetailLevel, riderParts } from './riderAssets';
+import { applyLook, BodyUniforms, createBikeMaterial, createBodyMaterial, createBodyUniforms, createHeadwearMaterial } from './riderMaterials';
+import { RIDER_REST } from './riderMeshes';
 
 const jerseyTexCache = new Map<string, THREE.CanvasTexture>();
-const jerseyMatCache = new Map<string, THREE.MeshStandardMaterial>();
-const shortsMatCache = new Map<string, THREE.MeshStandardMaterial>();
-const frameMatCache = new Map<string, THREE.MeshStandardMaterial>();
-const helmetMatCache = new Map<string, THREE.MeshStandardMaterial>();
+const sharedMats = new Map<string, THREE.Material>();
 
 function createJerseyTexture(
   key: string,
@@ -14,101 +15,130 @@ function createJerseyTexture(
   secondary: string,
   accent: string,
   bibNumber: number,
-  override: 'none' | 'yellow' | 'green' | 'polka'
+  override: 'none' | 'yellow' | 'green' | 'polka',
+  label: string
 ): THREE.CanvasTexture {
-  const fullKey = `${key}:${override}:${override === 'none' ? bibNumber % 10 : bibNumber}`;
+  const fullKey = `${key}:${label}:${override}:${override === 'none' ? bibNumber % 10 : bibNumber}`;
   const cached = jerseyTexCache.get(fullKey);
   if (cached) return cached;
 
-  const S = 512;
+  const S = 1024;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
   const ctx = c.getContext('2d')!;
-  // The middle of the canvas is the middle of the back; top is the collar
+  // Drawn on a 512 grid at twice the resolution. The middle is the middle of the back; the top is the collar
+  ctx.scale(2, 2);
+  const W = 512;
+  const [main, lower, trim] =
+    override === 'yellow'
+      ? ['#fccb14', '#fccb14', '#16181d']
+      : override === 'green'
+      ? ['#13964a', '#13964a', '#f4f6f4']
+      : override === 'polka'
+      ? ['#f7f8f6', '#f7f8f6', '#d3202f']
+      : [primary, secondary, accent];
+  ctx.fillStyle = main;
+  ctx.fillRect(0, 0, W, W);
 
   if (override === 'polka') {
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(0, 0, S, S);
-    ctx.fillStyle = '#dc2626';
-    for (let row = 0; row < 11; row++) {
-      for (let x = (row % 2) * 24; x < S + 24; x += 48) {
+    ctx.fillStyle = trim;
+    for (let row = 0; row < 14; row++) {
+      for (let x = (row % 2) * 16; x < W + 16; x += 32) {
         ctx.beginPath();
-        ctx.arc(x, 20 + row * 48, 15, 0, Math.PI * 2);
+        ctx.ellipse(x, 8 + row * 38, 9.5, 13, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
-  } else {
-    const [main, lower, trim] =
-      override === 'yellow'
-        ? ['#facc15', '#eab308', '#111827']
-        : override === 'green'
-        ? ['#16a34a', '#15803d', '#052e16']
-        : [primary, secondary, accent];
-    ctx.fillStyle = main;
-    ctx.fillRect(0, 0, S, S);
-    // Lower panel rises towards the flanks, edged with two trim lines
+  } else if (override === 'none') {
+    // Lower panel rises towards the flanks, with a slim line of the third colour along it
     const panel = (yMid: number, ySide: number) => {
       ctx.beginPath();
-      ctx.moveTo(0, ySide);
-      ctx.quadraticCurveTo(S * 0.25, ySide, S * 0.5, yMid);
-      ctx.quadraticCurveTo(S * 0.75, ySide, S, ySide);
-      ctx.lineTo(S, S);
-      ctx.lineTo(0, S);
+      ctx.moveTo(0, yMid + 14);
+      ctx.bezierCurveTo(W * 0.12, yMid + 14, W * 0.17, ySide, W * 0.25, ySide);
+      ctx.bezierCurveTo(W * 0.35, ySide, W * 0.38, yMid, W * 0.5, yMid);
+      ctx.bezierCurveTo(W * 0.62, yMid, W * 0.65, ySide, W * 0.75, ySide);
+      ctx.bezierCurveTo(W * 0.83, ySide, W * 0.88, yMid + 14, W, yMid + 14);
+      ctx.lineTo(W, W);
+      ctx.lineTo(0, W);
       ctx.closePath();
       ctx.fill();
     };
     ctx.fillStyle = trim;
-    panel(268, 208);
-    ctx.fillStyle = main;
-    panel(286, 226);
-    ctx.fillStyle = trim;
-    panel(296, 236);
+    panel(322, 250);
     ctx.fillStyle = lower;
-    panel(304, 244);
-    // Shoulder yoke and collar
-    ctx.fillStyle = trim;
-    ctx.fillRect(0, 0, S, 34);
+    panel(331, 259);
   }
 
-  // Rear pockets, side seams and soft shading so the fabric follows the body
-  ctx.strokeStyle = 'rgba(2,6,23,0.28)';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(150, 372);
-  ctx.lineTo(362, 372);
-  for (const x of [150, 220, 292, 362]) {
-    ctx.moveTo(x, 372);
-    ctx.lineTo(x, 470);
+  // Team name across the shoulders and the chest, in whatever reads on the cloth
+  const lum = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16);
+    return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  };
+  const ink = (on: string) => (lum(on) > 135 ? '#11151b' : '#ffffff');
+  if (label && override !== 'polka') {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = ink(main);
+    const name = label.toUpperCase();
+    ctx.font = '800 40px "Barlow Condensed", "Arial Narrow", Arial';
+    ctx.fillText(name, W / 2, 178, 168);
+    for (const x of [0, W]) ctx.fillText(name, x, 150, 128);
+    ctx.font = '700 22px "Barlow Condensed", "Arial Narrow", Arial';
+    ctx.fillStyle = ink(lower);
+    ctx.fillText(name, W / 2, 488, 100);
   }
-  for (const x of [118, 394]) {
-    ctx.moveTo(x, 60);
-    ctx.lineTo(x, S);
-  }
-  ctx.stroke();
-  const shade = ctx.createLinearGradient(0, 0, S, 0);
-  shade.addColorStop(0, 'rgba(2,6,23,0.35)');
-  shade.addColorStop(0.24, 'rgba(2,6,23,0.2)');
-  shade.addColorStop(0.42, 'rgba(255,255,255,0.05)');
-  shade.addColorStop(0.5, 'rgba(2,6,23,0.07)');
-  shade.addColorStop(0.58, 'rgba(255,255,255,0.05)');
-  shade.addColorStop(0.76, 'rgba(2,6,23,0.2)');
-  shade.addColorStop(1, 'rgba(2,6,23,0.35)');
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, S, S);
 
-  // Race number pinned over the pockets
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(208, 312, 96, 86);
-  ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 62px Arial';
+  // Collar, zip, side seams and rear pockets
+  const stitch = (alpha: number, width: number, draw: () => void) => {
+    ctx.strokeStyle = `rgba(4,8,20,${alpha})`;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    draw();
+    ctx.stroke();
+  };
+  stitch(0.55, 2.2, () => {
+    for (const x of [0.6, W - 0.6]) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, W);
+    }
+  });
+  stitch(0.3, 1.4, () => {
+    for (const x of [124, 388]) {
+      ctx.moveTo(x, 130);
+      ctx.lineTo(x, W);
+    }
+  });
+  stitch(0.42, 1.8, () => {
+    ctx.moveTo(170, 398);
+    ctx.quadraticCurveTo(256, 408, 342, 398);
+    for (const x of [170, 226, 286, 342]) {
+      ctx.moveTo(x, 399);
+      ctx.lineTo(x, 476);
+    }
+  });
+
+  // Race number pinned low on the back
+  ctx.save();
+  ctx.translate(W / 2, 352);
+  ctx.rotate(-0.02);
+  ctx.fillStyle = 'rgba(4,8,20,0.25)';
+  ctx.fillRect(-35, -34, 73, 72);
+  ctx.fillStyle = '#fbfbf8';
+  ctx.fillRect(-36, -36, 72, 72);
+  ctx.fillStyle = '#14171c';
+  ctx.font = '800 60px "Barlow Condensed", "Arial Narrow", Arial';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(bibNumber), S / 2, 358, 88);
+  ctx.fillText(String(bibNumber), 0, 4, 62);
+  ctx.fillStyle = '#9aa0a6';
+  for (const [x, y] of [[-32, -32], [32, -32], [-32, 32], [32, 32]]) ctx.fillRect(x - 2.5, y - 0.7, 5, 1.4);
+  ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
+  tex.wrapS = THREE.RepeatWrapping;
   tex.needsUpdate = true;
   jerseyTexCache.set(fullKey, tex);
   return tex;
@@ -118,25 +148,31 @@ const contactShadowGeo = new THREE.PlaneGeometry(1.16, 1.16);
 contactShadowGeo.rotateX(-Math.PI / 2);
 contactShadowGeo.scale(0.6, 1, 1.45);
 const haloGeo = new THREE.RingGeometry(0.48, 0.6, 32);
+const BODY_BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.15);
 
-type WheelKey = 'wheelShallow' | 'wheelMid' | 'wheelDeep';
-const pickWheel = (rimDepthMm: number): WheelKey =>
-  rimDepthMm >= 55 ? 'wheelDeep' : rimDepthMm >= 38 ? 'wheelMid' : 'wheelShallow';
+const pickRim = (rimDepthMm: number): RimKey => (rimDepthMm >= 55 ? 'deep' : rimDepthMm >= 38 ? 'mid' : 'shallow');
+const bottleColor = (kit: TeamKit) => (kit.primary.toLowerCase() === '#ffffff' ? kit.secondary : kit.primary);
 
-// A few natural skin tones spread over the bunch. Vertex colours add socks and gloves.
-const skinMats = ['#d99e78', '#cc8c64', '#b87850', '#7a4c31', '#e0ab88'].map(
-  (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.58, metalness: 0, vertexColors: true })
-);
-const spokeMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.3, metalness: 0.8, vertexColors: true });
-const wheelMat = new THREE.MeshStandardMaterial({ color: '#1b1c20', roughness: 0.42, metalness: 0.15, vertexColors: true });
-const visorMat = new THREE.MeshStandardMaterial({
-  color: '#1e1b4b',
-  roughness: 0.08,
-  metalness: 0.9,
-  envMapIntensity: 1.6,
-  side: THREE.DoubleSide,
-});
-const shoeMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.32, metalness: 0.05, vertexColors: true });
+const metalMat = new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.75, vertexColors: true });
+const wheelMat = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05, vertexColors: true });
+const glassesMat = new THREE.MeshStandardMaterial({ color: '#0d0e11', roughness: 0.35 });
+
+function styleLens(mat: THREE.MeshStandardMaterial, look: RiderLook) {
+  mat.color.set(look.glasses === 'mirror' ? look.lensColor : look.glasses === 'clear' ? '#dfe8ea' : '#0a0b0e');
+  mat.metalness = look.glasses === 'mirror' ? 0.95 : 0.1;
+  mat.roughness = 0.07;
+  mat.transparent = look.glasses !== 'mirror';
+  mat.opacity = look.glasses === 'clear' ? 0.22 : look.glasses === 'dark' ? 0.93 : 1;
+  mat.depthWrite = look.glasses !== 'clear';
+  mat.needsUpdate = true;
+}
+
+function createLensMaterial(look: RiderLook): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, envMapIntensity: 1.4 });
+  styleLens(mat, look);
+  return mat;
+}
+
 /** Soft-edged blob: opaque under the wheels, gone at the rim. */
 function createContactShadowTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -159,9 +195,80 @@ const contactShadowMat = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 
+
+const { hip, knee, ankle, shoulder, elbow, wrist, head, lean: REST_LEAN } = RIDER_REST;
+const vec = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2]);
+const mirrored = (a: readonly number[]) => new THREE.Vector3(-a[0], a[1], a[2]);
+
+const len = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const THIGH = len(hip, knee);
+const SHIN = len(knee, ankle);
+const UPPER_ARM = len(shoulder, elbow);
+const FOREARM = len(elbow, wrist);
+
+/** Points on the spine in the rest pose. */
+const HIPS = new THREE.Vector3(0, hip[1], hip[2]);
+const WAIST = new THREE.Vector3(0, hip[1] + 0.13 * Math.cos(REST_LEAN), hip[2] - 0.13 * Math.sin(REST_LEAN));
+const NECK = new THREE.Vector3(0, hip[1] + 0.47 * Math.cos(REST_LEAN) + 0.02 * Math.sin(REST_LEAN), hip[2] - 0.47 * Math.sin(REST_LEAN) + 0.02 * Math.cos(REST_LEAN));
+const HEAD = vec(head);
+/** From the pedal axle to the ankle with a level foot. */
+const FOOT = new THREE.Vector3(0, ankle[1] - CRANK.y, ankle[2] - CRANK.z);
+const PEDAL_X = 0.113;
+const CRANK_LEN = 0.17;
+/** The wrist on the brake hoods, and further down in the drops. */
+const ON_HOODS = vec(wrist);
+const IN_DROPS = new THREE.Vector3(0.204, 0.806, -0.478);
+
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+const bX = new THREE.Vector3();
+const bY = new THREE.Vector3();
+const bZ = new THREE.Vector3();
+const basis = new THREE.Matrix4();
+
+/** Puts a bone at `a`, pointing at `b`, with `side` as close to its X axis as it gets. */
+function aim(bone: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, side: THREE.Vector3) {
+  bY.subVectors(b, a).normalize();
+  bZ.crossVectors(side, bY).normalize();
+  bX.crossVectors(bY, bZ);
+  bone.position.copy(a);
+  bone.quaternion.setFromRotationMatrix(basis.makeBasis(bX, bY, bZ));
+}
+
+/** Middle joint of a two-bone limb that reaches from `a` to `b` and bends towards `pole`. */
+function bend(out: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3, la: number, lb: number, pole: THREE.Vector3) {
+  bY.subVectors(b, a);
+  const d = Math.max(0.05, Math.min(la + lb - 0.0005, bY.length()));
+  bY.normalize();
+  const x = (la * la + d * d - lb * lb) / (2 * d);
+  bZ.copy(pole).addScaledVector(bY, -pole.dot(bY)).normalize();
+  return out.copy(a).addScaledVector(bY, x).addScaledVector(bZ, Math.sqrt(Math.max(0, la * la - x * x)));
+}
+
+const BONES = ['hips', 'chest', 'neck', 'head', 'armR', 'armL', 'foreR', 'foreL', 'handR', 'handL', 'thighR', 'thighL', 'shinR', 'shinL', 'footR', 'footL'] as const;
+type BoneName = (typeof BONES)[number];
+
+type Jersey = 'none' | 'yellow' | 'green' | 'polka';
+
+export interface RigOptions {
+  kit: TeamKit;
+  bibNumber: number;
+  jersey?: Jersey;
+  bikeColor: string;
+  rimDepthMm: number;
+  helmetColor: string;
+  look: RiderLook;
+  /** Printed on the jersey. */
+  label?: string;
+  isPlayer?: boolean;
+  /** Owns its materials, so colours can change while it is on screen. */
+  isShowpiece?: boolean;
+}
+
+const HAIR_PART = { short: null, long: 'hairLong', ponytail: 'hairTail', buzz: null, shaved: null } as const;
+
 /**
- * Road bike and rider built from smooth lofted parts, with analytical 2-bone IK pedalling.
- * Few meshes per rider, two geometry levels, contact shadows and zero per-frame allocations.
+ * Road bike and rider. The body is one sculpted skin over sixteen bones, driven by the pedals, the bars and the
+ * lean of the back. Three levels of detail, contact shadows and no garbage per frame.
  */
 export class CyclistRig {
   readonly root = new THREE.Group();
@@ -170,32 +277,30 @@ export class CyclistRig {
   private rearWheel = new THREE.Group();
   private crankPivot = new THREE.Group();
   private bodyPivot = new THREE.Group();
-  private torsoGroup = new THREE.Group();
-  private headGroup = new THREE.Group();
-
-  private hipL = new THREE.Vector3(-0.095, 0.94, 0.14);
-  private hipR = new THREE.Vector3(0.095, 0.94, 0.14);
-  private thighL: THREE.Mesh;
-  private shinL: THREE.Mesh;
-  private shoeL: THREE.Mesh;
-  private thighR: THREE.Mesh;
-  private shinR: THREE.Mesh;
-  private shoeR: THREE.Mesh;
-  private armLUpper: THREE.Mesh;
-  private armLLower: THREE.Mesh;
-  private armRUpper: THREE.Mesh;
-  private armRLower: THREE.Mesh;
-  private frameMat: THREE.MeshStandardMaterial;
+  private bones = {} as Record<BoneName, THREE.Bone>;
+  private body: THREE.SkinnedMesh;
+  private bodyUniforms: BodyUniforms;
+  private bikeMat: ReturnType<typeof createBikeMaterial>;
   private helmetMat: THREE.MeshStandardMaterial;
-  private wheelKey: WheelKey;
-  private lodParts: Array<{ mesh: THREE.Mesh; key: Exclude<keyof RiderGeometryLevel, WheelKey> }> = [];
+  private hairMat: THREE.MeshStandardMaterial;
+  private lensMat: THREE.MeshStandardMaterial;
+  private bike: THREE.Mesh;
+  private helmet: THREE.Mesh;
+  private hair: THREE.Mesh;
+  private crown: THREE.Mesh;
+  private glasses: THREE.Mesh;
+  private lens: THREE.Mesh;
+  private crank: THREE.Mesh;
+  private drivetrain: THREE.Mesh;
   private rims: THREE.Mesh[] = [];
   private spokes: THREE.Mesh[] = [];
   private shadowMeshes: THREE.Mesh[] = [];
-  private detailParts: THREE.Object3D[] = [];
   private ownedMaterials: THREE.Material[] = [];
+  private rimKey: RimKey;
+  private look: RiderLook;
+  private hasHelmet = true;
   private isCastingShadow = false;
-  private isNearDetail = true;
+  private level: DetailLevel = 'near';
 
   private wheelAngle = 0;
   /** Metres rolled beyond the simulated position: riders coasting on after the line. */
@@ -203,200 +308,98 @@ export class CyclistRig {
   /** Hands off the bars, arms in the air. */
   celebrating = false;
   private armsUp = 0;
+  private inDrops = 0;
+  private lean = REST_LEAN;
   private lifeSec = 0;
   private lifePhase = 0;
-  private tmpHip = new THREE.Vector3();
-  private tmpFoot = new THREE.Vector3();
-  private tmpPedal = new THREE.Vector3();
-  private tmpKnee = new THREE.Vector3();
-  private tmpDir = new THREE.Vector3();
-  private shL = new THREE.Vector3();
-  private hdL = new THREE.Vector3();
-  private elL = new THREE.Vector3();
-  private shR = new THREE.Vector3();
-  private hdR = new THREE.Vector3();
-  private elR = new THREE.Vector3();
+  private a = new THREE.Vector3();
+  private b = new THREE.Vector3();
+  private c = new THREE.Vector3();
+  private pole = new THREE.Vector3();
+  private side = new THREE.Vector3();
   private raised = new THREE.Vector3();
-  private upAxis = new THREE.Vector3(0, 1, 0);
+  private quat = new THREE.Quaternion();
 
-  constructor(
-    kit: TeamKit,
-    bibNumber: number,
-    jerseyOverride: 'none' | 'yellow' | 'green' | 'polka',
-    bikeColor: string,
-    rimDepthMm: number,
-    helmetColor: string,
-    isPlayer = false,
-    mutableMaterials = false
-  ) {
+  constructor({ kit, bibNumber, jersey = 'none', bikeColor, rimDepthMm, helmetColor, look, label = '', isPlayer = false, isShowpiece = false }: RigOptions) {
+    const parts = riderParts().near;
+    this.look = look;
     this.root.add(this.bikePivot);
     this.lifePhase = bibNumber * 1.93;
 
-    // Lightweight grounded contact shadow disc (zero GPU shadow map cost!)
     const cShadow = new THREE.Mesh(contactShadowGeo, contactShadowMat);
     cShadow.position.set(0, 0.025, 0.02);
     this.root.add(cShadow);
 
-    const useDedicatedMats = isPlayer || mutableMaterials;
-
-    const frameMatCached = !useDedicatedMats ? frameMatCache.get(bikeColor) : undefined;
-    if (frameMatCached) {
-      this.frameMat = frameMatCached;
-    } else {
-      this.frameMat = new THREE.MeshStandardMaterial({
-        color: bikeColor,
-        roughness: 0.2,
-        metalness: 0.35,
-        envMapIntensity: 1.3,
-        vertexColors: true,
-      });
-      if (!useDedicatedMats) frameMatCache.set(bikeColor, this.frameMat);
-    }
-
-    const jerseyKey = `${kit.primary}-${kit.secondary}-${kit.accent}`;
-    const jerseyFullKey = `${jerseyKey}:${jerseyOverride}:${jerseyOverride === 'none' ? bibNumber % 10 : bibNumber}`;
-    let jerseyMat = !useDedicatedMats ? jerseyMatCache.get(jerseyFullKey) : undefined;
-    if (!jerseyMat) {
-      const jerseyTex = createJerseyTexture(
-        jerseyKey,
-        kit.primary,
-        kit.secondary,
-        kit.accent,
-        bibNumber,
-        jerseyOverride
-      );
-      jerseyMat = new THREE.MeshStandardMaterial({
-        map: jerseyTex,
-        roughness: 0.72,
-        metalness: 0.02,
-      });
-      if (!useDedicatedMats) jerseyMatCache.set(jerseyFullKey, jerseyMat);
-    }
-
-    const resolvedShortsColor = jerseyOverride === 'yellow' ? '#111827' : kit.shorts;
-    let shortsMat = !useDedicatedMats ? shortsMatCache.get(resolvedShortsColor) : undefined;
-    if (!shortsMat) {
-      shortsMat = new THREE.MeshStandardMaterial({
-        color: resolvedShortsColor,
-        roughness: 0.55,
-        metalness: 0.02,
-      });
-      if (!useDedicatedMats) shortsMatCache.set(resolvedShortsColor, shortsMat);
-    }
-
-    const resolvedHelmetColor =
-      jerseyOverride === 'yellow'
-        ? '#facc15'
-        : jerseyOverride === 'green'
-        ? '#16a34a'
-        : jerseyOverride === 'polka'
-        ? '#ffffff'
-        : helmetColor;
-    const helmetMatCached = !useDedicatedMats ? helmetMatCache.get(resolvedHelmetColor) : undefined;
-    if (helmetMatCached) {
-      this.helmetMat = helmetMatCached;
-    } else {
-      this.helmetMat = new THREE.MeshStandardMaterial({
-        color: resolvedHelmetColor,
-        roughness: 0.2,
-        metalness: 0.1,
-        envMapIntensity: 1.2,
-        vertexColors: true,
-      });
-      if (!useDedicatedMats) helmetMatCache.set(resolvedHelmetColor, this.helmetMat);
-    }
-    if (useDedicatedMats) {
-      this.ownedMaterials.push(this.frameMat, jerseyMat, shortsMat, this.helmetMat);
-    }
-
-    const near = riderGeometry.near;
-    const lod = (key: Exclude<keyof RiderGeometryLevel, WheelKey>, mat: THREE.Material) => {
-      const mesh = new THREE.Mesh(near[key], mat);
-      this.lodParts.push({ mesh, key });
-      return mesh;
+    const special = isPlayer || isShowpiece;
+    const helmetHex = jersey === 'yellow' ? '#facc15' : jersey === 'green' ? '#16a34a' : jersey === 'polka' ? '#ffffff' : helmetColor;
+    const shared = <T extends THREE.Material>(key: string, make: () => T): T => {
+      if (special) {
+        const mat = make();
+        this.ownedMaterials.push(mat);
+        return mat;
+      }
+      let mat = sharedMats.get(key) as T | undefined;
+      if (!mat) sharedMats.set(key, (mat = make()));
+      return mat;
     };
-    const skinMat = skinMats[(bibNumber * 7) % skinMats.length];
 
-    const bike = lod('bike', this.frameMat);
-    this.bikePivot.add(bike);
-
-    this.wheelKey = pickWheel(rimDepthMm);
-    this.frontWheel.position.set(0, 0.34, -0.5);
-    this.rearWheel.position.set(0, 0.34, 0.5);
+    // Bike
+    this.bikeMat = shared(`bike-${bikeColor}-${kit.accent}-${look.tapeColor}`, () => createBikeMaterial(bikeColor, kit.accent, look.tapeColor, bottleColor(kit), special));
+    this.bike = new THREE.Mesh(parts.bike, this.bikeMat);
+    this.drivetrain = new THREE.Mesh(drivetrainGeometry, metalMat);
+    this.bikePivot.add(this.bike, this.drivetrain);
+    this.rimKey = pickRim(rimDepthMm);
+    this.frontWheel.position.set(0, WHEEL_R, -0.5);
+    this.rearWheel.position.set(0, WHEEL_R, 0.5);
     for (const wheel of [this.frontWheel, this.rearWheel]) {
-      const rim = new THREE.Mesh(near[this.wheelKey].rim, wheelMat);
-      const spokes = new THREE.Mesh(near[this.wheelKey].spokes, spokeMat);
+      const geo = wheelGeometry(this.rimKey, 'near', wheel === this.rearWheel);
+      const rim = new THREE.Mesh(geo.rim, wheelMat);
+      const spokes = new THREE.Mesh(geo.spokes, metalMat);
       wheel.add(rim, spokes);
       this.rims.push(rim);
       this.spokes.push(spokes);
       this.bikePivot.add(wheel);
     }
+    this.crankPivot.position.copy(CRANK);
+    this.crank = new THREE.Mesh(crankGeometry.near, metalMat);
+    this.crankPivot.add(this.crank);
+    this.bikePivot.add(this.crankPivot, this.bodyPivot);
 
-    this.crankPivot.position.set(0, 0.29, 0.02);
-    this.crankPivot.add(new THREE.Mesh(riderGeometry.cranks, spokeMat));
-    this.bikePivot.add(this.crankPivot);
+    // Rider: bones in the rest pose first, then the skin is bound to them
+    const bones = BONES.map((name) => (this.bones[name] = new THREE.Bone()));
+    this.bodyPivot.add(...bones);
+    this.poseRest();
+    const jerseyTex = createJerseyTexture(`${kit.primary}-${kit.secondary}-${kit.accent}`, kit.primary, kit.secondary, kit.accent, bibNumber, jersey, label);
+    const shorts = jersey === 'yellow' ? '#15171c' : kit.shorts;
+    this.bodyUniforms = createBodyUniforms(jerseyTex, shorts, jersey === 'none' ? kit.accent : jersey === 'yellow' ? '#16181d' : '#f4f6f4', look);
+    const bodyMat = createBodyMaterial(this.bodyUniforms);
+    this.ownedMaterials.push(bodyMat);
+    this.body = new THREE.SkinnedMesh(parts.body, bodyMat);
+    this.bodyPivot.add(this.body);
+    const inverses = bones.map((b) => {
+      b.updateMatrix();
+      return b.matrix.clone().invert();
+    });
+    this.body.bind(new THREE.Skeleton(bones, inverses), new THREE.Matrix4());
+    this.body.boundingSphere = BODY_BOUNDS;
 
-    // Rider
-    this.bikePivot.add(this.bodyPivot);
+    this.helmetMat = shared(`helmet-${helmetHex}`, () => createHeadwearMaterial(helmetHex, 'helmet'));
+    this.hairMat = shared(`hair-${look.hairColor}`, () => createHeadwearMaterial(look.hairColor, 'hair'));
+    this.lensMat = shared(`lens-${look.glasses}-${look.lensColor}`, () => createLensMaterial(look));
+    this.helmet = new THREE.Mesh(parts.helmet, this.helmetMat);
+    this.helmet.rotation.x = -0.1;
+    this.hair = new THREE.Mesh(parts.hairLong, this.hairMat);
+    this.crown = new THREE.Mesh(parts.hairShort, this.hairMat);
+    this.glasses = new THREE.Mesh(parts.glasses, glassesMat);
+    this.lens = new THREE.Mesh(lensGeometry, this.lensMat);
+    this.bones.head.add(this.helmet, this.hair, this.crown, this.glasses, this.lens);
 
-    const pelvis = lod('pelvis', shortsMat);
-    pelvis.position.set(0, 1.0, 0.17);
-    this.bodyPivot.add(pelvis);
-
-    this.torsoGroup.position.set(0, 1.02, 0.16);
-    this.torsoGroup.rotation.x = -0.92;
-    this.bodyPivot.add(this.torsoGroup);
-    const torso = lod('torso', jerseyMat);
-    this.torsoGroup.add(torso);
-
-    this.headGroup.position.set(0, 0.565, 0.035);
-    this.torsoGroup.add(this.headGroup);
-    const head = lod('head', skinMat);
-    const helmet = lod('helmet', this.helmetMat);
-    helmet.rotation.x = -0.12;
-    const visor = lod('lens', visorMat);
-    this.headGroup.add(head, helmet, visor);
-
-    const leg = () => {
-      const thigh = lod('thigh', shortsMat);
-      thigh.add(lod('knee', skinMat));
-      return thigh;
-    };
-    this.thighL = leg();
-    this.shinL = lod('shin', skinMat);
-    this.shoeL = lod('shoe', shoeMat);
-    this.thighR = leg();
-    this.shinR = lod('shin', skinMat);
-    this.shoeR = lod('shoe', shoeMat);
-
-    this.armLUpper = lod('upperArm', jerseyMat);
-    this.armLLower = lod('foreArm', skinMat);
-    this.armRUpper = lod('upperArm', jerseyMat);
-    this.armRLower = lod('foreArm', skinMat);
-
-    this.bodyPivot.add(
-      this.thighL, this.shinL, this.shoeL,
-      this.thighR, this.shinR, this.shoeR,
-      this.armLUpper, this.armLLower, this.armRUpper, this.armRLower
-    );
-
-    // Track primary meshes so dynamic shadow toggle stays ultra cheap
-    this.shadowMeshes = [
-      bike, torso, pelvis, helmet, ...this.rims,
-      this.thighL, this.shinL, this.thighR, this.shinR,
-      this.armLUpper, this.armLLower, this.armRUpper, this.armRLower,
-    ];
-    this.detailParts = [visor, this.crankPivot, ...this.spokes];
+    this.shadowMeshes = [this.bike, this.body, this.helmet, this.crank, ...this.rims];
     this.setCastShadow(isPlayer);
+    this.showHeadwear();
 
     if (isPlayer) {
-      const markerMat = new THREE.MeshBasicMaterial({
-        color: '#facc15',
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.72,
-        depthWrite: false,
-      });
+      const markerMat = new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false });
       const marker = new THREE.Mesh(haloGeo, markerMat);
       marker.rotation.x = -Math.PI / 2;
       marker.position.y = 0.032;
@@ -410,152 +413,186 @@ export class CyclistRig {
   setCastShadow(enabled: boolean) {
     if (this.isCastingShadow === enabled) return;
     this.isCastingShadow = enabled;
-    for (let i = 0; i < this.shadowMeshes.length; i++) {
-      this.shadowMeshes[i].castShadow = enabled;
-    }
+    for (let i = 0; i < this.shadowMeshes.length; i++) this.shadowMeshes[i].castShadow = enabled;
   }
 
-  setDetailLevel(near: boolean) {
-    if (this.isNearDetail === near) return;
-    this.isNearDetail = near;
-    for (let i = 0; i < this.detailParts.length; i++) {
-      this.detailParts[i].visible = near;
-    }
-    const level = near ? riderGeometry.near : riderGeometry.far;
-    for (let i = 0; i < this.lodParts.length; i++) {
-      this.lodParts[i].mesh.geometry = level[this.lodParts[i].key];
-    }
+  setDetailLevel(level: DetailLevel) {
+    if (this.level === level) return;
+    this.level = level;
+    const parts = riderParts()[level];
+    this.body.geometry = parts.body;
+    this.bike.geometry = parts.bike;
+    this.helmet.geometry = parts.helmet;
+    this.glasses.geometry = parts.glasses;
+    this.crank.geometry = crankGeometry[level];
+    this.drivetrain.visible = level !== 'far';
+    this.crank.visible = level !== 'far';
+    this.showHeadwear();
     this.applyWheelGeometry();
   }
 
+  private showHeadwear() {
+    const isFar = this.level === 'far';
+    const name = HAIR_PART[this.look.hair];
+    this.hair.visible = name !== null && !isFar;
+    this.crown.visible = !this.hasHelmet && this.look.hair !== 'buzz' && this.look.hair !== 'shaved';
+    if (name) this.hair.geometry = riderParts()[this.level][name];
+    this.helmet.visible = this.hasHelmet;
+    this.glasses.visible = this.look.glasses !== 'none' && !isFar;
+    this.lens.visible = this.look.glasses !== 'none';
+  }
+
+  /** Only for a rig with its own materials. */
+  setLook(look: RiderLook, hasHelmet = true) {
+    this.look = look;
+    this.hasHelmet = hasHelmet;
+    applyLook(this.bodyUniforms, look);
+    this.bikeMat.bike.uTape.value.set(look.tapeColor);
+    this.hairMat.color.set(look.hairColor);
+    styleLens(this.lensMat, look);
+    this.showHeadwear();
+  }
+
   applyEquipmentVisuals(frameColor: string, rimDepthMm: number, helmetColor: string) {
-    this.frameMat.color.set(frameColor);
+    this.bikeMat.color.set(frameColor);
     this.helmetMat.color.set(helmetColor);
-    this.wheelKey = pickWheel(rimDepthMm);
+    this.rimKey = pickRim(rimDepthMm);
     this.applyWheelGeometry();
   }
 
   private applyWheelGeometry() {
-    const wheel = (this.isNearDetail ? riderGeometry.near : riderGeometry.far)[this.wheelKey];
     for (let i = 0; i < this.rims.length; i++) {
-      this.rims[i].geometry = wheel.rim;
-      this.spokes[i].geometry = wheel.spokes;
+      const geo = wheelGeometry(this.rimKey, this.level, i === 1);
+      this.rims[i].geometry = geo.rim;
+      this.spokes[i].geometry = geo.spokes;
     }
   }
 
-  disposeMutableMaterials() {
-    for (let i = 0; i < this.ownedMaterials.length; i++) {
-      this.ownedMaterials[i].dispose();
-    }
+  dispose() {
+    for (let i = 0; i < this.ownedMaterials.length; i++) this.ownedMaterials[i].dispose();
     this.ownedMaterials.length = 0;
+    this.body.skeleton.dispose();
   }
 
-  private alignSegment(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, baseLen: number) {
-    this.tmpDir.subVectors(b, a);
-    const d = this.tmpDir.length();
-    mesh.position.addVectors(a, b).multiplyScalar(0.5);
-    if (d > 0.001) {
-      this.tmpDir.divideScalar(d);
-      mesh.quaternion.setFromUnitVectors(this.upAxis, this.tmpDir);
-      mesh.scale.set(1, d / baseLen, 1);
+  /** The pose the skin was sculpted in. */
+  private poseRest() {
+    const b = this.bones;
+    b.hips.position.copy(HIPS);
+    b.chest.position.copy(WAIST);
+    b.neck.position.copy(NECK);
+    b.head.position.copy(HEAD);
+    for (const s of [1, -1] as const) {
+      const at = s === 1 ? vec : mirrored;
+      const [R, sh, el, wr] = [s === 1 ? 'R' : 'L', at(shoulder), at(elbow), at(wrist)] as const;
+      this.aimArm(b[`arm${R}`], b[`fore${R}`], sh, el, wr);
+      b[`hand${R}`].position.copy(wr);
+      aim(b[`thigh${R}`], at(hip), at(knee), X_AXIS);
+      aim(b[`shin${R}`], at(knee), at(ankle), X_AXIS);
+      b[`foot${R}`].position.copy(at(ankle));
     }
   }
 
-  /** Like alignSegment, but turns only about X so calves and thighs never roll. */
-  private alignLeg(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, baseLen: number) {
-    const dy = b.y - a.y;
-    const dz = b.z - a.z;
-    mesh.position.addVectors(a, b).multiplyScalar(0.5);
-    mesh.rotation.set(Math.atan2(dz, dy), 0, 0);
-    mesh.scale.set(1, Math.hypot(dy, dz) / baseLen, 1);
+  private aimArm(upper: THREE.Bone, fore: THREE.Bone, sh: THREE.Vector3, el: THREE.Vector3, wr: THREE.Vector3) {
+    // The elbow is a hinge: both bones share the axis it turns about
+    bX.subVectors(el, sh);
+    bZ.subVectors(wr, el);
+    this.side.crossVectors(bX, bZ).normalize();
+    aim(upper, sh, el, this.side);
+    aim(fore, el, wr, this.side);
   }
 
-  /** `pedal` is the axle under the ball of the foot; `heel` lifts the heel through the stroke. */
-  private solveLegIK(hip: THREE.Vector3, pedal: THREE.Vector3, heel: number, thigh: THREE.Mesh, shin: THREE.Mesh, shoe: THREE.Mesh) {
-    const L1 = 0.42;
-    const L2 = 0.41;
-    // Ankle sits above and behind the pedal, further up as the heel lifts
-    const ankle = this.tmpFoot.set(pedal.x, pedal.y + 0.075 + heel * 0.1, pedal.z + 0.098 - heel * 0.05);
-    const dz = ankle.z - hip.z;
-    const dy = ankle.y - hip.y;
-    const dist = Math.max(0.25, Math.min(L1 + L2 - 0.01, Math.hypot(dz, dy)));
-    const cosA = (L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist);
-    const kneeAng = Math.atan2(dy, dz) - Math.acos(Math.max(-1, Math.min(1, cosA)));
-    this.tmpKnee.set(hip.x, hip.y + Math.sin(kneeAng) * L1, hip.z + Math.cos(kneeAng) * L1);
-
-    this.alignLeg(thigh, hip, this.tmpKnee, 0.42);
-    this.alignLeg(shin, this.tmpKnee, ankle, 0.41);
-    shoe.position.copy(ankle);
-    shoe.rotation.x = -heel;
-  }
-
-  updatePose(
-    crankAngleRad: number,
-    speedMs: number,
-    effort: 'seated' | 'standing' | 'sprint' | 'tuck',
-    dtSec: number
-  ) {
-    this.wheelAngle -= (speedMs / 0.34) * dtSec;
+  updatePose(crankAngleRad: number, speedMs: number, effort: 'seated' | 'standing' | 'sprint' | 'tuck', dtSec: number) {
+    this.wheelAngle -= (speedMs / WHEEL_R) * dtSec;
     this.frontWheel.rotation.x = this.wheelAngle;
     this.rearWheel.rotation.x = this.wheelAngle;
     this.crankPivot.rotation.x = -crankAngleRad;
 
-    const standingAmt = effort === 'standing' || effort === 'sprint' ? 1 : 0;
+    const isUp = effort === 'standing' || effort === 'sprint';
     const isTuck = effort === 'tuck';
-    const rockAmp = effort === 'sprint' ? 0.13 : effort === 'standing' ? 0.08 : 0;
-    this.bikePivot.rotation.z = Math.sin(crankAngleRad) * rockAmp;
+    const turn = Math.sin(crankAngleRad);
+    const rockAmp = effort === 'sprint' ? 0.12 : effort === 'standing' ? 0.075 : 0;
+    this.bikePivot.rotation.z += (turn * rockAmp - this.bikePivot.rotation.z) * Math.min(1, dtSec * 14);
 
-    const torsoTargetLean = isTuck ? -1.22 : effort === 'sprint' ? -1.08 : effort === 'standing' ? -0.74 : -0.92;
-    const lerpF = Math.min(1, dtSec * 8);
-    this.torsoGroup.rotation.x += ((this.celebrating ? -0.12 : torsoTargetLean) - this.torsoGroup.rotation.x) * lerpF;
-    this.bodyPivot.position.y += (standingAmt * 0.13 - this.bodyPivot.position.y) * lerpF;
-    this.bodyPivot.position.z += (standingAmt * -0.14 - this.bodyPivot.position.z) * lerpF;
-
-    const r = 0.17;
-    const bbY = 0.29 - this.bodyPivot.position.y;
-    const bbZ = 0.02 - this.bodyPivot.position.z;
-
-    this.tmpHip.copy(this.hipL);
-    this.tmpPedal.set(-0.112, bbY + Math.cos(crankAngleRad) * r, bbZ - Math.sin(crankAngleRad) * r);
-    this.solveLegIK(this.tmpHip, this.tmpPedal, 0.2 - Math.sin(crankAngleRad) * 0.14, this.thighL, this.shinL, this.shoeL);
-
-    this.tmpHip.copy(this.hipR);
-    this.tmpPedal.set(0.112, bbY - Math.cos(crankAngleRad) * r, bbZ + Math.sin(crankAngleRad) * r);
-    this.solveLegIK(this.tmpHip, this.tmpPedal, 0.2 + Math.sin(crankAngleRad) * 0.14, this.thighR, this.shinR, this.shoeR);
-
-    const lean = this.torsoGroup.rotation.x;
-    // Small habits: a glance to the side now and then, shoulders rolling with the pedals
+    const ease = Math.min(1, dtSec * 7);
     this.lifeSec += dtSec;
-    const glance = Math.sin(this.lifeSec * 0.31 + this.lifePhase) * Math.sin(this.lifeSec * 0.83 + this.lifePhase * 2.7);
-    this.headGroup.rotation.y = effort === 'sprint' ? 0 : Math.sign(glance) * Math.max(0, Math.abs(glance) - 0.55) * 1.5;
-    this.headGroup.rotation.z = Math.sin(crankAngleRad) * (standingAmt ? 0.07 : 0.018);
-    this.torsoGroup.rotation.z = Math.sin(crankAngleRad) * (standingAmt ? 0.05 : 0.016);
-    this.headGroup.rotation.x = -lean - 0.12 + Math.sin(this.lifeSec * 0.5 + this.lifePhase) * 0.04; // eyes stay on the road
-    const shY = 1.02 + Math.cos(lean) * 0.4;
-    const shZ = 0.16 + Math.sin(lean) * 0.4;
+    const breath = Math.sin(this.lifeSec * 2.3 + this.lifePhase);
+    const leanTo = this.celebrating ? 0.22 : isTuck ? 1.2 : effort === 'sprint' ? 1.13 : effort === 'standing' ? 0.84 : REST_LEAN;
+    this.lean += (leanTo - this.lean) * ease;
+    const off = this.bodyPivot.position;
+    off.y += ((isUp ? 0.085 : 0) + turn * turn * (isUp ? 0.012 : 0) - off.y) * ease;
+    off.z += ((isUp ? -0.12 : isTuck ? 0.03 : 0) - off.z) * ease;
+    this.inDrops += ((isTuck || effort === 'sprint' ? 1 : 0) - this.inDrops) * ease;
     this.armsUp += ((this.celebrating ? 1 : 0) - this.armsUp) * Math.min(1, dtSec * 5);
+
+    const b = this.bones;
+    const more = this.lean - REST_LEAN + breath * 0.006;
+    // The pelvis tips a little, the back does the rest; hips and shoulders roll against each other
+    const roll = turn * (isUp ? 0.05 : 0.018);
+    b.hips.rotation.set(-more * 0.5, turn * 0.02, roll);
+    this.a.subVectors(WAIST, HIPS).applyQuaternion(b.hips.quaternion);
+    b.chest.position.copy(HIPS).add(this.a);
+    b.chest.rotation.set(-more, -turn * (isUp ? 0.05 : 0.015), -roll * 0.6);
+    this.a.subVectors(NECK, WAIST).applyQuaternion(b.chest.quaternion);
+    b.neck.position.copy(b.chest.position).add(this.a);
+    b.neck.rotation.set(-more * 0.45, 0, 0);
+    this.a.subVectors(HEAD, NECK).applyQuaternion(b.neck.quaternion);
+    b.head.position.copy(b.neck.position).add(this.a);
+    // Small habits: a glance to the side now and then, eyes on the road otherwise
+    const glance = Math.sin(this.lifeSec * 0.31 + this.lifePhase) * Math.sin(this.lifeSec * 0.83 + this.lifePhase * 2.7);
+    b.head.rotation.set(
+      Math.sin(this.lifeSec * 0.5 + this.lifePhase) * 0.035 - (effort === 'sprint' ? 0.16 : 0.03) + this.armsUp * 0.12,
+      effort === 'sprint' ? 0 : Math.sign(glance) * Math.max(0, Math.abs(glance) - 0.55) * 1.4,
+      turn * (isUp ? 0.05 : 0.014)
+    );
+
+    this.poseLeg(1, crankAngleRad + Math.PI);
+    this.poseLeg(-1, crankAngleRad);
+    this.poseArm(1);
+    this.poseArm(-1);
+  }
+
+  private poseLeg(s: 1 | -1, angle: number) {
+    const b = this.bones;
+    const off = this.bodyPivot.position;
+    const [thigh, shin, foot] = s === 1 ? [b.thighR, b.shinR, b.footR] : [b.thighL, b.shinL, b.footL];
+    const from = this.a.set(s * hip[0], hip[1], hip[2]).sub(HIPS).applyQuaternion(b.hips.quaternion).add(HIPS);
+    // Heel drops on the way down and lifts on the way back
+    const heel = 0.17 - Math.sin(angle) * 0.17 - Math.cos(angle) * 0.04;
+    const pedalY = CRANK.y + Math.cos(angle) * CRANK_LEN - off.y;
+    const pedalZ = CRANK.z - Math.sin(angle) * CRANK_LEN - off.z;
+    const c = Math.cos(heel);
+    const sn = Math.sin(heel);
+    const to = this.b.set(s * PEDAL_X - s * (PEDAL_X - ankle[0]), pedalY + FOOT.y * c + FOOT.z * sn, pedalZ + FOOT.z * c - FOOT.y * sn);
+    // Never let the foot leave the leg
+    const reach = THIGH + SHIN - 0.002;
+    const d = from.distanceTo(to);
+    if (d > reach) from.lerp(to, 1 - reach / d);
+    const mid = bend(this.c, from, to, THIGH, SHIN, this.pole.set(s * 0.03, 0.2, -1));
+    aim(thigh, from, mid, X_AXIS);
+    aim(shin, mid, to, X_AXIS);
+    foot.position.copy(to);
+    foot.rotation.x = -heel;
+  }
+
+  private poseArm(s: 1 | -1) {
+    const b = this.bones;
+    const off = this.bodyPivot.position;
+    const [upper, fore, hand] = s === 1 ? [b.armR, b.foreR, b.handR] : [b.armL, b.foreL, b.handL];
+    const from = this.a.set(s * shoulder[0], shoulder[1], shoulder[2]).sub(WAIST).applyQuaternion(b.chest.quaternion).add(b.chest.position);
+    const to = this.b.copy(ON_HOODS).lerp(IN_DROPS, this.inDrops).sub(off);
+    to.x = s * ON_HOODS.x;
     const up = this.armsUp;
-    const handY = (isTuck || effort === 'sprint' ? 0.79 : 0.905) - this.bodyPivot.position.y;
-    const handZ = -0.53 - this.bodyPivot.position.z;
-
-    this.shL.set(-0.168, shY, shZ);
-    this.hdL.set(-0.2, handY, handZ);
-    this.elL.set(-0.22, (shY + handY) * 0.5 - 0.06, (shZ + handZ) * 0.5 + 0.04);
-    if (up > 0.01) {
-      this.hdL.lerp(this.raised.set(-0.44, shY + 0.5, shZ - 0.06), up);
-      this.elL.lerp(this.raised.set(-0.36, shY + 0.22, shZ - 0.02), up);
+    if (up > 0.001) to.lerp(this.raised.set(s * 0.4, from.y + 0.42, from.z - 0.12), up);
+    const reach = UPPER_ARM + FOREARM - 0.004;
+    const d = from.distanceTo(to);
+    if (d > reach) {
+      // On the bars the shoulder gives, in the air the hand does
+      if (up > 0.5) to.sub(from).multiplyScalar(reach / d).add(from);
+      else from.lerp(to, 1 - reach / d);
     }
-    this.alignSegment(this.armLUpper, this.shL, this.elL, 0.31);
-    this.alignSegment(this.armLLower, this.elL, this.hdL, 0.29);
-
-    this.shR.set(0.168, shY, shZ);
-    this.hdR.set(0.2, handY, handZ);
-    this.elR.set(0.22, (shY + handY) * 0.5 - 0.06, (shZ + handZ) * 0.5 + 0.04);
-    if (up > 0.01) {
-      this.hdR.lerp(this.raised.set(0.44, shY + 0.5, shZ - 0.06), up);
-      this.elR.lerp(this.raised.set(0.36, shY + 0.22, shZ - 0.02), up);
-    }
-    this.alignSegment(this.armRUpper, this.shR, this.elR, 0.31);
-    this.alignSegment(this.armRLower, this.elR, this.hdR, 0.29);
+    const mid = bend(this.c, from, to, UPPER_ARM, FOREARM, this.pole.set(s * (0.55 + up * 0.5), -0.6, 0.5 - up * 0.3));
+    this.aimArm(upper, fore, from, mid, to);
+    hand.position.copy(to);
+    hand.rotation.set(-0.42 * this.inDrops + up * 1.5, 0, -s * up * 0.3);
   }
 }

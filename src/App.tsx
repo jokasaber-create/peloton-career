@@ -45,13 +45,14 @@ import { BriefingView } from './components/BriefingView';
 import { GarageAndSkillsView } from './components/GarageAndSkillsView';
 import { PalmaresView } from './components/PalmaresView';
 import { PostRaceView } from './components/PostRaceView';
+import { RiderLookView } from './components/RiderLookView';
 import { RaceView } from './components/RaceView';
 import { SeasonReviewView } from './components/SeasonReviewView';
 import { TrainerModal } from './components/TrainerModal';
 import { WorkoutResult, WorkoutResultView } from './components/WorkoutResultView';
 
 /** The screens of the game plus the career pages that only the menus know about. */
-export type AppView = ScreenView | 'rider' | 'seasonreview' | 'workoutresult';
+export type AppView = ScreenView | 'rider' | 'look' | 'seasonreview' | 'workoutresult';
 
 export function App() {
   const [career, setCareer] = useState<CareerState>(() => createInitialCareer());
@@ -340,6 +341,8 @@ export function App() {
         )}
 
         {view === 'rider' && <PalmaresView career={career} />}
+
+        {view === 'look' && <RiderLookView career={career} onChange={(look) => updateCareer({ ...career, look })} />}
 
         {shownView === 'seasonreview' && <SeasonReviewView career={career} onStartNextSeason={handleStartNextSeason} />}
 
