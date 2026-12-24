@@ -99,8 +99,9 @@ describe('signature', () => {
     const len = last.endM - last.startM;
     expect(stepSignature(make('climber'), m({ distanceM: last.startM + len * 0.6 }), 0.05)).toBe(1);
     expect(stepSignature(make('climber', 1), m({ distanceM: last.startM + len * 0.7 }), 0.05)).toBeCloseTo(1.02);
+    // The limit is the length of the climb on the full course, whatever the race distance
     for (const c of findClimbs(spline))
-      expect(stepSignature(make('puncheur'), m({ distanceM: (c.startM + c.endM) / 2 }), 0.05) > 1).toBe(c.endM - c.startM < SHORT_CLIMB_M);
+      expect(stepSignature(make('puncheur'), m({ distanceM: (c.startM + c.endM) / 2 }), 0.05) > 1).toBe(c.endM - c.startM < SHORT_CLIMB_M * spline.scaleFactor);
   });
 
   it('rouleur: break, alone in front or time trial, without flicker', () => {

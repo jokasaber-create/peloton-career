@@ -148,6 +148,10 @@ export interface RaceDirector {
   chaseWill: number;
   lateAttackAt: number;
   nextAttackSec: number;
+  /** When the player was last in a break that is over for him. */
+  leftBreakSec: number;
+  /** The gap late in the race has been judged. */
+  isLateGapTold: boolean;
   moveActive: boolean;
   moveSticks: boolean;
   moveStartSec: number;
@@ -181,6 +185,15 @@ const PULL_TURN_SEC = 14;
 /** How long an attack is left alone before a team takes it on. */
 const CHASE_REACT_SEC = 11;
 /** The last kilometre belongs to the sprint trains. */
+/** Where the gap of a break is judged: this far out, or this share of a short race. */
+const LATE_GAP_FROM_M = 5000;
+const LATE_GAP_SHARE = 0.35;
+/** With more than this for every kilometre left, the break is about as likely to win as to be caught. */
+const STAY_AWAY_SEC_PER_KM = 3.4;
+/** Hardest tempo of a team that closes an attack down. */
+const CLOSE_DOWN_MAX = 1.15;
+/** After the break of the player is caught, nobody attacks for this long. */
+const CAUGHT_REST_SEC = 25;
 const NO_ATTACKS_M = 1000;
 const BUNCH_MS = 10.8;
 const RADIO_SPACING_SEC = 5;
@@ -347,6 +360,8 @@ export function attachRaceDirector(
     chaseWill: Math.max(-1, rng() * 2 - 1 - (stage.profile === 'rolling' ? ROLLING_CHASE_LOSS : 0)),
     lateAttackAt: rng() < 0.75 ? 0.6 + rng() * 0.22 : 2,
     nextAttackSec: 14 + rng() * 10,
+    leftBreakSec: -Infinity,
+    isLateGapTold: false,
     moveActive: false,
     moveSticks: false,
     moveStartSec: 0,
@@ -1150,6 +1165,7 @@ export function directRace(
     playerAheadM > (wasInBreak ? 22 : 36) &&
     strays <= (wasInBreak ? 4 : 2);
   if (d.playerInBreak && !wasInBreak) enterBreak(d, nowSec);
+  if (wasInBreak && !d.playerInBreak) d.leftBreakSec = nowSec;
   if (d.playerInBreak && player) {
     runPlayerBreak(d, riders, player, nowSec, dtSec, playerFtp, totalDistM - player.distanceM, totalDistM, aiFront);
   } else {
@@ -1209,6 +1225,8 @@ export function directRace(
       d.isControlling = false;
       d.teamInFront.fill(false);
       d.nextAttackSec = nowSec + 8 + d.rng() * 25;
+      // He was in it until just now: a moment to find a wheel before the next attack goes
+      if (nowSec - d.leftBreakSec < CAUGHT_REST_SEC) d.nextAttackSec = Math.max(d.nextAttackSec, nowSec + CAUGHT_REST_SEC);
       if (progress < 0.45 && nowSec > d.settledSec + 25) {
         // Caught early: the fight for the break starts over
         d.phase = 'attacks';
@@ -1216,6 +1234,11 @@ export function directRace(
       }
       if (toGoM > 300 && d.isBreakAnnounced) say(d, nowSec, `The break is caught with ${(toGoM / 1000).toFixed(1)} km to go`, true);
     } else {
+      if (!d.isLateGapTold && !d.playerInBreak && toGoM < Math.min(LATE_GAP_FROM_M, totalDistM * LATE_GAP_SHARE)) {
+        d.isLateGapTold = true;
+        if (d.isBreakAnnounced && breakGapSec > (toGoM / 1000) * STAY_AWAY_SEC_PER_KM)
+          say(d, nowSec, `${(toGoM / 1000).toFixed(1)} km to go and the break has ${Math.round(breakGapSec)} s. It could stay away`, true);
+      }
       const isSolo = d.playerInBreak && d.breakCompany === 0;
       const allowed = allowedGapSec(d, progress, totalDistM) * (isSolo ? SOLO_LEASH : d.playerInBreak ? PLAYER_LEASH : 1);
       const isMateGoing = d.orderedMate >= 0 && d.move[d.orderedMate] === MOVE_ATTACK;
@@ -1303,7 +1326,7 @@ export function directRace(
         }
         workTeam = d.chaseTeamIdx;
         d.isChasing = workTeam >= 0;
-        d.tempo = d.isChasing ? Math.min(1.25, 1.09 + (Math.max(0, ageSec - CHASE_REACT_SEC) * 0.0028) / d.moveScale) : 0.95;
+        d.tempo = d.isChasing ? Math.min(CLOSE_DOWN_MAX, 1.09 + (Math.max(0, ageSec - CHASE_REACT_SEC) * 0.0028) / d.moveScale) : 0.95;
         // With the player in it everyone looks at someone else, a little less so once the finish is near
         if (d.playerInMove && ageSec > 5) d.tempo = Math.min(d.tempo, isOpening ? 0.97 : 1.01);
         const isMateMove = d.orderedMate >= 0 && d.move[d.orderedMate] === MOVE_ATTACK;

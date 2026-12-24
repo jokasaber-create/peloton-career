@@ -33,6 +33,7 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0): string
     return text.includes('You are in it') ? 'You are in the break! We stop chasing. Take your turns and save something for the finish.'
       : text.includes('We have a man') ? 'The break is gone, and we have a man in it. We can sit back.'
       : 'The break is gone. Stay calm, there is time to bring it back.';
+  if (text.endsWith('It could stay away')) return 'The break could stay away today. If we want them back, we have to ride now.';
   if (text.startsWith('You are across')) return 'You made it across! Now share the work.';
   if (text.startsWith('The break is caught')) return at(['The break is caught. It is all together again.', 'We have them back. Be ready for the next attack.'], roll);
   if (text.startsWith('You are losing the bunch')) return 'You are losing the wheels. Dig in! Or call a teammate back.';

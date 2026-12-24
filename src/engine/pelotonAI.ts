@@ -14,6 +14,7 @@ import {
   TeamOrder,
   TeamTier,
 } from '../types/game';
+import { getPaveSectors } from '../data/stages';
 import { getRidersByTeam, getTeamById, getTeamsByTier, TEAMS_2026 } from '../data/teamsAndRiders';
 import { CourseSample, CourseSpline } from './CourseSpline';
 import { rankTourGc } from './career';
@@ -728,6 +729,38 @@ const ECHELON_GAP_M = 13;
 const ECHELON_TEMPO = 1.08;
 /** Once the field has split, the riders in front do not let the others back in. */
 const SPLIT_TEMPO = 0.94;
+
+/**
+ * Cobbles: on a race built around them the sectors are ridden hard and a wheel gives less shelter, because nobody
+ * dares to sit close. Those who are poor on stones lose the wheels, and in the second half nobody waits for them.
+ */
+const PAVE_MIN_SECTORS = 3;
+const PAVE_SHELTER_LOSS = 0.35;
+const PAVE_TEMPO = 1.0;
+const PAVE_TEMPO_LATE = 0.1;
+const PAVE_SKILL_PCT = 0.012;
+const PAVE_SKILL_REF: Record<TeamTier, number> = { continental: 68, proteam: 74, worldtour: 80 };
+const PAVE_SPLIT_TEMPO = 1.0;
+const PAVE_SPLIT_FROM = 0.5;
+const _paveCache = new WeakMap<StageDefinition, { fromKm: number; toKm: number }[] | null>();
+
+/** The sectors of a cobbled race, without a paved finish straight. Null when cobbles do not decide the race. */
+export function paveRaceSectors(stage: StageDefinition): { fromKm: number; toKm: number }[] | null {
+  let out = _paveCache.get(stage);
+  if (out === undefined) {
+    const endKm = stage.waypoints[stage.waypoints.length - 1].distKm;
+    const all = stage.format === 'tt' ? [] : getPaveSectors(stage).filter((x) => x.toKm < endKm - 0.2);
+    out = all.length >= PAVE_MIN_SECTORS ? all : null;
+    _paveCache.set(stage, out);
+  }
+  return out;
+}
+
+function isOnPave(sectors: { fromKm: number; toKm: number }[], distM: number, scaleFactor: number): boolean {
+  const km = distM / (1000 * scaleFactor);
+  for (let i = 0; i < sectors.length; i++) if (km >= sectors[i].fromKm && km < sectors[i].toKm) return true;
+  return false;
+}
 const GUTTER_PCT = 0.87;
 
 function crosswindStrength(windMs: number, relativeRad: number): number {
@@ -746,7 +779,7 @@ function windExposure(stage: StageDefinition, distM: number, scaleFactor: number
 /** Place on the road of the rider who stands for the bunch. Echelons split the field, and the first one is the race. */
 function bunchAnchorIndex(riders: LiveRiderSimState[], stage: StageDefinition): number {
   const middle = Math.min(riders.length - 1, Math.floor(riders.length * 0.42));
-  if (!stage.crosswindSectors) return middle;
+  if (!stage.crosswindSectors && (stage.tier === 'continental' || !paveRaceSectors(stage))) return middle;
   let inFront = 0;
   for (let i = 0; i < riders.length; i++) if (riders[i].isBreakawayRider) inFront++;
   return Math.min(middle, inFront + 8);
@@ -762,6 +795,13 @@ const WORK_FULL_SHARE = 0.3;
 
 /** Break pace: share of FTP on the front, before the gap, a chase and tired legs change it. */
 const BREAK_FRONT_PCT = 0.9;
+/**
+ * A break without the player works harder on flat roads, or the bunch would ride it down by accident. Not on
+ * Continental, where the harder race cost a rider with an ordinary sprint too many places.
+ */
+const BREAK_AI_PCT: Record<TeamTier, number> = { continental: 0, proteam: 0.085, worldtour: 0.067 };
+/** As above on a race of 8 km, up to this much more on a full-length one, where there is more time to be caught. */
+const BREAK_AI_LONG_GAIN = 1;
 /** Just after being let go, and again when it smells the finish. */
 const BREAK_START_BOOST = 0.25;
 const BREAK_START_SEC = 170;
@@ -1008,9 +1048,14 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     pelotonTempoMult = Math.max(pelotonTempoMult, 1.02 - hesitation * 0.05 + finT * 0.16 * (1 - hesitation * 0.5));
   }
 
+  // On Continental the hard sectors wore out the sprint trains and made a weak sprint win too often
+  const pave = stage.tier === 'continental' ? null : paveRaceSectors(stage);
   const isOnOpenRoad = stage.crosswindSectors !== undefined && windExposure(stage, pelotonDist, spline.scaleFactor) === 1;
   if (isOnOpenRoad) pelotonTempoMult = Math.max(pelotonTempoMult, ECHELON_TEMPO);
-  else if (stage.crosswindSectors && pelotonDist > stage.crosswindSectors[0].fromKm * 1000 * spline.scaleFactor) {
+  else if (pave !== null) {
+    if (isOnPave(pave, pelotonDist, spline.scaleFactor)) pelotonTempoMult = Math.max(pelotonTempoMult, PAVE_TEMPO + PAVE_TEMPO_LATE * raceProgress);
+    else if (raceProgress > PAVE_SPLIT_FROM) pelotonTempoMult = Math.max(pelotonTempoMult, PAVE_SPLIT_TEMPO);
+  } else if (stage.crosswindSectors && pelotonDist > stage.crosswindSectors[0].fromKm * 1000 * spline.scaleFactor) {
     pelotonTempoMult = Math.max(pelotonTempoMult, SPLIT_TEMPO);
   }
 
@@ -1058,7 +1103,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const climbField = CLIMB_FIELD[stage.tier];
   const lastTopM = stage.profile === 'late_climb' && director && director.climbs.length > 0 ? director.climbs[director.climbs.length - 1].endM : 0;
   const holdTogether =
-    isHills || isTT || stage.crosswindSectors !== undefined
+    isHills || isTT || stage.crosswindSectors !== undefined || pave !== null
       ? 0
       : Math.max(0, Math.min(1, (totalDist - HOLD_TOGETHER_FROM_M) / (HOLD_TOGETHER_FULL_M - HOLD_TOGETHER_FROM_M)));
   if (!isTT && playerRef && !playerIsAway && playerRef.distanceM > pelotonDist + 15) {
@@ -1253,6 +1298,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         ctx.outMetrics.isPlayerInGutter = inGutter;
       }
     }
+
+    const isOnStones = pave !== null && isOnPave(pave, r.distanceM, spline.scaleFactor);
+    if (isOnStones) r.draftFactor *= 1 - PAVE_SHELTER_LOSS;
 
     let effectivePower = 0;
     let inTuck = false;
@@ -1477,7 +1525,11 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const chaseResponse = isPlayerOrderedChase
               ? BREAK_CHASE_RESPONSE * Math.max(0, Math.min(1, (200 - gapAhead) / 80))
               : 0;
-            const frontPct = (BREAK_FRONT_PCT + chaseResponse) * gapBias * fatigueBias + phaseBoost;
+            const aiBreakPct =
+              director?.playerInBreak || isHills
+                ? 0
+                : BREAK_AI_PCT[stage.tier] * (1 + BREAK_AI_LONG_GAIN * Math.max(0, Math.min(1, (totalDist - 8000) / 12000)));
+            const frontPct = (BREAK_FRONT_PCT + aiBreakPct + chaseResponse) * gapBias * fatigueBias + phaseBoost;
             const mySlot = _breakSlots[i];
             if (director && breakLead >= 0 && playerRef) {
               // The player is one of us: ride at the pace we agree on, and give a willing companion time to close up
@@ -1585,7 +1637,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         }
 
         if (sample.surface === 'cobbles') {
-          targetPct += (r.ratings.cobbles - 70) * 0.005 + 0.03;
+          targetPct += isOnStones
+            ? Math.max(-0.2, Math.min(0.12, (r.ratings.cobbles - PAVE_SKILL_REF[stage.tier]) * PAVE_SKILL_PCT))
+            : (r.ratings.cobbles - 70) * 0.005 + 0.03;
         }
 
         if (upcomingLine) {
@@ -1787,7 +1841,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           if (offset < -12 && offset >= -OUT_OF_BUNCH_M) targetPct += 0.07;
           else if (offset > 14) targetPct -= 0.08;
         }
-        if (!isHills && !playerIsAway && !isBreakActive && !r.isBreakawayRider && !r.isSpent && !inGutter && intent === 'cruise' && Math.abs(grade) < 3 && myDistToFinish <= finaleM + 300 && myDistToFinish >= SPRINT_WINDUP_M) {
+        if (!isHills && pave === null && !playerIsAway && !isBreakActive && !r.isBreakawayRider && !r.isSpent && !inGutter && intent === 'cruise' && Math.abs(grade) < 3 && myDistToFinish <= finaleM + 300 && myDistToFinish >= SPRINT_WINDUP_M) {
           const backM = pelotonDist - r.distanceM;
           if (backM > RUN_IN_HOLD_FROM_M && backM < RUN_IN_HOLD_TO_M && r.wPrimeJ > r.wPrimeMaxJ * RUN_IN_HOLD_RESERVE)
             targetPct = Math.max(targetPct, Math.min(RUN_IN_HOLD_MAX_PCT, 0.8 + backM * 0.02));
@@ -2049,7 +2103,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       ctx.playerRawWatts >= calibration.ftp * 0.55 &&
       ctx.playerRawWatts <= calibration.ftp * 0.92 &&
       sample.gradePct < COHESION_MAX_GRADE_PCT &&
-      !isInSideWind
+      !isInSideWind &&
+      !isOnStones
     ) {
       // Only in the shelter of a flat road: on a climb or out in the gutter the legs decide
       const diff = pelotonSpeedMs - nextSpeed;

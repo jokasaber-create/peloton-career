@@ -6,7 +6,7 @@ import { createInitialCareer } from '../career';
 import { CourseSpline } from '../CourseSpline';
 import { createPlayerGroups, readGroups } from '../groups';
 import { planCoursePacing, planStagePacing } from '../pacing';
-import { buildStartList, PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { buildStartList, paveRaceSectors, PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
 import { computeAbilityMultipliers, computeEquipmentStats } from '../physiology';
 import { attackText, getRaceDirector } from '../raceDirector';
 import {
@@ -88,6 +88,21 @@ describe('what to do next', () => {
   it('warns before a crosswind sector and sends the back forward', () => {
     expect(act({ crosswindInM: 304, linePlace: 25 })).toMatchObject({ text: 'CROSSWIND · 300 m', detail: 'move up now', tone: 'push' });
     expect(act({ crosswindInM: 304, linePlace: 6 })).toMatchObject({ detail: 'well placed', tone: 'calm' });
+  });
+
+  it('warns before the cobbles and asks for the wheel on them', () => {
+    expect(act({ cobblesInM: 248, linePlace: 20 })).toMatchObject({ text: 'COBBLES · 250 m', detail: 'move up', tone: 'push' });
+    expect(act({ cobblesInM: 248, linePlace: 5 })).toMatchObject({ detail: 'well placed', tone: 'calm' });
+    expect(act({ isOnCobbles: true, gapAheadM: 6 })).toMatchObject({ text: 'HOLD THE WHEEL', detail: '6 m' });
+    expect(act({ isOnCobbles: true, gapAheadM: 3 })).toBeNull();
+    expect(act({ isOnCobbles: true })).toBeNull();
+  });
+
+  it('counts cobbled races by their sectors, without a paved finish straight', () => {
+    const names = (['continental', 'proteam', 'worldtour'] as const).flatMap((t) =>
+      getSeasonCalendar(t).map(buildStageFromCalendarEvent).filter((s) => paveRaceSectors(s) !== null).map((s) => s.name)
+    );
+    expect(names).toEqual(["GP de l'Escaut Continental", 'North Sea WorldTour Classic']);
   });
 
   it('tells attacks from where the player is', () => {

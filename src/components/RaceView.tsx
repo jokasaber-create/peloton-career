@@ -16,7 +16,7 @@ import {
 import { getDistanceScaleFactor } from '../data/stages';
 import { getIntervalTargetFtpPct } from '../data/workouts';
 import { CourseSpline } from '../engine/CourseSpline';
-import { buildStartList, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
+import { buildStartList, paveRaceSectors, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
 import { computeWorkoutRewards, getWorkoutPlannedSec, racePrep } from '../engine/career';
 import { GapClock } from '../engine/gapClock';
 import { GapTrend } from '../engine/gapTrend';
@@ -130,6 +130,7 @@ interface RaceViewProps {
 
 /** The bunch starts to fight for position this far before an open sector. */
 const CROSSWIND_WARN_M = 400;
+const COBBLES_WARN_M = 250;
 
 /** Why the ride stands still although nobody paused it. */
 type TrainerHold = 'pedal' | 'lost' | null;
@@ -779,6 +780,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       startM: c.fromKm * 1000 * spline.scaleFactor,
       isAnnounced: false,
     }));
+    const cobbles = (paveRaceSectors(stage) ?? []).map((c) => ({ startM: c.fromKm * 1000 * spline.scaleFactor, endM: c.toKm * 1000 * spline.scaleFactor }));
     let lastPace: PaceState | null = null;
     /** Target power and how the legs compare, on climbs and all through a time trial. */
     const readPace = (player: LiveRiderSimState, power3sW: number): PaceHud | null => {
@@ -1705,6 +1707,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
               const inM = crosswinds[ci].startM - player.distanceM;
               if (inM > 0 && inM <= CROSSWIND_WARN_M) actionInput.crosswindInM = inM;
             }
+            actionInput.cobblesInM = null;
+            actionInput.isOnCobbles = false;
+            for (let ci = 0; ci < cobbles.length; ci++) {
+              const inM = cobbles[ci].startM - player.distanceM;
+              if (inM > 0 && inM <= COBBLES_WARN_M) actionInput.cobblesInM = inM;
+              else if (inM <= 0 && player.distanceM < cobbles[ci].endM) actionInput.isOnCobbles = true;
+            }
+            let gapAheadM = Infinity;
+            if (actionInput.isOnCobbles) {
+              for (let i = 0; i < activeRiders.length; i++) {
+                const m = activeRiders[i].distanceM - player.distanceM;
+                if (!activeRiders[i].isPlayer && m > 0 && m < gapAheadM) gapAheadM = m;
+              }
+            }
+            actionInput.gapAheadM = gapAheadM;
             const isInGutter = !!stepMetrics.isPlayerInGutter && isLoose;
             actionInput.isInGutter = isInGutter && wasInGutter;
             wasInGutter = isInGutter;

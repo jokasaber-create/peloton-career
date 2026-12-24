@@ -226,6 +226,11 @@ export interface NextActionInput {
   canCallHelp: boolean;
   /** Metres to the next crosswind sector; null when none is near. */
   crosswindInM: number | null;
+  /** Metres to the next cobbled sector of a race built around them; null when none is near. */
+  cobblesInM: number | null;
+  isOnCobbles: boolean;
+  /** Metres to the nearest rider ahead; Infinity when the road is empty. */
+  gapAheadM: number;
   /** Place in the line the player is riding in. */
   linePlace: number;
   leftM: number;
@@ -241,7 +246,7 @@ export function createNextActionInput(): NextActionInput {
   return {
     sprintCue: null, breakCue: null, breakTurnSec: 0, isPaced: false, pullLowW: 0, pullHighW: 0, breakAttackerName: null, breakAttackerM: 0,
     sitLowW: 0, sitHighW: 0, easeW: 0, toWheelM: Infinity, soloW: null, spot: { kind: 'bunch' }, openMove: null,
-    groupAheadSec: null, groupAheadSize: 0, canCallHelp: false, crosswindInM: null, linePlace: 1, leftM: Infinity,
+    groupAheadSec: null, groupAheadSize: 0, canCallHelp: false, crosswindInM: null, cobblesInM: null, isOnCobbles: false, gapAheadM: Infinity, linePlace: 1, leftM: Infinity,
     isSurging: false, helperName: null, isInGutter: false, wheel: null,
   };
 }
@@ -251,6 +256,11 @@ const watts = (w: { lowW: number; highW: number }) => `${w.lowW}–${w.highW} W`
 const joined = (...parts: Array<string | null>) => parts.filter(Boolean).join(' · ');
 /** Room for every rider in the first echelon who is no further back than this. */
 const ECHELON_SAFE_PLACE = 12;
+/** Behind this place the holes open in front of you on the stones. */
+const COBBLES_SAFE_PLACE = 10;
+/** A gap on the stones: worth a cue from the first length on, too late for one after the second. */
+const COBBLES_GAP_FROM_M = 4;
+const COBBLES_GAP_TO_M = 40;
 
 /** The one thing to do now, or nothing. */
 export function pickNextAction(i: NextActionInput): NextAction | null {
@@ -309,6 +319,19 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
     return {
       text: `CROSSWIND · ${Math.max(10, Math.round(i.crosswindInM / 10) * 10)} m`,
       detail: isSafe ? 'well placed' : 'move up now',
+      tone: isSafe ? 'calm' : 'push',
+      isUrgent: false,
+      isInstant: true,
+    };
+  }
+  if (i.spot.kind === 'bunch' && i.isOnCobbles && i.gapAheadM > COBBLES_GAP_FROM_M && i.gapAheadM < COBBLES_GAP_TO_M) {
+    return { text: 'HOLD THE WHEEL', detail: metres(i.gapAheadM), tone: 'push', isUrgent: true };
+  }
+  if (i.spot.kind === 'bunch' && i.cobblesInM !== null) {
+    const isSafe = i.linePlace <= COBBLES_SAFE_PLACE;
+    return {
+      text: `COBBLES · ${Math.max(10, Math.round(i.cobblesInM / 10) * 10)} m`,
+      detail: isSafe ? 'well placed' : 'move up',
       tone: isSafe ? 'calm' : 'push',
       isUrgent: false,
       isInstant: true,

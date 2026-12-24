@@ -63,7 +63,7 @@ export const RiderTypePanel: React.FC<{ career: CareerState; onChoose: (type: Ri
       <div className="rounded-md paper on-paper px-5 py-4 border-l-[8px] border-maillot">
         <div className="flex items-center justify-between gap-4">
           <h3 className="font-display text-head font-extrabold leading-none">{def.name}</h3>
-          <svg viewBox="0 0 120 40" className="h-10 w-30 shrink-0" aria-hidden fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <svg viewBox="0 0 120 40" className="hidden sm:block h-10 w-30 shrink-0" aria-hidden fill="none" strokeLinecap="round" strokeLinejoin="round">
             <path d={PROFILE[def.id].road} stroke="var(--color-print-mid)" strokeWidth="2.5" />
             <path d={PROFILE[def.id].hot} stroke="var(--color-print)" strokeWidth="6" />
           </svg>

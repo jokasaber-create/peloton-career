@@ -5,6 +5,7 @@ import { SIGNATURE_BONUS } from './riderType';
 
 const SPRINT_FROM_M = 500;
 const SPRINT_FTP_PCT = 1.2;
+/** Length of the climb on the full course: a shorter race day does not turn a long climb into a short one. */
 export const SHORT_CLIMB_M = 1500;
 const KOM_NEAR_M = 250;
 /** Alone in front from this lead on, and until it has shrunk to the second value. */
@@ -51,7 +52,7 @@ export function createSignature(career: Pick<CareerState, 'specialty'>, stage: S
           .filter((c) => c.isToFinish || koms.some((k) => k > c.startM - KOM_NEAR_M && k < c.endM + KOM_NEAR_M))
           .map((c) => ({ fromM: c.endM - (c.endM - c.startM) / 3, toM: c.endM }))
       : s.type === 'puncheur'
-      ? findClimbs(spline).filter((c) => c.endM - c.startM < SHORT_CLIMB_M).map((c) => ({ fromM: c.startM, toM: c.endM }))
+      ? findClimbs(spline).filter((c) => c.endM - c.startM < SHORT_CLIMB_M * spline.scaleFactor).map((c) => ({ fromM: c.startM, toM: c.endM }))
       : [];
   return { type: s.type, bonus: SIGNATURE_BONUS[s.signature], isActive: false, pendingSec: 0, zones };
 }
