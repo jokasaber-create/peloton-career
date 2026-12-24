@@ -31,7 +31,7 @@ const MAIN: Record<'helper' | 'sprinter' | 'climber' | 'breakaway' | 'free' | 'l
   helper: {
     flat: { pull: 5, chase: 4, stay: 2, team: 1.5, join: 1 },
     hills: { stay: 4, pull: 3, chase: 3, join: 1.5 },
-    summit: { stay: 5, pull: 3, save: 1 },
+    summit: { stay: 5, pull: 3 },
   },
   sprinter: {
     flat: { finish: 5, sprint: 4, place: 2, rival: 1.5 },
@@ -64,7 +64,8 @@ const MAIN: Record<'helper' | 'sprinter' | 'climber' | 'breakaway' | 'free' | 'l
 const EXTRA: Record<Exclude<Ground, 'tt'>, Weights> = {
   flat: { sprint: 2, chase: 2, pull: 1.5, join: 1.5, place: 2, save: 1.5, team: 1.2, best_mate: 1.2, stay: 1, gap: 1 },
   hills: { kom: 2, chase: 1.5, join: 1.5, save: 1.5, gap: 1.5, sprint: 1, best_mate: 1.2, team: 1.2, stay: 1.2, pull: 1 },
-  summit: { kom: 2, stay: 1.5, save: 2, sprint: 1, team: 1.2, best_mate: 1.2, pull: 1, gap: 1 },
+  // No saving of legs: the long climb starts too early for that
+  summit: { kom: 2, stay: 1.5, sprint: 1, team: 1.2, best_mate: 1.2, pull: 1, gap: 1 },
 };
 const EXTRA_ROLE: Record<keyof typeof MAIN, Weights> = {
   helper: { team: 2, pull: 1.5, stay: 1.5, best_mate: 0 },
@@ -101,6 +102,20 @@ function groundOf(stage: StageDefinition): Ground {
   return stage.biome === 'hills' || stage.profile !== undefined ? 'hills' : 'flat';
 }
 
+/** Climbing metres per 100 m of road over the part where the legs should be saved: from here on the bunch leaves no room for it. */
+const EARLY_CLIMB_PCT = 1.5;
+function climbsEarly(stage: StageDefinition): boolean {
+  const untilKm = (stage.waypoints[stage.waypoints.length - 1].distKm * SAVE_UNTIL_PCT) / 100;
+  let upM = 0;
+  for (let i = 1; i < stage.waypoints.length; i++) {
+    const a = stage.waypoints[i - 1];
+    const b = stage.waypoints[i];
+    if (a.distKm >= untilKm) break;
+    upM += Math.max(0, b.y - a.y) * Math.min(1, (untilKm - a.distKm) / (b.distKm - a.distKm));
+  }
+  return upM / (untilKm * 10) > EARLY_CLIMB_PCT;
+}
+
 function weigh(stage: StageDefinition, career: TaskCareer, base: Weights, mult: Weights = {}): Weights {
   const w: Weights = {};
   for (const k of Object.keys(base) as TaskKey[]) w[k] = base[k]! * (mult[k] ?? 1);
@@ -112,6 +127,8 @@ function weigh(stage: StageDefinition, career: TaskCareer, base: Weights, mult: 
     if (w.place) w.place *= 1.8;
     if (w.gap) w.gap *= 1.6;
   }
+  // Holding a place in the echelon costs more than an easy start allows
+  if (hazards.hasCrosswind || climbsEarly(stage)) delete w.save;
   if (stage.profile === 'rolling') for (const k of ['chase', 'join', 'away'] as const) if (w[k]) w[k] = w[k]! * 1.6;
   // What the legs are good at counts too, whatever the contract says
   if (career.calibration && career.abilities && career.totals) {
@@ -160,7 +177,7 @@ function pickTasks(stage: StageDefinition, career: TaskCareer, seed: string, rec
   const main = draw(tire(weigh(stage, career, MAIN[kind][ground]), 0), hash(`${seed}main`)) ?? 'finish';
   const extras = tire(weigh(stage, career, EXTRA[ground], EXTRA_ROLE[kind]), 1);
   for (const k of Object.keys(extras) as TaskKey[]) if (clashes(main, k)) delete extras[k];
-  return [main, draw(extras, hash(`${seed}extra`)) ?? 'save'];
+  return [main, draw(extras, hash(`${seed}extra`)) ?? (extras.save === undefined ? 'finish' : 'save')];
 }
 
 /** The coach remembers what he asked for in the last races of the season, so he does not say the same thing every week. */
@@ -218,7 +235,7 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
     case 'kom': {
       const l = line('kom')!;
       const n = career.role === 'climber' || career.role === 'breakaway' || isLeader ? 5 : 8;
-      return top('kom_top', n, `Top ${n} at ${l.label}`, `Be among the first ${n} over ${l.label}.`);
+      return top('kom_top', n, `Top ${n} at ${l.label}`, stage.lines.filter((x) => x.type === 'kom').length > 1 ? `Be among the first ${n} over ${l.label}. If it goes wrong there, the next KOM counts too.` : `Be among the first ${n} over ${l.label}.`);
     }
     case 'rival': {
       const others = starters.filter((r) => !r.isTeammate && !r.isPlayer).sort((a, b) => b.ratings[terrain] - a.ratings[terrain]);

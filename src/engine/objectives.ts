@@ -381,7 +381,7 @@ export function evaluateObjectives(
         next.currentDisplay = ahead
           ? 'Ahead'
           : finished
-          ? 'Beaten'
+          ? 'Finished ahead of you'
           : `${Math.round(rival.distanceM - player.distanceM)}m behind`;
       }
     } else if (obj.type === 'kom_top') {
@@ -409,7 +409,7 @@ export function evaluateObjectives(
         next.completed = true;
         next.progress = 1;
         next.currentDisplay = 'In the break!';
-      } else if (inBreakSec > 0) {
+      } else if (inBreakSec > 0 && !breakawayContext?.isCaught) {
         next.progress = inBreakSec / BREAK_RIDE_SEC;
         next.currentDisplay = 'In the break';
       } else if (!breakawayContext || !breakawayContext.formed) {

@@ -330,6 +330,8 @@ export interface RaceResultRecord {
   frontKm?: number; // ridden clear in front of the bunch
   challengeSteps?: { id: ChallengeId; level: number }[]; // levels reached in this race
   challengeMoves?: { id: ChallengeId; from: number; to: number }[];
+  /** Finishes for the bike that this race's trophies gave. */
+  newPaints?: string[];
   newTrophies?: { id: TrophyId; grade: TrophyGrade; from?: TrophyGrade }[];
   protege?: { name: string; position: number; isBest: boolean };
   leaderOffered?: boolean; // the team asked, the rider decides

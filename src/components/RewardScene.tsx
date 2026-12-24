@@ -3,12 +3,13 @@ import { CareerState, CoachObjective, RaceResultRecord, StageDefinition } from '
 import { formatChallengeValue, getChallenge, viewChallenge } from '../engine/challenges';
 import { getNextTierProgress } from '../engine/career';
 import { newInShop } from '../engine/fans';
+import { ALL_PAINTS, LEGEND_PAINT } from '../data/equipmentAndSkills';
 import { STYLE_SLOTS } from '../data/style';
 import { earnings } from '../engine/rewardLines';
 import { moneyTarget, nextPointsBuy } from '../engine/upgrades';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { getTeamById } from '../data/teamsAndRiders';
-import { firstName } from '../engine/protege';
+import { firstName, nextProtegeStep, raiseProtege } from '../engine/protege';
 import { BIG_FIVE } from '../engine/trophies';
 import { TrophySvg } from './Trophy';
 import { uiSound } from '../renderer/uiSound';
@@ -45,7 +46,8 @@ export const RewardScene: React.FC<{
   summary: string;
   onReport: () => void;
   onUpgrade: () => void;
-}> = ({ stage, career, objectives, record, summary, onReport, onUpgrade }) => {
+  onOpenTeam: () => void;
+}> = ({ stage, career, objectives, record, summary, onReport, onUpgrade, onOpenTeam }) => {
   const team = getTeamById(career.teamId);
   const lines = useMemo(() => earnings(career, objectives, record), [career, objectives, record]);
   const steps = record.challengeSteps ?? [];
@@ -174,7 +176,10 @@ export const RewardScene: React.FC<{
     { cash: 0, sp: 0, rep: 0 }
   );
   const barPart = ease((t - barsAt) / 0.9);
-  const canUpgrade = bars.some((b) => b.kind !== 'tier' && b.to >= b.target);
+  // Money saved for the young teammate is spent on the team page, once he has ridden enough races for the next level
+  const isForMate = career.savingFor?.kind === 'teammate' && Boolean(nextProtegeStep(career));
+  const canRaiseMate = isForMate && raiseProtege(career) !== career;
+  const canUpgrade = canRaiseMate || bars.some((b) => (b.kind === 'skill' || (b.kind === 'part' && !isForMate)) && b.to >= b.target);
   const slam = ease((t - 0.18) / 0.26);
   const ink = letteringOn(team.kit.primary);
   const power = record.position === 1 ? 1 : record.position <= 3 ? 0.6 : steps.some((s) => s.level >= 3) ? 0.4 : 0;
@@ -235,6 +240,12 @@ export const RewardScene: React.FC<{
                 <div className="pb-4 self-center" style={{ opacity: ease((t - SCENE_FROM - 0.35) / 0.3) }}>
                   <p className="font-display text-head font-extrabold leading-tight">{w.from ? `From ${w.from} to ${w.grade}` : `${w.grade[0].toUpperCase()}${w.grade.slice(1)} for your shelf`}</p>
                   <p className="text-mid">{def.name}{w.id === 'tour' ? ' overall' : ''}, one of the Big Five</p>
+                  {ALL_PAINTS.filter((p) => record.newPaints?.includes(p.id)).map((p) => (
+                    <p key={p.id} className="mt-1.5 flex items-center gap-2 font-semibold">
+                      <span aria-hidden className="w-5 h-5 shrink-0 rounded-full border-2 border-hi" style={{ backgroundColor: p.hex }} />
+                      {p.id === LEGEND_PAINT.id ? 'Gold in all five' : 'All five on your shelf'}: the {p.name} paint is yours
+                    </p>
+                  ))}
                 </div>
               </div>
             );
@@ -344,7 +355,7 @@ export const RewardScene: React.FC<{
                     className="btn btn-secondary"
                     onClick={() => {
                       if (performance.now() < skipGuardUntilRef.current) return;
-                      onUpgrade();
+                      (canRaiseMate ? onOpenTeam : onUpgrade)();
                     }}
                   >
                     Spend it now

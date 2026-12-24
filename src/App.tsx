@@ -385,7 +385,7 @@ export function App() {
         const imported = careerStorage.importJson(String(reader.result));
         updateCareer(imported);
         notify(`Loaded the career of ${imported.riderName}.`);
-        setView('hub');
+        setView(imported.calibrated ? 'hub' : 'calibration');
       } catch (e) {
         notify('That file is not a Peloton Career save. Your career is unchanged.');
       }
@@ -539,6 +539,7 @@ export function App() {
               }
               onNext={() => setView(career.seasonCompleted ? 'seasonreview' : 'hub')}
               onOpenGarage={() => setView('garage')}
+              onOpenTeam={() => setView('contracts')}
               onOpenStrava={() => setStravaModalOpen(true)}
               onApplyCalibration={(cal) => {
                 updateCareer(applyCalibration(career, cal));

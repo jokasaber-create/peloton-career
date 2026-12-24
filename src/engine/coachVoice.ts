@@ -6,10 +6,17 @@ import type { CoachRead } from './raceReader';
 
 const at = <T,>(list: readonly T[], roll: number): T => list[Math.min(list.length - 1, Math.floor(roll * list.length))];
 
+/** "Jensen (TCR)" is for the eye only. */
+const noCode = (name: string) => name.replace(/\s*\(\w+\)/g, '');
+
 export type TeamNames = (code: string) => string | undefined;
 
+/** News about the bunch and the break, of no use to a rider who has lost them. */
+export const isBunchNews = (text: string) =>
+  (/^(BREAK ESTABLISHED|The break is caught)/.test(text) && !text.includes('You are in it')) || /^\w+ (goes to the front|drives the chase|sets a hard pace|controls|lines up)/.test(text) || text.endsWith('It could stay away');
+
 /** Turns a radio text on the screen into something a person would say. Null when it is not worth interrupting for. */
-export function spokenRadio(text: string, teamName: TeamNames, roll = 0): string | null {
+export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridging = false, wantsAway = false): string | null {
   const team = (code: string) => teamName(code) ?? 'another team';
   let m: RegExpMatchArray | null;
   if ((m = text.match(/^(Counter-attack by )?(.+?) \((\w+)\)(?: attacks)?(?: on the climb)?(?: with (\d+) more on the wheel)?!$/))) {
@@ -18,19 +25,22 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0): string
     if (counter) return at([`Counter attack! ${who}, ${team(code)}${extra}.`, `There goes the next one. ${who}${extra}.`], roll);
     return at([`Attack! ${who} from ${team(code)}${extra}.`, `Watch out, ${who} is going${extra}.`, `${team(code)} are attacking. It is ${who}${extra}.`], roll);
   }
-  if ((m = text.match(/^(.+?) attacks from behind you!$/))) return `Attack from behind! ${m[1]} is coming past you.`;
-  if ((m = text.match(/^(.+?) attacks, (\d+) m up the road!$/))) return `${m[1]} attacks up the road, ${m[2]} metres ahead.`;
-  if ((m = text.match(/^(.+?) attacks!$/))) return at([`Attack! ${m[1]} goes.`, `${m[1]} is attacking. Stay awake.`], roll);
+  if ((m = text.match(/^(.+?) attacks from behind you!$/))) return `Attack from behind! ${noCode(m[1])} is coming past you.`;
+  if ((m = text.match(/^(.+?) attacks, (\d+) m up the road!$/))) return `${noCode(m[1])} attacks up the road, ${m[2]} metres ahead.`;
+  if ((m = text.match(/^(.+?) attacks!$/))) return at([`Attack! ${noCode(m[1])} goes.`, `${noCode(m[1])} is attacking. Stay awake.`], roll);
   if ((m = text.match(/^(.+?) \((\w+)\) (?:comes past and )?jumps after them!$/))) return `${m[1]} from ${team(m[2])} jumps after them.`;
   if ((m = text.match(/^(\w+) goes to the front to close it down$/)))
     return at([`${team(m[1])} are chasing. Let them do the work.`, `${team(m[1])} go to the front. Stay on the wheels.`], roll);
   if ((m = text.match(/^(\w+) drives the chase!$/))) return `${team(m[1])} are driving the chase now. The pace goes up.`;
   if ((m = text.match(/^(\w+) sets a hard pace for (.+?) on the climb$/))) return `${team(m[1])} are making it hard for ${m[2]}. Stay near the front.`;
+  if ((m = text.match(/^(\w+) lines up its train (.+)$/))) return `${team(m[1])} line up their train ${m[2]}.`;
   if (/^\w+ controls the pace$/.test(text)) return null;
   if ((m = text.match(/^You attack! (.+)$/))) return at(['Good attack! You have company. Work together.', 'You are clear, and you are not alone. Keep the speed up.'], roll);
   if (text.startsWith('You attack, and nobody')) return 'You are on your own. Commit to it, or sit up.';
   if (text.startsWith('BREAK ESTABLISHED'))
     return text.includes('You are in it') ? 'You are in the break! We stop chasing. Take your turns and save something for the finish.'
+      : isBridging ? 'The break is going, and you are close. Get across now, or sit up.'
+      : wantsAway ? 'The break is gone without you. Be ready for the next move, or make your own.'
       : text.includes('We have a man') ? 'The break is gone, and we have a man in it. We can sit back.'
       : 'The break is gone. Stay calm, there is time to bring it back.';
   if (text.endsWith('It could stay away')) return 'The break could stay away today. If we want them back, we have to ride now.';
@@ -50,7 +60,7 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0): string
 
 const BRIEF: Partial<Record<CoachObjective['type'], (o: CoachObjective) => string>> = {
   finish_top: (o) => `I want you in the first ${o.targetValue} at the finish`,
-  finish_gap: () => 'do not lose any time to the winner',
+  finish_gap: (o) => `finish within ${o.targetValue} seconds of the winner`,
   sprint_top: (o) => `go for the sprint, the first ${o.targetValue} is fine`,
   kom_top: (o) => `be in the first ${o.targetValue} over the climb`,
   beat_rival: (o) => `finish ahead of ${o.rivalName}`,
@@ -82,7 +92,7 @@ export function spokenReminder(o: CoachObjective): string | null {
   if (o.type === 'breakaway_time') return o.progress > 0 ? `Good work so far. Try to get clear once more.` : 'Remember, I want you up the road today. Look for the right moment.';
   if (o.type === 'join_attack') return 'Stay near the front, so you can go with the next attack.';
   if (o.type === 'protect_captain' && /ahead|behind/.test(o.currentDisplay ?? '')) return `Where are you? Find ${o.rivalName ?? 'the captain'} and stay close.`;
-  if (o.type === 'place_at') return 'Start moving up. I want you near the front soon.';
+  if (o.type === 'place_at' && o.progress < 1) return 'Start moving up. I want you near the front soon.';
   return null;
 }
 
@@ -96,13 +106,15 @@ export function spokenSprintCue(cue: SprintCue, isFinish: boolean, roll = 0): st
   }
 }
 
-export function spokenDistance(km: number, isFlatFinish: boolean): string {
+export function spokenDistance(km: number, isFlatFinish: boolean, where: 'bunch' | 'front' | 'dropped' = 'bunch'): string {
   if (km === 1) return 'Last kilometre! Everything you have.';
+  if (where !== 'bunch') return `${km === 3 ? 'Three' : km} kilometres to go. ${where === 'front' ? 'You are still in front. Keep it going.' : 'Ride your own pace to the line.'}`;
   return isFlatFinish ? `${km === 3 ? 'Three' : km} kilometres to go. Get ready for the sprint, and stay out of the wind.` : `${km === 3 ? 'Three' : km} kilometres to go. Stay with the best.`;
 }
 
-export function spokenClimb(lengthM: number, gradePct: number): string {
+export function spokenClimb(lengthM: number, gradePct: number, isLastKm = false): string {
   const len = lengthM >= 950 ? `${(Math.round(lengthM / 500) / 2).toString().replace('.', ' point ')} kilometres` : `${Math.round(lengthM / 100) * 100} metres`;
+  if (isLastKm) return `Now the last climb. ${len} at ${Math.round(gradePct)} percent, all the way to the line.`;
   return `Climb coming up. ${len.replace(/^1 kilometres/, 'One kilometre')} at ${Math.round(gradePct)} percent. Find your rhythm and do not start too hard.`;
 }
 

@@ -86,10 +86,12 @@ export function applyRaceDepth(
       terrainTop10s: record.position <= 10 && !terrain.includes(kind) ? [...terrain, kind] : terrain,
     },
   };
+  const paintsBefore = next.ownedPaints.length;
   next = trophyPaints(next);
+  const newPaints = next.ownedPaints.slice(paintsBefore);
   const trophies = newTrophies(before, next);
   const oldBest = before.raceRecords[stage.name]?.best;
-  const withRival: RaceResultRecord = { ...record, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting, newTrophies: trophies, protege: mate && together ? { name: mate.name, position: mate.position, isBest: together.isBest } : undefined };
+  const withRival: RaceResultRecord = { ...record, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting, newTrophies: trophies, newPaints: newPaints.length > 0 ? newPaints : undefined, protege: mate && together ? { name: mate.name, position: mate.position, isBest: together.isBest } : undefined };
   const unlocked = withAchievements(next);
   const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids, challengeSteps: unlocked.steps, challengeMoves: challengeMoves(before, unlocked.career) };
   next = addNews(unlocked.career, raceNews(before, after.rival === rival ? after : { ...after, rival }, stage, results, fullRecord));

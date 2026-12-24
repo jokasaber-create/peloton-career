@@ -44,15 +44,18 @@ export interface SignatureMoment {
 export function createSignature(career: Pick<CareerState, 'specialty'>, stage: StageDefinition, spline: CourseSpline): SignatureState | undefined {
   const s = career.specialty;
   if (!s) return undefined;
-  const koms = stage.lines.filter((l) => l.type === 'kom').map((l) => l.distKm * 1000 * spline.scaleFactor);
+  // Read off the full course: on a short race day the smallest hills are too short to be found as climbs
+  const f = spline.scaleFactor;
+  const climbs = s.type === 'climber' || s.type === 'puncheur' ? findClimbs(f === 1 ? spline : new CourseSpline(stage, 1)) : [];
+  const koms = stage.lines.filter((l) => l.type === 'kom').map((l) => l.distKm * 1000);
   const zones =
     s.type === 'climber'
-      ? findClimbs(spline)
+      ? climbs
           // A climb with a KOM line on it, or the one the race finishes on
           .filter((c) => c.isToFinish || koms.some((k) => k > c.startM - KOM_NEAR_M && k < c.endM + KOM_NEAR_M))
-          .map((c) => ({ fromM: c.endM - (c.endM - c.startM) / 3, toM: c.endM }))
+          .map((c) => ({ fromM: (c.endM - (c.endM - c.startM) / 3) * f, toM: c.endM * f }))
       : s.type === 'puncheur'
-      ? findClimbs(spline).filter((c) => c.endM - c.startM < SHORT_CLIMB_M * spline.scaleFactor).map((c) => ({ fromM: c.startM, toM: c.endM }))
+      ? climbs.filter((c) => c.endM - c.startM < SHORT_CLIMB_M).map((c) => ({ fromM: c.startM * f, toM: c.endM * f }))
       : [];
   return { type: s.type, bonus: SIGNATURE_BONUS[s.signature], isActive: false, pendingSec: 0, zones };
 }

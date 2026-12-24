@@ -40,7 +40,9 @@ type Shelf = Pick<CareerState, 'raceRecords' | 'tourRecord' | 'seasonTier' | 'ca
 function nextChance(c: Shelf, def: TrophyDef): number | null {
   if (c.seasonTier !== 'worldtour') return null;
   const at = getSeasonCalendar('worldtour', c.calendarVariant).findIndex((e) => e.id === def.event);
-  const isOver = c.seasonCompleted || at < c.calendarIndex;
+  // The Tour has three stages and is only over after the last
+  const last = def.id === 'tour' ? at + 2 : at;
+  const isOver = c.seasonCompleted || last < c.calendarIndex;
   let ahead = isOver ? 1 : 0;
   if (def.edition !== null) while ((c.calendarVariant + ahead) % 2 !== def.edition) ahead++;
   return 2025 + c.seasonNumber + ahead;
