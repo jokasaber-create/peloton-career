@@ -309,6 +309,9 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
     });
   }
 
+  // Drawn apart from the rest, so the start list of a seed stays what it was
+  if (isTT) dealTtPacing(riders, cfg.seed ?? 202607);
+
   if (!isTT) {
     const raceRng = seededRandom((cfg.seed ?? 202607) * 7919 + 13);
     for (let k = 0; k < 4; k++) raceRng(); // neighbouring seeds start out alike
@@ -417,6 +420,20 @@ function getTerrainRatingAverage(pr: ProRider, stage: StageDefinition): number {
  */
 const TT_PAR_PCT: Record<TeamTier, number> = { continental: 1.02, proteam: 1.045, worldtour: 1.045 };
 const TT_DAY_FORM = 0.07;
+/** Uneven pacing: this much harder over the first part, and what that costs over the rest, so the finish time stays the same. */
+const TT_FAST_PCT = 0.025;
+const TT_FAST_SHARE = 0.4;
+const TT_PAY_PCT = (TT_FAST_PCT * TT_FAST_SHARE) / (1 - TT_FAST_SHARE);
+
+/** A third of the rivals start fast (1), a third save themselves (-1) and a third ride evenly (0). */
+function dealTtPacing(riders: LiveRiderSimState[], seed: number) {
+  const rng = seededRandom(seed * 7 + 41);
+  for (const r of riders) if (!r.isPlayer) r.ttPacing = (Math.floor(rng() * 3) - 1) as -1 | 0 | 1;
+}
+
+export function ttPacingMult(pacing: -1 | 0 | 1, progress: number): number {
+  return 1 + pacing * (progress < TT_FAST_SHARE ? TT_FAST_PCT : -TT_PAY_PCT);
+}
 
 /** In the small Continental field, riders without a time trial position lose a lot and nobody is out of reach. */
 function ttSpecialism(tt: number, tier: TeamTier): number {
@@ -1412,7 +1429,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       const isTrainRider = trains !== null && isInTrain(trains, i, myDistToFinish);
 
       if (isTT) {
-        targetPct = (r.ttPacePct ?? 1) * (1 + terrainShiftPct(grade));
+        targetPct = (r.ttPacePct ?? 1) * (1 + terrainShiftPct(grade)) * ttPacingMult(r.ttPacing ?? 0, r.distanceM / totalDist);
         if (myDistToFinish < 300) targetPct += 0.06;
         intent = 'cruise';
       } else {

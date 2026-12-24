@@ -65,20 +65,6 @@ function rideMoments(ride: RideLog, place: number, wasAlone: boolean): StoryPoin
       text: `You ${did.join(' and ')}${wasAlone ? '.' : ', but no break of yours lasted.'}`,
     });
   }
-  if (wasAlone) return out; // nobody around to sprint against
-  if (ride.sprintOpenedAtM !== null && ride.sprintOpenedFromPlace !== null) {
-    const won = ride.sprintOpenedFromPlace - place;
-    out.push({
-      title: won > 0 ? `Your sprint won ${won} ${won === 1 ? 'place' : 'places'}` : won === 0 ? 'Your sprint held your place' : 'Riders came past in the sprint',
-      text: `You opened ${Math.round(ride.sprintOpenedAtM / 10) * 10} m from the line in ${formatOrdinal(ride.sprintOpenedFromPlace)} place. Your best 6 seconds were ${Math.round(ride.peak6sW)} W.`,
-    });
-  } else if (ride.placeAt1km !== null && Math.abs(ride.placesGainedLastKm) >= 3) {
-    const n = Math.abs(ride.placesGainedLastKm);
-    out.push({
-      title: ride.placesGainedLastKm > 0 ? `You moved up ${n} places in the last kilometre` : `You lost ${n} places in the last kilometre`,
-      text: `You were ${formatOrdinal(ride.placeAt1km)} with one kilometre to go.`,
-    });
-  }
   return out;
 }
 
@@ -153,10 +139,7 @@ function droppedPoints(
     },
     {
       title: own.length > 1 ? `You came in with ${own.length - 1} other${own.length > 2 ? 's' : ''}` : 'You came in alone',
-      text:
-        record.avgDraftPct !== undefined
-          ? `Over the whole race, other riders took ${record.avgDraftPct}% of your air resistance. Behind the bunch that shelter is gone.`
-          : 'Behind the bunch there is little shelter.',
+      text: 'Behind the bunch there is little shelter.',
     },
     {
       title: share >= 92 ? 'You gave what you had' : 'There was more in your legs',
@@ -261,30 +244,6 @@ export function buildRaceStory(
     });
   }
 
-  if (isInFront && isSprint && record.maxWatts > 0) {
-    const share = Math.round((record.maxWatts / Math.max(1, calibration.power6s)) * 100);
-    points.push({
-      title: 'Your sprint',
-      text:
-        share >= 90
-          ? `You peaked at ${record.maxWatts} W, close to your best 6-second power.`
-          : `You peaked at ${record.maxWatts} W, ${share}% of your best 6-second power. There may be more in your legs.`,
-    });
-  }
-
-  if (record.avgDraftPct !== undefined) {
-    const d = record.avgDraftPct;
-    points.push({
-      title: d >= 25 ? (ride && ride.timeInBreakSec >= IN_BREAK_SEC ? 'You found shelter' : 'You used the bunch well') : d >= 12 ? 'You shared the wind' : 'You rode in the wind',
-      text:
-        d >= 25
-          ? `Other riders took ${d}% of your air resistance on average.`
-          : `The draft took only ${d}% of your air resistance on average.${
-              stage.biome === 'alpine' ? ' That is normal on a long climb.' : ' Sitting closer to a wheel saves energy for the finish.'
-            }`,
-    });
-  }
-
   if (!isInFront) {
     const company = finishGroups(results.slice(front.length)).find((g) => g.includes(player)) ?? [player];
     points.push({
@@ -295,4 +254,88 @@ export function buildRaceStory(
 
   if (ride) points.unshift(...rideMoments(ride, player.position, false));
   return { headline, summary, points: points.slice(0, 4) };
+}
+
+export type RideMark = 'Strong' | 'Fair' | 'Costly';
+
+export interface RideRow {
+  title: string;
+  mark: RideMark;
+  text: string;
+}
+
+export interface RideReport {
+  rows: RideRow[];
+  /** "km 4.1" and what happened there, in order. */
+  moments: Array<{ at: string; text: string }>;
+}
+
+const MAX_MOMENTS = 6;
+/** Less time than this in the bunch says nothing about how it was used. */
+const MIN_BUNCH_SEC = 60;
+/** The GO is hit when the sprint opens within this distance of it, and strong with this share of the best 6 seconds. */
+const GO_CLOSE_M = 40;
+const SPRINT_SHARE_PCT = 85;
+
+const mark = (value: number, strong: number, costly: number): RideMark => (value >= strong ? 'Strong' : value < costly ? 'Costly' : 'Fair');
+
+/** How the player rode, one fact for each part of the race. Null for rides from before this was logged. */
+export function buildRideReport(
+  stage: Pick<StageDefinition, 'format' | 'tier'>,
+  place: number,
+  power6sW: number,
+  ride?: RideLog
+): RideReport | null {
+  if (!ride || ride.bunchSec === undefined) return null;
+  const rows: RideRow[] = [];
+  const sectors = ride.sectors ?? [];
+  if (stage.format === 'tt') {
+    const pct = ride.onTargetPct;
+    if (pct !== undefined && pct !== null) rows.push({ title: 'Pacing', mark: mark(pct, 75, 50), text: `On your target power ${pct}% of the time.` });
+    if (sectors.length > 0) {
+      const best = sectors.reduce((a, b) => (b.place < a.place || (b.place === a.place && b.gapSec < a.gapSec) ? b : a));
+      rows.push({
+        title: 'Best sector',
+        mark: best.place <= 3 ? 'Strong' : best.place <= 10 ? 'Fair' : 'Costly',
+        text: `Sector ${best.sector} of 6: ${best.place === 1 ? 'the fastest of all' : `${formatOrdinal(best.place)} fastest`}.`,
+      });
+    }
+  } else {
+    const isWt = stage.tier === 'worldtour';
+    if (ride.bunchSec >= MIN_BUNCH_SEC) {
+      const pct = Math.round(((ride.shelteredSec ?? 0) / ride.bunchSec) * 100);
+      rows.push({ title: 'Shelter', mark: mark(pct, isWt ? 90 : 75, isWt ? 75 : 50), text: `In the wheels ${pct}% of the time in the bunch.` });
+    }
+    const lostAt = ride.contactLostAtM ?? null;
+    const moveAt = ride.lastMoveAtM ?? null;
+    if (moveAt !== null) {
+      if (lostAt !== null && lostAt >= moveAt) rows.push({ title: 'Moves', mark: 'Costly', text: 'You went up the road and were dropped afterwards.' });
+      else if (ride.hasReachedBreak) rows.push({ title: 'Moves', mark: 'Strong', text: `You reached the break and spent ${secs(ride.timeInBreakSec)} in front.` });
+      else rows.push({ title: 'Moves', mark: 'Fair', text: 'You went up the road, and the bunch came back.' });
+    }
+    // Whoever has lost the bunch is not placed for its sprint
+    if (ride.isFlatFinish && lostAt === null) {
+      const at300 = ride.placeAt300m ?? null;
+      if (at300 !== null) rows.push({ title: 'Position', mark: at300 <= 8 ? 'Strong' : at300 <= 15 ? 'Fair' : 'Costly', text: `${formatOrdinal(at300)} with 300 m to go.` });
+      if (ride.sprintOpenedAtM !== null && ride.goAtM !== undefined && ride.goAtM !== null) {
+        const share = Math.round(((ride.sprintPeak6sW ?? 0) / Math.max(1, power6sW)) * 100);
+        const off = Math.round(ride.sprintOpenedAtM - ride.goAtM);
+        const hits = (Math.abs(off) <= GO_CLOSE_M ? 1 : 0) + (share >= SPRINT_SHARE_PCT ? 1 : 0);
+        const when = Math.abs(off) <= GO_CLOSE_M ? 'Opened on the GO' : off > 0 ? `Opened ${off} m before the GO` : `Opened ${-off} m after the GO`;
+        rows.push({ title: 'Sprint', mark: hits === 2 ? 'Strong' : hits === 1 ? 'Fair' : 'Costly', text: `${when}, at ${share}% of your 6-second power.` });
+      }
+    }
+  }
+
+  const isLastKmTold = ride.placeAt1km !== null;
+  const kept = [...(ride.moments ?? [])]
+    .sort((a, b) => b.weight - a.weight || a.atM - b.atM)
+    .slice(0, MAX_MOMENTS - (isLastKmTold ? 1 : 0))
+    .sort((a, b) => a.atM - b.atM)
+    .map((m) => ({ at: `km ${(m.atM / 1000).toFixed(1)}`, text: m.text }));
+  if (isLastKmTold) {
+    const from = ride.placeAt1km!;
+    kept.push({ at: 'Last km', text: from === place ? `Stayed ${formatOrdinal(place)}` : `${formatOrdinal(from)} to ${formatOrdinal(place)}` });
+  }
+  return { rows, moments: kept };
 }

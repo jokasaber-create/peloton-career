@@ -101,6 +101,8 @@ export class RaceSceneController {
   /** Optional IDs used to highlight season rivals and live attackers on nameplates. */
   rivalRiderId: string | null = null;
   activeAttackerId: string | null = null;
+  /** The man whose wheel the player is asked to take. */
+  wheelRiderId: string | null = null;
   private camTuckDrop = 0;
   private camLookCurve = 0;
 
@@ -512,9 +514,10 @@ export class RaceSceneController {
             if (distDiff < minDistDiff || distDiff > 38) continue;
             const isRival = this.rivalRiderId !== null && r.id === this.rivalRiderId;
             const isAttacker = this.activeAttackerId !== null && r.id === this.activeAttackerId;
-            if (!r.isStar && !r.isTeammate && !isRival && !isAttacker && r.position > 6 && distDiff > 14) continue;
+            const isWheel = this.wheelRiderId !== null && r.id === this.wheelRiderId;
+            if (!isWheel && !r.isStar && !r.isTeammate && !isRival && !isAttacker && r.position > 6 && distDiff > 14) continue;
             // Tier 0: rivals, attackers, stars & teammates ahead (then behind); Tier 1: pack riders ahead (then behind)
-            const tierBias = r.isStar || r.isTeammate || isRival || isAttacker ? 0 : 1000;
+            const tierBias = isWheel ? -1000 : r.isStar || r.isTeammate || isRival || isAttacker ? 0 : 1000;
             const dirScore = distDiff >= 0 ? distDiff : 50 + Math.abs(distDiff);
             this.nameplateOrder[candCount] = i;
             this.nameplateDist[candCount] = distDiff;
@@ -572,7 +575,8 @@ export class RaceSceneController {
               el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
               const isRival = this.rivalRiderId !== null && r.id === this.rivalRiderId;
               const isAttacker = this.activeAttackerId !== null && r.id === this.activeAttackerId;
-              el.dataset.tone = isRival ? 'rival' : isAttacker ? 'attack' : r.isTeammate ? 'mate' : r.isStar ? 'star' : 'pack';
+              const isWheel = this.wheelRiderId !== null && r.id === this.wheelRiderId;
+              el.dataset.tone = isWheel ? 'wheel' : isRival ? 'rival' : isAttacker ? 'attack' : r.isTeammate ? 'mate' : r.isStar ? 'star' : 'pack';
               const lastName = formatSurname(r.name);
               const gapTxt = `${distDiff >= 0 ? '+' : ''}${Math.round(distDiff)}m`;
               const roleTag = r.isTeammate

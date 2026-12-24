@@ -2,6 +2,8 @@
  * The sprint coach: one short instruction at a time on the way to a sprint line.
  * Pure logic on a small mutable state, evaluated with the HUD (~6 Hz) rather than per physics tick.
  */
+import type { LiveRiderSimState } from '../types/game';
+
 export type SprintCue = 'move_up' | 'find_wheel' | 'hold_wheel' | 'go' | 'keep_pushing' | 'to_the_line';
 
 export const SPRINT_CUE_TEXT: Record<SprintCue, string> = {
@@ -129,4 +131,98 @@ export function isBunchSprintStage(
     stage.biome !== 'hills' &&
     Math.abs(finalKmGradePct) < 2.5
   );
+}
+
+/** The wheel to follow on a flat run-in: from here until the GO. */
+export const WHEEL_FROM_M = 2000;
+const TRAIN_REACH_M = 25;
+const SPRINTER_REACH_M = 15;
+const WHEEL_LOST_M = 30;
+/** Drawn level with him counts as passed only from here. */
+const WHEEL_PASSED_M = -3;
+const ON_WHEEL_M = 3.5;
+const ON_WHEEL_SIDE_M = 1;
+/** Slack before "on the wheel" is taken back. */
+const OFF_WHEEL_M = 4.2;
+const OFF_WHEEL_SIDE_M = 1.3;
+/** The first choice and two changes; after that the ordinary cues are clearer than one more name. */
+const MAX_WHEELS = 3;
+const NEXT_WHEEL_SEC = 6;
+
+export interface WheelState {
+  /** Index into the start list, -1 for none. */
+  target: number;
+  picks: number;
+  isOn: boolean;
+  aheadM: number;
+  /** Metres to the right of the player; negative is left. */
+  sideM: number;
+  lostSec: number;
+}
+
+export const createWheelState = (): WheelState => ({ target: -1, picks: 0, isOn: false, aheadM: 0, sideM: 0, lostSec: -Infinity });
+
+/**
+ * Chooses the wheel for the finale and keeps to it: the sprinter of the nearest rival train, else the best sprinter
+ * close by. Returns true when a new man was chosen. `isOpen` is false when there is no such finale for the player.
+ */
+export function updateWheel(
+  s: WheelState,
+  riders: ReadonlyArray<LiveRiderSimState>,
+  player: LiveRiderSimState,
+  isTrainSprinter: (i: number) => boolean,
+  isMoving: (i: number) => boolean,
+  isOpen: boolean,
+  nowSec: number
+): boolean {
+  if (!isOpen) {
+    s.target = -1;
+    s.isOn = false;
+    return false;
+  }
+  const canServe = (i: number) => !riders[i].isPlayer && !riders[i].finished && !riders[i].isSpent && riders[i].leadoutPeelSide === undefined;
+  if (s.target >= 0) {
+    const aheadM = riders[s.target].distanceM - player.distanceM;
+    if (!canServe(s.target) || aheadM > WHEEL_LOST_M || aheadM < WHEEL_PASSED_M) {
+      s.target = -1;
+      s.isOn = false;
+      s.lostSec = nowSec;
+    }
+  }
+  let isNew = false;
+  if (s.target < 0 && s.picks < MAX_WHEELS && nowSec - s.lostSec >= NEXT_WHEEL_SEC) {
+    let best = -1;
+    let bestAheadM = Infinity;
+    for (let i = 0; i < riders.length; i++) {
+      const aheadM = riders[i].distanceM - player.distanceM;
+      if (aheadM < 1 || aheadM > TRAIN_REACH_M || aheadM >= bestAheadM || !canServe(i) || !isTrainSprinter(i)) continue;
+      best = i;
+      bestAheadM = aheadM;
+    }
+    if (best < 0) {
+      for (let i = 0; i < riders.length; i++) {
+        const aheadM = riders[i].distanceM - player.distanceM;
+        if (aheadM < 1 || aheadM > SPRINTER_REACH_M || !canServe(i) || isMoving(i)) continue;
+        if (best < 0 || riders[i].ratings.sprint > riders[best].ratings.sprint) best = i;
+      }
+    }
+    if (best >= 0) {
+      s.target = best;
+      s.picks++;
+      isNew = true;
+    }
+  }
+  if (s.target < 0) return false;
+  s.aheadM = riders[s.target].distanceM - player.distanceM;
+  s.sideM = riders[s.target].lateralOffsetM - player.lateralOffsetM;
+  s.isOn = s.aheadM <= (s.isOn ? OFF_WHEEL_M : ON_WHEEL_M) && Math.abs(s.sideM) <= (s.isOn ? OFF_WHEEL_SIDE_M : ON_WHEEL_SIDE_M);
+  return isNew;
+}
+
+export const possessive = (name: string): string => (/s$/i.test(name) ? `${name}'` : `${name}'s`);
+
+/** "6 m · left". Straight ahead needs no side. */
+export function wheelDetail(aheadM: number, sideM: number): string {
+  const side = sideM < -0.7 ? ' · left' : sideM > 0.7 ? ' · right' : '';
+  return `${Math.max(1, Math.round(aheadM))} m${side}`;
 }

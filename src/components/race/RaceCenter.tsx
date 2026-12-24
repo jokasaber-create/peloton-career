@@ -58,7 +58,7 @@ const BreakPill: React.FC<{ hud: HudState }> = ({ hud }) => {
         ◀ {hud.chasingTeamCode ? `${hud.chasingTeamCode} chasing` : 'PELOTON'}
       </span>
       {hud.playerToBreakM === null && hud.closingSecPerKm !== null && (
-        <span className="pl-3 border-l border-current/30">{formatClosingRate(hud.closingSecPerKm)}</span>
+        <span className="pl-3 border-l border-current/30 max-sm:hidden">{formatClosingRate(hud.closingSecPerKm)}</span>
       )}
     </div>
   );
@@ -313,7 +313,7 @@ export const RaceCenter: React.FC<RaceCenterProps> = ({
 
     {isRace && hud && <Countdown hud={hud} />}
     {isRace && hud?.situation && (
-      <div className={`${PILL} text-base flex items-center gap-3 ${SITUATION_CLS[hud.situation.tone]}`}>
+      <div className={`${PILL} text-sm sm:text-base flex flex-wrap items-center justify-center gap-x-3 max-sm:whitespace-normal max-sm:rounded-2xl text-center ${SITUATION_CLS[hud.situation.tone]}`}>
         <span>{hud.situation.lead}</span>
         {hud.situation.detail && <span className="opacity-85 font-semibold">{hud.situation.detail}</span>}
       </div>
@@ -327,12 +327,12 @@ export const RaceCenter: React.FC<RaceCenterProps> = ({
     )}
     {hud?.action && (
       <div
-        className={`px-6 py-1.5 rounded-2xl border-2 shadow-2xl font-display font-extrabold tracking-wide leading-none whitespace-nowrap flex items-baseline gap-3 ${
+        className={`px-6 py-1.5 rounded-2xl border-2 shadow-2xl font-display font-extrabold tracking-wide leading-none max-w-full whitespace-nowrap max-sm:whitespace-normal text-center flex flex-wrap items-baseline justify-center gap-x-3 ${
           ACTION_CLS[hud.action.tone]
-        } ${hud.action.text === 'GO!' ? 'text-7xl' : hud.action.isUrgent ? 'text-5xl' : 'text-4xl'}`}
+        } ${hud.action.text === 'GO!' ? 'text-7xl' : hud.action.isUrgent ? 'text-3xl sm:text-5xl' : 'text-2xl sm:text-4xl'}`}
       >
         <span>{hud.action.text}</span>
-        {hud.action.detail && <span className="text-2xl font-bold opacity-85 tabular-nums">{hud.action.detail}</span>}
+        {hud.action.detail && <span className="text-xl sm:text-2xl font-bold opacity-85 tabular-nums">{hud.action.detail}</span>}
       </div>
     )}
     {message &&

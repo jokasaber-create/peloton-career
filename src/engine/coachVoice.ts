@@ -1,5 +1,6 @@
 import { CoachObjective } from '../types/game';
-import type { SprintCue } from './sprintCoach';
+import { possessive, type SprintCue } from './sprintCoach';
+import type { CoachRead } from './raceReader';
 
 /** What the coach says in the ear piece. Short, spoken English; numbers and codes are turned into words. */
 
@@ -103,3 +104,50 @@ export function spokenClimb(lengthM: number, gradePct: number): string {
   const len = lengthM >= 950 ? `${(Math.round(lengthM / 500) / 2).toString().replace('.', ' point ')} kilometres` : `${Math.round(lengthM / 100) * 100} metres`;
   return `Climb coming up. ${len.replace(/^1 kilometres/, 'One kilometre')} at ${Math.round(gradePct)} percent. Find your rhythm and do not start too hard.`;
 }
+
+const spokenMetres = (m: number): string => {
+  if (m < 950) return `${Math.round(m / 100) * 100} metres`;
+  const km = Math.round(m / 100) / 10;
+  return km === 1 ? 'one kilometre' : `${km} kilometres`;
+};
+
+const spokenSeconds = (sec: number): string => {
+  const s = Math.max(1, Math.round(sec));
+  if (s < 60) return `${s} ${s === 1 ? 'second' : 'seconds'}`;
+  const min = Math.floor(s / 60);
+  const rest = s % 60;
+  return `${min} ${min === 1 ? 'minute' : 'minutes'}${rest > 0 ? ` ${rest}` : ''}`;
+};
+
+/** What the coach has to say in a quiet part of the race. `screen` is the same thing in few words. */
+export function coachRead(r: CoachRead): { screen: string; spoken: string } {
+  if (r.kind === 'gap') {
+    const left = spokenSeconds(r.gapSec);
+    return r.isClosing
+      ? { screen: `The break is losing time: ${r.gapSec} s now`, spoken: `The break is losing time. ${left} now.` }
+      : { screen: `The break is gaining time: ${r.gapSec} s now`, spoken: `The break is gaining time. ${left} now.` };
+  }
+  if (r.kind === 'shelter') {
+    const where = r.isWellPlaced ? 'Good position' : 'Good shelter';
+    return { screen: `${where}. You save about ${r.savedW} W`, spoken: `${where}. You are saving about ${r.savedW} watts there.` };
+  }
+  const { kind, label } = r.feature;
+  const far = spokenMetres(r.inM);
+  const what = kind === 'climb' ? 'Climb' : kind === 'cobbles' ? 'Cobbles' : label;
+  const ask = r.isNearFront ? 'Stay near the front' : 'Be near the front';
+  const near = r.inM < 950 ? `${Math.round(r.inM / 100) * 100} m` : `${(r.inM / 1000).toFixed(1)} km`;
+  return { screen: `${what} in ${near}. ${ask}`, spoken: `${what} in ${far}. ${ask}.` };
+}
+
+const ORDINALS = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
+
+/** A place won or lost on the clock in a time trial. */
+export function spokenTtPlace(place: number, isUp: boolean, roll = 0): string {
+  const nth = ORDINALS[place] ?? `place ${place}`;
+  if (isUp && place === 1) return 'You are in the lead now! Keep it smooth.';
+  return isUp
+    ? at([`You are up to ${nth}. Keep it smooth.`, `That makes you ${nth} now. Keep this going.`], roll)
+    : at([`You are down to ${nth}. Stay on your target.`, `You have slipped to ${nth}. Stay calm and ride your own pace.`], roll);
+}
+
+export const spokenWheel = (surname: string): string => `Take ${possessive(surname)} wheel.`;

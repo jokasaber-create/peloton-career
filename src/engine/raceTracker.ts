@@ -8,6 +8,12 @@ const SOLO_CLEAR_M = 20;
 const SOLO_CAUGHT_M = 8;
 const SPRINT_ON_FTP = 1.8;
 const SPRINT_OFF_FTP = 1.2;
+const MAX_MOMENTS = 24;
+/** The opening metres of a time trial are spent getting up to speed. */
+const ON_TARGET_FROM_SEC = 20;
+/** Shelter at the start and in the fight for the sprint says little about how the bunch was used. */
+const SHELTER_FROM_SEC = 30;
+const GOOD_DRAFT = 0.25;
 
 /** Collects the player's race while it happens. Everything is preallocated, so ticking it is free of garbage. */
 export class RaceStoryRecorder {
@@ -33,6 +39,17 @@ export class RaceStoryRecorder {
   private soloFromM: number | null = null;
   private readonly orders: RaceStory['teamOrders'] = [];
   readonly timeChecks: RaceStory['timeChecks'] = [];
+  private bunchSec = 0;
+  private shelteredSec = 0;
+  private placeAt300m: number | null = null;
+  private goAtM: number | null = null;
+  private sprintPeak6s = 0;
+  private hasReachedBreak = false;
+  private lastMoveAtM: number | null = null;
+  private pacedSec = 0;
+  private onTargetSec = 0;
+  private readonly sectors: NonNullable<RaceStory['sectors']> = [];
+  private readonly moments: NonNullable<RaceStory['moments']> = [];
 
   constructor(private readonly ftp: number, private readonly totalM: number) {}
 
@@ -63,7 +80,9 @@ export class RaceStoryRecorder {
     if (isInBreak) this.inBreakSec += dtSec;
     const leftM = this.totalM - distanceM;
     if (this.placeAt1km === null && leftM <= 1000 && this.totalM > 1000) this.placeAt1km = place;
+    if (this.placeAt300m === null && leftM <= 300) this.placeAt300m = place;
     if (leftM < SPRINT_ZONE_M) {
+      if (this.peakCount === PEAK_TICKS) this.sprintPeak6s = Math.max(this.sprintPeak6s, this.peakSum / PEAK_TICKS);
       if (powerW >= this.ftp * SPRINT_ON_FTP) {
         this.offSec = 0;
         if (this.sprintAtM === null) {
@@ -89,11 +108,45 @@ export class RaceStoryRecorder {
     else if (this.soloFromM === null && leadM >= SOLO_CLEAR_M) this.soloFromM = Math.round(distanceM);
   }
 
+  /** Time in the bunch, away from climbs and the finale. Called with the HUD. */
+  shelter(draft: number, dtSec: number) {
+    if (this.totalSec < SHELTER_FROM_SEC) return;
+    this.bunchSec += dtSec;
+    if (draft >= GOOD_DRAFT) this.shelteredSec += dtSec;
+  }
+
+  /** Time with a power target on screen in a time trial. */
+  target(isOnTarget: boolean, dtSec: number) {
+    if (this.totalSec < ON_TARGET_FROM_SEC) return;
+    this.pacedSec += dtSec;
+    if (isOnTarget) this.onTargetSec += dtSec;
+  }
+
+  sector(sector: number, place: number, gapSec: number) {
+    this.sectors.push({ sector, place, gapSec });
+  }
+
+  /** The GO of the final sprint, metres from the line. Only the first one counts. */
+  go(leftM: number) {
+    this.goAtM ??= Math.round(leftM);
+  }
+
+  /** The player went up the road: on an attack of his own, or after somebody else's. */
+  move(distanceM: number, isBreak = false) {
+    this.lastMoveAtM = Math.round(distanceM);
+    if (isBreak) this.hasReachedBreak = true;
+  }
+
+  /** Something worth reading back afterwards. The heavier ones stay when there are too many. */
+  moment(distanceM: number, text: string, weight = 1) {
+    if (this.moments.length < MAX_MOMENTS) this.moments.push({ atM: Math.round(distanceM), text, weight });
+  }
+
   order(order: TeamOrder, distanceM: number) {
     this.orders.push({ order, atKm: Math.round(distanceM / 100) / 10 });
   }
 
-  finish(place: number, moves: { followed: number; launched: number; turns: number }): RaceStory {
+  finish(place: number, moves: { followed: number; launched: number; turns: number }, isFlatFinish = false): RaceStory {
     const isLong = this.secCount >= LONG_SEC;
     return {
       peak6sW: Math.round(this.peak6s),
@@ -111,6 +164,17 @@ export class RaceStoryRecorder {
       contactLostAtM: this.contactLostAtM,
       soloFromM: place === 1 ? this.soloFromM : null,
       timeChecks: this.timeChecks,
+      bunchSec: Math.round(this.bunchSec),
+      shelteredSec: Math.round(this.shelteredSec),
+      isFlatFinish,
+      placeAt300m: this.placeAt300m,
+      goAtM: this.goAtM,
+      sprintPeak6sW: Math.round(this.sprintPeak6s),
+      hasReachedBreak: this.hasReachedBreak,
+      lastMoveAtM: this.lastMoveAtM,
+      onTargetPct: this.pacedSec > 0 ? Math.round((this.onTargetSec / this.pacedSec) * 100) : null,
+      sectors: this.sectors,
+      moments: this.moments,
     };
   }
 }

@@ -3,7 +3,7 @@ import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, RaceSto
 import { getNextTierProgress, objectiveReward, rankTourGc } from '../engine/career';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { buildCalibration } from '../engine/physiology';
-import { buildRaceStory } from '../engine/raceStory';
+import { buildRaceStory, buildRideReport, RideMark } from '../engine/raceStory';
 import { getActivity, RecordedActivity } from '../storage/activityStorage';
 import { formatGap, formatOrdinal, formatTierTeam, formatTime, wholeGapSec } from '../utils/format';
 import { getChallenge } from '../engine/challenges';
@@ -35,11 +35,19 @@ const JERSEY: Record<NonNullable<RaceResultRecord['jerseyEarned']>, { text: stri
   polka: { text: 'You wear the polka-dot jersey', color: '#d94545' },
 };
 
+const MARK_CLS: Record<RideMark, string> = {
+  Strong: 'bg-good text-print',
+  Fair: 'bg-raised',
+  Costly: 'bg-warn text-print',
+};
+
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onOpenGarage, onOpenStrava, onApplyCalibration }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration, ride), [stage, results, record, career.calibration, ride]);
+
+  const report = useMemo(() => buildRideReport(stage, player.position, career.calibration.power6s, ride), [stage, player.position, career.calibration.power6s, ride]);
 
   const [showsRewards, setShowsRewards] = useState(true);
   const [activity, setActivity] = useState<RecordedActivity | null>(null);
@@ -180,6 +188,36 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             </div>
           ))}
         </section>
+      )}
+
+      {report && (report.rows.length > 0 || report.moments.length > 0) && (
+        <Panel title="How you rode">
+          <div className={cx('grid grid-cols-1 gap-x-10 gap-y-5', report.rows.length > 0 && report.moments.length > 0 && 'lg:grid-cols-[3fr_2fr]')}>
+            {report.rows.length > 0 && (
+              <ul className="space-y-3">
+                {report.rows.map((r) => (
+                  <li key={r.title} className="grid grid-cols-[5rem_1fr] gap-x-4 items-start">
+                    <span className={cx('rounded-sm px-2 py-0.5 text-center text-meta font-bold', MARK_CLS[r.mark])}>{r.mark}</span>
+                    <p>
+                      <span className="font-display text-lead font-bold mr-2">{r.title}</span>
+                      <span className="text-mid">{r.text}</span>
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {report.moments.length > 0 && (
+              <ol className="space-y-1.5">
+                {report.moments.map((m, i) => (
+                  <li key={i} className="grid grid-cols-[5rem_1fr] gap-x-4">
+                    <span className="font-semibold tabular-nums">{m.at}</span>
+                    <span className="text-mid">{m.text}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </Panel>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">

@@ -1,7 +1,7 @@
 import { BreakCue, MOVE_ATTACK, RaceDirector } from './raceDirector';
 import { PlayerGroups } from './groups';
 import { LiveRiderSimState } from '../types/game';
-import { SPRINT_CUE_TEXT, SprintCue } from './sprintCoach';
+import { possessive, SPRINT_CUE_TEXT, SprintCue, wheelDetail } from './sprintCoach';
 
 /** From here on the race is about groups, not about "the breakaway". */
 export const FINALE_GROUPS_M = 2000;
@@ -233,6 +233,8 @@ export interface NextActionInput {
   isSurging: boolean;
   helperName: string | null;
   isInGutter: boolean;
+  /** The wheel to follow into a bunch sprint. */
+  wheel: { name: string; aheadM: number; sideM: number; isOn: boolean } | null;
 }
 
 export function createNextActionInput(): NextActionInput {
@@ -240,7 +242,7 @@ export function createNextActionInput(): NextActionInput {
     sprintCue: null, breakCue: null, breakTurnSec: 0, isPaced: false, pullLowW: 0, pullHighW: 0, breakAttackerName: null, breakAttackerM: 0,
     sitLowW: 0, sitHighW: 0, easeW: 0, toWheelM: Infinity, soloW: null, spot: { kind: 'bunch' }, openMove: null,
     groupAheadSec: null, groupAheadSize: 0, canCallHelp: false, crosswindInM: null, linePlace: 1, leftM: Infinity,
-    isSurging: false, helperName: null, isInGutter: false,
+    isSurging: false, helperName: null, isInGutter: false, wheel: null,
   };
 }
 
@@ -258,6 +260,12 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
   }
   if (i.breakCue === 'follow' && i.breakAttackerName) {
     return { text: `FOLLOW ${i.breakAttackerName.toUpperCase()}`, detail: metres(i.breakAttackerM), tone: 'push', isUrgent: true };
+  }
+  if (i.wheel) {
+    const whose = `${possessive(i.wheel.name).toUpperCase()} WHEEL`;
+    return i.wheel.isOn
+      ? { text: `ON ${whose}`, detail: '', tone: 'calm', isUrgent: false, isBunchSprint: true }
+      : { text: `TAKE ${whose}`, detail: wheelDetail(i.wheel.aheadM, i.wheel.sideM), tone: 'push', isUrgent: false, isBunchSprint: true };
   }
   if (i.sprintCue) {
     return { text: SPRINT_CUE_TEXT[i.sprintCue], detail: '', tone: i.sprintCue === 'move_up' ? 'push' : 'calm', isUrgent: false, isBunchSprint: true };

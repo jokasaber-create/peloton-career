@@ -574,6 +574,23 @@ export interface RaceStory {
   contactLostAtM?: number | null;
   /** Time checks passed, time trials only. */
   timeChecks: Array<{ label: string; place: number; gapSec: number }>;
+  // How the race was ridden. Missing in rides from before this was logged.
+  /** Seconds in the bunch on roads where shelter counts, and the part of them well sheltered. */
+  bunchSec?: number;
+  shelteredSec?: number;
+  isFlatFinish?: boolean;
+  placeAt300m?: number | null;
+  /** Where the GO came for the final sprint, metres to the line; null if it never did. */
+  goAtM?: number | null;
+  /** Best 6 s average on the run-in to the line, W. */
+  sprintPeak6sW?: number;
+  hasReachedBreak?: boolean;
+  /** Where the player's last attack or bridge happened, metres from the start. */
+  lastMoveAtM?: number | null;
+  /** Time trial: share of the ride spent on the target power, 0-100. */
+  onTargetPct?: number | null;
+  sectors?: Array<{ sector: number; place: number; gapSec: number }>;
+  moments?: Array<{ atM: number; text: string; weight: number }>;
 }
 
 export interface LiveRiderSimState {
@@ -637,6 +654,8 @@ export interface LiveRiderSimState {
   frontTimeSec?: number; // player only: time spent on the front of the bunch
   splitsSec?: Record<string, number>;
   linePlace?: number; // place in the unbroken line of riders he is in, from 1
+  /** Time trial: starts fast (1), evenly (0) or carefully (-1). */
+  ttPacing?: -1 | 0 | 1;
   ttPacePct?: number; // share of FTP an AI rider holds all through a time trial
 }
 
