@@ -6,6 +6,7 @@ import { getCourse, getRaceKind } from './courseInsight';
 import { hasSmallChaseCrew } from './pelotonAI';
 import { formMultiplier } from './physiology';
 import { RECON_TEXT } from './racePlot';
+import { perkOf } from './teamPerks';
 
 /** What form adds to every watt in a race, in percent. Never less than nothing. */
 export function formEffectPct(form: number): number {
@@ -40,6 +41,14 @@ export function offDayText(career: CareerState, kind: OffDayKind): string {
 export function offDayDoneText(career: CareerState, kind: OffDayKind): string {
   if (kind === 'recon') return career.recon ? RECON_TEXT[career.recon.plot] : 'Done.';
   return kind === 'team' ? 'Your teammates are ready.' : 'Paid.';
+}
+
+/** Why a day off is missing from the list: the team already takes care of it. */
+export function teamGivesText(stage: Pick<StageDefinition, 'format'>, teamId: string | null): string | null {
+  if (stage.format === 'tt') return null;
+  const perk = perkOf(teamId);
+  if (perk === 'drilled') return 'No team day needed: this team rides every race as if you had one.';
+  return perk === 'scouts' ? 'No course recon needed: the team’s scouts have already driven it.' : null;
 }
 
 export { workoutForStage };

@@ -240,7 +240,7 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
 
   switch (key) {
     case 'finish': {
-      if (ground === 'tt') return top('finish_top', TT_TOP[tier], `Finish Top ${TT_TOP[tier]}`, `Pace evenly and lock into the top ${TT_TOP[tier]} at the timing arch.`);
+      if (ground === 'tt') return top('finish_top', TT_TOP[tier], `Finish Top ${TT_TOP[tier]}`, `Ride an even pace. Your time has to be among the ${TT_TOP[tier]} best.`);
       const isDay = isLeader || (isSprinter && ground === 'flat') || (career.role === 'climber' && ground === 'summit');
       const n = !isDay ? FINISH[tier] : ground === 'summit' ? LEADER_SUMMIT[tier] : LEADER_FINISH[tier];
       const how =
@@ -275,7 +275,7 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
       const r = ground === 'tt' ? (featured[0] ?? others[0]) : others[Math.min(others.length - 1, (isLeader ? 1 : 5) + Math.floor(hash(`${seed}rival`) * (isLeader ? 4 : 8)))];
       return {
         type: 'beat_rival', title: `Beat ${r.name}`, targetValue: 1, rivalId: r.id, rivalName: r.name, currentDisplay: 'Upcoming',
-        description: ground === 'tt' ? `Out-pace ${r.name} (${r.teamCode}) across the time trial.` : `Keep an eye on ${r.name} (${r.teamCode}) all day and cross the line in front.`,
+        description: ground === 'tt' ? `Set a better time than ${r.name} (${r.teamCode}).` : `Keep an eye on ${r.name} (${r.teamCode}) all day and cross the line in front.`,
       };
     }
     case 'best_mate':

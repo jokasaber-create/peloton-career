@@ -6,7 +6,7 @@ import { buildCalibration } from '../engine/physiology';
 import { buildRaceStory, buildRideReport, RideMark } from '../engine/raceStory';
 import { getActivity, RecordedActivity } from '../storage/activityStorage';
 import { formatGap, formatOrdinal, formatTierTeam, formatTime, wholeGapSec } from '../utils/format';
-import { getChallenge } from '../engine/challenges';
+import { challengePay, getChallenge } from '../engine/challenges';
 import { RewardScene } from './RewardScene';
 import { GoalList } from './GoalList';
 import { ActivitySyncBar } from './ActivitySyncBar';
@@ -98,6 +98,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
   const unlocked = ACHIEVEMENTS.filter((a) => record.newAchievements?.includes(a.id) && !(a.id === 'leader' && record.promotedToLeader));
   const bests = record.newBests ?? [];
   const steps = record.challengeSteps ?? [];
+  const stepPay = steps.map((s) => challengePay(getChallenge(s.id), s.level)).reduce((a, b) => ({ sp: a.sp + b.sp, cash: a.cash + b.cash }), { sp: 0, cash: 0 });
   const meeting = record.rivalMeeting;
   const { nextTier, nextReq } = getNextTierProgress(career);
   const openedTier = nextTier && career.reputation >= nextReq && career.reputation - record.earnedRep < nextReq ? nextTier : null;
@@ -285,8 +286,8 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
               {(
                 [
-                  ['Prize money and race fee', formatEuro(record.earnedCash)],
-                  ['Skill points', signed(record.earnedSp)],
+                  [stepPay.cash > 0 ? 'Prize money, race fee and challenges' : 'Prize money and race fee', formatEuro(record.earnedCash + stepPay.cash)],
+                  ['Skill points', signed(record.earnedSp + stepPay.sp)],
                   ...(steps.length > 0 ? [[steps.length === 1 ? 'Challenge level reached' : 'Challenge levels reached', steps.map((s) => getChallenge(s.id).title).join(', ')] as const] : []),
                   ['Reputation', signed(record.earnedRep)],
                   ['Season points', signed(record.seasonPointsEarned ?? 0)],
@@ -325,7 +326,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
           <div className="mt-4 rounded border-2 border-good/60 bg-good/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="text-meta">
               <div className="font-semibold text-good">
-                {appliedPr ? 'Power profile updated' : 'New smart trainer PR detected'}
+                {appliedPr ? 'Power profile updated' : 'You have never put out this much power before'}
               </div>
               <p className="text-mid tabular-nums">
                 {new20mW !== null ? `20-min ${career.calibration.power20m} → ${new20mW} W (FTP ${career.calibration.ftp} → ${proposedCal.ftp} W)` : ''}
@@ -346,7 +347,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             </button>
           </div>
         )}
-        <RideTelemetryPanel activityId={activityId} ftp={career.calibration.ftp} />
+        <RideTelemetryPanel activityId={activityId} ftp={career.calibration.ftp} hidesWork />
         <ActivitySyncBar activityId={activityId} onOpenStrava={onOpenStrava} />
       </Panel>
 
@@ -368,7 +369,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             </table>
           </Panel>
         )}
-        <Panel title="Stage classification" aside={`${results.length} riders. S.T. means same time.`}>
+        <Panel title="Full result" aside={`${results.length} riders. S.T. means same time.`}>
           <div className="max-h-[34rem] overflow-y-auto" tabIndex={0} role="region" aria-label="Stage classification">
             <table className="w-full text-left">
               <thead className="sticky top-0 bg-panel text-meta text-mid">

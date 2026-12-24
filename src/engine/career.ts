@@ -671,6 +671,16 @@ export function bigRaceChoices(career: CareerState): CalendarEvent[] {
   return calendar.slice(career.calendarIndex + 1);
 }
 
+export const bigRaceTip = (career: Pick<CareerState, 'seasonNumber'>) => `bigrace-${career.seasonNumber}`;
+
+/** The one choice for the season that is waiting for an answer. One at a time: the camp, then the big race. */
+export function seasonDecision(career: CareerState): 'camp' | 'bigrace' | null {
+  if (career.seasonCompleted || career.leaderOffer === 'open') return null;
+  if (campOffer(career)) return 'camp';
+  const isAsked = career.totals.races === 0 || career.bigRaceId !== null || career.seenTips.includes(bigRaceTip(career));
+  return !isAsked && bigRaceChoices(career).length > 0 ? 'bigrace' : null;
+}
+
 export function pickBigRace(career: CareerState, eventId: string): CareerState {
   return bigRaceChoices(career).some((e) => e.id === eventId) ? { ...career, bigRaceId: eventId } : career;
 }

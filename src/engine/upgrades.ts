@@ -119,6 +119,22 @@ export function moneyTarget(career: CareerState): { name: string; price: number;
   return part && { name: part.name, price: partPrice(career, part), isPicked: Boolean(pickedPart) };
 }
 
+export type SpendHint =
+  | { kind: 'buy'; target: SavingTarget; name: string; price: number }
+  | { kind: 'plan'; plan: SpendPlan }
+  | null;
+
+/** What to say about unspent money. A rider who is saving hears nothing until he can pay for what he picked. */
+export function spendHint(career: CareerState): SpendHint {
+  const goal = career.savingFor ? moneyTarget(career) : undefined;
+  if (career.savingFor && goal?.isPicked) {
+    const isWaiting = career.savingFor.kind === 'teammate' && nextProtegeStep(career)!.races > career.protege!.races;
+    return career.cash >= goal.price && !isWaiting ? { kind: 'buy', target: career.savingFor, name: goal.name, price: goal.price } : null;
+  }
+  const plan = spendPlan(career);
+  return plan.flatSec + plan.climbSec >= 5 ? { kind: 'plan', plan } : null;
+}
+
 /** Picks the one thing to save for. Picking it again lets go of it. */
 export function saveFor(career: CareerState, target: SavingTarget): CareerState {
   return { ...career, savingFor: career.savingFor?.id === target.id ? null : target };

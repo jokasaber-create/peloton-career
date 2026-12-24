@@ -148,6 +148,19 @@ export const Page: React.FC<{ children: React.ReactNode; narrow?: boolean }> = (
   <div className={cx('mx-auto px-5 sm:px-8 py-7 space-y-7', narrow ? 'max-w-[1120px]' : 'max-w-[1480px]')}>{children}</div>
 );
 
+/** Escape goes one step back, unless it is needed to close a dialog or menu. */
+export function useEscapeKey(onEscape: () => void) {
+  const latest = useRef(onEscape);
+  latest.current = onEscape;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.repeat && !document.querySelector('[role="dialog"], [role="menu"], [aria-label="Save file menu"][aria-expanded="true"]')) latest.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
 /** Enter presses the one main button of a page, unless something else has the focus or a dialog is open. */
 export function useEnterKey(onEnter: (() => void) | null) {
   const latest = useRef(onEnter);

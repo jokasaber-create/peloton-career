@@ -3,13 +3,13 @@ import React from 'react';
 /** `only` keeps a key off the list where it does nothing. */
 const CONTROLS: ReadonlyArray<readonly [keys: string, what: string, cls: string, only?: 'orders' | 'race' | 'workout']> = [
   ['A / D · ◀ / ▶', 'Steer', 'text-yellow-300'],
-  ['1 / 2 / 3 / 4', 'Team Radio', 'text-sky-300', 'orders'],
+  ['1 / 2 / 3 / 4', 'Team radio', 'text-sky-300', 'orders'],
   ['[ / ] · E', 'Easier, harder / ERG', 'text-emerald-300', 'workout'],
   ['H', 'More / less on screen', 'text-yellow-300', 'race'],
-  ['C / F', 'Camera / Live FPS', 'text-slate-200'],
+  ['C / F', 'Camera / Frames per second', 'text-slate-200'],
   ['V', 'Coach voice on / off', 'text-sky-300'],
   ['P / Esc', 'Pause', 'text-slate-200'],
-  ['W / S / Space', 'Sim Power & Sprint', 'text-emerald-300'],
+  ['W / S / Space', 'Keyboard power, sprint', 'text-emerald-300'],
 ];
 
 const ORDER_HELP: ReadonlyArray<readonly [string, string]> = [
@@ -66,18 +66,18 @@ export const PauseOverlay: React.FC<{
       </div>
       <div className="space-y-2 max-w-[372px] mx-auto">
         <button onClick={onResume} className="w-full py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-bold">
-          Resume Riding
+          Ride on
         </button>
         {canSavePartial && onSaveAndExit && (
           <button
             onClick={onSaveAndExit}
             className="w-full py-2.5 rounded-xl bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-400/50 hover:bg-emerald-500/30"
           >
-            Save &amp; Finish Ride (.FIT)
+            Finish and save
           </button>
         )}
         <button onClick={onExit} className="w-full py-2.5 rounded-xl bg-slate-800 text-rose-300 font-semibold border border-slate-700">
-          {canSavePartial ? 'Discard & Exit' : 'Exit to Calendar'}
+          {canSavePartial ? 'Leave without saving' : mode === 'race' ? 'Leave the race' : 'Leave'}
         </button>
       </div>
       <div ref={fpsRef} className="text-[11px] font-mono text-slate-500 tabular-nums" />

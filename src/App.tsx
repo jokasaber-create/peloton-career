@@ -90,6 +90,8 @@ export function App() {
   const [useVirtualTrainer, setUseVirtualTrainer] = useState(true);
   const [bleName, setBleName] = useState<string | null>(null);
   const [stravaName, setStravaName] = useState<string | null>(() => stravaClient.getState().athlete?.name ?? null);
+  /** The part the season page sent the rider to buy. */
+  const [garageFocus, setGarageFocus] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const notify = (msg: string) => {
@@ -136,6 +138,7 @@ export function App() {
   }, [shownView]);
 
   const handleNavigate = (next: AppView) => {
+    setGarageFocus(null);
     if (needsContract && next === 'hub') notify('Sign with a team to open the season.');
     setView(next);
   };
@@ -440,10 +443,20 @@ export function App() {
             onOpenSeasonReview={() => setView('seasonreview')}
             onStartWorkout={handleStartWorkout}
             onOffDay={handleOffDay}
-            onPickBigRace={(id) => updateCareer(pickBigRace(career, id))}
-            onOpenGarage={() => setView('garage')}
+            onPickBigRace={(id) => {
+              const next = pickBigRace(career, id);
+              updateCareer(next);
+              notify(`${getSeasonCalendar(next.seasonTier, next.calendarVariant).find((e) => e.id === id)?.name} is your big race.`);
+            }}
+            onOpenGarage={(target) => {
+              setGarageFocus(target?.id ?? null);
+              setView(target?.kind === 'teammate' ? 'contracts' : 'garage');
+            }}
             onAnswerLeaderOffer={(accept) => updateCareer(answerLeaderOffer(career, accept))}
-            onCamp={(kind) => updateCareer(takeCamp(career, kind))}
+            onCamp={(kind) => {
+              updateCareer(takeCamp(career, kind));
+              notify('You are back from the camp.');
+            }}
             onSeenTip={(id) => updateCareer({ ...career, seenTips: [...career.seenTips, id] })}
           />
         )}
@@ -476,6 +489,7 @@ export function App() {
 
         {view === 'garage' && (
           <GarageAndSkillsView
+            focusId={garageFocus}
             career={career}
             onBuy={handleBuy}
             onFit={handleFit}

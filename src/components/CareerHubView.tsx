@@ -1,17 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { CampKind, CareerState, OffDayKind, StageDefinition, WorkoutDefinition } from '../types/game';
+import { CampKind, CareerState, OffDayKind, SavingTarget, StageDefinition, WorkoutDefinition } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getDistanceScaleFactor } from '../data/stages';
 import { ABILITY_META } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { REHEARSAL_MINUTES, RehearsalMinutes, WORKOUT_CATALOG } from '../data/workouts';
-import { getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, CAMP_FORM, CAMP_RACES, CAMP_TRUST, campOffer, campTip, offDaysFor, offDaysUsed } from '../engine/career';
-import { formAfterWorkout, formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayText, recommendDay, rehearsalFor } from '../engine/condition';
+import { getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, bigRaceTip, CAMP_FORM, CAMP_RACES, CAMP_TRUST, campOffer, campTip, offDaysFor, offDaysUsed, seasonDecision } from '../engine/career';
+import { formAfterWorkout, formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayText, recommendDay, rehearsalFor, teamGivesText } from '../engine/condition';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { raceMemory } from '../engine/raceMemory';
 import { planStageObjectives } from '../engine/objectives';
 import { CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
-import { canRaiseSkill, spendPlan, SpendPlan } from '../engine/upgrades';
+import { canRaiseSkill, spendHint, SpendHint } from '../engine/upgrades';
 import { hasOwnJob } from '../engine/roles';
 import { leadGap, sortStandings } from '../engine/seasonGoals';
 import { firstName, talentOf } from '../engine/protege';
@@ -31,11 +31,13 @@ interface CareerHubViewProps {
   onStartWorkout: (workout: WorkoutDefinition) => void;
   onOffDay: (kind: OffDayKind) => void;
   onPickBigRace: (eventId: string) => void;
-  onOpenGarage: () => void;
+  onOpenGarage: (target?: SavingTarget) => void;
   onAnswerLeaderOffer: (accept: boolean) => void;
   onSeenTip: (id: string) => void;
   onCamp: (kind: CampKind) => void;
 }
+
+const LINK = 'min-h-11 py-2 text-left font-semibold underline underline-offset-4 decoration-2';
 
 export const CareerHubView: React.FC<CareerHubViewProps> = ({
   career,
@@ -62,7 +64,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const canTrain = career.trainingDaysLeft > 0 && !career.seasonCompleted;
   const formAfter = advice.kind === 'workout' ? formAfterWorkout(career, advice.workout) : undefined;
   const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
-  const plan = useMemo(() => spendPlan(career), [career]);
+  const hint = useMemo(() => spendHint(career), [career]);
+  const decision = seasonDecision(career);
   const progress = getNextTierProgress(career);
   const stakes = raceStakes(career, stage);
   const memory = raceMemory(career, stage.name);
@@ -71,6 +74,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
     .filter((c) => c.target !== null && c.value > 0)
     .sort((a, b) => b.pct - a.pct)
     .slice(0, 3);
+
+  const isRehearsal = advice.kind === 'workout' && Boolean(advice.workout.rehearsalStageId);
 
   const startDay = () => {
     if (advice.kind === 'race') onSelectStage(stage);
@@ -83,15 +88,6 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   return (
     <Page>
       {firstRace && <SetupSteps current={2} />}
-      {!firstRace && canTrain && !career.seenTips.includes('form') && (
-        <Tip title="Between races you decide how to prepare" onClose={() => onSeenTip('form')}>
-          <p>
-            <b className="text-hi">Form</b> grows with every workout and race, and days off never lower it. Above 60 it makes your watts count a little more.
-          </p>
-          <p>A day off the bike helps in other ways: see the course, ride with the team or visit a sponsor.</p>
-        </Tip>
-      )}
-
       {career.leaderOffer === 'open' && !career.seasonCompleted && (
         <Panel title={`${getTeamById(career.teamId).shortName} want you as leader`}>
           <p className="text-mid max-w-[75ch]">
@@ -126,14 +122,14 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             <p className="font-semibold text-print-mid">
               Race {career.calendarIndex + 1} of {calendar.length}, {event.dateLabel}
             </p>
-            <h1 className="font-display text-hero font-extrabold mt-1">{event.name}</h1>
+            <h1 className="font-display text-[clamp(2.75rem,3.9vw,4.25rem)] leading-none font-extrabold mt-1">{event.name}</h1>
             <p className="text-lead mt-2">
               <b>{kind.label}.</b> {kind.summary}
             </p>
             {memory && <p className="mt-2">{memory}</p>}
             {stakes && <Stakes text={stakes} />}
             <div className="mt-auto pt-3">
-              <CourseProfile stage={stage} course={course} height={128} />
+              <CourseProfile stage={stage} course={course} height={112} />
             </div>
             <dl className="mt-3 pt-3 border-t-2 border-print grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-2">
               <div>
@@ -152,25 +148,31 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           </section>
 
           {/* What to do today */}
-          <section className="panel flex flex-col gap-4 justify-between">
+          <section className="panel flex flex-col gap-3 justify-between">
             <div>
               <p className="text-mid font-semibold">
                 {canTrain ? (career.trainingDaysLeft === 1 ? 'Last day before the race' : `${career.trainingDaysLeft} days before the race`) : 'No days left to prepare'}
               </p>
-              <h2 className="font-display text-head font-extrabold mt-1">{advice.title}</h2>
+              <h2 className="font-display text-head font-extrabold mt-1">{isRehearsal ? 'Rehearse this race' : advice.title}</h2>
               <p className="text-mid mt-1.5">{advice.reason}</p>
+              {advice.kind === 'workout' && <WorkoutShape workout={advice.workout} className="mt-3" />}
             </div>
             <div className="space-y-3">
               <ConditionBar label="Form" value={career.fitness} after={formAfter} />
               <p className="text-meta text-mid">
-                {formatFormEffect(formEffectPct(career.fitness))}.
+                {formatFormEffect(formEffectPct(career.fitness))}.{isRehearsal && ' Every length pays the same.'}
               </p>
             </div>
             <div className="space-y-2.5">
-              {advice.kind === 'workout' && advice.workout.rehearsalStageId && <LengthPicker value={minutes} onPick={setMinutes} />}
+              {isRehearsal && <LengthPicker value={minutes} onPick={setMinutes} />}
               <button type="button" className="btn btn-primary w-full" onClick={startDay}>
-                {advice.kind === 'race' ? 'Race briefing' : advice.kind === 'off' ? 'Drive the course' : `Start workout, ${advice.workout.estMinutes} min`}
+                {advice.kind === 'race' ? 'Race briefing' : advice.kind === 'off' ? 'Drive the course' : `Ride ${advice.workout.estMinutes} min`}
               </button>
+              {firstRace && canTrain && career.workoutLogs.length === 0 && (
+                <button type="button" className="btn btn-secondary w-full" onClick={() => onStartWorkout(rehearsalFor(career, stage))}>
+                  Ride the 30 min rehearsal first
+                </button>
+              )}
               {advice.kind !== 'race' && (
                 <button type="button" className="btn btn-secondary w-full" onClick={() => onSelectStage(stage)}>
                   Skip to race briefing
@@ -182,22 +184,23 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
       )}
 
       <section>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-5 mb-4">
-          <h2 className="font-display text-title font-bold">
-            {getSeasonYear(career.seasonNumber)} season, {formatTierLabel(career.seasonTier)}
-          </h2>
-          {plan.flatSec + plan.climbSec >= 5 ? (
-            <Unspent career={career} plan={plan} onOpenGarage={onOpenGarage} />
-          ) : skillReady && (
-            <button type="button" className="underline underline-offset-4 decoration-2 font-semibold py-2" onClick={onOpenGarage}>
-              You can afford a new skill level
-            </button>
-          )}
-        </div>
+        <h2 className="font-display text-title font-bold mb-3">
+          {getSeasonYear(career.seasonNumber)} season, {formatTierLabel(career.seasonTier)}
+        </h2>
         <SeasonRoad career={career} />
-        <WinterCamp career={career} onCamp={onCamp} onStayHome={() => onSeenTip(campTip(career))} />
-        {!firstRace && <BigRacePicker career={career} onPick={onPickBigRace} />}
+        {!firstRace && decision === null && career.leaderOffer !== 'open' && <BigRaceLater career={career} onPick={onPickBigRace} />}
       </section>
+
+      {/* One choice for the season at a time */}
+      {decision === 'camp' && <WinterCamp career={career} onCamp={onCamp} onStayHome={() => onSeenTip(campTip(career))} />}
+      {decision === 'bigrace' && (
+        <Panel title="Pick your big race" aside="One a season">
+          <BigRaceChoices career={career} onPick={onPickBigRace} />
+          <button type="button" className="btn btn-secondary mt-4 w-full sm:w-auto" onClick={() => onSeenTip(bigRaceTip(career))}>
+            No big race this season
+          </button>
+        </Panel>
+      )}
 
       {firstRace && !looksAround && (
         <button type="button" className="btn btn-secondary" onClick={() => setLooksAround(true)}>
@@ -207,8 +210,24 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
 
       {(!firstRace || looksAround) && (
         <>
+          {!firstRace && canTrain && !career.seenTips.includes('form') && (
+            <Tip title="Between races you decide how to prepare" onClose={() => onSeenTip('form')}>
+              <p>
+                <b className="text-hi">Form</b> grows with every workout and race, and days off never lower it. Above 60 it makes your watts count a little more.
+              </p>
+              <p>A day off the bike helps in other ways: see the course, ride with the team or visit a sponsor.</p>
+            </Tip>
+          )}
           {canTrain && (
             <DayChoices career={career} stage={stage} advised={advice} minutes={minutes} onMinutes={setMinutes} onStartWorkout={onStartWorkout} onOffDay={onOffDay} />
+          )}
+
+          {hint ? (
+            <Unspent career={career} hint={hint} onOpenGarage={onOpenGarage} />
+          ) : skillReady && (
+            <button type="button" className={LINK} onClick={() => onOpenGarage()}>
+              You can afford a new skill level
+            </button>
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
@@ -273,19 +292,32 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   );
 };
 
-/** What the rider is sitting on, in seconds. */
-const Unspent: React.FC<{ career: CareerState; plan: SpendPlan; onOpenGarage: () => void }> = ({ career, plan, onOpenGarage }) => {
+/** What the rider is sitting on, in seconds, or the thing he saved for once he can pay for it. */
+const Unspent: React.FC<{ career: CareerState; hint: NonNullable<SpendHint>; onOpenGarage: (target?: SavingTarget) => void }> = ({ career, hint, onOpenGarage }) => {
+  if (hint.kind === 'buy') {
+    return (
+      <div className="panel !py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <p>
+          <b>You have saved enough for {hint.name}.</b> It costs {formatEuro(hint.price)}, and you have {formatEuro(career.cash)}.
+        </p>
+        <button type="button" className="btn btn-secondary" onClick={() => onOpenGarage(hint.target)}>
+          Go and buy it
+        </button>
+      </div>
+    );
+  }
+  const { plan } = hint;
   const money = [plan.parts > 0 && formatEuro(career.cash), plan.skills > 0 && `${career.skillPoints} skill points`].filter(Boolean).join(' and ');
   const seconds = [
     plan.flatSec >= 1 && `${Math.round(plan.flatSec)} s over 10 km flat`,
     plan.climbSec >= 1 && `${Math.round(plan.climbSec)} s up a 5 km climb`,
   ].filter(Boolean).join(' and ');
   return (
-    <div className="w-full mt-3 panel !py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+    <div className="panel !py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <p>
-        <b>Unspent: {money}.</b> That is {seconds}.
+        <b>Unspent: {money}.</b> Spent well, that is worth {seconds}.
       </p>
-      <button type="button" className="btn btn-secondary" onClick={onOpenGarage}>
+      <button type="button" className="btn btn-secondary" onClick={() => onOpenGarage()}>
         Go and spend it
       </button>
     </div>
@@ -304,7 +336,7 @@ const WinterCamp: React.FC<{ career: CareerState; onCamp: (kind: CampKind) => vo
     { kind: 'team', title: 'Team camp', text: career.managerTrust < CAMP_TRUST ? `The manager’s trust starts at ${CAMP_TRUST}.${mate}` : mate.trim() || 'The manager already trusts you.' },
   ];
   return (
-    <Panel title="Winter camp" aside="One camp a year, before the first race." className="mt-5">
+    <Panel title="Winter camp" aside="One camp a year, before the first race">
       <ul className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {camps.map((c) => (
           <li key={c.kind} className="rounded border-2 border-rule px-3.5 py-3 flex flex-col gap-3 justify-between">
@@ -318,12 +350,20 @@ const WinterCamp: React.FC<{ career: CareerState; onCamp: (kind: CampKind) => vo
           </li>
         ))}
       </ul>
-      <button type="button" className="mt-2 py-2 font-semibold underline underline-offset-4 decoration-2" onClick={onStayHome}>
-        Stay home this winter
+      <button type="button" className="btn btn-secondary mt-4 w-full sm:w-auto" onClick={onStayHome}>
+        No camp, stay home
       </button>
     </Panel>
   );
 };
+
+const WorkoutShape: React.FC<{ workout: WorkoutDefinition; className?: string }> = ({ workout, className }) => (
+  <WorkoutProfileSvg
+    intervals={workout.intervals.map((iv) => ({ durationSec: iv.durationSec, pct: iv.targetFtpPct, pctEnd: iv.targetFtpPctEnd, mode: iv.mode }))}
+    height={34}
+    className={cx('rounded bg-raised/60 px-1 py-0.5', className)}
+  />
+);
 
 /** How long the rehearsal takes. Every length pays the same. */
 const LengthPicker: React.FC<{ value: RehearsalMinutes; onPick: (m: RehearsalMinutes) => void }> = ({ value, onPick }) => (
@@ -342,23 +382,34 @@ const LengthPicker: React.FC<{ value: RehearsalMinutes; onPick: (m: RehearsalMin
   </div>
 );
 
-/** One race a season gets an extra day and better pay. Folds away once it is picked. */
-const BigRacePicker: React.FC<{ career: CareerState; onPick: (eventId: string) => void }> = ({ career, onPick }) => {
-  const [open, setOpen] = useState(!career.bigRaceId);
-  const choices = bigRaceChoices(career);
-  if (choices.length === 0) return null;
-  if (!open) {
-    return (
-      <button type="button" className="mt-2 py-2 font-semibold underline underline-offset-4 decoration-2" onClick={() => setOpen(true)}>
-        Change your big race
-      </button>
-    );
-  }
+/** Once the question is answered, the choice stays within reach under the season road. */
+const BigRaceLater: React.FC<{ career: CareerState; onPick: (eventId: string) => void }> = ({ career, onPick }) => {
+  const [open, setOpen] = useState(false);
+  if (bigRaceChoices(career).length === 0) return null;
   return (
-    <div className="mt-5">
-      <p className="mb-3">
-        <b>Pick your big race.</b> <span className="text-mid">You get an extra day to prepare, and the result pays 50% more.</span>
-      </p>
+    <div className="mt-2">
+      <button type="button" aria-expanded={open} className={LINK} onClick={() => setOpen((v) => !v)}>
+        {open ? 'Close' : career.bigRaceId ? 'Change your big race' : 'Pick a big race'}
+      </button>
+      {open && (
+        <BigRaceChoices
+          career={career}
+          onPick={(id) => {
+            onPick(id);
+            setOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+/** One race a season gets an extra day and better pay. */
+const BigRaceChoices: React.FC<{ career: CareerState; onPick: (eventId: string) => void }> = ({ career, onPick }) => {
+  const choices = bigRaceChoices(career);
+  return (
+    <div>
+      <p className="mb-3 text-mid">You get an extra day to prepare for it, and the result pays 50% more.</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {choices.map((ev) => {
           const stage = buildStageFromCalendarEvent(ev);
@@ -369,10 +420,7 @@ const BigRacePicker: React.FC<{ career: CareerState; onPick: (eventId: string) =
               key={ev.id}
               type="button"
               aria-pressed={active}
-              onClick={() => {
-                onPick(ev.id);
-                setOpen(false);
-              }}
+              onClick={() => onPick(ev.id)}
               className={cx('rounded border-2 px-3.5 py-2.5 text-left', active ? 'border-maillot' : 'border-rule hover:border-mid')}
             >
               <span className="font-semibold block">{ev.name}</span>
@@ -400,19 +448,21 @@ const DayChoices: React.FC<{
   const [all, setAll] = useState(false);
   const skillName = (w: WorkoutDefinition) => ABILITY_META.find((a) => a.key === w.targetSkill)!.shortName.toLowerCase();
   const race = useMemo(() => rehearsalFor(career, stage, minutes), [career.distanceScale, stage, minutes]);
-  const shown = [race, ...WORKOUT_CATALOG.filter((w) => all || w.category === 'recovery')];
+  const teamGives = teamGivesText(stage, career.teamId);
+  // The suggested workout is already at the top of the page
+  const isOnTop = (w: WorkoutDefinition) => advised.kind === 'workout' && advised.workout.id === w.id;
+  const shown = [race, ...WORKOUT_CATALOG.filter((w) => all || w.category === 'recovery')].filter((w) => !isOnTop(w));
   const offDays = offDaysFor(stage, career.teamId);
   const used = offDaysUsed(career);
   const badge = <span className="ml-3 text-meta font-semibold rounded bg-hi text-print px-2 py-0.5 whitespace-nowrap">Suggested</span>;
   return (
-    <Panel title="Choose what to do today" aside="Each choice uses one day">
+    <Panel title={advised.kind === 'race' ? 'Train first' : 'Or do something else today'} aside="Each choice uses one day">
       <ul className="divide-y-2 divide-raised">
         {shown.map((w) => (
           <li key={w.id} className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_auto_10rem] gap-x-6 gap-y-2 items-center py-3">
             <div>
               <div className="font-semibold">
                 {w.name}
-                {advised.kind === 'workout' && advised.workout.id === w.id && badge}
               </div>
               <div className="text-meta text-mid">
                 {w === race ? `${w.description} ` : ''}Trains {skillName(w)}.{w === race ? ' Every length pays the same.' : ''}
@@ -423,16 +473,7 @@ const DayChoices: React.FC<{
                 </div>
               )}
             </div>
-            <WorkoutProfileSvg
-              intervals={w.intervals.map((iv) => ({
-                durationSec: iv.durationSec,
-                pct: iv.targetFtpPct,
-                pctEnd: iv.targetFtpPctEnd,
-                mode: iv.mode,
-              }))}
-              height={34}
-              className="rounded bg-raised/60 px-1 py-0.5"
-            />
+            <WorkoutShape workout={w} />
             <Change label="Form" from={career.fitness} to={formAfterWorkout(career, w)} />
             <button type="button" className="btn btn-secondary" onClick={() => onStartWorkout(w)}>
               Ride {w.estMinutes} min
@@ -440,7 +481,7 @@ const DayChoices: React.FC<{
           </li>
         ))}
       </ul>
-      <button type="button" className="py-2 font-semibold underline underline-offset-4 decoration-2" onClick={() => setAll((v) => !v)}>
+      <button type="button" className={LINK} onClick={() => setAll((v) => !v)}>
         {all ? 'Show fewer workouts' : 'Show all workouts'}
       </button>
       <div className="mt-2 pt-4 border-t-2 border-raised">
@@ -469,6 +510,7 @@ const DayChoices: React.FC<{
             );
           })}
         </ul>
+        {teamGives && <p className="mt-3 text-mid">{teamGives}</p>}
       </div>
     </Panel>
   );
@@ -513,7 +555,7 @@ const Standings: React.FC<{ career: CareerState }> = ({ career }) => {
             ))}
           </ol>
           {sorted.length > rows.length || all ? (
-            <button type="button" className="mt-2 py-2 font-semibold underline underline-offset-4 decoration-2" onClick={() => setAll((v) => !v)}>
+            <button type="button" className={LINK} onClick={() => setAll((v) => !v)}>
               {all ? 'Show fewer' : `Show all ${sorted.length}`}
             </button>
           ) : null}
@@ -539,7 +581,7 @@ const Standings: React.FC<{ career: CareerState }> = ({ career }) => {
 };
 
 const News: React.FC<{ career: CareerState }> = ({ career }) => {
-  const [count, setCount] = useState(5);
+  const [count, setCount] = useState(3);
   return (
     <Panel title="News" className="md:col-span-2 xl:col-span-1">
       {career.news.length === 0 ? (
@@ -555,7 +597,7 @@ const News: React.FC<{ career: CareerState }> = ({ career }) => {
             ))}
           </ul>
           {career.news.length > count && (
-            <button type="button" className="py-2 font-semibold underline underline-offset-4 decoration-2" onClick={() => setCount(30)}>
+            <button type="button" className={LINK} onClick={() => setCount(30)}>
               Show older news
             </button>
           )}

@@ -2116,7 +2116,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               hudPanelElsRef.current[1] = el;
             }}
             className={`absolute left-1/2 -translate-x-1/2 z-20 w-full flex flex-col items-center gap-1.5 px-4 ${
-              mode === 'race' ? 'top-4 max-w-[600px]' : `max-w-[560px] ${hudLayout.narrow ? 'top-24 max-sm:top-40' : 'top-4'}`
+              mode === 'race' ? 'top-4 max-w-[min(600px,calc(100%-680px))]' : `max-w-[560px] ${hudLayout.narrow ? 'top-24 max-sm:top-40' : 'top-4'}`
             }`}
           >
             {centerColumn}
@@ -2195,7 +2195,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }}
             className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 w-[96%] max-w-5xl flex flex-col items-center gap-1.5 pointer-events-auto"
           >
-            {centerInDock && centerColumn}
+            {/* On a low screen the left panel reaches down to here, so the messages keep to its right */}
+            {centerInDock && (
+              <div className={hudLayout.short && stage.format === 'road' ? 'w-full flex flex-col items-center gap-1.5 sm:pl-[345px]' : 'contents'}>{centerColumn}</div>
+            )}
             <RaceDock
               hud={hud}
               stage={stage}

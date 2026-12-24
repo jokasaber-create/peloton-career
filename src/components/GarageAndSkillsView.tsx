@@ -19,6 +19,8 @@ import { cx, formatEuro, Page, Panel } from './ui';
 
 interface GarageAndSkillsViewProps {
   career: CareerState;
+  /** A part to bring into view on arrival. */
+  focusId?: string | null;
   onBuy: (itemId: string) => void;
   onFit: (itemId: string, setup: BikeSetup) => void;
   onUpgradeAbility: (key: AbilityKey) => void;
@@ -42,13 +44,19 @@ const Seconds: React.FC<{ label: string; delta: number }> = ({ label, delta }) =
   );
 };
 
-export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, onBuy, onFit, onUpgradeAbility, onSwitchPreset, onPaint, onSaveFor, onChooseType, onRaiseSignature }) => {
+export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, focusId, onBuy, onFit, onUpgradeAbility, onSwitchPreset, onPaint, onSaveFor, onChooseType, onRaiseSignature }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctrlRef = useRef<RiderStudio | null>(null);
   const team = getTeamById(career.teamId);
   /** A part or paint under the pointer, shown on the bike before it is bought. */
   const [tryOn, setTryOn] = useState<{ item?: EquipmentItem; paint?: string | null } | null>(null);
   const [upgrade, setUpgrade] = useState<{ title: string; text: string; seq: number; skill?: AbilityKey } | null>(null);
+  useEffect(() => {
+    if (!focusId) return;
+    // After the page itself has gone back to the top
+    const t = setTimeout(() => document.getElementById(`part-${focusId}`)?.scrollIntoView({ block: 'center' }), 60);
+    return () => clearTimeout(t);
+  }, [focusId]);
   const eqStats = computeEquipmentStats(career.equipped);
   const look = computeEquipmentStats(tryOn?.item ? { ...career.equipped, [tryOn.item.slot]: tryOn.item.id } : career.equipped);
   const lookPaint = tryOn?.paint !== undefined ? tryOn.paint : tryOn?.item?.slot === 'frame' ? null : career.framePaint;
@@ -286,7 +294,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                   const short = price - career.cash;
                   const g = gains[item.id];
                   return (
-                    <li key={item.id} onMouseEnter={() => !equipped && setTryOn({ item })} onMouseLeave={() => setTryOn(null)} className="py-3.5 grid grid-cols-1 sm:grid-cols-[1fr_12rem] gap-x-5 gap-y-2 items-center">
+                    <li key={item.id} id={`part-${item.id}`} onMouseEnter={() => !equipped && setTryOn({ item })} onMouseLeave={() => setTryOn(null)} className="py-3.5 grid grid-cols-1 sm:grid-cols-[1fr_12rem] gap-x-5 gap-y-2 items-center">
                       <div>
                         <div className="font-semibold">
                           {item.name}

@@ -3,7 +3,7 @@ import { CareerState, RiderCalibration } from '../types/game';
 import { referenceTimes } from '../engine/courseInsight';
 import { buildCalibration, classifyRiderArchetype } from '../engine/physiology';
 import { SetupSteps } from './SetupSteps';
-import { Page, Panel } from './ui';
+import { Page, Panel, useEnterKey } from './ui';
 
 interface CalibrationViewProps {
   career: CareerState;
@@ -30,7 +30,14 @@ const PowerInput: React.FC<{
   max: number;
   step?: number;
   onChange: (v: number) => void;
-}> = ({ id, label, help, unit, value, min, max, step = 1, onChange }) => (
+}> = ({ id, label, help, unit, value, min, max, step = 1, onChange }) => {
+  // What is being typed, so the field can be empty for a moment
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && draft !== '') onChange(Math.min(max, Math.max(min, Number(draft))));
+    setDraft(null);
+  };
+  return (
   <div>
     <div className="flex items-end justify-between gap-4">
       <label htmlFor={id}>
@@ -38,7 +45,15 @@ const PowerInput: React.FC<{
         <span className="text-meta text-mid">{help}</span>
       </label>
       <span className="flex items-center gap-2 shrink-0">
-        <input id={id} type="number" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="field !w-28 text-right font-bold" />
+        <input id={id} type="number" min={min} max={max} step={step} value={draft ?? value}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            const n = Number(e.target.value);
+            if (n >= min && n <= max) onChange(n);
+          }}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          className="field !w-28 text-right font-bold" />
         <span className="w-6 text-mid">{unit}</span>
       </span>
     </div>
@@ -53,19 +68,24 @@ const PowerInput: React.FC<{
       className="w-full h-8 accent-hi mt-1"
     />
   </div>
-);
+  );
+};
 
 export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSaveCalibration, onStartGuidedTest }) => {
   const isNew = !career.calibrated;
   const [riderName, setRiderName] = useState(career.riderName);
   const [nationality, setNationality] = useState(career.nationality);
   const [power20m, setPower20m] = useState(career.calibration.power20m);
+  const [ftp, setFtp] = useState(career.calibration.ftp);
   const [power6s, setPower6s] = useState(career.calibration.power6s);
   const [weightKg, setWeightKg] = useState(career.calibration.weightKg);
 
   const preview = useMemo(() => buildCalibration(power20m, power6s, weightKg), [power20m, power6s, weightKg]);
   const archetype = classifyRiderArchetype(preview);
   const ref = useMemo(() => referenceTimes(preview, career.equipped, career.abilities), [preview, career.equipped, career.abilities]);
+
+  const save = () => onSaveCalibration(preview, riderName.trim() || 'Alex Mercer', nationality);
+  useEnterKey(save);
 
   return (
     <Page narrow>
@@ -82,7 +102,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
           <div className="grid grid-cols-[1fr_8rem] gap-4">
             <div>
               <label htmlFor="rider-name" className="font-display text-lead font-bold block mb-1">Rider name</label>
-              <input id="rider-name" value={riderName} onChange={(e) => setRiderName(e.target.value)} maxLength={28} className="field" />
+              <input id="rider-name" value={riderName} onChange={(e) => setRiderName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} maxLength={28} className="field" />
             </div>
             <div>
               <label htmlFor="nation" className="font-display text-lead font-bold block mb-1">Nation</label>
@@ -103,7 +123,9 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => {
-                    setPower20m(Math.round((e.perKg20 * weightKg) / 5) * 5);
+                    const p20 = Math.round((e.perKg20 * weightKg) / 5) * 5;
+                    setPower20m(p20);
+                    setFtp(Math.round(p20 * 0.95));
                     setPower6s(Math.round((e.perKg6 * weightKg) / 10) * 10);
                   }}
                 >
@@ -113,10 +135,11 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
             </div>
           </div>
 
-          <PowerInput id="p20" label="Best 20 minutes" help="The highest average you can hold for 20 minutes." unit="W" value={power20m} min={80} max={550} onChange={setPower20m} />
+          <PowerInput id="ftp" label="FTP" help="Know your FTP? Type it here, and the 20 minutes follow." unit="W" value={ftp} min={76} max={522} onChange={(v) => { setFtp(v); setPower20m(Math.round(v / 0.95)); }} />
+          <PowerInput id="p20" label="Best 20 minutes" help="The highest average you can hold for 20 minutes." unit="W" value={power20m} min={80} max={550} onChange={(v) => { setPower20m(v); setFtp(Math.round(v * 0.95)); }} />
           <PowerInput id="p6" label="Best 6 seconds" help="Your all-out sprint." unit="W" value={power6s} min={200} max={2000} step={10} onChange={setPower6s} />
 
-          <button type="button" className="btn btn-primary w-full" onClick={() => onSaveCalibration(preview, riderName.trim() || 'Alex Mercer', nationality)}>
+          <button type="button" className="btn btn-primary w-full" onClick={save}>
             {isNew ? 'Save and choose a team' : 'Save power profile'}
           </button>
         </Panel>

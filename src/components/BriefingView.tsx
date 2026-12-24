@@ -15,10 +15,10 @@ import { planStageObjectives } from '../engine/objectives';
 import { seasonLeaderId } from '../engine/seasonGoals';
 import { raceStakes } from '../engine/stakes';
 import { sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
-import { formatSurname, formatTierLabel } from '../utils/format';
+import { formatRole, formatSurname, formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { getStageWeather, WEATHER_LABEL } from '../data/weather';
-import { cx, formatEuro, Page, Panel, Stakes, TeamBadge, Tip, useEnterKey } from './ui';
+import { cx, formatEuro, Page, Panel, Stakes, TeamBadge, Tip, useEnterKey, useEscapeKey } from './ui';
 
 interface BriefingViewProps {
   stage: StageDefinition;
@@ -36,6 +36,9 @@ const DISTANCES: { key: DistanceScale; label: string }[] = [
   { key: 'standard', label: 'Standard' },
   { key: 'extended', label: 'Extended' },
 ];
+
+/** Jobs that take the rider out of the shelter the plan asks for. */
+const WORK_TASKS = new Set(['breakaway_time', 'join_attack', 'pull_front']);
 
 /** For riders without a trainer. The same keys as in the race. */
 const KEYS: [string[], string][] = [
@@ -56,6 +59,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
   onStartRace,
 }) => {
   useEnterKey(onStartRace);
+  useEscapeKey(onBack);
   const scaleFactor = getDistanceScaleFactor(career.distanceScale);
   const { course, kind, plan } = useMemo(() => {
     const c = getCourse(stage, scaleFactor);
@@ -193,6 +197,9 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
               </li>
             ))}
           </ol>
+          {kind === 'bunch_sprint' && WORK_TASKS.has(objectives[0].type) && (
+            <p className="mt-4 pt-3 border-t-2 border-raised">The coach’s job comes first. Go back to this plan once it is done.</p>
+          )}
         </Panel>
 
         <Panel title="What the coach wants">
@@ -251,20 +258,11 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
               ...(rivalRider && !favourites.some((f) => f.id === rivalRider.id) ? [rivalRider] : []),
               ...favourites,
             ];
-            const roleTag = (role: (typeof watchList)[number]['role']) =>
-              role === 'climber' ? 'CLM'
-                : role === 'sprinter' ? 'SPR'
-                : role === 'puncheur' ? 'PUN'
-                : role === 'tt_specialist' ? 'TT'
-                : role === 'domestique' ? 'DOM'
-                : role === 'breakaway' ? 'BRK'
-                : role === 'leader' ? 'GC'
-                : 'ROU';
-            const courseStats = (r: (typeof watchList)[number]) => {
-              if (stage.format === 'tt') return `TT ${r.ratings.tt} · FLT ${r.ratings.flat}`;
-              if (stage.biome === 'alpine' || stage.biome === 'hills') return `MTN ${r.ratings.mountain} · HIL ${r.ratings.hills}`;
-              if (stage.biome === 'boulevard') return `SPR ${r.ratings.sprint} · FLT ${r.ratings.flat}`;
-              return `COB ${r.ratings.cobbles} · FLT ${r.ratings.flat}`;
+            const courseStats = ({ ratings: g }: (typeof watchList)[number]) => {
+              if (stage.format === 'tt') return `time trial ${g.tt}, flat ${g.flat}`;
+              if (stage.biome === 'alpine' || stage.biome === 'hills') return `mountains ${g.mountain}, hills ${g.hills}`;
+              if (stage.biome === 'boulevard') return `sprint ${g.sprint}, flat ${g.flat}`;
+              return `cobbles ${g.cobbles}, flat ${g.flat}`;
             };
             return watchList.map((r) => {
               const t = getTeamById(r.teamId);
@@ -275,13 +273,11 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
                     <span className="flex items-center gap-1.5 min-w-0">
                       <span className="font-semibold truncate">{r.name}</span>
                       {r.isStar && <span className="text-hi text-[11px] leading-none shrink-0" title="Key rider">★</span>}
-                      <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-raised text-mid shrink-0">
-                        {roleTag(r.role)}
-                      </span>
+                      <span className="text-meta text-mid shrink-0">{r.role === 'tt_specialist' ? 'time triallist' : formatRole(r.role).toLowerCase()}</span>
                     </span>
-                    <span className="block text-meta text-mid truncate tabular-nums">
+                    <span className="block text-meta text-mid tabular-nums">
                       {rivalStarts?.riderId === r.id ? `Your rival, ${rivalStarts.wins}–${rivalStarts.losses} so far` : t.shortName}
-                      {' · '}
+                      {'. Rated '}
                       {courseStats(r)}
                     </span>
                   </span>

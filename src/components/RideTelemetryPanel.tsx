@@ -15,12 +15,14 @@ interface RideTelemetryPanelProps {
   activityId: string | null;
   ftp: number;
   isWorkout?: boolean;
+  hidesWork?: boolean;
 }
 
 export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
   activityId,
   ftp,
   isWorkout = false,
+  hidesWork = false,
 }) => {
   const [activity, setActivity] = useState<RecordedActivity | null>(null);
 
@@ -60,7 +62,8 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
     ['Intensity Factor', ifVal !== undefined ? ifVal.toFixed(2) : '–'],
     ['TSS', tssVal !== undefined ? `${Math.round(tssVal)}` : '–'],
     ['Variability (VI)', vi !== undefined ? vi.toFixed(2) : '–'],
-    ['Work', `${Math.round(activity.workKj)} kJ`],
+    // A race report lists the work with its other totals
+    ...(!hidesWork ? ([['Work', `${Math.round(activity.workKj)} kJ`]] as Array<[string, string]>) : []),
     ...(activity.avgHrBpm
       ? ([['Avg / Max HR', `${activity.avgHrBpm}${activity.maxHrBpm ? ` / ${activity.maxHrBpm}` : ''} bpm`]] as Array<[string, string]>)
       : []),
@@ -188,7 +191,7 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
               const sec = zones[i];
               const pct = (sec / zoneTotal) * 100;
               return (
-                <div key={z.label} className="grid grid-cols-[5.5rem_1fr_6rem] gap-3 items-center text-meta">
+                <div key={z.label} className="grid grid-cols-[7.5rem_1fr_7rem] gap-3 items-center text-meta">
                   <span className="font-semibold whitespace-nowrap">
                     <span className="inline-block w-6" style={{ color: z.color }}>
                       {z.label}
@@ -214,7 +217,7 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
       {showLaps && (
         <div>
           <div className="text-meta font-semibold mb-2">
-            {isWorkout ? 'Interval splits' : 'Lap splits'}
+            {isWorkout ? 'Every block' : 'Lap by lap'}
           </div>
           <div className="max-h-60 overflow-y-auto border border-rule/40 rounded">
             <table className="w-full text-left text-meta">

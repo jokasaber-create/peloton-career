@@ -55,6 +55,8 @@ export const RaceDock: React.FC<RaceDockProps> = ({
   onSteer, onWatts, onSprint, onToggleErg,
 }) => {
   const [showSimBar, setShowSimBar] = useState(true);
+  // Never "-0.0%"
+  const gradeShown = Math.round(hud.player.gradePct * 10) / 10 || 0;
   const pZone = getPowerZone(hud.power3sW, ftp);
   const rideBadge =
     hud.player.effortState === 'tuck'
@@ -247,7 +249,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
           <Reading label="km/h" value={hud.isWaiting ? '–' : (hud.player.speedMs * 3.6).toFixed(isFull ? 1 : 0)} />
           <Reading
             label="grade"
-            value={`${hud.player.gradePct >= 0 ? '+' : ''}${hud.player.gradePct.toFixed(1)}%`}
+            value={`${gradeShown >= 0 ? '+' : ''}${gradeShown.toFixed(1)}%`}
             cls={hud.player.gradePct >= 6 ? 'text-rose-400' : hud.player.gradePct >= 2 ? 'text-amber-300' : hud.player.gradePct <= -2 ? 'text-sky-400' : 'text-emerald-300'}
           />
           {isTT ? (

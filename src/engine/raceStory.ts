@@ -310,6 +310,7 @@ export function buildRideReport(
     const moveAt = ride.lastMoveAtM ?? null;
     if (moveAt !== null) {
       if (lostAt !== null && lostAt >= moveAt) rows.push({ title: 'Moves', mark: 'Costly', text: 'You went up the road and were dropped afterwards.' });
+      else if (ride.soloFromM) rows.push({ title: 'Moves', mark: 'Strong', text: 'You rode away and stayed clear to the line.' });
       else if (ride.hasReachedBreak) rows.push({ title: 'Moves', mark: 'Strong', text: `You reached the break and spent ${secs(ride.timeInBreakSec)} in front.` });
       else rows.push({ title: 'Moves', mark: 'Fair', text: 'You went up the road, and the bunch came back.' });
     }

@@ -238,3 +238,10 @@
     transition: none !important;
   }
 }
+
+/* Big enough for a thumb */
+@media (pointer: coarse) {
+  .menus button:not(.btn) {
+    min-height: 2.75rem;
+  }
+}

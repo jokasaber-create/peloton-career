@@ -13,7 +13,7 @@ import { ChallengeStone } from './ChallengeStone';
 import { ActivitySyncBar } from './ActivitySyncBar';
 import { RideTelemetryPanel } from './RideTelemetryPanel';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
-import { Change, DoneMark, Page, Panel, ProgressLine } from './ui';
+import { Change, DoneMark, Page, Panel, ProgressLine, useEnterKey } from './ui';
 
 export interface WorkoutResult {
   workout: WorkoutDefinition;
@@ -52,6 +52,9 @@ export const WorkoutResultView: React.FC<{
   const isRaceNext = career.trainingDaysLeft <= 0;
   const next = isRaceNext ? event.name : advice.kind === 'workout' ? advice.workout.name : advice.kind === 'off' ? advice.title.toLowerCase() : event.name;
 
+  const goOn = () => onNext(isRaceNext ? 'briefing' : 'hub');
+  useEnterKey(goOn);
+
   return (
     <Page narrow>
       <section className="paper on-paper px-6 sm:px-9 py-7 grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-x-10 gap-y-6 items-end">
@@ -63,8 +66,9 @@ export const WorkoutResultView: React.FC<{
           <p className="text-lead mt-3 max-w-[60ch]">
             {isDone ? verdict(compliancePct) : 'You keep the share you rode. The day is used either way.'}
           </p>
+          <p className="text-lead mt-1"><b>Next: {next}.</b></p>
         </div>
-        <button type="button" onClick={() => onNext(isRaceNext ? 'briefing' : 'hub')} className="btn btn-primary w-full !min-h-18 border-2 border-print">
+        <button type="button" onClick={goOn} className="btn btn-primary w-full !min-h-18 border-2 border-print">
           {isRaceNext ? 'Race briefing' : 'Plan the next day'}
         </button>
       </section>
@@ -87,7 +91,7 @@ export const WorkoutResultView: React.FC<{
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
         <Panel title="How you rode it">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="font-semibold">On target</span>
+            <span className="font-semibold">{isDone ? 'On target' : 'On target while you rode'}</span>
             <span className="font-display text-title font-bold">{Math.round(compliancePct)}%</span>
           </div>
           <div className="my-1.5">
@@ -133,7 +137,7 @@ export const WorkoutResultView: React.FC<{
         </div>
       )}
 
-      <Panel title="Workout profile &amp; telemetry">
+      <Panel title="Your ride">
         <div className="rounded bg-raised/70 px-1.5 py-1 border border-rule/40">
           <WorkoutProfileSvg
             intervals={workout.intervals.map((iv) => ({
@@ -153,9 +157,6 @@ export const WorkoutResultView: React.FC<{
         )}
       </Panel>
 
-      <p className="text-lead">
-        <b>Next: {next}.</b> <span className="text-mid">{advice.reason}</span>
-      </p>
     </Page>
   );
 };

@@ -103,7 +103,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
         <div className="flex items-center gap-2 sm:gap-4 shrink-0">
           {!settingUp && (
-            <div className="hidden sm:flex lg:hidden xl:flex gap-4 text-meta whitespace-nowrap">
+            <div className="hidden sm:flex lg:hidden min-[1400px]:flex gap-4 text-meta whitespace-nowrap">
               <span><b className="text-body">{formatEuro(career.cash)}</b></span>
               <span><b className="text-body">{career.skillPoints}</b> <span className="text-mid">skill points</span></span>
             </div>

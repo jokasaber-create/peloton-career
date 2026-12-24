@@ -10,8 +10,27 @@ import { cx } from './ui';
 export const SeasonRoad: React.FC<{ career: CareerState }> = ({ career }) => {
   const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
   return (
-    <div className="overflow-x-auto" tabIndex={-1}>
-    <ol className="grid grid-cols-5 relative min-w-[38rem]">
+    <>
+    <ol className="sm:hidden space-y-1.5">
+      {calendar.map((ev, idx) => {
+        const done = career.calendarResults[ev.id];
+        const isNext = !career.seasonCompleted && !done && idx === career.calendarIndex;
+        const stage = buildStageFromCalendarEvent(ev);
+        return (
+          <li key={ev.id} aria-current={isNext ? 'step' : undefined} className={cx('flex items-center gap-3 rounded border-l-[6px] pl-3 py-1', isNext ? 'border-maillot bg-panel' : 'border-rule')}>
+            <span className="w-16 shrink-0 whitespace-nowrap font-display text-lead font-bold">{done ? formatOrdinal(done.position) : ev.dateLabel}</span>
+            <span className="min-w-0">
+              <span className={cx('block font-semibold leading-snug', !done && !isNext && 'text-mid')}>{ev.name}</span>
+              <span className="block text-meta text-mid">
+                {RACE_KIND_TEXT[getRaceKind(stage, getCourse(stage, 1))].label}
+                {career.bigRaceId === ev.id && <b className="text-maillot">, big race</b>}
+              </span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+    <ol className="hidden sm:grid grid-cols-5 relative">
       <li aria-hidden className="absolute left-0 right-0 top-[5.35rem] h-3 bg-raised">
         <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t-2 border-dashed border-mid/60" />
       </li>
@@ -25,7 +44,7 @@ export const SeasonRoad: React.FC<{ career: CareerState }> = ({ career }) => {
         return (
           <li key={ev.id} className="relative flex flex-col items-center text-center px-1.5" aria-current={isNext ? 'step' : undefined}>
             <div className={cx('stone w-20 h-24 flex flex-col', isNext && 'stone-next', !done && !isNext && 'stone-later')}>
-              <div className="stone-cap" />
+              <div className={cx('stone-cap', isBig && '!bg-maillot text-print text-[13px] leading-[1.55rem] font-semibold')}>{isBig && 'Big race'}</div>
               <div className="flex-1 flex items-center justify-center font-display font-extrabold leading-none">
                 {done ? (
                   <span className="text-[1.9rem]">{formatOrdinal(done.position)}</span>
@@ -51,7 +70,6 @@ export const SeasonRoad: React.FC<{ career: CareerState }> = ({ career }) => {
                 ))}
               </div>
             )}
-            {isBig && <div className="mt-2 -mb-1.5 text-meta font-semibold rounded bg-maillot text-print px-2 py-0.5">Big race</div>}
             <div className={cx('mt-3 font-semibold leading-snug', !done && !isNext && 'text-mid')}>{ev.name}</div>
             <div className="text-meta text-mid">
               {done
@@ -66,6 +84,6 @@ export const SeasonRoad: React.FC<{ career: CareerState }> = ({ career }) => {
         );
       })}
     </ol>
-    </div>
+    </>
   );
 };

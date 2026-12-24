@@ -11,6 +11,12 @@ interface TrainerModalProps {
   onToggleVirtual: (useVirtual: boolean) => void;
 }
 
+/** Closing the browser's list of devices is not a fault. */
+const errorText = (e: unknown) => {
+  const text = e instanceof Error ? e.message : String(e);
+  return /cancel/i.test(text) ? 'Nothing was picked.' : `The connection did not work: ${text.replace(/\.?$/, '.')}`;
+};
+
 export const TrainerModal: React.FC<TrainerModalProps> = ({
   open,
   onClose,
@@ -67,7 +73,7 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
       await bleTrainer.connectSmartTrainer();
       onToggleVirtual(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
       setTick((t) => t + 1);
@@ -80,7 +86,7 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
     try {
       await bleTrainer.connectHeartRate();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
       setTick((t) => t + 1);
@@ -110,7 +116,7 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
               This browser cannot reach a trainer over Bluetooth. Open the game in Chrome or Edge, or ride with the keyboard.
             </p>
           )}
-          {error && <p role="alert" className="border-l-4 border-bad pl-4">The connection did not work: {error} Wake the trainer by pedalling, then try again.</p>}
+          {error && <p role="alert" className="border-l-4 border-bad pl-4">{error} Wake the device first: pedal, or put the strap on. Then try again.</p>}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <Panel title="Smart trainer" aside={bleTrainer.link === 'reconnecting' ? 'Reconnecting' : connected ? 'Connected' : 'Not connected'}>
