@@ -14,6 +14,8 @@ const ON_TARGET_FROM_SEC = 20;
 /** Shelter at the start and in the fight for the sprint says little about how the bunch was used. */
 const SHELTER_FROM_SEC = 30;
 const GOOD_DRAFT = 0.25;
+/** Behind this place in the bunch every change of pace is felt. */
+const BACK_FROM_PLACE = 20;
 
 /** Collects the player's race while it happens. Everything is preallocated, so ticking it is free of garbage. */
 export class RaceStoryRecorder {
@@ -41,6 +43,7 @@ export class RaceStoryRecorder {
   readonly timeChecks: RaceStory['timeChecks'] = [];
   private bunchSec = 0;
   private shelteredSec = 0;
+  private backSec = 0;
   private placeAt300m: number | null = null;
   private goAtM: number | null = null;
   private sprintPeak6s = 0;
@@ -109,10 +112,11 @@ export class RaceStoryRecorder {
   }
 
   /** Time in the bunch, away from climbs and the finale. Called with the HUD. */
-  shelter(draft: number, dtSec: number) {
+  shelter(draft: number, dtSec: number, place = 1) {
     if (this.totalSec < SHELTER_FROM_SEC) return;
     this.bunchSec += dtSec;
     if (draft >= GOOD_DRAFT) this.shelteredSec += dtSec;
+    if (place > BACK_FROM_PLACE) this.backSec += dtSec;
   }
 
   /** Time with a power target on screen in a time trial. */
@@ -166,6 +170,7 @@ export class RaceStoryRecorder {
       timeChecks: this.timeChecks,
       bunchSec: Math.round(this.bunchSec),
       shelteredSec: Math.round(this.shelteredSec),
+      backSec: Math.round(this.backSec),
       isFlatFinish,
       placeAt300m: this.placeAt300m,
       goAtM: this.goAtM,

@@ -57,7 +57,8 @@ describe('the lead-out train', () => {
     // Over a few days, as good and bad legs count too
     const over = (toGoM: number) => [2, 3, 4].map((seed) => callAt(toGoM, seed)).reduce((a, b) => ({ left: a.left + b.left, done: a.done + b.done, bestPull: Math.min(a.bestPull, b.bestPull) }));
     const late = over(1300);
-    const early = over(5000);
+    // As early as 3 means the train at all; before that it only brings the player up
+    const early = over(3400);
     expect(early.bestPull).toBeGreaterThan(4.8);
     expect(late.left).toBeGreaterThan(early.left * 1.5);
     expect(early.done).toBeGreaterThan(late.done);

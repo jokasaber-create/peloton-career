@@ -273,6 +273,7 @@ export interface RideReport {
 const MAX_MOMENTS = 6;
 /** Less time than this in the bunch says nothing about how it was used. */
 const MIN_BUNCH_SEC = 60;
+const BACK_SHARE = 0.5;
 /** The GO is hit when the sprint opens within this distance of it, and strong with this share of the best 6 seconds. */
 const GO_CLOSE_M = 40;
 const SPRINT_SHARE_PCT = 85;
@@ -305,6 +306,7 @@ export function buildRideReport(
     if (ride.bunchSec >= MIN_BUNCH_SEC) {
       const pct = Math.round(((ride.shelteredSec ?? 0) / ride.bunchSec) * 100);
       rows.push({ title: 'Shelter', mark: mark(pct, isWt ? 90 : 75, isWt ? 75 : 50), text: `In the wheels ${pct}% of the time in the bunch.` });
+      if ((ride.backSec ?? 0) / ride.bunchSec > BACK_SHARE) rows.push({ title: 'Place in the bunch', mark: 'Costly', text: 'You rode mostly at the back, where every change of pace costs extra.' });
     }
     const lostAt = ride.contactLostAtM ?? null;
     const moveAt = ride.lastMoveAtM ?? null;

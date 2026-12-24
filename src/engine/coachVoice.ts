@@ -1,6 +1,7 @@
 import { CoachObjective } from '../types/game';
 import { possessive, type SprintCue } from './sprintCoach';
 import type { CoachRead } from './raceReader';
+import type { CrackNews } from './crackWatch';
 
 /** What the coach says in the ear piece. Short, spoken English; numbers and codes are turned into words. */
 
@@ -64,6 +65,7 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridg
   if (text.startsWith('You are losing the bunch')) return 'You are losing the wheels. Dig in! Or call a teammate back.';
   if ((m = text.match(/^(.+?) drops back for you/))) return `${m[1]} is waiting for you. Ride your own tempo and take his wheel.`;
   if (text.startsWith('You are back in the bunch')) return 'You are back. Well done. Now hide and recover.';
+  if ((m = text.match(/^(.+?) brings you up\. Take his wheel$/))) return `${m[1]} is coming past you. Get on his wheel.`;
   if (text.startsWith('They want you to take')) return 'They want you to pull through.';
   if ((m = text.match(/^Crosswind on the (.+?)\./))) return 'Crosswind coming up. Move to the front now, before it splits.';
   if (text.startsWith('This is the moment for the train')) return 'This is the moment. Send the train to the front!';
@@ -100,7 +102,7 @@ export function spokenBriefing(objectives: CoachObjective[], firstName: string, 
 }
 
 /** News meant for the player himself, which has to be heard whatever was said just before. */
-export const isPersonalNews = (text: string) => /drops back for you|^They want you|is on your wheel$|^Our man takes/.test(text);
+export const isPersonalNews = (text: string) => /drops back for you|brings you up\. Take|^They want you|is on your wheel$|^Our man takes/.test(text);
 
 /** A line the coach asked him to be placed at has gone by without it, and there is no second chance. */
 export const MISSED_LINE = 'That one got away. Forget it, the race goes on.';
@@ -153,6 +155,25 @@ const spokenSeconds = (sec: number): string => {
   return `${min} ${min === 1 ? 'minute' : 'minutes'}${rest > 0 ? ` ${rest}` : ''}`;
 };
 
+/** A big name has gone on a climb, or is missing over the top. `screen` is the same thing in few words. */
+export function crackLine(n: CrackNews, isSprinter: boolean): { screen: string; spoken: string } {
+  if (n.kind === 'over') {
+    const who = n.names[0];
+    const left = `${n.groupSize} riders left in ${n.isBreakAhead ? 'this group' : 'front'}, and ${who} is not here`;
+    return isSprinter
+      ? { screen: `${left}. Good for your sprint`, spoken: `${who} is not here. That is good for your sprint.` }
+      : { screen: `${left}. Keep the pace up`, spoken: `${who} is not here. If this group works, he does not come back.` };
+  }
+  if (n.names.length > 1) {
+    const text = `${n.isRival ? `${n.names[0]}, your rival,` : n.names[0]} and ${n.names[1]} are dropped`;
+    return { screen: `${text}!`, spoken: `${text}.` };
+  }
+  const text = `${n.isRival ? 'Your rival ' : ''}${n.names[0]} is dropped`;
+  return n.isLeader
+    ? { screen: `${text}! He leads the race overall`, spoken: `${text}. He leads the race overall.` }
+    : { screen: `${text}!`, spoken: `${text}.` };
+}
+
 /** What the coach has to say in a quiet part of the race. `screen` is the same thing in few words. */
 export function coachRead(r: CoachRead): { screen: string; spoken: string } {
   if (r.kind === 'gap') {
@@ -160,6 +181,10 @@ export function coachRead(r: CoachRead): { screen: string; spoken: string } {
     return r.isClosing
       ? { screen: `The break is losing time: ${r.gapSec} s now`, spoken: `The break is losing time. ${left} now.` }
       : { screen: `The break is gaining time: ${r.gapSec} s now`, spoken: `The break is gaining time. ${left} now.` };
+  }
+  if (r.kind === 'stretch') {
+    const text = r.isAgain ? 'The line stretches at the back. Ten places further up is easier.' : 'You pay for every change of pace back here. Move up when it calms down.';
+    return { screen: text.slice(0, -1), spoken: text };
   }
   if (r.kind === 'shelter') {
     const where = r.isWellPlaced ? 'Good position' : 'Good shelter';

@@ -627,6 +627,8 @@ export interface RaceStory {
   /** Seconds in the bunch on roads where shelter counts, and the part of them well sheltered. */
   bunchSec?: number;
   shelteredSec?: number;
+  /** The part of them spent far back in the bunch. */
+  backSec?: number;
   isFlatFinish?: boolean;
   placeAt300m?: number | null;
   /** Where the GO came for the final sprint, metres to the line; null if it never did. */

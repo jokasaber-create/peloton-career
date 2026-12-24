@@ -49,7 +49,7 @@ import { hasTrain, isInTrain, stepRivalTrains, trainLane } from './rivalTrains';
 import { seasonLeaderId } from './seasonGoals';
 import { sprintGoDistanceM } from './sprintCoach';
 import { createTourPlay } from './tourPlay';
-import { CHASE_DUTY_COST, LEADOUT_DUTY_COST, kickLegs, leadoutLegs, riderEnergyPct, settleReserve, workingLegs } from './teamEnergy';
+import { CHASE_DUTY_COST, energyState, LEADOUT_DUTY_COST, kickLegs, leadoutLegs, riderEnergyPct, settleReserve, workingLegs } from './teamEnergy';
 
 export interface RaceFieldConfig {
   stage: StageDefinition;
@@ -691,6 +691,8 @@ export interface PelotonStepMetrics {
   /** Crosswind strength, 0-1, and whether the player is too far back in the line to find shelter from it. */
   crosswind?: number;
   isPlayerInGutter?: boolean;
+  /** How far the line is stretched where the player rides, 0-1. */
+  playerStretch?: number;
 }
 
 const _signatureMoment: SignatureMoment = { distanceM: 0, toGoM: 0, watts: 0, ftp: 1, isTimeTrial: false, isInBreak: false, leadM: 0 };
@@ -841,6 +843,26 @@ const BREAK_LONG_RACE_PCT = 0.05;
 
 const COHESION_MAX_GRADE_PCT = 2.5;
 
+// A place in the bunch has a price. All of it ends before the finale, which is balanced on its own
+const PLACE_UNTIL_M = 2000;
+/** Everybody gets up to speed after the start. */
+const PLACE_AFTER_SEC = 40;
+const PLACE_MAX_GRADE_PCT = 3;
+/** When the bunch picks up speed the line stretches: from this place back the wheels go further apart. */
+const ELASTIC_FROM_PLACE = 14;
+const ELASTIC_FULL_PLACES = 14;
+const ELASTIC_LOSS = 0.25;
+const ELASTIC_MIN_GRADE_PCT = -1.5;
+/** Holding on at the back asks for a little more than easy pedalling, but never more than a steady 66 % of FTP. */
+const ELASTIC_PRESS_PCT = 0.05;
+const ELASTIC_HOLD_LOSS = 0.35;
+const ELASTIC_FROM_MS = 0.35;
+const ELASTIC_SPAN_MS = 0.9;
+/** Coming past the others means riding beside their wheels, not behind them. */
+const PASS_LOSS = 0.5;
+const PASS_FROM_MS = 0.4;
+const PASS_SPAN_MS = 1;
+
 /** An attack: a real jump out of the saddle, a hard stretch to open the gap, then a pace that hurts but can be held. */
 const ATTACK_JUMP_SEC = 5;
 const ATTACK_JUMP_PCT = 2.5;
@@ -884,6 +906,83 @@ const RIVAL_WHEEL_REACH_M = 25;
 /** What he can give to answer a jump, and the gap at which he lets the player go. */
 const RIVAL_JUMP_PCT = 2.8;
 const RIVAL_LOST_M = 30;
+
+/** From here on 3 means the lead-out train. */
+export const escortUntilM = (totalDistM: number) => Math.min(3500, totalDistM * 0.35);
+const ESCORT_MAX_SEC = 60;
+export const ESCORT_PLACE = 6;
+const ESCORT_GAIN_MS = 1.1;
+const ESCORT_REACH_M = 60;
+const ESCORT_WHEEL_M = 2.6;
+const ESCORT_MIN_RESERVE = 0.35;
+/** He gives up with this much of his short reserve left. */
+const ESCORT_EMPTY = 0.08;
+
+/** The mate who could bring the player up now, -1 for none: good legs, and near enough to be there soon. */
+export function findEscort(d: RaceDirector, riders: LiveRiderSimState[], player: LiveRiderSimState): number {
+  let best = -1;
+  let bestScore = -Infinity;
+  for (let i = 0; i < riders.length; i++) {
+    const r = riders[i];
+    if (!r.isTeammate || r.isStar || r.finished || r.isBreakawayRider || r.isSpent || r.isHelpingPlayer || r.isChasePulling || d.move[i] !== MOVE_NONE) continue;
+    const offM = Math.abs(r.distanceM - player.distanceM);
+    if (offM > ESCORT_REACH_M || r.wPrimeJ < r.wPrimeMaxJ * ESCORT_MIN_RESERVE) continue;
+    const energy = riderEnergyPct(r);
+    if (energyState(energy) === 'TIRED' || energyState(energy) === 'EMPTY') continue;
+    const score = energy - offM;
+    if (score > bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** 3 early in the race. One call is one job: `escortsDone` goes up when it is over, also when nobody could come. */
+function stepEscort(d: RaceDirector, riders: LiveRiderSimState[], player: LiveRiderSimState, isAsked: boolean, isFinale: boolean, nowSec: number) {
+  const isNew = isAsked && !d.isEscortAsked;
+  d.isEscortAsked = isAsked;
+  const isUpThere = (player.linePlace ?? 1) <= ESCORT_PLACE && player.groupLabel !== 'Dropped';
+  if (d.escort >= 0) {
+    const m = riders[d.escort];
+    const isAble = !m.isSpent && !m.finished && !m.isHelpingPlayer && m.wPrimeJ > m.wPrimeMaxJ * ESCORT_EMPTY && d.move[d.escort] === MOVE_NONE;
+    if (isAsked && !isUpThere && isAble && nowSec < d.escortUntilSec && player.groupLabel !== 'Dropped') return;
+    d.escort = -1;
+    d.escortsDone++;
+    const name = surname(m.name);
+    if (isAsked) say(d, nowSec, isUpThere ? `You are up there. Good work by ${name}` : `${name} cannot do more for you`, true);
+    else if (isFinale) say(d, nowSec, `${name} has done his part. From here 3 is the lead-out`, true);
+    return;
+  }
+  if (!isNew) return;
+  const best = isUpThere || player.groupLabel === 'Dropped' ? -1 : findEscort(d, riders, player);
+  if (best < 0) {
+    d.escortsDone++;
+    say(
+      d,
+      nowSec,
+      isUpThere ? 'You are well placed already'
+        : player.groupLabel === 'Dropped' ? 'Get back to the bunch first, then a teammate can bring you up'
+        : 'Nobody is near enough to bring you up',
+      true
+    );
+    return;
+  }
+  d.escort = best;
+  d.escortUntilSec = nowSec + ESCORT_MAX_SEC;
+  d.escortSide = player.lateralOffsetM >= 0 ? 1 : -1;
+  say(d, nowSec, `${surname(riders[best].name)} brings you up. Take his wheel`, true);
+}
+
+/** Behind somebody who goes just as fast there is nothing to pay: that is a wheel, not the wind. */
+function hasWheelMovingUp(riders: LiveRiderSimState[], self: number): boolean {
+  const r = riders[self];
+  for (let j = 0; j < riders.length; j++) {
+    const dx = _distM[j] - r.distanceM;
+    if (dx > 0.9 && dx < 6 && Math.abs(_latM[j] - r.lateralOffsetM) < 1.2 && riders[j].speedMs > r.speedMs - 0.3) return true;
+  }
+  return false;
+}
 
 /** He looks for the wheel in front of him, he does not wait for a player who is behind. */
 function canTakeWheel(rival: LiveRiderSimState, player: LiveRiderSimState, move: number): boolean {
@@ -1002,6 +1101,20 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const raceProgress = Math.min(1, leaderDist / Math.max(1, totalDist));
   const director = isTT ? undefined : getRaceDirector(riders);
   if (director) {
+    // The anchor of the bunch is another man from tick to tick, so its speed is smoothed first
+    if (director.bunchNowMs < 0) director.bunchNowMs = pelotonSpeedMs;
+    director.bunchNowMs += (pelotonSpeedMs - director.bunchNowMs) * Math.min(1, dtSec / 0.5);
+    if (director.bunchSlowMs < 0) director.bunchSlowMs = pelotonSpeedMs;
+    director.bunchSlowMs += (pelotonSpeedMs - director.bunchSlowMs) * Math.min(1, dtSec / 10);
+    // Speed that comes from a road going down, or from the start, is no change of pace
+    const isDown = (_sortedRiders[pelotonAnchorIdx]?.gradePct ?? 0) < ELASTIC_MIN_GRADE_PCT;
+    const stretch = isDown || elapsedSec < PLACE_AFTER_SEC ? 0 : Math.max(0, Math.min(1, (director.bunchNowMs - director.bunchSlowMs - ELASTIC_FROM_MS) / ELASTIC_SPAN_MS));
+    director.elastic += (stretch - director.elastic) * Math.min(1, dtSec / (stretch > director.elastic ? 0.8 : 3));
+  }
+  const isEscortOrder = director !== undefined && playerRef !== null && givenOrder === 'leadout' && totalDist - playerRef.distanceM > escortUntilM(totalDist);
+  // For everybody else in the race a man who brings the player up is no order at all. A job that is still on ends before the train goes
+  const raceOrder: TeamOrder = isEscortOrder || (director && director.escort >= 0 && givenOrder === 'leadout') ? 'sit_in' : givenOrder;
+  if (director) {
     // With the player up the road the chase is timed on whoever leads, the player included
     const chaseGapSec =
       director.playerInBreak && playerRef
@@ -1009,10 +1122,11 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           ? gapClock.lead.secondsSincePassage(pelotonDist, tickStartSec)
           : Math.max(0, (Math.max(maxBreakDistPre, playerRef.distanceM) - pelotonDist) / preRefSpeed)
         : breakawayGapSecPre;
-    directRace(director, riders, playerRef, elapsedSec, pelotonDist, totalDist, chaseGapSec, givenOrder, calibration.ftp, dtSec, pelotonSpeedMs);
+    directRace(director, riders, playerRef, elapsedSec, pelotonDist, totalDist, chaseGapSec, raceOrder, calibration.ftp, dtSec, pelotonSpeedMs);
   }
+  if (director && playerRef) stepEscort(director, riders, playerRef, isEscortOrder && !director.playerInBreak, givenOrder === 'leadout' && !isEscortOrder, elapsedSec);
   // With the player up the road there is nothing to chase or lead out: the team sits on
-  const teamOrder: TeamOrder = director?.playerInBreak ? 'sit_in' : givenOrder;
+  const teamOrder: TeamOrder = director?.playerInBreak ? 'sit_in' : raceOrder;
   const playerIsAway = director !== undefined && (director.playerInBreak || director.playerInMove);
 
   // Dynamic Peloton Tempo Director (zero-GC scalar math)
@@ -1359,6 +1473,16 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
     const isOnStones = pave !== null && isOnPave(pave, r.distanceM, spline.scaleFactor);
     if (isOnStones) r.draftFactor *= 1 - PAVE_SHELTER_LOSS;
+    let stretched = 0;
+    if (director && elapsedSec > PLACE_AFTER_SEC && r.groupLabel === 'Peloton' && distToFinish > PLACE_UNTIL_M && Math.abs(sample.gradePct) < PLACE_MAX_GRADE_PCT) {
+      stretched = director.elastic * Math.max(0, Math.min(1, ((r.linePlace ?? 1) - ELASTIC_FROM_PLACE) / ELASTIC_FULL_PLACES));
+      r.draftFactor *= 1 - ELASTIC_LOSS * stretched;
+      if (r.isPlayer) {
+        const passing = Math.min(1, (r.speedMs - director.bunchNowMs - PASS_FROM_MS) / PASS_SPAN_MS);
+        if (passing > 0 && !hasWheelMovingUp(riders, i)) r.draftFactor *= 1 - PASS_LOSS * passing;
+      }
+    }
+    if (r.isPlayer && ctx.outMetrics) ctx.outMetrics.playerStretch = stretched;
 
     let effectivePower = 0;
     let inTuck = false;
@@ -1376,7 +1500,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       if (!isTT && ctx.playerLateralSteer === 0) {
         if (isSurging) {
           let leadoutMate: LiveRiderSimState | null = null;
-          if (inLeadoutZone && ctx.playerRawWatts < calibration.ftp * 1.45) {
+          const guide = director && director.escort >= 0 ? riders[director.escort] : null;
+          if (guide && ctx.playerRawWatts < calibration.ftp * 1.45 && guide.distanceM - r.distanceM > 0.8 && guide.distanceM - r.distanceM < 8) {
+            leadoutMate = guide;
+          } else if (inLeadoutZone && ctx.playerRawWatts < calibration.ftp * 1.45) {
             let bestLeadDist = Infinity;
             for (let j = 0; j < riders.length; j++) {
               const o = riders[j];
@@ -1445,6 +1572,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const dx = o.distanceM - r.distanceM;
             if (dx < 1.0 || dx > 12.0) continue; // stay in line behind a wheel that is a little close, too
             const dy = Math.abs(o.lateralOffsetM - r.lateralOffsetM);
+            if (director && j === director.escort && dx < 8) {
+              bestTarget = o;
+              break;
+            }
             if (dy > 2.5) continue;
             const score = dx + dy * 2.5 + Math.max(0, 1.6 - dx) * 4;
             if (score < bestScore) {
@@ -1891,6 +2022,15 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           }
           intent = 'leadout';
         }
+        if (director && playerRef && i === director.escort) {
+          const leadM = r.distanceM - playerRef.distanceM;
+          // He only makes ground with the player on his wheel, so whoever cannot follow is not left behind
+          const isOn = leadM > 1 && leadM < 5 && Math.abs(r.lateralOffsetM - playerRef.lateralOffsetM) < 1.6;
+          const wantMs = isOn ? Math.max(pelotonSpeedMs + ESCORT_GAIN_MS, playerRef.speedMs) + Math.max(-1, Math.min(0.6, (ESCORT_WHEEL_M - leadM) * 0.5)) : playerRef.speedMs + Math.max(-2, Math.min(2, (ESCORT_WHEEL_M - leadM) * 0.4));
+          targetPct = linePct(r, wantMs, headwindMs, sample.grade, baseAiFtp);
+          intent = 'protect';
+          onDuty = true;
+        }
         if (r.leadoutPeelSide !== undefined) intent = 'recover';
         if (playerRef && director && i === director.rivalIdx && (isRivalOnWheel || isRivalFollowing)) {
           const slotM = playerRef.distanceM - RIVAL_WHEEL_GAP_M - r.distanceM;
@@ -2051,6 +2191,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         const isBreakPacelineRider = isBreakActive && r.distanceM >= pelotonDist + 20;
         if (r.leadoutPeelSide !== undefined) {
           desiredLat = r.leadoutPeelSide * 3;
+        } else if (director && i === director.escort) {
+          desiredLat = director.escortSide * 2.6;
         } else if (r.isHelpingPlayer && playerRef) {
           desiredLat = playerRef.lateralOffsetM;
         } else if (isBreakPacelineRider) {
@@ -2176,7 +2318,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       r.isPlayer &&
       !isTT &&
       r.draftFactor >= 0.25 &&
-      ctx.playerRawWatts >= calibration.ftp * 0.55 &&
+      ctx.playerRawWatts >= calibration.ftp * (0.55 + ELASTIC_PRESS_PCT * stretched) &&
       ctx.playerRawWatts <= calibration.ftp * 0.92 &&
       sample.gradePct < COHESION_MAX_GRADE_PCT &&
       !isInSideWind &&
@@ -2185,7 +2327,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       // Only in the shelter of a flat road: on a climb or out in the gutter the legs decide
       const diff = pelotonSpeedMs - nextSpeed;
       if (diff > 0 && diff < 1.8) {
-        nextSpeed += diff * Math.min(1, dtSec * 1.2);
+        nextSpeed += diff * Math.min(1, dtSec * 1.2 * (1 - ELASTIC_HOLD_LOSS * stretched));
       }
     }
 

@@ -179,7 +179,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
         <Tip title="You can call your team on the radio">
           <p>
             During the race, press <b className="text-hi">1</b> to sit in the bunch, <b className="text-hi">2</b> to have teammates chase a
-            breakaway, <b className="text-hi">3</b> to have them lead you out for the sprint, and <b className="text-hi">4</b> to send one of them on the attack. For a first race, stay on 1 and keep close to a wheel.
+            breakaway, <b className="text-hi">3</b> to have a teammate bring you to the front, or lead you out in the finale, and <b className="text-hi">4</b> to send one of them on the attack. For a first race, stay on 1 and keep close to a wheel.
           </p>
         </Tip>
       )}

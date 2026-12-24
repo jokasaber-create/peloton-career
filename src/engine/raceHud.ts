@@ -237,6 +237,10 @@ export interface NextActionInput {
   /** The player is riding hard enough to mean it. */
   isSurging: boolean;
   helperName: string | null;
+  /** The mate who brings the player up to the front of the bunch. */
+  escort: { name: string; aheadM: number; sideM: number } | null;
+  /** One of them could come if the player asked. */
+  canBringUp: boolean;
   isInGutter: boolean;
   /** The wheel to follow into a bunch sprint. */
   wheel: { name: string; aheadM: number; sideM: number; isOn: boolean } | null;
@@ -247,7 +251,7 @@ export function createNextActionInput(): NextActionInput {
     sprintCue: null, breakCue: null, breakTurnSec: 0, isPaced: false, pullLowW: 0, pullHighW: 0, breakAttackerName: null, breakAttackerM: 0,
     sitLowW: 0, sitHighW: 0, easeW: 0, toWheelM: Infinity, soloW: null, spot: { kind: 'bunch' }, openMove: null,
     groupAheadSec: null, groupAheadSize: 0, canCallHelp: false, crosswindInM: null, cobblesInM: null, isOnCobbles: false, gapAheadM: Infinity, linePlace: 1, leftM: Infinity,
-    isSurging: false, helperName: null, isInGutter: false, wheel: null,
+    isSurging: false, helperName: null, escort: null, canBringUp: false, isInGutter: false, wheel: null,
   };
 }
 
@@ -256,6 +260,8 @@ const watts = (w: { lowW: number; highW: number }) => `${w.lowW}–${w.highW} W`
 const joined = (...parts: Array<string | null>) => parts.filter(Boolean).join(' · ');
 /** Room for every rider in the first echelon who is no further back than this. */
 const ECHELON_SAFE_PLACE = 12;
+/** Closer than this he has the wheel of the man who brings him up. */
+const ESCORT_ON_M = 6;
 /** Behind this place the holes open in front of you on the stones. */
 const COBBLES_SAFE_PLACE = 10;
 /** A gap on the stones: worth a cue from the first length on, too late for one after the second. */
@@ -314,11 +320,17 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
   if (i.helperName) {
     return { text: 'TAKE THE WHEEL', detail: `${i.helperName} brings you back`, tone: 'push', isUrgent: false };
   }
+  if (i.escort) {
+    const { name, aheadM, sideM } = i.escort;
+    const whose = `${possessive(name).toUpperCase()} WHEEL`;
+    if (aheadM > 0.5 && aheadM < ESCORT_ON_M && Math.abs(sideM) < 1.2) return { text: `ON ${whose}`, detail: '', tone: 'calm', isUrgent: false, isInstant: true };
+    return { text: `TAKE ${whose}`, detail: aheadM > 0.5 ? `${metres(aheadM)} ahead` : 'he is coming past you', tone: 'push', isUrgent: false, isInstant: true };
+  }
   if (i.crosswindInM !== null && i.spot.kind === 'bunch') {
     const isSafe = i.linePlace <= ECHELON_SAFE_PLACE;
     return {
       text: `CROSSWIND · ${Math.max(10, Math.round(i.crosswindInM / 10) * 10)} m`,
-      detail: isSafe ? 'well placed' : 'move up now',
+      detail: isSafe ? 'well placed' : `move up now${i.canBringUp ? ' · 3 for help' : ''}`,
       tone: isSafe ? 'calm' : 'push',
       isUrgent: false,
       isInstant: true,
@@ -331,7 +343,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
     const isSafe = i.linePlace <= COBBLES_SAFE_PLACE;
     return {
       text: `COBBLES · ${Math.max(10, Math.round(i.cobblesInM / 10) * 10)} m`,
-      detail: isSafe ? 'well placed' : 'move up',
+      detail: isSafe ? 'well placed' : `move up${i.canBringUp ? ' · 3 for help' : ''}`,
       tone: isSafe ? 'calm' : 'push',
       isUrgent: false,
       isInstant: true,

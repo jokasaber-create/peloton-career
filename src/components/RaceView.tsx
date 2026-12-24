@@ -17,7 +17,7 @@ import { getDistanceScaleFactor } from '../data/stages';
 import { getIntervalTargetFtpPct, isWorkBlock, lastRoundIdx } from '../data/workouts';
 import { BlockLog, ergResumeFactor, RiddenBlock } from '../engine/blockLog';
 import { CourseSpline } from '../engine/CourseSpline';
-import { buildStartList, paveRaceSectors, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
+import { buildStartList, escortUntilM, findEscort, paveRaceSectors, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
 import { getWorkoutPlannedSec, racePrep } from '../engine/career';
 import { hasGoldCuffs } from '../engine/seasonGoals';
 import { GapClock } from '../engine/gapClock';
@@ -85,7 +85,8 @@ import { createReaderInput, isAttackOutOfReach, RaceReader, RoadFeature } from '
 import { hasTrain } from '../engine/rivalTrains';
 import { sectorText, TT_ORDER_FROM_SEC, TtDuel } from '../engine/ttDuel';
 import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../engine/activityRecorder';
-import { coachRead, isBunchNews, isPersonalNews, MISSED_LINE, SESSION_DONE, spokenBlock, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
+import { CrackWatch } from '../engine/crackWatch';
+import { coachRead, crackLine, isBunchNews, isPersonalNews, MISSED_LINE, SESSION_DONE, spokenBlock, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
 import { placeLine, welcomeLine, winnerLine } from '../engine/announcer';
 import { getStageWeather } from '../data/weather';
 import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
@@ -554,6 +555,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     }
     const reader = new RaceReader(features);
     const readerInput = createReaderInput();
+    const crackWatch = director ? new CrackWatch(director, activeRiders, spline.totalLengthM) : null;
     const duel = isTimeTrial
       ? new TtDuel(activeRiders, spline.totalLengthM, stage.lines.filter((l) => l.type === 'split').map((l) => l.distKm * 1000 * spline.scaleFactor))
       : null;
@@ -627,6 +629,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
         sayRadio('You are in front, so our team only sits on', 'info', 3);
         return;
       }
+      // Early in the race he is brought up, and the team says itself who comes
+      if (order === 'leadout' && spline.totalLengthM - player.distanceM > escortUntilM(spline.totalLengthM)) return;
       const names = activeRiders
         .filter((r) => r.isTeammate && !r.isStar && !r.isBreakawayRider && !r.isSpent && !r.finished)
         .sort((a, b) => riderEnergyPct(b) - riderEnergyPct(a))
@@ -902,6 +906,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const BUNCH_SPOT: RoadSpot = { kind: 'bunch' };
     const isMovingRider = (i: number) => director?.move[i] === MOVE_ATTACK;
     let ordersDone = 0;
+    let escortsDone = 0;
     let wasInGutter = false;
 
     const workoutPlannedSec = workout ? getWorkoutPlannedSec(workout) : 0;
@@ -1296,6 +1301,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   ordersDone = director.ordersDone;
                   if (teamOrderRef.current === 'attack') resetOrder();
                 }
+                if (director && director.escortsDone !== escortsDone) {
+                  escortsDone = director.escortsDone;
+                  if (teamOrderRef.current === 'leadout') resetOrder();
+                }
                 if (director && director.radioSeq !== radioSeq) {
                   radioSeq = director.radioSeq;
                   const isAttack = director.radio.includes('attack');
@@ -1646,7 +1655,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 enginePct: Math.round(r.staminaPct),
                 punchPct: Math.round(shortReservePct(r)),
                 state: energyState(energyPct),
-                job: teammateJob(r, teamOrderRef.current),
+                job: teammateJob(r, teamOrderRef.current, i === director?.escort),
               });
             }
           }
@@ -1847,6 +1856,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             actionInput.isSurging = isSurging;
             actionInput.helperName = director.helper >= 0 ? formatSurname(activeRiders[director.helper].name) : null;
             actionInput.linePlace = player.linePlace ?? 1;
+            const escort = director.escort >= 0 ? activeRiders[director.escort] : null;
+            actionInput.escort = escort ? { name: formatSurname(escort.name), aheadM: escort.distanceM - player.distanceM, sideM: escort.lateralOffsetM - player.lateralOffsetM } : null;
             actionInput.crosswindInM = null;
             for (let ci = 0; ci < crosswinds.length; ci++) {
               const inM = crosswinds[ci].startM - player.distanceM;
@@ -1859,6 +1870,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
               if (inM > 0 && inM <= COBBLES_WARN_M) actionInput.cobblesInM = inM;
               else if (inM <= 0 && player.distanceM < cobbles[ci].endM) actionInput.isOnCobbles = true;
             }
+            const isPlaceAsked = actionInput.crosswindInM !== null || actionInput.cobblesInM !== null;
+            actionInput.canBringUp = isPlaceAsked && leftM > escortUntilM(spline.totalLengthM) && findEscort(director, activeRiders, player) >= 0;
             let gapAheadM = Infinity;
             if (actionInput.isOnCobbles) {
               for (let i = 0; i < activeRiders.length; i++) {
@@ -1876,7 +1889,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             const nextAction = pickNextAction(actionInput);
             const isInBunch = player.groupLabel === 'Peloton' && isLoose && actionInput.spot.kind === 'bunch' && !isBridgingOver;
             const isOffClimb = pace === null && player.gradePct < 3;
-            if (isInBunch && isOffClimb && leftM > 1500) story.shelter(player.draftFactor, hudDt);
+            if (isInBunch && isOffClimb && leftM > 1500) story.shelter(player.draftFactor, hudDt, player.position);
             let hasFollower = false;
             for (let i = 0; i < activeRiders.length; i++) {
               const behindM = player.distanceM - activeRiders[i].distanceM;
@@ -1897,6 +1910,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             readerInput.easeW = round5(ftp * 0.6);
             readerInput.gradePct = player.gradePct;
             readerInput.place = player.position;
+            readerInput.stretch = stepMetrics.playerStretch ?? 0;
             readerInput.breakGapSec =
               stepMetrics.isBreakEstablished && director.isBreakAnnounced && !stepMetrics.isPlayerInBreak && stepMetrics.breakawayCount > 0
                 ? stepMetrics.breakawayGapSec
@@ -1908,6 +1922,15 @@ export const RaceView: React.FC<RaceViewProps> = ({
               messages.push(line.screen, 'radio', elapsedSec, 1, 7);
               audio.playRadio('info');
               speaker.say(line.spoken, 2);
+            }
+            const crack = crackWatch?.update(elapsedSec);
+            if (crack) {
+              const line = crackLine(crack, career.role === 'sprinter');
+              reader.noteMessage(elapsedSec);
+              messages.push(line.screen, 'radio', elapsedSec, 2, 7);
+              audio.playRadio('info');
+              say(line.spoken, 3);
+              if (crack.kind === 'dropped') story.moment(player.distanceM, `${crack.names.join(' and ')} dropped, you stayed`, 2);
             }
             action = cueHold.update(nextAction ?? windCue, elapsedSec, pace !== null, isDropped);
 

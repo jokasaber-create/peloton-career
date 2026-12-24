@@ -41,6 +41,16 @@ export interface RaceDirector {
   playerInBreak: boolean;
   playerInMove: boolean;
   playerTeamInFront: boolean;
+  /** Bunch speed now, over the last ten seconds or so, and how far the line is stretched by speeding up, 0-1. */
+  bunchNowMs: number;
+  bunchSlowMs: number;
+  elastic: number;
+  /** 3 before the finale: the mate who brings the player up the outside, -1 for none, and the side he takes. */
+  escort: number;
+  escortSide: -1 | 1;
+  escortUntilSec: number;
+  isEscortAsked: boolean;
+  escortsDone: number;
   /** Riders in the break, the player included: the one number every screen shows. */
   frontCount: number;
   /** First rider of the bunch on the road. */
@@ -322,6 +332,14 @@ export function attachRaceDirector(
     playerTeamInFront: false,
     frontCount: breakRiders.length,
     bunchFrontM: 0,
+    bunchNowMs: -1,
+    bunchSlowMs: -1,
+    elastic: 0,
+    escort: -1,
+    escortSide: 1,
+    escortUntilSec: 0,
+    isEscortAsked: false,
+    escortsDone: 0,
     canCallHelp: false,
     hadBreak: hasOpeningBreak,
     settledSec: hasOpeningBreak ? -Infinity : 0,

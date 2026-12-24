@@ -21,13 +21,15 @@ export interface ReaderInput {
   easeW: number;
   gradePct: number;
   place: number;
+  /** How far the line is stretched where the player rides, 0-1. */
+  stretch: number;
   /** Null while no break has been let go. */
   breakGapSec: number | null;
 }
 
 export const createReaderInput = (): ReaderInput => ({
   nowSec: 0, leftM: Infinity, playerM: 0, isQuiet: false, hasFollower: false, isInFrontHalf: false, isWorking: false,
-  draft: 0, draftSavedW: 0, powerW: 0, easeW: 0, gradePct: 0, place: 1, breakGapSec: null,
+  draft: 0, draftSavedW: 0, powerW: 0, easeW: 0, gradePct: 0, place: 1, stretch: 0, breakGapSec: null,
 });
 
 export interface RoadFeature {
@@ -38,6 +40,7 @@ export interface RoadFeature {
 
 export type CoachRead =
   | { kind: 'gap'; isClosing: boolean; gapSec: number }
+  | { kind: 'stretch'; isAgain: boolean }
   | { kind: 'shelter'; savedW: number; isWellPlaced: boolean }
   | { kind: 'feature'; feature: RoadFeature; inM: number; isNearFront: boolean };
 
@@ -63,6 +66,12 @@ const FEATURE_TO_M = 400;
 /** The sprint coach speaks up at 600 m, so say it well before that or not at all. */
 const SPRINT_TO_M = 800;
 const NEAR_FRONT_PLACE = 10;
+/** The line at the back has to have been stretched for this long within the last minute, and there must be time to move up. */
+const STRETCH_FELT = 0.3;
+const STRETCH_SEC = 5;
+const STRETCH_FROM_PLACE = 20;
+const STRETCH_MIN_LEFT_M = 3000;
+const MAX_STRETCH_LINES = 2;
 
 export class RaceReader {
   private windSinceSec: number | null = null;
@@ -75,6 +84,8 @@ export class RaceReader {
   private readonly goodSec = new Float32Array(SLOTS);
   private readonly savedWs = new Float32Array(SLOTS);
   private readonly gaps = new Float32Array(SLOTS);
+  private readonly stretchSec = new Float32Array(SLOTS);
+  private stretchLines = 0;
   private gapCount = 0;
   private quietFromSec = 0;
   private lastKind: CoachRead['kind'] | null = null;
@@ -126,19 +137,25 @@ export class RaceReader {
     this.slotSec += dt;
     if (i.draft >= GOOD_DRAFT) this.goodSec[this.slot] += dt;
     this.savedWs[this.slot] += i.draftSavedW * dt;
+    if (i.stretch >= STRETCH_FELT) this.stretchSec[this.slot] += dt;
     if (this.slotSec < SLOT_SEC) return;
     this.gaps[this.slot] = i.breakGapSec ?? 0;
     if (i.breakGapSec !== null) this.gapCount++;
     this.slot = (this.slot + 1) % SLOTS;
     this.slotCount++;
     this.slotSec = 0;
-    this.goodSec[this.slot] = this.savedWs[this.slot] = 0;
+    this.goodSec[this.slot] = this.savedWs[this.slot] = this.stretchSec[this.slot] = 0;
   }
 
   private pick(i: ReaderInput): CoachRead | null {
     if (this.lastKind !== 'gap' && i.breakGapSec !== null && i.breakGapSec >= GAP_MIN_SEC && this.gapCount >= SLOTS) {
       const change = i.breakGapSec - this.gaps[this.slot]; // the oldest one kept, a minute ago
       if (Math.abs(change) >= GAP_CHANGE_SEC) return { kind: 'gap', isClosing: change < 0, gapSec: Math.round(i.breakGapSec) };
+    }
+    if (this.stretchLines < MAX_STRETCH_LINES && i.place > STRETCH_FROM_PLACE && i.leftM > STRETCH_MIN_LEFT_M) {
+      let felt = 0;
+      for (let k = 0; k < SLOTS; k++) felt += this.stretchSec[k];
+      if (felt >= STRETCH_SEC) return { kind: 'stretch', isAgain: this.stretchLines++ > 0 };
     }
     if (this.lastKind !== 'shelter' && !i.isWorking && this.slotCount >= SLOTS && i.draft >= GOOD_DRAFT) {
       let good = 0;

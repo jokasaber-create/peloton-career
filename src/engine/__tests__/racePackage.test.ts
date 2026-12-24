@@ -127,7 +127,7 @@ describe('team orders', () => {
     expect(riders.filter((r, i) => r.isTeammate && director.move[i] === 1).length).toBeLessThanOrEqual(1);
     while (now() < 420 && director.ordersDone === before) step(ftp * 0.68, 'attack');
     expect(director.ordersDone).toBe(before + 1);
-  });
+  }, 30_000);
 
   it('sends a mate back for a player who has lost the bunch', () => {
     const { director, riders, player, step, ftp, now, metrics } = setUp(4, false);

@@ -902,26 +902,28 @@ describe('iteration 5 live race drama, leadout train & sprint sync', () => {
     const career = createInitialCareer('Leadout Leader', 'DEN');
     const stage = getStageById('nordic-coastal-classic');
     const spline = new CourseSpline(stage, 1.0);
+    // Far from the line 3 only brings the player up, so the train is tested on the run-in
+    const at = spline.totalLengthM - 4500;
     const list = buildStartList({ stage, career, spline, seed: 101 });
     const player = list.find((r) => r.isPlayer)!;
     const mate = list.find((r) => r.isTeammate && !r.isStar)!;
 
     // Place player on a flat asphalt section with a single isolated teammate slightly behind and laterally offset
-    player.distanceM = 1200;
+    player.distanceM = at + 1200;
     player.lateralOffsetM = 1.4;
     player.targetLateralM = 1.4;
     player.speedMs = 11.2;
 
     for (const r of list) {
       if (!r.isPlayer && r.id !== mate.id) {
-        r.distanceM = 1050;
+        r.distanceM = at + 1050;
         r.lateralOffsetM = -2.2;
         r.targetLateralM = -2.2;
       }
     }
 
     // Case 1: Teammate behind slot (player + 2.4m = 1202.4m, leadDelta = 4.4 > 3.0 => 1.14 targetPct)
-    mate.distanceM = 1198;
+    mate.distanceM = at + 1198;
     mate.lateralOffsetM = -1.0;
     mate.targetLateralM = -1.0;
     mate.speedMs = 11.2;
@@ -979,9 +981,9 @@ describe('iteration 5 live race drama, leadout train & sprint sync', () => {
     expect(Math.abs(mate.lateralOffsetM - player.lateralOffsetM)).toBeLessThan(startLatGap);
 
     // Case 2: Teammate well ahead of player + 3.5m (leadDelta <= 0 => 1.04 targetPct, lower than 1.14)
-    mate.distanceM = 1220;
+    mate.distanceM = at + 1220;
     mate.speedMs = 11.2;
-    player.distanceM = 1200;
+    player.distanceM = at + 1200;
     stepPelotonSimulation({
       riders: list,
       spline,
@@ -1059,19 +1061,21 @@ describe('iteration 5.1 surgical fixes', () => {
     const career = createInitialCareer('Train Captain', 'DEN');
     const stage = getStageById('nordic-coastal-classic');
     const spline = new CourseSpline(stage, 1.0);
+    // Far from the line 3 only brings the player up, so the train is tested on the run-in
+    const at = spline.totalLengthM - 4500;
     const list = buildStartList({ stage, career, spline, seed: 51 });
     const player = list.find((r) => r.isPlayer)!;
     const mates = list.filter((r) => r.isTeammate && !r.isStar);
     expect(mates.length).toBeGreaterThanOrEqual(3);
 
-    player.distanceM = 1500;
+    player.distanceM = at + 1500;
     player.lateralOffsetM = 0.8;
     player.targetLateralM = 0.8;
     player.speedMs = 11;
 
     for (const r of list) {
       if (!r.isPlayer && !mates.includes(r)) {
-        r.distanceM = 1300;
+        r.distanceM = at + 1300;
         r.lateralOffsetM = -2.2;
         r.targetLateralM = -2.2;
       }
@@ -1080,9 +1084,9 @@ describe('iteration 5.1 surgical fixes', () => {
     // Slot 0 targets 1502.4 (place at 1497 => leadDelta +5.4 => 1.14)
     // Slot 1 targets 1504.7 (place at 1503 => leadDelta +1.7 => 1.07)
     // Slot 2 targets 1507.0 (place at 1515 => leadDelta -8.0 => 0.86 ease-off)
-    mates[0].distanceM = 1497;
-    mates[1].distanceM = 1503;
-    mates[2].distanceM = 1515;
+    mates[0].distanceM = at + 1497;
+    mates[1].distanceM = at + 1503;
+    mates[2].distanceM = at + 1515;
     for (const m of mates) {
       m.lateralOffsetM = 0.8;
       m.targetLateralM = 0.8;
@@ -1124,8 +1128,8 @@ describe('iteration 5.1 surgical fixes', () => {
     expect(front.slice(1).every((m) => ftpRatio(m) < 1.76)).toBe(true);
 
     // Reduced teammate-to-teammate lateral shoving keeps train aligned on player lane
-    mates[0].distanceM = 1502;
-    mates[1].distanceM = 1503.2;
+    mates[0].distanceM = at + 1502;
+    mates[1].distanceM = at + 1503.2;
     mates[0].lateralOffsetM = player.lateralOffsetM;
     mates[1].lateralOffsetM = player.lateralOffsetM + 0.1;
     stepPelotonSimulation({

@@ -64,13 +64,14 @@ export function energyState(pct: number): EnergyState {
 
 export type TeammateJob =
   | 'FINISHED' | 'IN BREAK' | 'DROPPED' | 'BEHIND' | 'ATTACKING' | 'PULLING' | 'IN LINE'
-  | 'LEADOUT' | 'DONE' | 'HELPING YOU' | 'SPRINT' | 'RESTING' | 'SITTING IN';
+  | 'LEADOUT' | 'DONE' | 'HELPING YOU' | 'BRINGS YOU UP' | 'SPRINT' | 'RESTING' | 'SITTING IN';
 
-export function teammateJob(r: LiveRiderSimState, order: TeamOrder): TeammateJob {
+export function teammateJob(r: LiveRiderSimState, order: TeamOrder, isEscort = false): TeammateJob {
   if (r.finished) return 'FINISHED';
   if (r.leadoutPeelSide !== undefined) return 'DONE';
   if (r.isBreakawayRider) return 'IN BREAK';
   if (r.isHelpingPlayer) return 'HELPING YOU';
+  if (isEscort) return 'BRINGS YOU UP';
   // Behind with good legs is a choice or bad luck, not a man who has cracked
   if (r.groupLabel === 'Dropped') return riderEnergyPct(r) >= TIRED_BELOW_PCT ? 'BEHIND' : 'DROPPED';
   if (r.isChasePulling) return 'PULLING';

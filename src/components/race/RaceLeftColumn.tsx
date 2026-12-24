@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { Check, Target } from 'lucide-react';
 import { CoachObjective, TeamOrder } from '../../types/game';
+import { escortUntilM } from '../../engine/pelotonAI';
 import { EnergyState } from '../../engine/teamEnergy';
 import { formatClockGap, formatKm, formatTime } from '../../utils/format';
 import { HudState, TeammateRow } from './hudState';
@@ -22,7 +23,7 @@ const ORDERS: ReadonlyArray<readonly [TeamOrder, string, string]> = [
   ['attack', 'Attack', 'bg-orange-400 text-slate-950'],
 ];
 
-const ACTIVE_JOBS = new Set(['PULLING', 'IN BREAK', 'LEADOUT', 'ATTACKING', 'HELPING YOU']);
+const ACTIVE_JOBS = new Set(['PULLING', 'IN BREAK', 'LEADOUT', 'ATTACKING', 'HELPING YOU', 'BRINGS YOU UP']);
 
 /** The bonus has the screen for this long at the start and each time it moves on. */
 const BONUS_SHOW_SEC = 10;
@@ -89,7 +90,8 @@ const TeamPanel: React.FC<{
   mates: TeammateRow[];
   isCompact: boolean;
   isFull: boolean;
-}> = ({ order, onOrder, mates, isCompact, isFull }) => {
+  isMoveUp: boolean;
+}> = ({ order, onOrder, mates, isCompact, isFull, isMoveUp }) => {
   // Only those with a job get a line; the full view shows them all, or one bar each on a small screen
   const rows = isCompact || !isFull ? mates.filter((m) => ACTIVE_JOBS.has(m.job)) : mates;
   const idle = isCompact && isFull ? mates.filter((m) => !ACTIVE_JOBS.has(m.job)) : [];
@@ -104,7 +106,7 @@ const TeamPanel: React.FC<{
               order === ord ? activeCls : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            {i + 1} {label}
+            {i + 1} {ord === 'leadout' && isMoveUp ? 'Move up' : label}
           </button>
         ))}
       </div>
@@ -207,7 +209,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({ hud, mode, title
       </div>
       {!isSprintFocus && hud.objectives.length > 0 && (isFull ? <Objectives objectives={hud.objectives} /> : <MainObjective objectives={hud.objectives} elapsedSec={hud.elapsedSec} />)}
       {!isSprintFocus && hud.teammates.length > 0 && (
-        <TeamPanel order={teamOrder} onOrder={onOrder} mates={hud.teammates} isCompact={isCompact} isFull={isFull} />
+        <TeamPanel order={teamOrder} onOrder={onOrder} mates={hud.teammates} isCompact={isCompact} isFull={isFull} isMoveUp={leftM > escortUntilM(hud.distanceTotalM)} />
       )}
     </>
   );
