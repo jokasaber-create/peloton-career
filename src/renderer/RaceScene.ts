@@ -117,6 +117,10 @@ export class RaceSceneController {
   private camTuckDrop = 0;
   private camLookCurve = 0;
 
+  get motoAheadM(): number | null {
+    return this.vehicles?.motoAheadM ?? null;
+  }
+
   // Adaptive quality: reduce nearby full-detail models first, then sharpness, then roadside grass
   private fullDetailRiders = 3;
   private pixelRatio = 1;

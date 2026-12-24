@@ -1,4 +1,7 @@
 import React from 'react';
+import type { SoundLevel } from '../../renderer/AudioEngine';
+
+const LEVELS: ReadonlyArray<readonly [SoundLevel, string]> = [['low', 'Low'], ['normal', 'Normal'], ['loud', 'Loud']];
 
 /** `only` keeps a key off the list where it does nothing. */
 const CONTROLS: ReadonlyArray<readonly [keys: string, what: string, cls: string, only?: 'orders' | 'race' | 'workout']> = [
@@ -25,11 +28,13 @@ export const PauseOverlay: React.FC<{
   avgPowerW: number;
   liveNpW: number | null;
   canSavePartial?: boolean;
+  soundLevel: SoundLevel;
+  onSoundLevel: (level: SoundLevel) => void;
   fpsRef: React.RefObject<HTMLDivElement | null>;
   onResume: () => void;
   onSaveAndExit?: () => void;
   onExit: () => void;
-}> = ({ mode, showOrders, avgPowerW, liveNpW, canSavePartial = false, fpsRef, onResume, onSaveAndExit, onExit }) => (
+}> = ({ mode, showOrders, avgPowerW, liveNpW, canSavePartial = false, soundLevel, onSoundLevel, fpsRef, onResume, onSaveAndExit, onExit }) => (
   <div className="absolute inset-0 z-40 bg-black/70 pointer-events-auto flex items-center justify-center p-4">
     <div className={`rounded-2xl bg-[#0e1522] border border-slate-700 p-6 text-center space-y-4 w-full ${showOrders ? 'max-w-[800px]' : 'max-w-[420px]'} max-h-full overflow-y-auto shadow-2xl`}>
       <h2 className="font-display text-3xl font-extrabold text-white">PAUSED</h2>
@@ -63,6 +68,21 @@ export const PauseOverlay: React.FC<{
             </div>
           </div>
         )}
+      </div>
+      <div className="flex items-center justify-between gap-3 max-w-[372px] mx-auto">
+        <span className="text-[15px] text-slate-300">Race sound</span>
+        <div className="flex gap-1" role="group" aria-label="Race sound">
+          {LEVELS.map(([level, name]) => (
+            <button
+              key={level}
+              onClick={() => onSoundLevel(level)}
+              aria-pressed={soundLevel === level}
+              className={`min-h-[40px] px-3.5 rounded-lg text-[15px] font-semibold border ${soundLevel === level ? 'bg-sky-400 text-slate-950 border-sky-400' : 'bg-slate-900 text-slate-300 border-slate-700'}`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="space-y-2 max-w-[372px] mx-auto">
         <button onClick={onResume} className="w-full py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-bold">

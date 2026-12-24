@@ -45,7 +45,7 @@ import {
 import { bleTrainer } from '../hardware/bleTrainer';
 import { VirtualTrainerState } from '../hardware/virtualTrainer';
 import { NAMEPLATE_POOL_SIZE, RaceSceneController } from '../renderer/RaceScene';
-import { AudioEngine } from '../renderer/AudioEngine';
+import { AudioEngine, getSoundLevel, saveSoundLevel } from '../renderer/AudioEngine';
 import { RaceCenter } from './race/RaceCenter';
 import { RaceDock } from './race/RaceDock';
 import { RaceLeftColumn } from './race/RaceLeftColumn';
@@ -184,6 +184,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const virtualRef = useRef(new VirtualTrainerState());
   const audioRef = useRef<AudioEngine | null>(null);
+  const [soundLevel, setSoundLevel] = useState(getSoundLevel);
   const sceneRef = useRef<RaceSceneController | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -517,7 +518,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const audio = new AudioEngine();
     audio.muted = isSoundMuted();
     audio.isRaining = getStageWeather(stage, career.seasonNumber) === 'rain';
+    audio.hasCowbells = stage.biome === 'alpine' || stage.biome === 'hills';
     audioRef.current = audio;
+    const passGaps = new Float32Array(64);
     const speaker = new CoachSpeaker((isTalking) => audio.duck(isTalking));
     speaker.muted = isSoundMuted();
     speakerRef.current = speaker;
@@ -1456,6 +1459,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
           let nearbyPackCount = 0;
           for (let i = 0; i < activeRiders.length; i++) {
             const r = activeRiders[i];
+            const gapM = r.distanceM - player.distanceM;
+            const side = r.lateralOffsetM - player.lateralOffsetM;
+            const closing = Math.abs(r.speedMs - player.speedMs);
+            if (!r.isPlayer && gapM * passGaps[i] < 0 && Math.abs(gapM) < 3 && Math.abs(side) < 2.6 && closing > 0.7) audio.playPass(side / 2, closing);
+            passGaps[i] = gapM;
             if (!r.isPlayer && Math.abs(r.distanceM - player.distanceM) <= 12) nearbyPackCount++;
           }
           if (mode === 'race' && !ended) {
@@ -1477,6 +1485,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             headwindMs,
             nearbyPackCount
           );
+          audio.updateNear(sceneRef.current?.motoAheadM ?? null, player.speedMs, player.powerW / Math.max(100, career.calibration.ftp), player.cadenceRpm);
         }
 
         // Push HUD React snapshot at ~6 Hz (zero inner-loop sorts/filters!)
@@ -2261,6 +2270,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
               (mode === 'workout' && (hud?.elapsedSec ?? 0) >= 60) ||
               (mode === 'calibration' && (hud?.elapsedSec ?? 0) >= 60)
             }
+            soundLevel={soundLevel}
+            onSoundLevel={(level) => {
+              setSoundLevel(level);
+              saveSoundLevel(level);
+              audioRef.current?.setLevel(level);
+            }}
             fpsRef={fpsElRef}
             onResume={() => setPaused(false)}
             onSaveAndExit={() => {

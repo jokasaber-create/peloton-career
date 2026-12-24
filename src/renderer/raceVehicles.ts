@@ -145,6 +145,9 @@ export class RaceVehicles {
     }
   }
 
+  /** Metres from the rider to the motorbike, or null when it is not on the road. */
+  motoAheadM: number | null = null;
+
   private place(mesh: THREE.Mesh, dist: number, lat: number) {
     const s = this.spline.sampleAtDistanceInto(dist, this.sample);
     mesh.position.copy(s.position).addScaledVector(s.right, lat);
@@ -164,6 +167,7 @@ export class RaceVehicles {
     this.motoDist = this.motoDist < 0 || Math.abs(motoTarget - this.motoDist) > 90 ? motoTarget : this.motoDist + (motoTarget - this.motoDist) * ease;
     this.moto.visible = this.motoDist > 3 && this.motoDist < total - 260 && this.motoDist < this.carDist - 12;
     if (this.moto.visible) this.place(this.moto, this.motoDist, 3.8);
+    this.motoAheadM = this.moto.visible ? this.motoDist - playerDistM : null;
   }
 
   dispose() {
