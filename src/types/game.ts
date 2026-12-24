@@ -158,6 +158,7 @@ export interface StageDefinition {
   tourStageNumber?: number;
   crosswindSectors?: RoadSector[]; // open stretches where the side wind tears the bunch apart
   preBreakaway?: boolean; // forces an opening break on or off; unset leaves it to the race seed
+  profile?: 'rolling' | 'late_climb'; // rolling: made for a break; late_climb: the last climb comes well before a flat finish
   featuredRivals: string[]; // rider IDs
 }
 

@@ -147,6 +147,8 @@ export function getRaceDirector(riders: LiveRiderSimState[]): RaceDirector | und
 /** A rider is clear of the bunch from here, and back in it below the second value. */
 const CLEAR_M = 45;
 const CAUGHT_M = 10;
+/** Small hills all day make a chase hard to organise, so it starts later and rides less well together. */
+const ROLLING_CHASE_LOSS = 0.7;
 const PULL_TURN_SEC = 14;
 /** The last kilometre belongs to the sprint trains. */
 const NO_ATTACKS_M = 1000;
@@ -289,7 +291,7 @@ export function attachRaceDirector(
     playerTeamIdx: player ? teamIds.indexOf(player.teamId) : -1,
     settleAt: 0.15 + rng() * 0.06,
     controlFrom: 0.36 + rng() * 0.12,
-    chaseWill: rng() * 2 - 1,
+    chaseWill: Math.max(-1, rng() * 2 - 1 - (stage.profile === 'rolling' ? ROLLING_CHASE_LOSS : 0)),
     lateAttackAt: rng() < 0.75 ? 0.6 + rng() * 0.22 : 2,
     nextAttackSec: 14 + rng() * 10,
     moveActive: false,

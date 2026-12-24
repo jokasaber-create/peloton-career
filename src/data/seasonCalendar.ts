@@ -70,11 +70,11 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       name: "GP de l'Escaut Continental",
       region: 'Flanders / Northern France',
       tier: 'continental',
-      baseStageId: 'tdf-boulevard-sprint',
+      baseStageId: 'canal-cobbles',
       format: 'road',
       dailyObjectiveTheme: 'sprint_finale',
       description:
-        'Fast flat boulevard sprint with cobblestone finale against the strongest Continental development leadout trains in Europe.',
+        'Flat roads along the Scheldt canals, then three narrow cobbled sectors in the finale. Hold your place on the stones, and sprint against whoever is left of the best Continental leadout trains.',
       featuredRivals: ['tcq-2', 'gfc-2', 'vld-4', 'ldd-3', 'rnb-4', 'acr-3'],
     },
     {
@@ -115,10 +115,11 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       name: 'Ardennes Classic Pro',
       region: 'Liège, Belgium',
       tier: 'proteam',
-      baseStageId: 'ardennes-vejle-hills',
+      baseStageId: 'mur-classic',
       format: 'road',
       dailyObjectiveTheme: 'kom_finish',
-      description: 'Puncheur showdown against Julian Alaphilippe, Marc Hirschi, Tom Pidcock, and Alex Aranburu.',
+      description:
+        'Puncheur showdown on the Mur against Julian Alaphilippe, Marc Hirschi, Tom Pidcock, and Alex Aranburu. The finish is at the top of the wall.',
       featuredRivals: ['tud-1', 'tud-2', 'q36-1', 'cof-1', 'ten-1', 'urr-2'],
     },
     {
@@ -128,10 +129,11 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       name: 'Chrono de Bretagne Pro',
       region: 'Brittany, France',
       tier: 'proteam',
-      baseStageId: 'coastal-chrono-tt',
+      baseStageId: 'hilly-chrono',
       format: 'tt',
       dailyObjectiveTheme: 'tt_rival',
-      description: 'High-speed coastal time trial against seasoned ProTeam engines.',
+      description:
+        'Hilly time trial over the moors of inland Brittany against seasoned ProTeam engines. Three climbs, so pace them.',
       featuredRivals: ['urr-1', 'q36-1', 'tud-2', 'cof-5', 'ten-2'],
     },
     {
@@ -141,10 +143,11 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       name: 'Grand Boulevard Pro Classic',
       region: 'Tours, France',
       tier: 'proteam',
-      baseStageId: 'tdf-boulevard-sprint',
+      baseStageId: 'vineyard-rolling',
       format: 'road',
       dailyObjectiveTheme: 'sprint_finale',
-      description: 'Fast boulevard sprint showdown against Arvid de Kleijn, Bryan Coquard, and Lukas Kubis.',
+      description:
+        'Vineyard hills made for a break, then one wide boulevard. Arvid de Kleijn, Bryan Coquard, and Lukas Kubis want a sprint, if their teams can bring the attackers back.',
       featuredRivals: ['tud-4', 'cof-3', 'urr-2', 'q36-3', 'ten-3', 'tfb-1'],
     },
     {
@@ -183,10 +186,11 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       name: 'Ardennes WorldTour Monument',
       region: 'Liège, Belgium',
       tier: 'worldtour',
-      baseStageId: 'ardennes-vejle-hills',
+      baseStageId: 'high-fens',
       format: 'road',
       dailyObjectiveTheme: 'kom_finish',
-      description: 'Punchy monument terrain against Tadej Pogačar, Remco Evenepoel, and Mattias Skjelmose.',
+      description:
+        'A long climb splits the race well before the finish, and the river road decides who comes back. Against Tadej Pogačar, Remco Evenepoel, and Mattias Skjelmose.',
       featuredRivals: ['uae-1', 'rbh-1', 'ltk-3', 'apt-1', 'vis-3', 'igd-3'],
     },
     {
