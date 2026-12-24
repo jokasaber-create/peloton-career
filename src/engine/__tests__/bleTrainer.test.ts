@@ -120,18 +120,60 @@ describe('smart trainer connection', () => {
       m.sendSimGrade(4, 50);
       await vi.advanceTimersByTimeAsync(500);
     }
-    expect(t.log).toEqual(['grade 0.8', 'grade 1.6', 'grade 2']);
+    expect(t.log).toEqual(['grade 1.2', 'grade 2', 'grade 2']);
     expect(m.logs.some((l) => l.summary.startsWith('Command lost'))).toBe(false);
   });
 
-  it('eases a held target when the legs bog down', async () => {
+  it('eases a held target only after sustained <45 rpm and ramps smoothly back above 58 rpm', async () => {
     t.ride(180, 85);
     m.sendErgTarget(250);
     await vi.advanceTimersByTimeAsync(600);
+    // Brief dip < 1.5s should NOT trigger relief
+    t.ride(180, 42);
+    m.sendErgTarget(250);
+    await vi.advanceTimersByTimeAsync(1000);
     t.ride(180, 42);
     m.sendErgTarget(250);
     await vi.advanceTimersByTimeAsync(600);
+    // Now sustained >= 1.5s at < 45 rpm triggers 65% relief (163 W)
+    t.ride(180, 42);
+    m.sendErgTarget(250);
+    await vi.advanceTimersByTimeAsync(500);
     expect(t.log.slice(-2)).toEqual(['erg 250', 'erg 163']);
+
+    // Spinning back up >= 58 rpm ramps smoothly back to 250 W over 2.5s
+    t.ride(190, 75);
+    m.sendErgTarget(250);
+    await vi.advanceTimersByTimeAsync(1250);
+    t.ride(210, 80);
+    m.sendErgTarget(250);
+    await vi.advanceTimersByTimeAsync(1350);
+    t.ride(240, 85);
+    m.sendErgTarget(250);
+    await vi.advanceTimersByTimeAsync(300);
+    const ergLogs = t.log.filter((l) => l.startsWith('erg ')).map((l) => Number(l.slice(4)));
+    expect(ergLogs[ergLogs.length - 1]).toBe(250);
+    expect(ergLogs.some((w) => w > 163 && w < 250)).toBe(true);
+  });
+
+  it('encodes cobbles crr, draft-scaled cw, and wind in FTMS 0x11 packets', async () => {
+    const rawWrites: Uint8Array[] = [];
+    const origWrite = t.chars[BLE_UUIDS.FTMS_CONTROL_POINT].writeValue;
+    t.chars[BLE_UUIDS.FTMS_CONTROL_POINT].writeValue = async (data: BufferSource) => {
+      const u8 = new Uint8Array(data as ArrayBuffer);
+      rawWrites.push(u8.slice());
+      return origWrite(data);
+    };
+    m.sendSimGrade(3.0, 100, { crr: 0.0082, draftFactor: 0.4, headwindMs: 5.0, immediate: true });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(rawWrites.length).toBe(1);
+    const p = rawWrites[0];
+    const view = new DataView(p.buffer, p.byteOffset, p.byteLength);
+    expect(p[0]).toBe(0x11);
+    expect(view.getInt16(1, true)).toBe(5000); // 5.0 m/s * 1000
+    expect(view.getInt16(3, true)).toBe(300);  // 3.0% * 100
+    expect(p[5]).toBe(Math.round(0.0082 * 10000)); // 82
+    expect(p[6]).toBe(Math.round(0.42 * (1 - 0.4 * 0.7) * 100)); // 30
   });
 
   it('asks for control again when another app took it', async () => {

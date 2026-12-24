@@ -93,7 +93,7 @@ export class CourseSpline {
       this.lutGrades.push(g);
     }
 
-    // Precompute smooth tangents and unsigned curvature along LUT once
+    // Precompute smooth tangents and signed curvature (+ = right turn, - = left turn) along LUT once
     for (let i = 0; i <= this.samplesCount; i++) {
       const t0 = this.lutPoints[Math.max(0, i - 1)];
       const t1 = this.lutPoints[Math.min(this.samplesCount, i + 1)];
@@ -114,7 +114,9 @@ export class CourseSpline {
       const lenB = vB.length();
       let curvature = 0;
       if (lenA > 0.1 && lenB > 0.1) {
-        curvature = vA.angleTo(vB) / ((lenA + lenB) * 0.5);
+        const crossY = vA.x * vB.z - vA.z * vB.x; // > 0 for right turn in -Z forward, +X right space
+        const sign = crossY >= 0 ? 1 : -1;
+        curvature = sign * (vA.angleTo(vB) / ((lenA + lenB) * 0.5));
       }
       this.lutCurvatures.push(curvature);
     }

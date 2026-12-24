@@ -1,4 +1,11 @@
-import { WorkoutDefinition } from '../types/game';
+import { WorkoutDefinition, WorkoutInterval } from '../types/game';
+
+/** Linearly interpolates a ramped interval's target %FTP (or returns flat targetFtpPct). */
+export function getIntervalTargetFtpPct(iv: WorkoutInterval, fracInBlock: number): number {
+  const f = Math.max(0, Math.min(1, fracInBlock));
+  if (iv.targetFtpPctEnd === undefined) return iv.targetFtpPct;
+  return iv.targetFtpPct + (iv.targetFtpPctEnd - iv.targetFtpPct) * f;
+}
 
 export const WORKOUT_CATALOG: WorkoutDefinition[] = [
   {
@@ -10,20 +17,20 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     skillXp: 42,
     freshnessDelta: -10,
     estMinutes: 17,
-    description: 'Explosive 12-second surges stacked inside tempo riding to sharpen final-kilometer acceleration.',
+    description: 'Explosive 15-second free-ride surges stacked inside Z2 float recoveries to sharpen final-kilometer acceleration.',
     intervals: [
-      { id: 'w1', label: 'Easy Warmup', durationSec: 180, targetFtpPct: 0.55, targetCadence: 88, cue: 'Smooth spin, wake up the legs.' },
-      { id: 'w2', label: 'Ramp Build', durationSec: 120, targetFtpPct: 0.78, targetCadence: 94, cue: 'Build rhythm and breathing.' },
-      { id: 'b1', label: 'Sprint Burst 1', durationSec: 15, targetFtpPct: 1.65, targetCadence: 112, cue: 'Out of the saddle! Full snap!' },
+      { id: 'w1', label: 'Easy Warmup', durationSec: 180, targetFtpPct: 0.5, targetFtpPctEnd: 0.62, targetCadence: 88, cue: 'Smooth spin, wake up the legs.' },
+      { id: 'w2', label: 'Ramp Build', durationSec: 120, targetFtpPct: 0.7, targetFtpPctEnd: 0.85, targetCadence: 94, cue: 'Build rhythm and breathing.' },
+      { id: 'b1', label: 'Sprint Burst 1', durationSec: 15, targetFtpPct: 1.65, targetCadence: 112, cue: 'Out of the saddle! Full snap!', mode: 'free' },
       { id: 'r1', label: 'Float Recovery', durationSec: 105, targetFtpPct: 0.58, targetCadence: 86, cue: 'Shake out shoulders and recover.' },
-      { id: 'b2', label: 'Sprint Burst 2', durationSec: 15, targetFtpPct: 1.72, targetCadence: 114, cue: 'Accelerate hard on the drops.' },
+      { id: 'b2', label: 'Sprint Burst 2', durationSec: 15, targetFtpPct: 1.72, targetCadence: 114, cue: 'Accelerate hard on the drops.', mode: 'free' },
       { id: 'r2', label: 'Float Recovery', durationSec: 105, targetFtpPct: 0.58, targetCadence: 86, cue: 'Breathe deep, stay loose.' },
-      { id: 'b3', label: 'Sprint Burst 3', durationSec: 15, targetFtpPct: 1.78, targetCadence: 116, cue: 'Drive through the pedals!' },
+      { id: 'b3', label: 'Sprint Burst 3', durationSec: 15, targetFtpPct: 1.78, targetCadence: 116, cue: 'Drive through the pedals!', mode: 'free' },
       { id: 'r3', label: 'Float Recovery', durationSec: 105, targetFtpPct: 0.58, targetCadence: 86, cue: 'Two more accelerations left.' },
-      { id: 'b4', label: 'Sprint Burst 4', durationSec: 15, targetFtpPct: 1.82, targetCadence: 116, cue: 'Hold aero tuck over the peak.' },
+      { id: 'b4', label: 'Sprint Burst 4', durationSec: 15, targetFtpPct: 1.82, targetCadence: 116, cue: 'Hold aero tuck over the peak.', mode: 'free' },
       { id: 'r4', label: 'Float Recovery', durationSec: 105, targetFtpPct: 0.58, targetCadence: 86, cue: 'Prepare for final launch.' },
-      { id: 'b5', label: 'Final Launch', durationSec: 20, targetFtpPct: 1.85, targetCadence: 115, cue: 'Empty the tank for the line!' },
-      { id: 'cd', label: 'Cooldown', durationSec: 240, targetFtpPct: 0.5, targetCadence: 82, cue: 'Easy spin home.' },
+      { id: 'b5', label: 'Final Launch', durationSec: 20, targetFtpPct: 1.85, targetCadence: 115, cue: 'Empty the tank for the line!', mode: 'free' },
+      { id: 'cd', label: 'Cooldown', durationSec: 240, targetFtpPct: 0.56, targetFtpPctEnd: 0.44, targetCadence: 82, cue: 'Easy spin home.' },
     ],
   },
   {
@@ -35,9 +42,9 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     skillXp: 48,
     freshnessDelta: -16,
     estMinutes: 30,
-    description: 'Four classic 4-minute climbing intervals at 112% FTP modeled on steep alpine selections.',
+    description: 'Four classic 4-minute climbing intervals stepping from 110% to 116% FTP modeled on steep alpine selections.',
     intervals: [
-      { id: 'w1', label: 'Warmup', durationSec: 240, targetFtpPct: 0.6, targetCadence: 88, cue: 'Ease into climbing cadence.' },
+      { id: 'w1', label: 'Warmup', durationSec: 240, targetFtpPct: 0.52, targetFtpPctEnd: 0.7, targetCadence: 88, cue: 'Ease into climbing cadence.' },
       { id: 'o1', label: 'Climb Effort 1/4', durationSec: 240, targetFtpPct: 1.1, targetCadence: 82, cue: 'Stay seated and steady.' },
       { id: 'r1', label: 'Valley Recovery', durationSec: 150, targetFtpPct: 0.52, targetCadence: 86, cue: 'Deep controlled exhales.' },
       { id: 'o2', label: 'Climb Effort 2/4', durationSec: 240, targetFtpPct: 1.12, targetCadence: 80, cue: 'Match the mountain train tempo.' },
@@ -45,7 +52,42 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
       { id: 'o3', label: 'Climb Effort 3/4', durationSec: 240, targetFtpPct: 1.14, targetCadence: 78, cue: 'Stand briefly if gradient bites.' },
       { id: 'r3', label: 'Valley Recovery', durationSec: 150, targetFtpPct: 0.52, targetCadence: 86, cue: 'One big effort remaining.' },
       { id: 'o4', label: 'Summit Push 4/4', durationSec: 240, targetFtpPct: 1.16, targetCadence: 82, cue: 'Follow the yellow jersey wheel!' },
-      { id: 'cd', label: 'Descent Cooldown', durationSec: 180, targetFtpPct: 0.48, targetCadence: 84, cue: 'Flush the legs.' },
+      { id: 'cd', label: 'Descent Cooldown', durationSec: 180, targetFtpPct: 0.55, targetFtpPctEnd: 0.42, targetCadence: 84, cue: 'Flush the legs.' },
+    ],
+  },
+  {
+    id: 'over-unders-3x6',
+    name: 'Over-Unders 3×6',
+    subtitle: 'Lactate Clearance & Attacks',
+    category: 'vo2',
+    targetSkill: 'climbingEfficiency',
+    skillXp: 47,
+    freshnessDelta: -15,
+    estMinutes: 29,
+    description: 'Three 6-minute sets alternating 90 seconds just under FTP with 30-second surges above threshold to simulate surging climbs.',
+    intervals: [
+      { id: 'w1', label: 'Ramp Warmup', durationSec: 240, targetFtpPct: 0.5, targetFtpPctEnd: 0.72, targetCadence: 90, cue: 'Build smoothly into aerobic rhythm.' },
+      { id: 'u1a', label: 'Under 1/3', durationSec: 90, targetFtpPct: 0.95, targetCadence: 90, cue: 'Hold strong just below threshold.' },
+      { id: 'ov1a', label: 'Over 1/3', durationSec: 30, targetFtpPct: 1.08, targetCadence: 96, cue: 'Lift the pace over the rise!' },
+      { id: 'u1b', label: 'Under 1/3', durationSec: 90, targetFtpPct: 0.95, targetCadence: 90, cue: 'Clear the burn without backing off.' },
+      { id: 'ov1b', label: 'Over 1/3', durationSec: 30, targetFtpPct: 1.08, targetCadence: 96, cue: 'Match the attack!' },
+      { id: 'u1c', label: 'Under 1/3', durationSec: 90, targetFtpPct: 0.95, targetCadence: 90, cue: 'Final steady hold of set 1.' },
+      { id: 'ov1c', label: 'Over 1/3', durationSec: 30, targetFtpPct: 1.08, targetCadence: 96, cue: 'Crest it strong!' },
+      { id: 'rec1', label: 'Easy Spin', durationSec: 150, targetFtpPct: 0.52, targetCadence: 86, cue: 'Relax shoulders, breathe deep.' },
+      { id: 'u2a', label: 'Under 2/3', durationSec: 90, targetFtpPct: 0.95, targetCadence: 90, cue: 'Back on the gas.' },
+      { id: 'ov2a', label: 'Over 2/3', durationSec: 30, targetFtpPct: 1.08, targetCadence: 96, cue: 'Sharp acceleration.' },
+      { id: 'u2b', label: 'Under 2/3', durationSec: 90, targetFtpPct: 0.95, targetCadence: 90, cue: 'Keep pedaling smoothly.' },
+      { id: 'ov2b', label: 'Over 2/3', durationSec: 30, targetFtpPct: 1.08, targetCadence: 96, cue: 'Hold the wheel!' },
+      { id: 'u2c', label: 'Under 2/3', durationSec: 90, targetFtpPct: 0.95, targetCadence: 90, cue: 'Settle in and absorb.' },
+      { id: 'ov2c', label: 'Over 2/3', durationSec: 30, targetFtpPct: 1.08, targetCadence: 96, cue: 'Top of set 2!' },
+      { id: 'rec2', label: 'Easy Spin', durationSec: 150, targetFtpPct: 0.52, targetCadence: 86, cue: 'One more set to go.' },
+      { id: 'u3a', label: 'Under 3/3', durationSec: 90, targetFtpPct: 0.95, targetCadence: 90, cue: 'Final set — stay composed.' },
+      { id: 'ov3a', label: 'Over 3/3', durationSec: 30, targetFtpPct: 1.08, targetCadence: 96, cue: 'Respond to the surge!' },
+      { id: 'u3b', label: 'Under 3/3', durationSec: 90, targetFtpPct: 0.95, targetCadence: 90, cue: 'Control the effort.' },
+      { id: 'ov3b', label: 'Over 3/3', durationSec: 30, targetFtpPct: 1.08, targetCadence: 96, cue: 'Dig in!' },
+      { id: 'u3c', label: 'Under 3/3', durationSec: 90, targetFtpPct: 0.95, targetCadence: 90, cue: 'Almost home.' },
+      { id: 'ov3c', label: 'Over 3/3', durationSec: 30, targetFtpPct: 1.08, targetCadence: 96, cue: 'Finish over the top!' },
+      { id: 'cd', label: 'Cooldown', durationSec: 180, targetFtpPct: 0.55, targetFtpPctEnd: 0.42, targetCadence: 84, cue: 'Flush the legs.' },
     ],
   },
   {
@@ -59,11 +101,29 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     estMinutes: 30,
     description: 'Two crisp 10-minute blocks right at FTP to sharpen sustained tempo efficiency and breakaway speed.',
     intervals: [
-      { id: 'w1', label: 'Warmup', durationSec: 240, targetFtpPct: 0.62, targetCadence: 90, cue: 'Find an even pedal stroke.' },
+      { id: 'w1', label: 'Warmup', durationSec: 240, targetFtpPct: 0.52, targetFtpPctEnd: 0.72, targetCadence: 90, cue: 'Find an even pedal stroke.' },
       { id: 't1', label: 'Threshold Block 1', durationSec: 600, targetFtpPct: 0.98, targetCadence: 92, cue: 'Locked in at race pace.' },
       { id: 'r1', label: 'Active Recovery', durationSec: 180, targetFtpPct: 0.55, targetCadence: 86, cue: 'Reset your heart rate.' },
       { id: 't2', label: 'Threshold Block 2', durationSec: 600, targetFtpPct: 1.0, targetCadence: 90, cue: 'Hold strong aero form.' },
-      { id: 'cd', label: 'Cooldown', durationSec: 180, targetFtpPct: 0.5, targetCadence: 82, cue: 'Great engine work.' },
+      { id: 'cd', label: 'Cooldown', durationSec: 180, targetFtpPct: 0.56, targetFtpPctEnd: 0.44, targetCadence: 82, cue: 'Great engine work.' },
+    ],
+  },
+  {
+    id: 'sweet-spot-2x12',
+    name: 'Sweet Spot 2×12',
+    subtitle: 'Aerobic Power & Base',
+    category: 'threshold',
+    targetSkill: 'enduranceTank',
+    skillXp: 45,
+    freshnessDelta: -12,
+    estMinutes: 34,
+    description: 'Two steady 12-minute sweet-spot efforts at 90–92% FTP for maximum aerobic adaptation with manageable fatigue.',
+    intervals: [
+      { id: 'w1', label: 'Ramp Warmup', durationSec: 240, targetFtpPct: 0.5, targetFtpPctEnd: 0.68, targetCadence: 90, cue: 'Open the legs gradually.' },
+      { id: 's1', label: 'Sweet Spot 1', durationSec: 720, targetFtpPct: 0.9, targetCadence: 92, cue: 'Firm, rhythmic tempo.' },
+      { id: 'r1', label: 'Recovery Spin', durationSec: 180, targetFtpPct: 0.54, targetCadence: 86, cue: 'Sip water and loosen up.' },
+      { id: 's2', label: 'Sweet Spot 2', durationSec: 720, targetFtpPct: 0.92, targetCadence: 92, cue: 'Hold steady power to the finish.' },
+      { id: 'cd', label: 'Cooldown', durationSec: 180, targetFtpPct: 0.55, targetFtpPctEnd: 0.42, targetCadence: 84, cue: 'Easy spin down.' },
     ],
   },
   {
@@ -77,13 +137,13 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     estMinutes: 25,
     description: 'Alternating sweet-spot and above-threshold aero holds to train a quiet, fast TT position.',
     intervals: [
-      { id: 'w1', label: 'Warmup', durationSec: 180, targetFtpPct: 0.6, targetCadence: 90, cue: 'Settle onto the hoods.' },
+      { id: 'w1', label: 'Warmup', durationSec: 180, targetFtpPct: 0.52, targetFtpPctEnd: 0.68, targetCadence: 90, cue: 'Settle onto the hoods.' },
       { id: 'a1', label: 'Aero Tempo 1', durationSec: 300, targetFtpPct: 0.88, targetCadence: 94, cue: 'Narrow elbows, eyes up the road.' },
       { id: 'a2', label: 'Race Pace Surge', durationSec: 120, targetFtpPct: 1.04, targetCadence: 95, cue: 'Hold speed through the false flat.' },
       { id: 'r1', label: 'Recovery Spin', durationSec: 120, targetFtpPct: 0.55, targetCadence: 86, cue: 'Relax the neck and hands.' },
       { id: 'a3', label: 'Aero Tempo 2', durationSec: 300, targetFtpPct: 0.9, targetCadence: 94, cue: 'Zero wasted motion.' },
       { id: 'a4', label: 'Final TT Kick', durationSec: 240, targetFtpPct: 1.06, targetCadence: 96, cue: 'Negative split to the line!' },
-      { id: 'cd', label: 'Cooldown', durationSec: 240, targetFtpPct: 0.5, targetCadence: 84, cue: 'Spin easy.' },
+      { id: 'cd', label: 'Cooldown', durationSec: 240, targetFtpPct: 0.55, targetFtpPctEnd: 0.42, targetCadence: 84, cue: 'Spin easy.' },
     ],
   },
   {
@@ -97,9 +157,9 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     estMinutes: 20,
     description: 'Light aerobic coffee ride that flushes fatigue and restores race freshness while sharpening pack awareness.',
     intervals: [
-      { id: 'z1', label: 'Easy Spin', durationSec: 300, targetFtpPct: 0.52, targetCadence: 90, cue: 'Keep it conversational.' },
+      { id: 'z1', label: 'Easy Spin', durationSec: 300, targetFtpPct: 0.48, targetFtpPctEnd: 0.56, targetCadence: 90, cue: 'Keep it conversational.' },
       { id: 'z2', label: 'Steady Zone 2', durationSec: 600, targetFtpPct: 0.64, targetCadence: 92, cue: 'Smooth circles, restore freshness.' },
-      { id: 'z3', label: 'Taper Home', durationSec: 300, targetFtpPct: 0.5, targetCadence: 85, cue: 'Legs ready for race day.' },
+      { id: 'z3', label: 'Taper Home', durationSec: 300, targetFtpPct: 0.54, targetFtpPctEnd: 0.44, targetCadence: 85, cue: 'Legs ready for race day.' },
     ],
   },
 ];

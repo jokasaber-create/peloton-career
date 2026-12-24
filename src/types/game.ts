@@ -234,8 +234,10 @@ export interface WorkoutInterval {
   label: string;
   durationSec: number;
   targetFtpPct: number; // e.g., 0.55..1.65
+  targetFtpPctEnd?: number; // optional ramp target at end of block
   targetCadence: number;
   cue: string;
+  mode?: 'erg' | 'free'; // 'free' uses slope resistance for short sprints on smart trainers
 }
 
 export interface WorkoutDefinition {

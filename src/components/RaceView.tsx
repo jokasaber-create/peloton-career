@@ -12,6 +12,7 @@ import {
   WorkoutDefinition,
 } from '../types/game';
 import { getDistanceScaleFactor } from '../data/stages';
+import { getIntervalTargetFtpPct } from '../data/workouts';
 import { CourseSpline } from '../engine/CourseSpline';
 import { buildStartList, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
 import { computeWorkoutRewards, getWorkoutPlannedSec } from '../engine/career';
@@ -155,7 +156,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const hudPanelElsRef = useRef<Array<HTMLDivElement | null>>([null, null, null, null]);
   const [simWatts, setSimWatts] = useState(Math.round(career.calibration.ftp * 0.68));
   const [ergFollow, setErgFollow] = useState(mode !== 'race');
+  const [workoutBiasPct, setWorkoutBiasPct] = useState(100);
   const [message, setMessage] = useState<RaceMessage | null>(null);
+  const [, setBleLinkTick] = useState(0);
 
   // Live HUD state pushed ~6 Hz from game loop
   const [hud, setHud] = useState<HudState | null>(null);
@@ -174,13 +177,34 @@ export const RaceView: React.FC<RaceViewProps> = ({
   useVirtualRef.current = useVirtualTrainer;
   const ergFollowRef = useRef(ergFollow);
   ergFollowRef.current = ergFollow;
+  const workoutBiasRef = useRef(workoutBiasPct);
+  workoutBiasRef.current = workoutBiasPct;
   const teamOrderRef = useRef<TeamOrder>(teamOrder);
   teamOrderRef.current = teamOrder;
   const triggerOrderToastRef = useRef<((order: TeamOrder) => void) | null>(null);
 
-  // Refs for finish callback triggers from HUD buttons
+  // Refs for finish / skip callback triggers from HUD buttons
   const finishWorkoutNowRef = useRef<(() => void) | null>(null);
   const finishCalNowRef = useRef<(() => void) | null>(null);
+  const skipWorkoutBlockRef = useRef<(() => void) | null>(null);
+
+  const adjustWorkoutBias = (deltaPct: number) => {
+    setWorkoutBiasPct((prev) => {
+      const next = Math.max(85, Math.min(115, prev + deltaPct));
+      workoutBiasRef.current = next;
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    let lastLink = bleTrainer.link;
+    return bleTrainer.subscribe(() => {
+      if (bleTrainer.link !== lastLink) {
+        lastLink = bleTrainer.link;
+        setBleLinkTick((n) => n + 1);
+      }
+    });
+  }, []);
 
   const changeTeamOrder = (next: TeamOrder) => {
     if (next === 'attack' && teamOrderRef.current === 'attack') return; // someone is already on the way
@@ -334,6 +358,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     };
 
     let elapsedSec = 0;
+    let workoutCursorSec = 0;
     let wattSum = 0;
     let wattSamples = 0;
     let totalWorkJ = 0;
@@ -345,17 +370,29 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let lastFpsPush = 0;
     let lastPhaseIdx = -1;
     let lastCountdown: number | null = null;
+    let lastWorkoutCountdown: number | null = null;
+    let blockStartSec = 0;
+    let skipWorkoutPending = false;
+    let lastTargetErgWatts = 0;
+    let lastActiveIvMode: 'erg' | 'free' = 'erg';
+    let justResumedBle = false;
+    let lastAttackerName: string | undefined;
+    let lastAttackerId: string | null = null;
     const powerTest = new PowerTestRecorder();
     const testMoment = createPowerTestMoment();
     const hudTestMoment = createPowerTestMoment();
     const cueHold = new CueHold();
     const chaserHold = new ChaserHold();
     let wasOnBridge = false;
-    // Zero-GC 3-second rolling power ring buffer (180 ticks @ 60 Hz)
+    // Zero-GC 3-second rolling power ring buffers (180 ticks @ 60 Hz)
     const powerBuf = new Float32Array(180);
     let powerBufIdx = 0;
     let powerBufCount = 0;
     let powerBufSum = 0;
+    const rawBuf = new Float32Array(180);
+    let rawBufIdx = 0;
+    let rawBufCount = 0;
+    let rawBufSum = 0;
     // Zero-GC 1 Hz raw-watt ribbon (60 s) + 30 s rolling Normalized Power accumulators
     const powerTraceBuf = new Uint16Array(60);
     let traceIdx = 0;
@@ -486,6 +523,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
         setCameraMode(next);
       } else if (k === 'f') {
         setShowLiveFps((v) => !v);
+      } else if (mode === 'workout' && k === '[') {
+        adjustWorkoutBias(-5);
+      } else if (mode === 'workout' && k === ']') {
+        adjustWorkoutBias(5);
+      } else if (mode === 'workout' && k === 'e') {
+        setErgFollow((f) => !f);
       } else if (mode === 'race' && stage.format === 'road') {
         if (k === '1') changeTeamOrder('sit_in');
         else if (k === '2') changeTeamOrder('chase');
@@ -673,6 +716,15 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let wasInGutter = false;
 
     const workoutPlannedSec = workout ? getWorkoutPlannedSec(workout) : 0;
+    const workoutIntervalsSummary = workout
+      ? workout.intervals.map((item) => ({
+          label: item.label,
+          durationSec: item.durationSec,
+          pct: item.targetFtpPct,
+          pctEnd: item.targetFtpPctEnd,
+          mode: item.mode,
+        }))
+      : [];
     const getCompliancePct = () => (wattSamples > 0 ? Math.round((inZoneSamples / wattSamples) * 100) : 100);
 
     const handleCompleteWorkout = () => {
@@ -692,6 +744,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
     finishWorkoutNowRef.current = handleCompleteWorkout;
     finishCalNowRef.current = handleCompleteCalibration;
+    skipWorkoutBlockRef.current = () => {
+      skipWorkoutPending = true;
+    };
 
     (async () => {
       try {
@@ -736,7 +791,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
             holdRef.current = next;
             setHold(next);
           }
-          if (next !== null || pausedRef.current) bleTrainer.sendSimGrade(0, 100);
+          if (next !== null || pausedRef.current) {
+            if (mode === 'workout' && ergFollowRef.current && lastActiveIvMode !== 'free' && lastTargetErgWatts > 0) {
+              bleTrainer.sendErgTarget(Math.min(90, lastTargetErgWatts));
+            } else {
+              bleTrainer.sendSimGrade(0, 100);
+            }
+          }
         } else if (holdRef.current !== null) {
           holdRef.current = null;
           setHold(null);
@@ -745,6 +806,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         const frameWallMs = Date.now();
         const isPausedOrHeld = pausedRef.current || holdRef.current !== null;
         if (!ended && isPausedOrHeld !== wasPausedOrHeld) {
+          if (!isPausedOrHeld && wasPausedOrHeld) justResumedBle = true;
           wasPausedOrHeld = isPausedOrHeld;
           activityRecorder.setPaused(isPausedOrHeld, frameWallMs);
         }
@@ -755,30 +817,71 @@ export const RaceView: React.FC<RaceViewProps> = ({
           while (accumulator >= FIXED_DT) {
             accumulator -= FIXED_DT;
             elapsedSec += FIXED_DT;
+            workoutCursorSec += FIXED_DT;
             simWallMs += FIXED_DT * 1000;
 
             // Compute active workout or calibration phase
             let targetErgWatts = 0;
+            let activeIvMode: 'erg' | 'free' = 'erg';
             let selfPaced = false;
             if (mode === 'workout' && workout) {
+              if (skipWorkoutPending) {
+                skipWorkoutPending = false;
+                let sCursor = 0;
+                for (let i = 0; i < workout.intervals.length; i++) {
+                  const blockEnd = sCursor + workout.intervals[i].durationSec;
+                  if (workoutCursorSec < blockEnd) {
+                    if (i < workout.intervals.length - 1) {
+                      workoutCursorSec = blockEnd + 0.001;
+                    }
+                    break;
+                  }
+                  sCursor = blockEnd;
+                }
+              }
               let tCursor = 0;
               let idx = workout.intervals.length - 1;
               for (let i = 0; i < workout.intervals.length; i++) {
-                if (elapsedSec < tCursor + workout.intervals[i].durationSec) {
+                if (workoutCursorSec < tCursor + workout.intervals[i].durationSec) {
                   idx = i;
                   break;
                 }
                 tCursor += workout.intervals[i].durationSec;
               }
               const iv = workout.intervals[idx];
-              targetErgWatts = Math.round(career.calibration.ftp * iv.targetFtpPct);
+              activeIvMode = iv.mode ?? 'erg';
+              const frac = Math.max(0, Math.min(1, (workoutCursorSec - tCursor) / Math.max(1, iv.durationSec)));
+              targetErgWatts = Math.round(
+                career.calibration.ftp * getIntervalTargetFtpPct(iv, frac) * (workoutBiasRef.current / 100)
+              );
+              lastTargetErgWatts = targetErgWatts;
+              lastActiveIvMode = activeIvMode;
+
               if (idx !== lastPhaseIdx) {
-                if (lastPhaseIdx >= 0) activityRecorder.markLap(iv.label, simWallMs);
+                const isFirst = lastPhaseIdx < 0;
+                if (!isFirst) activityRecorder.markLap(iv.label, simWallMs);
                 lastPhaseIdx = idx;
-                audio.playBeep(820, 0.14, 0.18);
-                showToast(`${iv.label}: ${targetErgWatts} W`);
+                blockStartSec = elapsedSec;
+                lastWorkoutCountdown = null;
+                if (isFirst) audio.playBeep(820, 0.14, 0.18);
+                else audio.playCountdownTick(true);
+                showToast(
+                  activeIvMode === 'free'
+                    ? `${iv.label}: Free Ride`
+                    : `${iv.label}: ${targetErgWatts} W`
+                );
               }
-              if (elapsedSec >= workoutPlannedSec) {
+              const leftBlockSec = tCursor + iv.durationSec - workoutCursorSec;
+              if (idx < workout.intervals.length - 1 && leftBlockSec > 0 && leftBlockSec <= 3.0) {
+                const cd = Math.ceil(leftBlockSec);
+                if (cd !== lastWorkoutCountdown) {
+                  lastWorkoutCountdown = cd;
+                  audio.playCountdownTick(false);
+                }
+              } else {
+                lastWorkoutCountdown = null;
+              }
+              if (workoutCursorSec >= workoutPlannedSec) {
                 handleCompleteWorkout();
                 break;
               }
@@ -803,7 +906,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
 
             // Read input (BLE Smart Trainer vs Virtual Simulator)
-            virtualRef.current.ergFollow = mode !== 'race' && ergFollowRef.current;
+            virtualRef.current.ergFollow = mode !== 'race' && ergFollowRef.current && activeIvMode !== 'free';
             virtualRef.current.ergWatts = targetErgWatts;
 
             let rawWatts = 0;
@@ -826,6 +929,16 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
             // Record telemetry aggregates
             lastRawWatts = rawWatts;
+            if (rawBufCount < 180) {
+              rawBuf[rawBufIdx] = rawWatts;
+              rawBufSum += rawWatts;
+              rawBufCount++;
+            } else {
+              rawBufSum -= rawBuf[rawBufIdx];
+              rawBuf[rawBufIdx] = rawWatts;
+              rawBufSum += rawWatts;
+            }
+            rawBufIdx = (rawBufIdx + 1) % 180;
             wattSum += rawWatts;
             wattSamples += 1;
             totalWorkJ += rawWatts * FIXED_DT;
@@ -861,9 +974,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
 
             if (mode === 'workout' && targetErgWatts > 0) {
-              if (Math.abs(rawWatts - targetErgWatts) <= Math.max(25, targetErgWatts * 0.12)) {
-                inZoneSamples += 1;
-              }
+              const inGrace = elapsedSec - blockStartSec < 5.0;
+              const hit =
+                inGrace ||
+                (activeIvMode === 'free'
+                  ? rawWatts >= targetErgWatts * 0.85
+                  : Math.abs(rawWatts - targetErgWatts) <= Math.max(25, targetErgWatts * 0.12));
+              if (hit) inZoneSamples += 1;
             }
             if (mode === 'calibration') powerTest.tick(rawWatts, testMoment.phase.kind, FIXED_DT);
 
@@ -983,9 +1100,30 @@ export const RaceView: React.FC<RaceViewProps> = ({
             // Drive live FTMS smart trainer resistance
             if (!useVirtualRef.current && bleTrainer.hasControlPoint) {
               if (mode === 'race') {
-                bleTrainer.sendSimGrade(player.gradePct, trainerDifficultyRef.current);
+                spline.sampleAtDistanceInto(player.distanceM, audioSampleScratch);
+                const windRadRace = (stage.windDirectionDeg * Math.PI) / 180;
+                const headwindMsRace = stage.windSpeedMs * Math.cos(audioSampleScratch.headingRad - windRadRace);
+                bleTrainer.sendSimGrade(player.gradePct, trainerDifficultyRef.current, {
+                  crr: player.surface === 'cobbles' ? 0.0082 : equipmentStats.crr,
+                  draftFactor: player.draftFactor,
+                  headwindMs: headwindMsRace,
+                  immediate: justResumedBle,
+                });
+                justResumedBle = false;
+              } else if (mode === 'workout') {
+                if (activeIvMode === 'free') {
+                  bleTrainer.sendSimGrade(2.5, 100, { immediate: justResumedBle });
+                } else if (ergFollowRef.current && targetErgWatts > 0) {
+                  bleTrainer.sendErgTarget(targetErgWatts);
+                } else {
+                  bleTrainer.sendSimGrade(0.8, 100, { immediate: justResumedBle });
+                }
+                justResumedBle = false;
               } else if (selfPaced) {
-                bleTrainer.sendSimGrade(0.5, 100);
+                bleTrainer.sendSimGrade(testMoment.phase.kind === 'sprint' ? 2.5 : 1.5, 100, {
+                  immediate: justResumedBle,
+                });
+                justResumedBle = false;
               } else if (targetErgWatts > 0) {
                 bleTrainer.sendErgTarget(targetErgWatts);
               }
@@ -995,7 +1133,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
         // Render interpolated 3D scene every frame (0 React re-renders per frame!)
         if (isTimeTrial) updateStaggeredField(activeRiders, drawnRiders, spline.totalLengthM);
-        sceneCtrl.activeAttackerName = stepMetrics.activeAttackerName ?? null;
+        if (stepMetrics.activeAttackerName !== lastAttackerName) {
+          lastAttackerName = stepMetrics.activeAttackerName;
+          lastAttackerId = lastAttackerName
+            ? activeRiders.find((r) => r.name === lastAttackerName)?.id ?? null
+            : null;
+        }
+        sceneCtrl.activeAttackerId = lastAttackerId;
         const { crowdIntensity, fps } = sceneCtrl.renderFrame(
           drawnRiders,
           frameDt,
@@ -1171,6 +1315,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 isPlayer: r.isPlayer,
                 isTeammate: r.isTeammate,
                 isPulling: !!r.isChasePulling,
+                isLeadout: r.aiIntent === 'leadout' && r.leadoutPeelSide === undefined,
+                isBreakaway: r.groupLabel === 'Breakaway',
                 isRival,
                 isStar: !!r.isStar,
                 jersey: r.jerseyOverride,
@@ -1198,25 +1344,36 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
           }
 
-          let woInfo;
+          let woInfo: HudState['woInfo'];
           if (mode === 'workout' && workout) {
             let tCursor = 0;
             let idx = workout.intervals.length - 1;
             for (let i = 0; i < workout.intervals.length; i++) {
-              if (elapsedSec < tCursor + workout.intervals[i].durationSec) {
+              if (workoutCursorSec < tCursor + workout.intervals[i].durationSec) {
                 idx = i;
                 break;
               }
               tCursor += workout.intervals[i].durationSec;
             }
             const iv = workout.intervals[idx];
-            const tw = Math.round(career.calibration.ftp * iv.targetFtpPct);
+            const ivMode: 'erg' | 'free' = iv.mode ?? 'erg';
+            const frac = Math.max(0, Math.min(1, (workoutCursorSec - tCursor) / Math.max(1, iv.durationSec)));
+            const biasPct = workoutBiasRef.current;
+            const tw = Math.round(career.calibration.ftp * getIntervalTargetFtpPct(iv, frac) * (biasPct / 100));
+            const leftSec = Math.max(0, tCursor + iv.durationSec - workoutCursorSec);
+            const rawPower3sW = rawBufCount > 0 ? Math.round(rawBufSum / rawBufCount) : lastRawWatts;
+            const inGrace = elapsedSec - blockStartSec < 5.0;
+            const nextIv = idx < workout.intervals.length - 1 ? workout.intervals[idx + 1] : null;
+            const nextMode: 'erg' | 'free' | null = nextIv ? nextIv.mode ?? 'erg' : null;
+            const nextWatts = nextIv
+              ? Math.round(career.calibration.ftp * nextIv.targetFtpPct * (biasPct / 100))
+              : null;
             const compliancePct = getCompliancePct();
             const rewards = computeWorkoutRewards(career, workout, compliancePct, elapsedSec);
             woInfo = {
               label: iv.label,
               cue: iv.cue,
-              leftSec: Math.max(0, tCursor + iv.durationSec - elapsedSec),
+              leftSec,
               targetWatts: tw,
               targetCadence: iv.targetCadence,
               idx,
@@ -1225,8 +1382,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
               rewardText: `+${rewards.skillXp} XP · +${rewards.skillPoints} SP · +${rewards.fitnessDelta} Fit · ${
                 rewards.freshnessDelta > 0 ? '+' : ''
               }${rewards.freshnessDelta}% Fresh`,
-              inZone: Math.abs(lastRawWatts - tw) <= Math.max(25, tw * 0.12),
-              progressPct: Math.min(100, (elapsedSec / workoutPlannedSec) * 100),
+              inZone:
+                inGrace ||
+                (ivMode === 'free'
+                  ? rawPower3sW >= tw * 0.85
+                  : Math.abs(rawPower3sW - tw) <= Math.max(25, tw * 0.12)),
+              progressPct: Math.min(100, (workoutCursorSec / Math.max(1, workoutPlannedSec)) * 100),
+              mode: ivMode,
+              biasPct,
+              ergEnabled: ergFollowRef.current,
+              countdown: nextIv && leftSec > 0 && leftSec <= 3.0 ? Math.ceil(leftSec) : null,
+              nextLabel: nextIv?.label ?? null,
+              nextWatts,
+              nextMode,
+              inGrace,
+              intervals: workoutIntervalsSummary,
             };
           }
 
@@ -1250,16 +1420,26 @@ export const RaceView: React.FC<RaceViewProps> = ({
             };
           }
 
+          // Prioritize breakaway -> rival -> race leader -> pack anchor (max 6 dots)
           const markerDots: Array<{ id: string; distanceM: number; isBreakaway: boolean }> = [];
-          for (let i = 0; i < activeRiders.length && markerDots.length < 6; i++) {
-            const r = activeRiders[i];
-            if (!r.isPlayer && (r.groupLabel === 'Breakaway' || r.position === 1 || r.position === 12)) {
-              markerDots.push({
-                id: r.id,
-                distanceM: r.distanceM,
-                isBreakaway: r.groupLabel === 'Breakaway',
-              });
-            }
+          const addedDotIds = new Set<string>();
+          const pushDot = (r: LiveRiderSimState) => {
+            if (markerDots.length >= 6 || r.isPlayer || addedDotIds.has(r.id)) return;
+            addedDotIds.add(r.id);
+            markerDots.push({ id: r.id, distanceM: r.distanceM, isBreakaway: r.groupLabel === 'Breakaway' });
+          };
+          for (let i = 0; i < activeRiders.length; i++) {
+            if (activeRiders[i].groupLabel === 'Breakaway') pushDot(activeRiders[i]);
+          }
+          if (rivalId !== null) {
+            const rv = activeRiders.find((r) => r.id === rivalId);
+            if (rv) pushDot(rv);
+          }
+          for (let i = 0; i < activeRiders.length; i++) {
+            if (activeRiders[i].position === 1) pushDot(activeRiders[i]);
+          }
+          for (let i = 0; i < activeRiders.length; i++) {
+            if (activeRiders[i].position === 12) pushDot(activeRiders[i]);
           }
 
           // Closing rate: player → break while bridging, otherwise peloton → break
@@ -1398,6 +1578,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             nearestAheadM,
             windArrowDeg,
             windRelLabel,
+            crosswind: stepMetrics.crosswind ?? 0,
+            isInGutter: !!stepMetrics.isPlayerInGutter,
             nearbyRiders,
             teammates,
             isBreakEstablished: !!stepMetrics.isBreakEstablished && !!director?.isBreakAnnounced,
@@ -1443,6 +1625,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
       message={message}
       onFinishWorkout={() => finishWorkoutNowRef.current?.()}
       onFinishCalibration={() => finishCalNowRef.current?.()}
+      onWorkoutBias={adjustWorkoutBias}
+      onWorkoutSkip={() => skipWorkoutBlockRef.current?.()}
+      onToggleErg={() => setErgFollow((f) => !f)}
     />
   );
 
@@ -1630,8 +1815,17 @@ export const RaceView: React.FC<RaceViewProps> = ({
         {paused && !loading && (
           <PauseOverlay
             showOrders={mode === 'race' && stage.format === 'road'}
+            canSavePartial={
+              (mode === 'workout' && (hud?.elapsedSec ?? 0) >= 60) ||
+              (mode === 'calibration' && hud?.calInfo?.finishText !== null && hud?.calInfo?.finishText !== undefined)
+            }
             fpsRef={fpsElRef}
             onResume={() => setPaused(false)}
+            onSaveAndExit={() => {
+              setPaused(false);
+              if (mode === 'workout') finishWorkoutNowRef.current?.();
+              else finishCalNowRef.current?.();
+            }}
             onExit={onExit}
           />
         )}

@@ -64,6 +64,8 @@ let _breakSlots = new Int16Array(64);
 /** Positions of the field as flat arrays, kept in step with the riders through the tick. */
 let _distM = new Float64Array(64);
 let _latM = new Float64Array(64);
+let _passDir = 0;
+let _passBlockerId: string | null = null;
 
 /** Points at the finish line of a road stage, by finishing position. */
 const FINISH_POINTS = [50, 30, 20, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1];
@@ -1063,14 +1065,21 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
     const windRad = (stage.windDirectionDeg * Math.PI) / 180;
     const headwindMs = stage.windSpeedMs * Math.cos(sample.headingRad - windRad);
+    const signedCross = Math.sin(sample.headingRad - windRad);
+    const leewardDir = signedCross >= 0 ? 1 : -1;
+
+    const exposure = stage.crosswindSectors !== undefined ? windExposure(stage, r.distanceM, spline.scaleFactor) : 0;
+    const cross =
+      exposure > 0 && !isTT
+        ? crosswindStrength(stage.windSpeedMs, sample.headingRad - windRad) * exposure
+        : 0;
+    const crosswindShiftM = !isTT && cross > 0 ? Math.sign(signedCross) * Math.min(1.15, cross * 1.15) : 0;
 
     const draftBonus = r.isPlayer ? abilitiesMult.draftBonusAdd : 0.02;
-    r.draftFactor = isTT ? 0 : computeFieldDraft(i, riders.length, _distM, _latM, draftBonus);
+    r.draftFactor = isTT ? 0 : computeFieldDraft(i, riders.length, _distM, _latM, draftBonus, crosswindShiftM);
     let inGutter = false;
     let isInSideWind = false;
     if (stage.crosswindSectors !== undefined && !isTT) {
-      const cross =
-        crosswindStrength(stage.windSpeedMs, sample.headingRad - windRad) * windExposure(stage, r.distanceM, spline.scaleFactor);
       inGutter = cross > GUTTER_FROM && (r.linePlace ?? 1) > ECHELON_SIZE;
       isInSideWind = cross > GUTTER_FROM;
       r.draftFactor *= 1 - ((r.linePlace ?? 1) > ECHELON_SIZE ? ECHELON_SHELTER_LOSS : ECHELON_WHEEL_LOSS) * cross;
@@ -1084,44 +1093,75 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     let inTuck = false;
 
     if (r.isPlayer) {
+      if (elapsedSec < 0.05 || ctx.playerRawWatts < calibration.ftp * 1.15 || ctx.playerLateralSteer !== 0) {
+        _passDir = 0;
+        _passBlockerId = null;
+      }
       // Pull out around blockers at >= 1.25x FTP (sprint animation & boost remain aligned at > 1.35x FTP)
       const isSurging = ctx.playerRawWatts >= calibration.ftp * 1.25;
+      const inLeadoutZone = teamOrder === 'leadout' && totalDist - r.distanceM < LEADOUT_RUN_IN_M;
 
-      // Manual steering always wins; on high-power sprint surge, disable draft magnetism and pull out around blockers!
+      // Manual steering always wins; on high-power sprint surge, pull out around blockers with hysteresis (holding leadout wheel unless >= 1.45x FTP)
       if (!isTT && ctx.playerLateralSteer === 0) {
         if (isSurging) {
-          let blocker: LiveRiderSimState | null = null;
-          let blockerDist = Infinity;
-          let leftClear = 0;
-          let rightClear = 0;
-          for (let j = 0; j < riders.length; j++) {
-            const o = riders[j];
-            if (o.isPlayer) continue;
-            const dx = o.distanceM - r.distanceM;
-            const dy = o.lateralOffsetM - r.lateralOffsetM;
-            if (dx >= 0.5 && dx <= 6.0 && Math.abs(dy) < 0.85 && dx < blockerDist) {
-              blockerDist = dx;
-              blocker = o;
-            }
-            if (dx >= -1.0 && dx <= 6.5) {
-              if (dy > 0.2 && dy < 2.2) rightClear += 1;
-              if (dy < -0.2 && dy > -2.2) leftClear += 1;
+          let leadoutMate: LiveRiderSimState | null = null;
+          if (inLeadoutZone && ctx.playerRawWatts < calibration.ftp * 1.45) {
+            let bestLeadDist = Infinity;
+            for (let j = 0; j < riders.length; j++) {
+              const o = riders[j];
+              if (_leadoutSlots[j] < 0 || o.leadoutPeelSide !== undefined) continue;
+              const dx = o.distanceM - r.distanceM;
+              const dy = Math.abs(o.lateralOffsetM - r.lateralOffsetM);
+              if (dx >= 0.8 && dx <= 6.5 && dy < 1.1 && dx < bestLeadDist) {
+                bestLeadDist = dx;
+                leadoutMate = o;
+              }
             }
           }
-          if (blocker) {
-            let passDir = 0;
-            const canGoRight = blocker.lateralOffsetM + 1.35 <= 3.25;
-            const canGoLeft = blocker.lateralOffsetM - 1.35 >= -3.25;
-            if (canGoRight && canGoLeft) {
-              passDir = rightClear <= leftClear ? 1 : -1;
-            } else if (canGoRight) {
-              passDir = 1;
-            } else if (canGoLeft) {
-              passDir = -1;
+          if (leadoutMate) {
+            _passDir = 0;
+            _passBlockerId = null;
+            r.targetLateralM += (leadoutMate.lateralOffsetM - r.targetLateralM) * Math.min(1, dtSec * 2.5);
+          } else {
+            let blocker: LiveRiderSimState | null = null;
+            let blockerDist = Infinity;
+            let leftClear = 0;
+            let rightClear = 0;
+            for (let j = 0; j < riders.length; j++) {
+              const o = riders[j];
+              if (o.isPlayer) continue;
+              const dx = o.distanceM - r.distanceM;
+              const dy = o.lateralOffsetM - r.lateralOffsetM;
+              if (dx >= 0.5 && dx <= 6.0 && Math.abs(dy) < 0.85 && dx < blockerDist) {
+                blockerDist = dx;
+                blocker = o;
+              }
+              if (dx >= -1.0 && dx <= 6.5) {
+                if (dy > 0.2 && dy < 2.2) rightClear += 1;
+                if (dy < -0.2 && dy > -2.2) leftClear += 1;
+              }
             }
-            if (passDir !== 0) {
-              const targetLane = Math.max(-3.25, Math.min(3.25, blocker.lateralOffsetM + passDir * 1.35));
-              r.targetLateralM += (targetLane - r.targetLateralM) * Math.min(1, dtSec * 4.2);
+            if (blocker) {
+              const canGoRight = blocker.lateralOffsetM + 1.35 <= 3.25;
+              const canGoLeft = blocker.lateralOffsetM - 1.35 >= -3.25;
+              let passDir = 0;
+              if (_passBlockerId === blocker.id && _passDir !== 0 && ((_passDir > 0 && canGoRight) || (_passDir < 0 && canGoLeft))) {
+                passDir = _passDir;
+              } else if (canGoRight && canGoLeft) {
+                passDir = rightClear <= leftClear ? 1 : -1;
+              } else if (canGoRight) {
+                passDir = 1;
+              } else if (canGoLeft) {
+                passDir = -1;
+              }
+              _passBlockerId = blocker.id;
+              _passDir = passDir;
+              if (passDir !== 0) {
+                const targetLane = Math.max(-3.25, Math.min(3.25, blocker.lateralOffsetM + passDir * 1.35));
+                r.targetLateralM += (targetLane - r.targetLateralM) * Math.min(1, dtSec * 4.2);
+              }
+            } else {
+              _passBlockerId = null;
             }
           }
         } else {
@@ -1143,7 +1183,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           }
           if (bestTarget) {
             const followRate = pelotonPaceLabel !== 'Steady' ? 2.6 : 2.0;
-            r.targetLateralM += (bestTarget.lateralOffsetM - r.targetLateralM) * Math.min(1, dtSec * followRate);
+            const draftGoalLat = Math.max(-3.15, Math.min(3.15, bestTarget.lateralOffsetM + crosswindShiftM));
+            r.targetLateralM += (draftGoalLat - r.targetLateralM) * Math.min(1, dtSec * followRate);
           }
         }
       } else {
@@ -1191,7 +1232,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           ? ctx.playerHrBpm
           : estimateHeartRate(r.hrBpm, rawW, calibration.ftp, calibration.maxHr, dtSec);
 
-      inTuck = sample.gradePct <= -4.5 && rawW < 140 && r.speedMs > 12;
+      inTuck = sample.gradePct <= -3.5 && rawW < Math.max(20, calibration.ftp * 0.08) && r.speedMs >= 15.0;
       r.effortState = inTuck
         ? 'tuck'
         : rawW > calibration.ftp * 1.35
@@ -1612,7 +1653,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       r.wPrimeJ = stepWPrime(r.wPrimeJ, r.wPrimeMaxJ, aiWatts, baseAiFtp * plannedPct, dtSec, r.staminaPct < 30 ? 0.6 : 1.0);
       r.cadenceRpm = Math.round(80 + Math.min(34, (targetPct - 0.6) * 30 - grade * 1.1));
       r.hrBpm = estimateHeartRate(r.hrBpm, aiWatts, baseAiFtp, 194, dtSec);
-      inTuck = grade <= -5.0 && r.speedMs > 13.5 && intent !== 'sprint';
+      inTuck = grade <= -4.5 && r.speedMs >= 15.0 && intent !== 'sprint' && intent !== 'attack' && targetPct < 0.45;
       r.effortState = inTuck
         ? 'tuck'
         : intent === 'sprint'
@@ -1641,11 +1682,23 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         } else if (r.isHelpingPlayer && playerRef) {
           desiredLat = playerRef.lateralOffsetM;
         } else if (isBreakPacelineRider) {
-          desiredLat = -0.35;
+          desiredLat = isInSideWind
+            ? Math.max(-2.95, Math.min(2.95, -leewardDir * 1.4 + leewardDir * ((r.bibNumber % 4) * 0.55)))
+            : -0.35;
         } else if (isOffBack) {
-          desiredLat = 0.4 + weave * 0.5;
+          desiredLat = isInSideWind ? leewardDir * (1.8 + weave * 0.4) : 0.4 + weave * 0.5;
         } else if (isLeadoutTrainRider && playerRef) {
           desiredLat = playerRef.lateralOffsetM;
+        } else if (isInSideWind) {
+          // Geometric leeward diagonal echelon fanning: leader hugs windward curb, followers step leeward
+          const lp = r.linePlace ?? 1;
+          if (lp <= ECHELON_SIZE) {
+            const slot = Math.max(0, lp - 1);
+            desiredLat = Math.max(-2.95, Math.min(2.95, -leewardDir * 2.4 + leewardDir * slot * 0.34));
+          } else {
+            // Gutter riders form single-file line hugging the leeward edge
+            desiredLat = leewardDir * (2.25 + ((lp - ECHELON_SIZE) % 3) * 0.22);
+          }
         } else if (director && (i === director.pullerA || i === director.pullerB)) {
           desiredLat = (i === director.pullerA ? -0.35 : 0.35) * widthScale;
         } else if (isPlayerOrderedChase && _leadoutSlots[i] >= 0 && intent === 'chase') {

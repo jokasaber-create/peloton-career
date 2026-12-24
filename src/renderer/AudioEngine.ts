@@ -140,7 +140,7 @@ export class AudioEngine {
       const clicksPerSec = Math.min(28, speedMs * 2.2);
       this.freehubAccum += dtSec * clicksPerSec;
       if (this.freehubAccum >= 1) {
-        this.freehubAccum -= 1;
+        this.freehubAccum = Math.min(0.99, this.freehubAccum - 1);
         this.playClick(2600 + Math.random() * 400, 0.035);
       }
     }

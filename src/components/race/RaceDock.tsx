@@ -81,6 +81,8 @@ export const RaceDock: React.FC<RaceDockProps> = ({
               ? 'bg-indigo-500/92 border-indigo-200 text-white'
               : hud.player.draftFactor >= 0.25
               ? 'bg-sky-500/90 border-sky-200 text-slate-950'
+              : hud.player.draftFactor >= 0.1
+              ? 'bg-sky-900/92 border-sky-400/70 text-sky-200'
               : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
               ? 'bg-amber-400/92 border-amber-200 text-slate-950'
               : 'bg-slate-950/88 border-slate-700/80 text-slate-300'
@@ -90,6 +92,8 @@ export const RaceDock: React.FC<RaceDockProps> = ({
             ? 'AERO TUCK · -22% DRAG'
             : hud.player.draftFactor >= 0.25
             ? `IN THE DRAFT · -${hud.player.draftWattsSaved} W (${Math.round(hud.player.draftFactor * 100)}% slip)`
+            : hud.player.draftFactor >= 0.1
+            ? `PARTIAL DRAFT · -${hud.player.draftWattsSaved} W (${Math.round(hud.player.draftFactor * 100)}% slip)`
             : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
             ? `CLOSE THE GAP · ${hud.nearestAheadM.toFixed(1)}m`
             : stage.format === 'tt'
@@ -197,6 +201,18 @@ export const RaceDock: React.FC<RaceDockProps> = ({
                 strokeDasharray="3 3"
                 opacity={0.45}
               />
+              {hud.woInfo && hud.woInfo.mode !== 'free' && hud.woInfo.targetWatts > 0 && (
+                <line
+                  x1={0}
+                  y1={20 - Math.min(19, Math.round((hud.woInfo.targetWatts / maxTraceW) * 19))}
+                  x2={360}
+                  y2={20 - Math.min(19, Math.round((hud.woInfo.targetWatts / maxTraceW) * 19))}
+                  stroke="#34d399"
+                  strokeWidth={1.1}
+                  strokeDasharray="4 2"
+                  opacity={0.95}
+                />
+              )}
             </svg>
           </div>
         )}
@@ -260,7 +276,32 @@ export const RaceDock: React.FC<RaceDockProps> = ({
             <div className="text-[12px] uppercase text-slate-400">{hud.player.surface}</div>
           </div>
 
-          {stage.format === 'tt' && isRace ? (
+          {hud.woInfo ? (
+            <div className="hidden sm:block">
+              <div className="text-[11px] uppercase text-slate-400">Target / Delta</div>
+              {hud.woInfo.mode === 'free' ? (
+                <>
+                  <div className="font-mono text-3xl font-extrabold text-amber-300 leading-none">FREE</div>
+                  <div className="text-[12px] text-slate-400">min {Math.round(hud.woInfo.targetWatts * 0.85)} W</div>
+                </>
+              ) : (() => {
+                const deltaW = hud.rawPowerW - hud.woInfo.targetWatts;
+                return (
+                  <>
+                    <div
+                      className={`font-mono text-3xl font-extrabold leading-none ${
+                        hud.woInfo.inZone ? 'text-emerald-400' : 'text-amber-400'
+                      }`}
+                    >
+                      {hud.isWaiting ? '–' : `${deltaW >= 0 ? '+' : ''}${deltaW}`}
+                      {!hud.isWaiting && <span className="text-xs ml-0.5">W</span>}
+                    </div>
+                    <div className="text-[12px] text-slate-400">goal {hud.woInfo.targetWatts} W</div>
+                  </>
+                );
+              })()}
+            </div>
+          ) : stage.format === 'tt' && isRace ? (
             <div className="hidden sm:block">
               <div className="text-[11px] uppercase text-slate-400">To Best Time</div>
               <div

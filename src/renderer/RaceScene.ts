@@ -98,9 +98,9 @@ export class RaceSceneController {
   /** Slow-motion orbit around the player as they cross the line. */
   private finish: { t: number; won: boolean; confetti: Confetti | null } | null = null;
 
-  /** Optional IDs/names used to highlight season rivals and live attackers on nameplates. */
+  /** Optional IDs used to highlight season rivals and live attackers on nameplates. */
   rivalRiderId: string | null = null;
-  activeAttackerName: string | null = null;
+  activeAttackerId: string | null = null;
   private camTuckDrop = 0;
   private camLookCurve = 0;
 
@@ -282,7 +282,7 @@ export class RaceSceneController {
         rig.coastM = Math.min(120, rig.coastM + r.speedMs * safeDt);
         rDist += rig.coastM;
       }
-      if (!r.isPlayer && this.cameraMode === 'chase' && !this.finish && rDist < playerDist - 9.0) {
+      if (!r.isPlayer && this.cameraMode === 'chase' && this.modeBlend >= 1 && !this.finish && rDist < playerDist - 9.0) {
         rig.root.visible = false;
         continue;
       }
@@ -511,7 +511,7 @@ export class RaceSceneController {
             const distDiff = rDistInterp - playerDist;
             if (distDiff < minDistDiff || distDiff > 38) continue;
             const isRival = this.rivalRiderId !== null && r.id === this.rivalRiderId;
-            const isAttacker = this.activeAttackerName !== null && r.name === this.activeAttackerName;
+            const isAttacker = this.activeAttackerId !== null && r.id === this.activeAttackerId;
             if (!r.isStar && !r.isTeammate && !isRival && !isAttacker && r.position > 6 && distDiff > 14) continue;
             // Tier 0: rivals, attackers, stars & teammates ahead (then behind); Tier 1: pack riders ahead (then behind)
             const tierBias = r.isStar || r.isTeammate || isRival || isAttacker ? 0 : 1000;
@@ -571,12 +571,12 @@ export class RaceSceneController {
               el.style.display = 'flex';
               el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
               const isRival = this.rivalRiderId !== null && r.id === this.rivalRiderId;
-              const isAttacker = this.activeAttackerName !== null && r.name === this.activeAttackerName;
+              const isAttacker = this.activeAttackerId !== null && r.id === this.activeAttackerId;
               el.dataset.tone = isRival ? 'rival' : isAttacker ? 'attack' : r.isTeammate ? 'mate' : r.isStar ? 'star' : 'pack';
               const lastName = formatSurname(r.name);
               const gapTxt = `${distDiff >= 0 ? '+' : ''}${Math.round(distDiff)}m`;
               const roleTag = r.isTeammate
-                ? r.leadoutPeelSide !== undefined
+                ? r.aiIntent === 'leadout' && r.leadoutPeelSide === undefined
                   ? ' LEAD'
                   : r.isChasePulling
                   ? ' PULL'

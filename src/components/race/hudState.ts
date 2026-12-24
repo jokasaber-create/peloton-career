@@ -10,6 +10,8 @@ export interface NearbyRider {
   isPlayer: boolean;
   isTeammate: boolean;
   isPulling: boolean;
+  isLeadout?: boolean;
+  isBreakaway?: boolean;
   isRival?: boolean;
   isStar?: boolean;
   jersey?: 'none' | 'yellow' | 'green' | 'polka';
@@ -59,6 +61,8 @@ export interface HudState {
   nearestAheadM: number | null;
   windArrowDeg: number;
   windRelLabel: 'HEAD' | 'TAIL' | 'CROSS';
+  crosswind: number;
+  isInGutter: boolean;
   nearbyRiders: NearbyRider[];
   teammates: TeammateRow[];
   isBreakEstablished: boolean;
@@ -85,6 +89,21 @@ export interface HudState {
     rewardText: string;
     inZone: boolean;
     progressPct: number;
+    mode: 'erg' | 'free';
+    biasPct: number;
+    ergEnabled: boolean;
+    countdown: number | null;
+    nextLabel: string | null;
+    nextWatts: number | null;
+    nextMode: 'erg' | 'free' | null;
+    inGrace: boolean;
+    intervals: Array<{
+      label: string;
+      durationSec: number;
+      pct: number;
+      pctEnd?: number;
+      mode?: 'erg' | 'free';
+    }>;
   };
   calInfo?: {
     label: string;

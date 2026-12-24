@@ -195,8 +195,15 @@ export function App() {
       notify('No days left. It is race day.');
       return;
     }
+    const stageByCategory: Record<WorkoutDefinition['category'], string> = {
+      recovery: 'nordic-coastal-classic',
+      sprint: 'nordic-coastal-classic',
+      tt: 'coastal-chrono-tt',
+      threshold: 'tdf-boulevard-sprint',
+      vo2: 'ardennes-vejle-hills',
+    };
     setActiveWorkout(workout);
-    setSelectedStage(getStageById('ardennes-vejle-hills'));
+    setSelectedStage(getStageById(stageByCategory[workout.category] ?? 'ardennes-vejle-hills'));
     setRaceMode('workout');
     setView('race');
   };

@@ -35,7 +35,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
           title="Live frame rate (press F to hide)"
           className="hidden sm:block px-2 py-1 rounded-lg bg-slate-950/88 border border-slate-800 text-[11px] font-mono text-slate-400 tabular-nums"
         >
-          60 FPS
+          – FPS
         </div>
       )}
       <button
@@ -79,7 +79,18 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
     {isRace && (
       <>
         <div className="hidden sm:block w-72 rounded-xl bg-slate-950/92 border border-slate-800 p-2">
-          <div className="h-4 mb-1 flex items-center justify-end">
+          <div className="h-4 mb-1 flex items-center justify-end gap-1.5">
+            {hud.crosswind > 0.35 && (
+              <span
+                className={`px-1.5 py-0.5 rounded border text-[11px] font-mono font-bold uppercase tracking-wide leading-none ${
+                  hud.isInGutter
+                    ? 'bg-rose-500/25 border-rose-400/60 text-rose-300'
+                    : 'bg-amber-400/20 border-amber-400/50 text-amber-300'
+                }`}
+              >
+                {hud.isInGutter ? 'GUTTER' : 'ECHELON'}
+              </span>
+            )}
             {hud.climbAheadPct !== null && (
               <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[11px] font-mono font-bold uppercase tracking-wide leading-none">
                 CLIMB AHEAD +{hud.climbAheadPct.toFixed(1)}%
@@ -164,6 +175,16 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
                     {nr.isPulling && (
                       <span className="shrink-0 px-1 rounded bg-emerald-400 text-slate-950 text-[10px] font-extrabold leading-tight">
                         PULL
+                      </span>
+                    )}
+                    {!nr.isPulling && nr.isLeadout && (
+                      <span className="shrink-0 px-1 rounded bg-yellow-400 text-slate-950 text-[10px] font-extrabold leading-tight">
+                        LEAD
+                      </span>
+                    )}
+                    {!nr.isPulling && !nr.isLeadout && nr.isBreakaway && !nr.isPlayer && (
+                      <span className="shrink-0 px-1 rounded bg-sky-400 text-slate-950 text-[10px] font-extrabold leading-tight">
+                        BRK
                       </span>
                     )}
                   </span>

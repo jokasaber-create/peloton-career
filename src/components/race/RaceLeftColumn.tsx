@@ -2,7 +2,7 @@ import React from 'react';
 import { Check, Radio, Target } from 'lucide-react';
 import { CoachObjective, TeamOrder } from '../../types/game';
 import { EnergyState } from '../../engine/teamEnergy';
-import { formatGap, formatKm, formatTime } from '../../utils/format';
+import { formatClockGap, formatKm, formatTime } from '../../utils/format';
 import { HudState, TeammateRow } from './hudState';
 
 /** In here only the sprint counts, so everything about the day as a whole steps aside. */
@@ -152,7 +152,9 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({ hud, mode, title
               ? `Peloton · ${hud.pelotonPaceLabel}`
               : hud.player.groupLabel}
           </span>
-          <span className="text-yellow-300 text-xl font-extrabold leading-none">{formatGap(hud.player.gapToLeaderSec)}</span>
+          <span className="text-yellow-300 text-xl font-extrabold leading-none">
+            {formatClockGap(Math.abs(hud.player.gapToLeaderSec), hud.player.gapToLeaderSec < 0 ? '-' : '+')}
+          </span>
           <span className="text-slate-400">{formatTime(hud.elapsedSec)}</span>
         </div>
         {hud.nextLineLabel && hud.nextLineType !== 'flamme' && (

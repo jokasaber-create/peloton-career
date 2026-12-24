@@ -59,11 +59,11 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = React.memo(({
   const areaPath = useMemo(() => {
     const pts = data.profile.map((p) => `${toX(p.distM).toFixed(1)},${toY(p.elevM).toFixed(1)}`);
     return `M ${padX},${H - padBot} L ${pts.join(' L ')} L ${W - padX},${H - padBot} Z`;
-  }, [data]);
+  }, [data, H]);
 
   const linePath = useMemo(() => {
     return data.profile.map((p, i) => `${i === 0 ? 'M' : 'L'} ${toX(p.distM).toFixed(1)},${toY(p.elevM).toFixed(1)}`).join(' ');
-  }, [data]);
+  }, [data, H]);
 
   const lineColor =
     stage.biome === 'alpine'

@@ -50,7 +50,8 @@ export function computeDraftFactor(
   allRiders: Array<{ id: string; distanceM: number; lateralOffsetM: number; speedMs: number }>,
   myId: string,
   skillBonusAdd = 0,
-  isTT = false
+  isTT = false,
+  crosswindShiftM = 0
 ): number {
   if (isTT) return 0;
   let bestDraft = 0;
@@ -61,9 +62,10 @@ export function computeDraftFactor(
     if (other.id === myId) continue;
     const dx = other.distanceM - myDistM;
     if (dx <= -1.5 || dx >= 20) continue;
-    const dy = Math.abs(other.lateralOffsetM - myLatM);
-    if (dy < 4.2) nearbyCount++;
-    const d = wheelShelter(dx, dy);
+    const rawDy = myLatM - other.lateralOffsetM;
+    if (Math.abs(rawDy) < 4.2) nearbyCount++;
+    const effDy = Math.abs(rawDy - crosswindShiftM * Math.min(1, Math.max(0, dx) / 2.5));
+    const d = wheelShelter(dx, effDy);
     sumDraft += d;
     bestDraft = Math.max(bestDraft, d);
   }
@@ -71,7 +73,14 @@ export function computeDraftFactor(
 }
 
 /** The same, for the race loop: flat arrays instead of rider objects keep the many-to-many check cheap. */
-export function computeFieldDraft(me: number, count: number, distM: Float64Array, latM: Float64Array, skillBonusAdd: number): number {
+export function computeFieldDraft(
+  me: number,
+  count: number,
+  distM: Float64Array,
+  latM: Float64Array,
+  skillBonusAdd: number,
+  crosswindShiftM = 0
+): number {
   const myDistM = distM[me];
   const myLatM = latM[me];
   let bestDraft = 0;
@@ -80,9 +89,10 @@ export function computeFieldDraft(me: number, count: number, distM: Float64Array
   for (let i = 0; i < count; i++) {
     const dx = distM[i] - myDistM;
     if (dx <= -1.5 || dx >= 20 || i === me) continue;
-    const dy = Math.abs(latM[i] - myLatM);
-    if (dy < 4.2) nearbyCount++;
-    const d = wheelShelter(dx, dy);
+    const rawDy = myLatM - latM[i];
+    if (Math.abs(rawDy) < 4.2) nearbyCount++;
+    const effDy = Math.abs(rawDy - crosswindShiftM * Math.min(1, Math.max(0, dx) / 2.5));
+    const d = wheelShelter(dx, effDy);
     sumDraft += d;
     if (d > bestDraft) bestDraft = d;
   }
@@ -144,13 +154,16 @@ export function stepRiderPhysics(input: PhysicsStepInput): PhysicsStepOutput {
   const accel = fNet / (totalMass + 0.45);
   let nextSpeed = v + accel * input.dtSec;
 
-  // Gentle corner speed clamp on sharp switchbacks
-  if (input.curvatureRadPerM > 0.015) {
-    const cornerMax = Math.max(6.2, Math.sqrt(6.8 / input.curvatureRadPerM));
+  // Gentle corner speed clamp on sharp switchbacks (works for both left and right turns)
+  const absCurv = Math.abs(input.curvatureRadPerM);
+  if (absCurv > 0.015) {
+    const latGrip = input.surface === 'cobbles' ? 5.2 : 6.8;
+    const cornerMax = Math.max(6.2, Math.sqrt(latGrip / absCurv));
     if (nextSpeed > cornerMax) nextSpeed = Math.max(cornerMax, nextSpeed - 2.5 * input.dtSec);
   }
 
-  nextSpeed = Math.max(1.4, Math.min(26.5, nextSpeed));
+  const speedFloor = input.grade > 0.02 && input.powerW < 10 ? 0.25 : 0.8;
+  nextSpeed = Math.max(speedFloor, Math.min(26.5, nextSpeed));
 
   return {
     speedMs: nextSpeed,

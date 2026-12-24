@@ -192,7 +192,7 @@ const STALE_CADENCE_MS = 2500;
 const STALE_HR_MS = 6000;
 const RECONNECT_DELAYS_MS = [500, 1500, 3000, 5000, 8000, 10000, 15000, 20000];
 /** Steepest change per message, so the resistance swells into a climb instead of hitting a wall. */
-const MAX_GRADE_STEP_PCT = 0.8;
+const MAX_GRADE_STEP_PCT = 1.2;
 
 export type TrainerLink = 'none' | 'connected' | 'reconnecting';
 
@@ -221,6 +221,8 @@ export class BleTrainerManager {
   private lastControlTxMs = -Infinity;
   private lastSent = '';
   private sentGradePct: number | null = null;
+  private lowCadenceSinceMs: number | null = null;
+  private ergRecoveryStartMs: number | null = null;
   private writing = false;
   private pending: { payload: Uint8Array; summary: string } | null = null;
   private readonly listeners = new Set<() => void>();
@@ -299,6 +301,8 @@ export class BleTrainerManager {
     this.rawCadenceRpm = 0;
     this.trainerHrBpm = 0;
     this.trainerHrAtMs = -Infinity;
+    this.lowCadenceSinceMs = null;
+    this.ergRecoveryStartMs = null;
     if (link === 'none') this.connectedTrainerName = null;
     this.notify();
   }
@@ -392,7 +396,9 @@ export class BleTrainerManager {
         this.cadenceAtMs = now;
       }
       this.lastCrank = parsed.crank;
-      this.pushLog('RX', 'CPS 2A63', toHex(dv), `P=${parsed.powerW}W C=${parsed.cadenceRpm ?? '-'}rpm`);
+      if (this.listeners.size > 0) {
+        this.pushLog('RX', 'CPS 2A63', toHex(dv), `P=${parsed.powerW}W C=${parsed.cadenceRpm ?? '-'}rpm`);
+      }
     });
     await meas.startNotifications();
   }
@@ -412,7 +418,9 @@ export class BleTrainerManager {
       this.trainerHrBpm = parsed.hrBpm;
       this.trainerHrAtMs = now;
     }
-    this.pushLog('RX', 'FTMS 2AD2', toHex(dv), `P=${parsed.powerW ?? '-'}W C=${parsed.cadenceRpm ?? '-'}rpm`);
+    if (this.listeners.size > 0) {
+      this.pushLog('RX', 'FTMS 2AD2', toHex(dv), `P=${parsed.powerW ?? '-'}W C=${parsed.cadenceRpm ?? '-'}rpm`);
+    }
   }
 
   private onControlAnswer(dv: DataView) {
@@ -443,7 +451,9 @@ export class BleTrainerManager {
     this.listen(ch, (dv) => {
       this.strapHrBpm = parseHeartRateMeasurement(dv);
       this.strapAtMs = performance.now();
-      this.pushLog('RX', 'HRS 2A37', toHex(dv), `HR=${this.strapHrBpm} bpm`);
+      if (this.listeners.size > 0) {
+        this.pushLog('RX', 'HRS 2A37', toHex(dv), `HR=${this.strapHrBpm} bpm`);
+      }
     });
     await ch.startNotifications();
     this.connectedHrName = device.name ?? 'HR Monitor';
@@ -469,30 +479,66 @@ export class BleTrainerManager {
     }
   }
 
-  /** Free riding: resistance follows the road. */
-  sendSimGrade(roadGradePct: number, trainerDifficultyPct: number): void {
+  /** Free riding: resistance follows the road grade, cobbles, draft shelter, and apparent headwind. */
+  sendSimGrade(
+    roadGradePct: number,
+    trainerDifficultyPct: number,
+    opts?: { crr?: number; draftFactor?: number; headwindMs?: number; immediate?: boolean }
+  ): void {
     if (!this.controlPoint) return;
     const now = performance.now();
-    if (now - this.lastControlTxMs < 480) return;
+    if (!opts?.immediate && now - this.lastControlTxMs < 380) return;
     const want = trainerGrade(roadGradePct, trainerDifficultyPct);
     const from = this.sentGradePct ?? 0;
-    const grade = Math.round((from + Math.max(-MAX_GRADE_STEP_PCT, Math.min(MAX_GRADE_STEP_PCT, want - from))) * 10) / 10;
-    const key = `sim ${grade}`;
+    const grade = opts?.immediate
+      ? Math.round(want * 10) / 10
+      : Math.round((from + Math.max(-MAX_GRADE_STEP_PCT, Math.min(MAX_GRADE_STEP_PCT, want - from))) * 10) / 10;
+    const crr = Math.round(Math.max(0.001, Math.min(0.025, opts?.crr ?? 0.004)) * 10000) / 10000;
+    const draft = Math.max(0, Math.min(0.58, opts?.draftFactor ?? 0));
+    const cw = Math.round(0.42 * (1 - draft * 0.7) * 100) / 100;
+    const diffFrac = Math.max(0, Math.min(1, trainerDifficultyPct / 100));
+    const windMs = Math.round(Math.max(-25, Math.min(25, (opts?.headwindMs ?? 0) * diffFrac)) * 10) / 10;
+    const key = `sim ${grade}|${crr.toFixed(4)}|${cw.toFixed(2)}|${windMs.toFixed(1)}`;
     // Nothing new: only a reminder now and then, in case a message was lost
-    if (key === this.lastSent && now - this.lastControlTxMs < 5000) return;
+    if (!opts?.immediate && key === this.lastSent && now - this.lastControlTxMs < 5000) return;
     this.lastControlTxMs = now;
     this.lastSent = key;
     this.sentGradePct = grade;
-    this.queue(encodeFtmsSimParameters(grade), `Road ${grade.toFixed(1)}%`);
+    this.queue(encodeFtmsSimParameters(grade, windMs, crr, cw), `Road ${grade.toFixed(1)}%`);
   }
 
-  /** Workouts: the trainer holds the watts. Eases off when the legs bog down so the rider can spin up again. */
+  /** Workouts: holds target watts, easing to 65% only after sustained <45 rpm and ramping smoothly back. */
   sendErgTarget(targetWatts: number): void {
     if (!this.controlPoint) return;
     const now = performance.now();
-    if (now - this.lastControlTxMs < 550) return;
-    const bogged = this.cadenceRpm > 0 && this.cadenceRpm < 50;
-    const watts = Math.round(targetWatts * (bogged ? 0.65 : 1));
+    if (now - this.lastControlTxMs < 380) return;
+    const cad = this.cadenceRpm;
+    let mult = 1.0;
+
+    if (cad > 0 && cad < 45) {
+      if (this.lowCadenceSinceMs === null) this.lowCadenceSinceMs = now;
+      if (now - this.lowCadenceSinceMs >= 1500) {
+        mult = 0.65;
+        this.ergRecoveryStartMs = null;
+      }
+    } else if (this.lowCadenceSinceMs !== null && now - this.lowCadenceSinceMs >= 1500) {
+      if (cad >= 58) {
+        if (this.ergRecoveryStartMs === null) this.ergRecoveryStartMs = now;
+        const frac = Math.min(1, (now - this.ergRecoveryStartMs) / 2500);
+        mult = 0.65 + 0.35 * frac;
+        if (frac >= 1) {
+          this.lowCadenceSinceMs = null;
+          this.ergRecoveryStartMs = null;
+        }
+      } else {
+        mult = 0.65;
+      }
+    } else {
+      this.lowCadenceSinceMs = null;
+      this.ergRecoveryStartMs = null;
+    }
+
+    const watts = Math.round(targetWatts * mult);
     const key = `erg ${watts}`;
     if (key === this.lastSent && now - this.lastControlTxMs < 10000) return;
     this.lastControlTxMs = now;
