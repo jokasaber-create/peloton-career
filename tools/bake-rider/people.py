@@ -108,15 +108,18 @@ def person(name, po):
         P, N, K, A, O, I, base = [], [], [], [], [], [], 0
         for m, kind, fn in baked:
             v, n, t = m[li]
-            arm = np.zeros(len(v), F)
+            arm = np.zeros(len(v), F); best = np.full(len(v), 9.0)
             if fn in (arms, shirt, phone, bell):
                 for side, (s, e, h) in zip((1, -1), limbs):
                     a = np.clip(((v - s) @ (e - s)) / (UPPER ** 2), 0, 1); b = np.clip(((v - e) @ (h - e)) / (LOWER ** 2), 0, 1)
                     pt = np.where((b > 0)[:, None], e + (h - e) * b[:, None], s + (e - s) * a[:, None])
-                    near = np.linalg.norm(v - pt, axis=1) < (0.075 if fn is arms else 0.1)
+                    near = np.linalg.norm(v - pt, axis=1)
+                    # The arms mesh is nothing but arms, fingertips included: every point follows the arm it is closest to
+                    if fn is arms: near = near < best; best = np.where(near, np.linalg.norm(v - pt, axis=1), best)
+                    else: near = near < 0.1
                     if fn in (phone, bell): near = np.full(len(v), side == 1); a = b = np.ones(len(v))
                     w = np.where(near, (a * UPPER + b * LOWER) / (UPPER + LOWER), 0) * side
-                    arm = np.where(np.abs(w) > np.abs(arm), w, arm)
+                    arm = np.where(near, w, arm) if fn is arms else np.where(np.abs(w) > np.abs(arm), w, arm)
             P.append(v); N.append(n); K.append(np.full(len(v), kind, np.uint8)); A.append(arm)
             O.append(occlusion(every, v, n, (0.015, 0.04, 0.08, 0.14))); I.append(t + base); base += len(v)
         out.append([np.concatenate(x) for x in (P, N, K, A, O, I)])
