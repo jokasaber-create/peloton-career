@@ -34,6 +34,10 @@ const CLIMB_BRIDGE_M = 120;
 const CLIMB_MIN_GAIN_M = 12;
 const CLIMB_MIN_LENGTH_M = 250;
 
+/** A flat resort road after the top does not change what the climb is: the last effort of the day. */
+const SUMMIT_RUN_IN_M = 400;
+const SUMMIT_RUN_IN_SHARE = 0.12;
+
 /** All climbs worth pacing on a course, found once before the race. */
 export function findClimbs(spline: CourseSpline): Climb[] {
   const climbs: Climb[] = [];
@@ -45,7 +49,7 @@ export function findClimbs(spline: CourseSpline): Climb[] {
     if (start < 0) return;
     const gain = spline.sampleAtDistance(end).position.y - spline.sampleAtDistance(start).position.y;
     if (end - start >= CLIMB_MIN_LENGTH_M && gain >= CLIMB_MIN_GAIN_M) {
-      climbs.push({ startM: start, endM: end, avgGradePct: (gain / (end - start)) * 100, isToFinish: end > total - 400 });
+      climbs.push({ startM: start, endM: end, avgGradePct: (gain / (end - start)) * 100, isToFinish: end > total - Math.max(SUMMIT_RUN_IN_M, total * SUMMIT_RUN_IN_SHARE) });
     }
     start = -1;
   };

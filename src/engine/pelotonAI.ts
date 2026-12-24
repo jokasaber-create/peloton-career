@@ -395,7 +395,7 @@ function getTerrainRatingAverage(pr: ProRider, stage: StageDefinition): number {
  * takes. Specialists come out on top through
  * their rating; good and bad days do the rest.
  */
-const TT_PAR_PCT: Record<TeamTier, number> = { continental: 1.02, proteam: 0.96, worldtour: 0.93 };
+const TT_PAR_PCT: Record<TeamTier, number> = { continental: 1.02, proteam: 1.045, worldtour: 1.045 };
 const TT_DAY_FORM = 0.07;
 
 /** In the small Continental field, riders without a time trial position lose a lot and nobody is out of reach. */
@@ -418,35 +418,64 @@ const CHASE_TEMPO_BOOST_LEADER = 0.095;
 const BREAK_CHASE_RESPONSE = 0.10;
 
 /**
- * Continental climbing pace, as a share of what the length of the climb allows (the same plan the player's
+ * Climbing pace, as a share of what the length of the climb allows (the same plan the player's
  * target comes from). The bunch eases into it between a false flat and a proper climb, and it hardens
  * through the race so only the best climbers are left late on.
  */
-const CLIMB_RAMP_START_PCT = 1.5;
 const CLIMB_RAMP_FULL_PCT = 5;
-const CLIMB_BASE_PCT = 1.03;
-const HILLS_BASE_PCT = 1.0;
+/**
+ * What each level makes of its climbers. Continental ratings lie close together, so there every point counts;
+ * higher up the ratings themselves already spread the field.
+ */
+interface ClimbField {
+  /** False flats up to this gradient are still ridden as flat road. */
+  rampFromPct: number;
+  /** Pace of a rider with the reference rating on a mountain and on a short hill. */
+  alpinePct: number;
+  hillsPct: number;
+  refRating: number;
+  skillPct: number;
+  /** Extra for each point above this rating: the best climbers are a class of their own. */
+  topAbove: number;
+  topPct: number;
+  /** Below this rating riders stop fighting on the last climb. */
+  giveUpBelow: number;
+}
+const CLIMB_FIELD: Record<TeamTier, ClimbField> = {
+  continental: { rampFromPct: 1.5, alpinePct: 1.03, hillsPct: 1.0, refRating: 70, skillPct: 0.016, topAbove: 69, topPct: 0.018, giveUpBelow: 69 },
+  proteam: { rampFromPct: 2.5, alpinePct: 0.985, hillsPct: 1.0, refRating: 75, skillPct: 0.01, topAbove: 76, topPct: 0.007, giveUpBelow: 66 },
+  worldtour: { rampFromPct: 2.5, alpinePct: 0.915, hillsPct: 0.97, refRating: 74, skillPct: 0.003, topAbove: 82, topPct: 0.01, giveUpBelow: 68 },
+};
 /** With the finish still far away nobody rides a climb as if it were the last. */
 const EARLY_CLIMB_SHARE = 0.3;
-const CONTI_STAR_KICK = 0.05;
+const CLIMB_STAR_KICK = 0.05;
 /** On the last climb those who cannot climb stop fighting for a place that is already gone. */
-const CLIMB_GIVE_UP_BELOW = 69;
 const CLIMB_GIVE_UP_PCT = 0.035;
 const CLIMB_GIVE_UP_MAX = 0.16;
-const CLIMB_SKILL_PCT = 0.016;
-/** The two or three best climbers of the field are a class of their own. */
-const CLIMB_TOP_ABOVE = 69;
-const CLIMB_TOP_PCT = 0.018;
 const CLIMB_LATE_PCT = 0.05;
 /** The best climbers ride as a group around the rider in this place on the road, until the finale. */
 const CLIMB_GROUP_PLACE = 4;
 const CLIMB_GROUP_REACH_M = 60;
 const CLIMB_GROUP_UNTIL = 0.65;
-/** Extra bunch tempo in Continental hill races when the player rides clear, full at this many metres. */
+/** Extra bunch tempo in hill races when the player rides clear, full at this many metres. */
 const HILL_CHASE_BOOST = 0.28;
 /** The same on flat roads: a rider who simply rides off the front pulls the bunch along behind. */
 const FLAT_CHASE_BOOST: Record<TeamTier, number> = { continental: 0.3, proteam: 0.2, worldtour: 0.2 };
 const HILL_CHASE_FULL_M = 45;
+
+/**
+ * On a long flat race small gaps would add up until the bunch has crumbled. Riders without a job close them
+ * again, and those who drift off the front without attacking wait. Off on short races, in full from the second.
+ */
+const HOLD_TOGETHER_FROM_M = 8000;
+const HOLD_TOGETHER_FULL_M = 16000;
+const HOLD_TOGETHER_BACK_M = 8;
+const HOLD_TOGETHER_FRONT_M = 14;
+const HOLD_TOGETHER_CLOSE_PCT = 1.04;
+
+/** With the last climb behind them and a flat road to come, whoever is in front works together to stay there. */
+const LATE_CLIMB_AHEAD_M = 12;
+const LATE_CLIMB_TEMPO = 1.04;
 
 /** Bunch sprints: riders wind it up from here and open their own sprint a few seconds from the line. */
 const SPRINT_WINDUP_M = 450;
@@ -500,7 +529,7 @@ const INTERMEDIATE_EFFORT = 0.85;
 const NO_SPRINTER_EFFORT = 0.88;
 const SPRINT_SIT_UP_MIN_SEC = 26;
 const SPRINT_SIT_UP_MAX_SEC = 45;
-const SPRINT_TIER_MULT: Record<TeamTier, number> = { continental: 1.065, proteam: 1.03, worldtour: 1.06 };
+const SPRINT_TIER_MULT: Record<TeamTier, number> = { continental: 1.065, proteam: 1.14, worldtour: 1.09 };
 
 /**
  * Peak sprint watts, scaled from the player's 6 s W/kg. The best Continental sprinters (72-73) nearly match
@@ -837,10 +866,16 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   }
 
   const climbGroupChasing = playerRef !== null && playerRef.distanceM > climbGroupDist + 20;
-  const isContiHills = stage.tier === 'continental' && (stage.biome === 'alpine' || stage.biome === 'hills');
+  const isHills = stage.biome === 'alpine' || stage.biome === 'hills';
+  const climbField = CLIMB_FIELD[stage.tier];
+  const lastTopM = stage.profile === 'late_climb' && director && director.climbs.length > 0 ? director.climbs[director.climbs.length - 1].endM : 0;
+  const holdTogether =
+    isHills || isTT || stage.crosswindSectors !== undefined
+      ? 0
+      : Math.max(0, Math.min(1, (totalDist - HOLD_TOGETHER_FROM_M) / (HOLD_TOGETHER_FULL_M - HOLD_TOGETHER_FROM_M)));
   if (!isTT && playerRef && !playerIsAway && playerRef.distanceM > pelotonDist + 15) {
     // Nobody is simply let go, and on a climb the best stop waiting for each other
-    pelotonTempoMult += (isContiHills ? HILL_CHASE_BOOST : FLAT_CHASE_BOOST[stage.tier]) * Math.min(1, (playerRef.distanceM - pelotonDist - 15) / HILL_CHASE_FULL_M);
+    pelotonTempoMult += (isHills ? HILL_CHASE_BOOST : FLAT_CHASE_BOOST[stage.tier]) * Math.min(1, (playerRef.distanceM - pelotonDist - 15) / HILL_CHASE_FULL_M);
   }
 
   const pelotonPaceLabel: NonNullable<PelotonStepMetrics['pelotonPaceLabel']> = isFinale
@@ -1210,18 +1245,18 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         }
 
         // Riders who cannot climb roll over an uphill finish instead of sprinting for a place in the thirties
-        const hasGivenUp = isContiHills && grade > 4 && (r.ratings.mountain + r.ratings.hills) / 2 < CLIMB_GIVE_UP_BELOW - 2;
-        if (isContiHills && grade > CLIMB_RAMP_START_PCT && (!isBreakActive || grade >= CLIMB_RAMP_FULL_PCT)) {
+        const hasGivenUp = isHills && grade > 4 && (r.ratings.mountain + r.ratings.hills) / 2 < climbField.giveUpBelow - 2;
+        if (isHills && grade > climbField.rampFromPct && (!isBreakActive || grade >= CLIMB_RAMP_FULL_PCT)) {
           const skill = stage.biome === 'alpine' ? r.ratings.mountain : (r.ratings.mountain + r.ratings.hills) / 2;
           const climb = climbAt(director, r.distanceM);
-          if (climb) plannedPct = Math.max(1, climb.effort);
+          if (climb) plannedPct = climb.effort;
           const climbPct = (climb?.effort ?? 1) *
-            ((stage.biome === 'alpine' ? CLIMB_BASE_PCT : HILLS_BASE_PCT) +
-            (skill - 70) * CLIMB_SKILL_PCT +
-            Math.max(0, skill - CLIMB_TOP_ABOVE) * CLIMB_TOP_PCT +
-            (climb?.isToFinish ? -Math.min(CLIMB_GIVE_UP_MAX, Math.max(0, CLIMB_GIVE_UP_BELOW - skill) * CLIMB_GIVE_UP_PCT) * Math.max(0, Math.min(1, (raceProgress - 0.3) / 0.3)) : 0) +
+            ((stage.biome === 'alpine' ? climbField.alpinePct : climbField.hillsPct) +
+            (skill - climbField.refRating) * climbField.skillPct +
+            Math.max(0, skill - climbField.topAbove) * climbField.topPct +
+            (climb?.isToFinish ? -Math.min(CLIMB_GIVE_UP_MAX, Math.max(0, climbField.giveUpBelow - skill) * CLIMB_GIVE_UP_PCT) * Math.max(0, Math.min(1, (raceProgress - 0.3) / 0.3)) : 0) +
             CLIMB_LATE_PCT * raceProgress);
-          const t = Math.min(1, (grade - CLIMB_RAMP_START_PCT) / (CLIMB_RAMP_FULL_PCT - CLIMB_RAMP_START_PCT));
+          const t = Math.min(1, (grade - climbField.rampFromPct) / (CLIMB_RAMP_FULL_PCT - climbField.rampFromPct));
           let groupPct = 0;
           const toGroupM = climbGroupDist - r.distanceM;
           if (Math.abs(toGroupM) < CLIMB_GROUP_REACH_M && raceProgress < CLIMB_GROUP_UNTIL) {
@@ -1239,9 +1274,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
         if (grade >= 5.0) {
           if (r.isStar && grade >= 7.0 && raceProgress > 0.42 && r.wPrimeJ > r.wPrimeMaxJ * 0.25) {
-            targetPct += isContiHills ? CONTI_STAR_KICK : 0.13;
+            targetPct += isHills ? CLIMB_STAR_KICK : 0.13;
             intent = 'attack';
-          } else if (myDistToFinish < (isContiHills ? 350 : 1500) && r.wPrimeJ > r.wPrimeMaxJ * 0.15) {
+          } else if (myDistToFinish < (isHills ? 350 : 1500) && r.wPrimeJ > r.wPrimeMaxJ * 0.15) {
             targetPct += 0.1;
             intent = 'attack';
           }
@@ -1397,10 +1432,23 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           if (offset < -12) targetPct += 0.07;
           else if (offset > 14) targetPct -= 0.08;
         }
+        if (lastTopM > 0 && r.distanceM > lastTopM && r.distanceM > pelotonDist + LATE_CLIMB_AHEAD_M && intent === 'cruise' && !isBreakActive && !r.isSpent && myDistToFinish > finaleM) {
+          targetPct = Math.max(targetPct, LATE_CLIMB_TEMPO * (1 - r.draftFactor * 0.5));
+        }
+        if (holdTogether > 0 && !isBreakActive && !r.isBreakawayRider && intent === 'cruise' && !r.isSpent && myDistToFinish > finaleM) {
+          const offset = r.distanceM - pelotonDist;
+          if (offset < -HOLD_TOGETHER_BACK_M && targetPct < HOLD_TOGETHER_CLOSE_PCT) {
+            targetPct = Math.min(HOLD_TOGETHER_CLOSE_PCT, targetPct + holdTogether * Math.min(0.3, (-offset - HOLD_TOGETHER_BACK_M) * 0.012));
+          } else if (offset > HOLD_TOGETHER_FRONT_M) {
+            targetPct -= holdTogether * Math.min(0.25, (offset - HOLD_TOGETHER_FRONT_M) * 0.01);
+          }
+        }
       }
 
-      if (targetPct > 1.06 && r.wPrimeJ < 400) {
-        targetPct = 0.96;
+      // On a climb of close to an hour the limit lies below FTP, for everyone
+      const sustainPct = Math.min(1, plannedPct);
+      if (targetPct > 1.06 * sustainPct && r.wPrimeJ < 400) {
+        targetPct = 0.96 * sustainPct;
       }
       if (r.staminaPct < 30 && targetPct > 1.18) {
         targetPct = 1.08 + (targetPct - 1.08) * (0.65 + (r.staminaPct / 30) * 0.35);

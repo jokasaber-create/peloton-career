@@ -1,4 +1,5 @@
 import { CareerState, CoachObjective, LiveRiderSimState, RiderRole, StageDefinition, TeamTier } from '../types/game';
+import { getStageHazards } from '../data/stages';
 import { getRiderById } from '../data/teamsAndRiders';
 import { selectStartListEntries } from './pelotonAI';
 
@@ -31,6 +32,16 @@ function tierScaleRewards(tier: TeamTier): number {
   return 1.0;
 }
 
+/** What a good day looks like at each level: the fields get deeper, so the same ride brings a lower place. */
+const TT_TOP: Record<TeamTier, number> = { continental: 8, proteam: 12, worldtour: 15 };
+const FINISH_TOP: Record<TeamTier, { free: number; leader: number; leaderAlpine: number }> = {
+  continental: { free: 10, leader: 6, leaderAlpine: 10 },
+  proteam: { free: 12, leader: 8, leaderAlpine: 10 },
+  worldtour: { free: 15, leader: 10, leaderAlpine: 12 },
+};
+/** From this many cobbled sectors on the stones decide the race, not an intermediate sprint. */
+const DECISIVE_PAVE_SECTORS = 3;
+
 export function generateStageObjectives(
   stage: StageDefinition,
   role: RiderRole,
@@ -41,7 +52,7 @@ export function generateStageObjectives(
   const objectives: CoachObjective[] = [];
 
   if (stage.format === 'tt') {
-    const targetTop = stage.tier === 'worldtour' ? 12 : stage.tier === 'proteam' ? 8 : 8;
+    const targetTop = TT_TOP[stage.tier];
     objectives.push({
       id: `obj-primary-${stage.id}`,
       kind: 'primary',
@@ -85,22 +96,11 @@ export function generateStageObjectives(
   const komLine = stage.lines.find((l) => l.type === 'kom');
   const sprintLine = stage.lines.find((l) => l.type === 'sprint');
 
-  if (sprintLine && stage.biome !== 'alpine') {
-    const sprintTarget = role === 'leader' ? 6 : 10;
-    objectives.push({
-      id: `obj-primary-${stage.id}`,
-      kind: 'primary',
-      type: 'sprint_top',
-      title: `Top ${sprintTarget} in the Sprint`,
-      description: `Hold your position in the draft and finish Top ${sprintTarget} at ${sprintLine.label}.`,
-      targetValue: sprintTarget,
-      rewardSp: Math.round(12 * mult),
-      rewardCash: Math.round(520 * mult),
-      rewardRep: Math.round(34 * mult),
-      progress: 0,
-      completed: false,
-      currentDisplay: `Target Top ${sprintTarget}`,
-    });
+  const hazards = getStageHazards(stage);
+  const isSelective = hazards.hasCrosswind || hazards.pave.length >= DECISIVE_PAVE_SECTORS;
+  const isRolling = stage.profile === 'rolling';
+  const sprintTarget = role === 'leader' ? 6 : 10;
+  const pushChaseBonus = () => {
     objectives.push({
       id: `obj-bonus-${stage.id}`,
       kind: 'bonus',
@@ -115,18 +115,30 @@ export function generateStageObjectives(
       completed: false,
       currentDisplay: 'Waiting for break',
     });
+  };
+
+  if (sprintLine && stage.biome !== 'alpine' && !isSelective && !isRolling) {
+    objectives.push({
+      id: `obj-primary-${stage.id}`,
+      kind: 'primary',
+      type: 'sprint_top',
+      title: `Top ${sprintTarget} in the Sprint`,
+      description: `Hold your position in the draft and finish Top ${sprintTarget} at ${sprintLine.label}.`,
+      targetValue: sprintTarget,
+      rewardSp: Math.round(12 * mult),
+      rewardCash: Math.round(520 * mult),
+      rewardRep: Math.round(34 * mult),
+      progress: 0,
+      completed: false,
+      currentDisplay: `Target Top ${sprintTarget}`,
+    });
+    pushChaseBonus();
     return objectives;
   }
 
   // Hill / Alpine / Road finish Primary
-  const primaryTop =
-    stage.biome === 'alpine'
-      ? stage.tier === 'worldtour' ? 12 : 10
-      : stage.tier === 'worldtour'
-      ? 10
-      : stage.tier === 'proteam'
-      ? 8
-      : role === 'leader' ? 6 : 10;
+  const tops = FINISH_TOP[stage.tier];
+  const primaryTop = role !== 'leader' ? tops.free : stage.biome === 'alpine' ? tops.leaderAlpine : tops.leader;
 
   objectives.push({
     id: `obj-primary-${stage.id}`,
@@ -134,7 +146,11 @@ export function generateStageObjectives(
     type: 'finish_top',
     title: `Finish Top ${primaryTop}`,
     description:
-      primaryTop <= 6
+      isSelective
+        ? `Be in the front group when the race splits, and finish in the Top ${primaryTop}.`
+        : isRolling
+        ? `Go with the right move or save yourself for the finish, and make the Top ${primaryTop}.`
+        : primaryTop <= 6
         ? `Team orders: deliver a sharp Top ${primaryTop} finish on ${stage.name}.`
         : `Stay sheltered in the peloton draft and fight into the Top ${primaryTop}.`,
     targetValue: primaryTop,
@@ -146,7 +162,24 @@ export function generateStageObjectives(
     currentDisplay: `Target Top ${primaryTop}`,
   });
 
-  if (komLine) {
+  if (isRolling) {
+    pushChaseBonus();
+  } else if (isSelective && sprintLine) {
+    objectives.push({
+      id: `obj-bonus-${stage.id}`,
+      kind: 'bonus',
+      type: 'sprint_top',
+      title: `Top ${sprintTarget} at ${sprintLine.label}`,
+      description: `Ride near the front and cross ${sprintLine.label} in the Top ${sprintTarget}.`,
+      targetValue: sprintTarget,
+      rewardSp: Math.round(9 * mult),
+      rewardCash: Math.round(340 * mult),
+      rewardRep: Math.round(22 * mult),
+      progress: 0,
+      completed: false,
+      currentDisplay: `Target Top ${sprintTarget}`,
+    });
+  } else if (komLine) {
     objectives.push({
       id: `obj-bonus-${stage.id}`,
       kind: 'bonus',
