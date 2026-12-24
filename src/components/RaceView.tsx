@@ -15,7 +15,7 @@ import {
 } from '../types/game';
 import { getDistanceScaleFactor } from '../data/stages';
 import { getIntervalTargetFtpPct, isWorkBlock, lastRoundIdx } from '../data/workouts';
-import { BlockLog, RiddenBlock } from '../engine/blockLog';
+import { BlockLog, ergResumeFactor, RiddenBlock } from '../engine/blockLog';
 import { CourseSpline } from '../engine/CourseSpline';
 import { buildStartList, paveRaceSectors, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
 import { getWorkoutPlannedSec, racePrep } from '../engine/career';
@@ -407,6 +407,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       if (stepMetrics.breakawayCount === 0) {
         return {
           formed: breakawayFormed,
+          isAnnounced: false,
           currentGapSec: 0,
           minGapAfterFormedSec: breakawayFormed ? 0 : 999,
           playerInBreakSec,
@@ -421,6 +422,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       }
       return {
         formed: breakawayFormed,
+        isAnnounced: stepMetrics.isBreakEstablished && !!director?.isBreakAnnounced,
         currentGapSec: gapSec,
         minGapAfterFormedSec: minBreakGapAfterFormed,
         playerInBreakSec,
@@ -455,6 +457,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let lastActiveIvMode: 'erg' | 'free' = 'erg';
     let lastSelfPaced = false;
     let justResumedBle = false;
+    // After a pause the load comes back over a few seconds, not all at once on cold legs
+    let ergResumeSec = -Infinity;
     let lastAttackerName: string | undefined;
     let lastAttackerId: string | null = null;
     const powerTest = new PowerTestRecorder();
@@ -986,7 +990,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
         const frameWallMs = Date.now();
         const isPausedOrHeld = pausedRef.current || holdRef.current !== null;
         if (!ended && isPausedOrHeld !== wasPausedOrHeld) {
-          if (!isPausedOrHeld && wasPausedOrHeld) justResumedBle = true;
+          if (!isPausedOrHeld && wasPausedOrHeld) {
+            justResumedBle = true;
+            ergResumeSec = elapsedSec;
+          }
           wasPausedOrHeld = isPausedOrHeld;
           activityRecorder.setPaused(isPausedOrHeld, frameWallMs);
         }
@@ -1164,7 +1171,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
 
             if (mode === 'workout' && targetErgWatts > 0) {
-              const inGrace = elapsedSec - blockStartSec < 5.0;
+              const inGrace = elapsedSec - blockStartSec < 5.0 || elapsedSec - ergResumeSec < 10;
               const hit =
                 inGrace ||
                 (activeIvMode === 'free'
@@ -1345,7 +1352,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 if (activeIvMode === 'free') {
                   bleTrainer.sendSimGrade(2.5, 100, { immediate: justResumedBle });
                 } else if (ergFollowRef.current && targetErgWatts > 0) {
-                  bleTrainer.sendErgTarget(targetErgWatts);
+                  bleTrainer.sendErgTarget(Math.round(targetErgWatts * ergResumeFactor(elapsedSec - ergResumeSec)));
                 } else {
                   bleTrainer.sendSimGrade(0.8, 100, { immediate: justResumedBle });
                 }
@@ -1356,7 +1363,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 });
                 justResumedBle = false;
               } else if (targetErgWatts > 0) {
-                bleTrainer.sendErgTarget(targetErgWatts);
+                bleTrainer.sendErgTarget(Math.round(targetErgWatts * ergResumeFactor(elapsedSec - ergResumeSec)));
               }
             }
           }
@@ -1627,7 +1634,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             const biasPct = workoutBiasRef.current;
             const tw = Math.round(career.calibration.ftp * getIntervalTargetFtpPct(iv, frac) * (biasPct / 100));
             const leftSec = Math.max(0, tCursor + iv.durationSec - workoutCursorSec);
-            const inGrace = elapsedSec - blockStartSec < 5.0;
+            const inGrace = elapsedSec - blockStartSec < 5.0 || elapsedSec - ergResumeSec < 10;
             const nextIv = idx < workout.intervals.length - 1 ? workout.intervals[idx + 1] : null;
             const nextMode: 'erg' | 'free' | null = nextIv ? nextIv.mode ?? 'erg' : null;
             const nextWatts = nextIv

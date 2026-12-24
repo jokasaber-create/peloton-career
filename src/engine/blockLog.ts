@@ -53,3 +53,11 @@ export class BlockLog {
     });
   }
 }
+
+const ERG_RESUME_FROM = 0.6;
+const ERG_RESUME_SEC = 8;
+
+/** Share of the target the trainer holds right after a pause. */
+export function ergResumeFactor(secSinceResume: number): number {
+  return ERG_RESUME_FROM + (1 - ERG_RESUME_FROM) * Math.min(1, Math.max(0, secSinceResume / ERG_RESUME_SEC));
+}

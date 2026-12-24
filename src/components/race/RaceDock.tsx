@@ -93,7 +93,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
         <div className="flex items-center gap-2">
         {stage.format === 'road' && <SteerButton dir={-1} disabled={steerDisabled} onSteer={onSteer} />}
         <div
-          className={`px-4 py-1 rounded-full border text-base font-mono font-extrabold tracking-wide shadow-md whitespace-nowrap tabular-nums ${
+          className={`px-2.5 sm:px-4 py-1 rounded-full border text-[13px] sm:text-base font-mono font-extrabold sm:tracking-wide shadow-md whitespace-nowrap tabular-nums ${
             hud.player.effortState === 'tuck'
               ? 'bg-indigo-500/92 border-indigo-200 text-white'
               : hud.player.draftFactor >= 0.25
@@ -124,7 +124,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
 
       {/* Slim Single-Row Virtual Trainer Simulator */}
       {isVirtual && (
-        <div className="w-full rounded-xl bg-slate-950/92 border border-slate-800 px-2.5 py-1 flex items-center gap-2">
+        <div className="w-full rounded-xl bg-slate-950/92 border border-slate-800 px-2.5 py-1 flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-[11px] font-bold uppercase tracking-wider text-yellow-400 shrink-0 whitespace-nowrap">
             Sim {simWatts}W
           </span>

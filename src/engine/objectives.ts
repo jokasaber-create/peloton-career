@@ -351,6 +351,8 @@ export function evaluateObjectives(
     formed: boolean;
     currentGapSec: number;
     minGapAfterFormedSec: number;
+    /** The bunch has let them go and the coach has said so, even if the gap is still small */
+    isAnnounced?: boolean;
     playerInBreakSec?: number;
     /** The break is back in the bunch, as opposed to close to it. */
     isCaught?: boolean;
@@ -416,7 +418,11 @@ export function evaluateObjectives(
         // No break ever got clear, so there was nothing to bring back
         next.completed = finished;
         next.progress = finished ? 1 : 0;
-        next.currentDisplay = finished ? 'No break got away' : 'No break yet';
+        next.currentDisplay = finished
+          ? 'No break got away'
+          : breakawayContext?.isAnnounced
+          ? `Break has ${Math.max(1, Math.round(breakawayContext.currentGapSec))} s`
+          : 'No break yet';
       } else {
         const bestGap = Math.min(breakawayContext.currentGapSec, breakawayContext.minGapAfterFormedSec);
         // The team may help, but somebody else's work is not the player's job done

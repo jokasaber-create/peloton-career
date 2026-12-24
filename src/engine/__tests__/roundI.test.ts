@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyWorkoutCompletion, computeWorkoutRewards, createInitialCareer, getWorkoutPlannedSec } from '../career';
-import { BlockLog } from '../blockLog';
+import { BlockLog, ergResumeFactor } from '../blockLog';
 import { spokenBlock, spokenLength } from '../coachVoice';
 import { recommendDay, rehearsalFor, workoutForStage } from '../condition';
 import { getCourse, planRider, RaceKind, racePlan } from '../courseInsight';
@@ -130,5 +130,14 @@ describe('one next thing', () => {
       expect(three).toHaveLength(3);
       expect(three.some((r) => r.isPlayer)).toBe(true);
     }
+  });
+});
+
+describe('back from a pause', () => {
+  it('brings the load back over a few seconds and never above the target', () => {
+    expect(ergResumeFactor(0)).toBeCloseTo(0.6);
+    expect(ergResumeFactor(4)).toBeCloseTo(0.8);
+    expect(ergResumeFactor(8)).toBe(1);
+    expect(ergResumeFactor(Infinity)).toBe(1);
   });
 });
