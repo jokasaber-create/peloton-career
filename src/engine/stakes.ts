@@ -1,9 +1,9 @@
 import { CareerState, SeasonGoal, StageDefinition } from '../types/game';
 import { getSeasonCalendar } from '../data/seasonCalendar';
 import { formatTierTeam } from '../utils/format';
-import { bigRaceMult, getNextTierProgress, LEADER_TRUST, placeReputation, trustForRace } from './career';
+import { bigRaceMult, getNextTierProgress, LEADER_TRUST, placeReputation, SEASON_POINTS_TABLE, trustForRace } from './career';
 import { hasOwnJob } from './roles';
-import { getSeasonRank, goalValue, isGoalMet, sortStandings } from './seasonGoals';
+import { getSeasonRank, goalValue, isGoalMet, leadGap, sortStandings } from './seasonGoals';
 
 const PLACE_GOALS: Partial<Record<SeasonGoal['kind'], string>> = {
   wins: 'A win',
@@ -45,6 +45,10 @@ export function raceStakes(career: CareerState, stage: Pick<StageDefinition, 'id
     const points = career.seasonStandings.player?.points ?? 0;
     const line = sortStandings(career)[rankGoal.target - 1]?.points;
     if (line !== undefined) return `Last race. You are ${line - points} points behind the top ${rankGoal.target} of the standings.`;
+  }
+  const lead = leadGap(career);
+  if (lead && !lead.isLeading && lead.points > 0 && lead.points <= SEASON_POINTS_TABLE[0]) {
+    return `You are ${lead.points} ${lead.points === 1 ? 'point' : 'points'} off the leader’s jersey. A win here is worth ${SEASON_POINTS_TABLE[0]}.`;
   }
   return null;
 }

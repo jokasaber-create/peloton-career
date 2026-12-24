@@ -19,6 +19,7 @@ import { BlockLog, ergResumeFactor, RiddenBlock } from '../engine/blockLog';
 import { CourseSpline } from '../engine/CourseSpline';
 import { buildStartList, paveRaceSectors, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
 import { getWorkoutPlannedSec, racePrep } from '../engine/career';
+import { hasGoldCuffs } from '../engine/seasonGoals';
 import { GapClock } from '../engine/gapClock';
 import { GapTrend } from '../engine/gapTrend';
 import { isSoundMuted, setSoundMuted } from '../renderer/uiSound';
@@ -935,7 +936,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           if (!alive) return;
           setLoadPct(pct);
           setLoadLabel(lbl);
-        }, { seasonNumber: career.seasonNumber, look: career.look, style: career.style, fan: fanSupport(career) });
+        }, { seasonNumber: career.seasonNumber, look: career.look, style: career.style, cuffs: hasGoldCuffs(career), fan: fanSupport(career) });
       } catch (err) {
         console.warn('Stage asset load warning:', err);
       }

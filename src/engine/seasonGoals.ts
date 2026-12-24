@@ -15,6 +15,31 @@ export function sortStandings(career: Pick<CareerState, 'seasonStandings'>) {
   );
 }
 
+/** Who wears the season leader's jersey: first in the standings, or the champion before the first points of a new season. */
+export function seasonLeaderId(career: Pick<CareerState, 'seasonStandings' | 'titleHolder' | 'seasonNumber' | 'seasonTier'>): string | null {
+  const [first] = sortStandings(career);
+  if (first) return first.points > 0 ? first.riderId : null;
+  const t = career.titleHolder;
+  return t && t.seasonNumber === career.seasonNumber - 1 && t.tier === career.seasonTier ? t.riderId : null;
+}
+
+/** What the race did to the player's leader's jersey. */
+export function seasonLeadChange(before: string | null, after: string | null): 'taken' | 'kept' | 'lost' | undefined {
+  if (after === 'player') return before === 'player' ? 'kept' : 'taken';
+  return before === 'player' ? 'lost' : undefined;
+}
+
+/** Gold cuffs belong to anyone who has won a season. */
+export const hasGoldCuffs = (career: Pick<CareerState, 'seasonHistory'>) => career.seasonHistory.some((s) => s.rank === 1);
+
+/** Points from the player up to the leader (negative), or down to the next man when he leads. Null before the first points. */
+export function leadGap(career: Pick<CareerState, 'seasonStandings'>): { isLeading: boolean; points: number; other: string | null } | null {
+  const [first, second] = sortStandings(career);
+  if (!first || first.points <= 0) return null;
+  if (first.isPlayer) return { isLeading: true, points: first.points - (second?.points ?? 0), other: second?.name ?? null };
+  return { isLeading: false, points: first.points - (career.seasonStandings.player?.points ?? 0), other: first.name };
+}
+
 function goalPay(tier: TeamTier, weight: number): Pick<SeasonGoal, 'rewardSp' | 'rewardCash' | 'rewardRep'> {
   const mult = TIER_REWARD[tier];
   return {

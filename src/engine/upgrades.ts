@@ -3,6 +3,7 @@ import { ABILITY_META, AbilityMeta, EQUIPMENT_CATALOG, ALL_PAINTS, FRAME_PAINTS 
 import { signatureCost, skillCap, typeDef } from './riderType';
 import { firstName, nextProtegeStep, talentOf } from './protege';
 import { referenceTimes } from './courseInsight';
+import { partPrice } from './teamPerks';
 
 /** Training that earns a free level. The higher the level, the longer it takes. */
 const XP_FOR_LEVEL = [100, 120, 160, 220, 280, 340, 400];
@@ -30,7 +31,7 @@ const saved = (g: PartGain) => -(g.flat + g.climb);
 
 /** Most seconds for the money among the parts within reach. */
 export function bestPart(career: CareerState, gains = partGains(career)): EquipmentItem | undefined {
-  return EQUIPMENT_CATALOG.filter((i) => !career.ownedEquipment.includes(i.id) && career.cash >= i.price && saved(gains[i.id]) > 1).sort(
+  return EQUIPMENT_CATALOG.filter((i) => !career.ownedEquipment.includes(i.id) && career.cash >= partPrice(career, i) && saved(gains[i.id]) > 1).sort(
     (a, b) => saved(gains[b.id]) / b.price - saved(gains[a.id]) / a.price
   )[0];
 }
@@ -42,6 +43,32 @@ export function nextPart(career: CareerState): EquipmentItem | undefined {
     bestPart(career, gains) ??
     EQUIPMENT_CATALOG.filter((i) => !career.ownedEquipment.includes(i.id) && saved(gains[i.id]) > 1).sort((a, b) => a.price - b.price)[0]
   );
+}
+
+export interface SpendPlan {
+  flatSec: number;
+  climbSec: number;
+  parts: number;
+  skills: number;
+}
+
+/** What the unspent money and skill points would be worth on the two reference rides. Buys nothing. */
+export function spendPlan(career: CareerState): SpendPlan {
+  let c = career;
+  let parts = 0;
+  let skills = 0;
+  for (let part = bestPart(c); part; part = bestPart(c)) {
+    c = { ...c, cash: c.cash - partPrice(c, part), ownedEquipment: [...c.ownedEquipment, part.id], equipped: { ...c.equipped, [part.slot]: part.id } };
+    parts++;
+  }
+  for (let next = nextSkill(c); next && next.cost <= c.skillPoints; next = nextSkill(c)) {
+    c = { ...c, skillPoints: c.skillPoints - next.cost, abilities: { ...c.abilities, [next.meta.key]: next.level } };
+    skills++;
+  }
+  if (parts + skills === 0) return { flatSec: 0, climbSec: 0, parts, skills };
+  const now = referenceTimes(career.calibration, career.equipped, career.abilities);
+  const then = referenceTimes(c.calibration, c.equipped, c.abilities);
+  return { flatSec: now.flatSec - then.flatSec, climbSec: now.climbSec - then.climbSec, parts, skills };
 }
 
 /** The cheapest skill level still to buy. */
@@ -85,9 +112,11 @@ export function moneyTarget(career: CareerState): { name: string; price: number;
   const picked =
     s?.kind === 'teammate'
       ? step && { name: `${firstName(talentOf(career.protege!).name)}, level ${step.level}`, price: step.price }
-      : s && (s.kind === 'part' ? EQUIPMENT_CATALOG : FRAME_PAINTS).find((x) => x.id === s.id);
-  const item = picked || nextPart(career);
-  return item && { name: item.name, price: item.price, isPicked: Boolean(picked) };
+      : s && s.kind === 'paint' && FRAME_PAINTS.find((x) => x.id === s.id);
+  if (picked) return { name: picked.name, price: picked.price, isPicked: true };
+  const pickedPart = s?.kind === 'part' ? EQUIPMENT_CATALOG.find((x) => x.id === s.id) : undefined;
+  const part = pickedPart ?? nextPart(career);
+  return part && { name: part.name, price: partPrice(career, part), isPicked: Boolean(pickedPart) };
 }
 
 /** Picks the one thing to save for. Picking it again lets go of it. */

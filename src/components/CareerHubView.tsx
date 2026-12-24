@@ -1,27 +1,28 @@
 import React, { useMemo, useState } from 'react';
-import { CareerState, OffDayKind, StageDefinition, WorkoutDefinition } from '../types/game';
+import { CampKind, CareerState, OffDayKind, StageDefinition, WorkoutDefinition } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getDistanceScaleFactor } from '../data/stages';
 import { ABILITY_META } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { REHEARSAL_MINUTES, RehearsalMinutes, WORKOUT_CATALOG } from '../data/workouts';
-import { getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, offDaysFor, offDaysUsed } from '../engine/career';
+import { getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, CAMP_FORM, CAMP_RACES, CAMP_TRUST, campOffer, campTip, offDaysFor, offDaysUsed } from '../engine/career';
 import { formAfterWorkout, formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayText, recommendDay, rehearsalFor } from '../engine/condition';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { raceMemory } from '../engine/raceMemory';
 import { planStageObjectives } from '../engine/objectives';
 import { CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
-import { canRaiseSkill } from '../engine/upgrades';
+import { canRaiseSkill, spendPlan, SpendPlan } from '../engine/upgrades';
 import { hasOwnJob } from '../engine/roles';
-import { sortStandings } from '../engine/seasonGoals';
+import { leadGap, sortStandings } from '../engine/seasonGoals';
+import { firstName, talentOf } from '../engine/protege';
 import { raceStakes } from '../engine/stakes';
-import { formatOrdinal, formatRole, formatTierLabel, formatTierTeam } from '../utils/format';
+import { formatOrdinal, formatRole, formatSurname, formatTierLabel, formatTierTeam } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { GoalList } from './GoalList';
 import { SeasonRoad } from './SeasonRoad';
 import { SetupSteps } from './SetupSteps';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
-import { Change, ConditionBar, cx, Empty, Page, Panel, ProgressLine, Stakes, Tip, useEnterKey } from './ui';
+import { Change, ConditionBar, cx, Empty, formatEuro, Page, Panel, ProgressLine, Stakes, Tip, useEnterKey } from './ui';
 
 interface CareerHubViewProps {
   career: CareerState;
@@ -33,6 +34,7 @@ interface CareerHubViewProps {
   onOpenGarage: () => void;
   onAnswerLeaderOffer: (accept: boolean) => void;
   onSeenTip: (id: string) => void;
+  onCamp: (kind: CampKind) => void;
 }
 
 export const CareerHubView: React.FC<CareerHubViewProps> = ({
@@ -45,6 +47,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   onOpenGarage,
   onAnswerLeaderOffer,
   onSeenTip,
+  onCamp,
 }) => {
   const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
   const event = calendar[Math.min(calendar.length - 1, career.calendarIndex)];
@@ -59,6 +62,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const canTrain = career.trainingDaysLeft > 0 && !career.seasonCompleted;
   const formAfter = advice.kind === 'workout' ? formAfterWorkout(career, advice.workout) : undefined;
   const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
+  const plan = useMemo(() => spendPlan(career), [career]);
   const progress = getNextTierProgress(career);
   const stakes = raceStakes(career, stage);
   const memory = raceMemory(career, stage.name);
@@ -182,13 +186,16 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           <h2 className="font-display text-title font-bold">
             {getSeasonYear(career.seasonNumber)} season, {formatTierLabel(career.seasonTier)}
           </h2>
-          {skillReady && (
+          {plan.flatSec + plan.climbSec >= 5 ? (
+            <Unspent career={career} plan={plan} onOpenGarage={onOpenGarage} />
+          ) : skillReady && (
             <button type="button" className="underline underline-offset-4 decoration-2 font-semibold py-2" onClick={onOpenGarage}>
               You can afford a new skill level
             </button>
           )}
         </div>
         <SeasonRoad career={career} />
+        <WinterCamp career={career} onCamp={onCamp} onStayHome={() => onSeenTip(campTip(career))} />
         {!firstRace && <BigRacePicker career={career} onPick={onPickBigRace} />}
       </section>
 
@@ -263,6 +270,58 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         </>
       )}
     </Page>
+  );
+};
+
+/** What the rider is sitting on, in seconds. */
+const Unspent: React.FC<{ career: CareerState; plan: SpendPlan; onOpenGarage: () => void }> = ({ career, plan, onOpenGarage }) => {
+  const money = [plan.parts > 0 && formatEuro(career.cash), plan.skills > 0 && `${career.skillPoints} skill points`].filter(Boolean).join(' and ');
+  const seconds = [
+    plan.flatSec >= 1 && `${Math.round(plan.flatSec)} s over 10 km flat`,
+    plan.climbSec >= 1 && `${Math.round(plan.climbSec)} s up a 5 km climb`,
+  ].filter(Boolean).join(' and ');
+  return (
+    <div className="w-full mt-3 panel !py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <p>
+        <b>Unspent: {money}.</b> That is {seconds}.
+      </p>
+      <button type="button" className="btn btn-secondary" onClick={onOpenGarage}>
+        Go and spend it
+      </button>
+    </div>
+  );
+};
+
+/** One card a year, between signing and the first race. */
+const WinterCamp: React.FC<{ career: CareerState; onCamp: (kind: CampKind) => void; onStayHome: () => void }> = ({ career, onCamp, onStayHome }) => {
+  const offer = campOffer(career);
+  if (!offer) return null;
+  const short = offer.price - career.cash;
+  const mate = career.protege ? ` ${firstName(talentOf(career.protege).name)} gets ${CAMP_RACES} races of experience.` : '';
+  const camps: { kind: CampKind; title: string; text: string }[] = [
+    { kind: 'form', title: 'Altitude camp', text: `Start the season at form ${CAMP_FORM}.` },
+    { kind: 'skills', title: 'Skills camp', text: `${offer.points} skill points.` },
+    { kind: 'team', title: 'Team camp', text: career.managerTrust < CAMP_TRUST ? `The manager’s trust starts at ${CAMP_TRUST}.${mate}` : mate.trim() || 'The manager already trusts you.' },
+  ];
+  return (
+    <Panel title="Winter camp" aside="One camp a year, before the first race." className="mt-5">
+      <ul className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {camps.map((c) => (
+          <li key={c.kind} className="rounded border-2 border-rule px-3.5 py-3 flex flex-col gap-3 justify-between">
+            <div>
+              <h3 className="font-display text-lead font-bold">{c.title}</h3>
+              <p className="text-mid">{c.text}</p>
+            </div>
+            <button type="button" className="btn btn-secondary w-full" aria-label={`${c.title}, ${formatEuro(offer.price)}`} disabled={short > 0 || !offer.open[c.kind]} onClick={() => onCamp(c.kind)}>
+              {short > 0 ? `${formatEuro(short)} short` : offer.open[c.kind] ? formatEuro(offer.price) : 'Nothing to gain'}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="mt-2 py-2 font-semibold underline underline-offset-4 decoration-2" onClick={onStayHome}>
+        Stay home this winter
+      </button>
+    </Panel>
   );
 };
 
@@ -342,7 +401,7 @@ const DayChoices: React.FC<{
   const skillName = (w: WorkoutDefinition) => ABILITY_META.find((a) => a.key === w.targetSkill)!.shortName.toLowerCase();
   const race = useMemo(() => rehearsalFor(career, stage, minutes), [career.distanceScale, stage, minutes]);
   const shown = [race, ...WORKOUT_CATALOG.filter((w) => all || w.category === 'recovery')];
-  const offDays = offDaysFor(stage);
+  const offDays = offDaysFor(stage, career.teamId);
   const used = offDaysUsed(career);
   const badge = <span className="ml-3 text-meta font-semibold rounded bg-hi text-print px-2 py-0.5 whitespace-nowrap">Suggested</span>;
   return (
@@ -415,11 +474,18 @@ const DayChoices: React.FC<{
   );
 };
 
+const leadText = ({ isLeading, points, other }: NonNullable<ReturnType<typeof leadGap>>) => {
+  const gap = `${points} ${points === 1 ? 'point' : 'points'}`;
+  if (!isLeading) return points > 0 ? `${gap} from the leader’s jersey.` : 'Level on points with the leader.';
+  return other ? `You wear the jersey, ${points > 0 ? `${gap} ahead of` : 'level on points with'} ${formatSurname(other)}.` : 'You wear the jersey.';
+};
+
 const Standings: React.FC<{ career: CareerState }> = ({ career }) => {
   const [all, setAll] = useState(false);
   const sorted = sortStandings(career);
   const { rival } = career;
   const keep = (idx: number, s: (typeof sorted)[number]) => all || idx < 5 || s.isPlayer || s.riderId === rival?.riderId;
+  const lead = career.seasonCompleted ? null : leadGap(career);
   const rows = sorted.map((s, idx) => ({ s, idx })).filter(({ s, idx }) => keep(idx, s));
   return (
     <Panel title="Season standings">
@@ -451,6 +517,7 @@ const Standings: React.FC<{ career: CareerState }> = ({ career }) => {
               {all ? 'Show fewer' : `Show all ${sorted.length}`}
             </button>
           ) : null}
+          {lead && <p className="mt-3 font-semibold">{leadText(lead)}</p>}
         </>
       )}
       {rival && (

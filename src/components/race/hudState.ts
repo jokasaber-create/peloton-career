@@ -14,7 +14,7 @@ export interface NearbyRider {
   isBreakaway?: boolean;
   isRival?: boolean;
   isStar?: boolean;
-  jersey?: 'none' | 'yellow' | 'green' | 'polka';
+  jersey?: 'none' | 'yellow' | 'green' | 'polka' | 'leader';
   relGapSec: number;
   wkg: number;
   position: number;

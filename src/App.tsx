@@ -33,6 +33,7 @@ import {
   startMiniTour,
   startNextSeason,
   switchLoadoutPreset,
+  takeCamp,
   upgradeAbility,
 } from './engine/career';
 import { getTeamById } from './data/teamsAndRiders';
@@ -442,6 +443,7 @@ export function App() {
             onPickBigRace={(id) => updateCareer(pickBigRace(career, id))}
             onOpenGarage={() => setView('garage')}
             onAnswerLeaderOffer={(accept) => updateCareer(answerLeaderOffer(career, accept))}
+            onCamp={(kind) => updateCareer(takeCamp(career, kind))}
             onSeenTip={(id) => updateCareer({ ...career, seenTips: [...career.seenTips, id] })}
           />
         )}

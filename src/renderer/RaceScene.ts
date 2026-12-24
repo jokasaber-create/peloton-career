@@ -190,7 +190,7 @@ export class RaceSceneController {
     spline: CourseSpline,
     riders: LiveRiderSimState[],
     onProgress?: (pct: number, label: string) => void,
-    opts: { seasonNumber?: number; look?: RiderLook; style?: RiderStyle; fan?: FanSupport } = {}
+    opts: { seasonNumber?: number; look?: RiderLook; style?: RiderStyle; cuffs?: boolean; fan?: FanSupport } = {}
   ) {
     this.vehicles?.dispose();
     this.vehicles = null;
@@ -229,6 +229,7 @@ export class RaceSceneController {
         helmetColor: r.helmetColor,
         look: r.isPlayer ? (opts.look ?? DEFAULT_LOOK) : lookForRider(r.bibNumber),
         style: r.isPlayer ? opts.style : styleForRider(r.bibNumber),
+        cuffs: r.isPlayer && opts.cuffs,
         label: team.shortName,
         isPlayer: r.isPlayer,
         isTimeTrial: this.isTimeTrial,

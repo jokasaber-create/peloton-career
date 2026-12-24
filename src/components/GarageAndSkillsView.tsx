@@ -4,6 +4,8 @@ import { ABILITY_META, ALL_PAINTS, BIG_FIVE_PAINT, FRAME_PAINTS, LEGEND_PAINT, M
 import { getTeamById } from '../data/teamsAndRiders';
 import { BikeSetup, presetOf } from '../engine/career';
 import { bestPart, frameColor, olderParts, partGains, xpForNextLevel } from '../engine/upgrades';
+import { hasGoldCuffs } from '../engine/seasonGoals';
+import { hasPerk, partPrice } from '../engine/teamPerks';
 import { uiSound } from '../renderer/uiSound';
 import { useTween } from './useTween';
 import { REFERENCE_TEXT, referenceTimes, skillEffectText } from '../engine/courseInsight';
@@ -62,6 +64,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
       helmetColor: eqStats.helmetColorHex,
       look: career.look,
       style: career.style,
+      cuffs: hasGoldCuffs(career),
     });
     ctrlRef.current = ctrl;
     return () => {
@@ -262,9 +265,10 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
         </div>
         <p className="text-mid mb-4 max-w-[80ch]">
           {best
-            ? `Most speed for your money right now: ${best.name} for ${formatEuro(best.price)}.`
+            ? `Most speed for your money right now: ${best.name} for ${formatEuro(partPrice(career, best))}.`
             : 'Nothing new within reach improves this setup. Prize money comes from results and objectives.'}{' '}
           Seconds are compared with what is on the bike now.
+          {hasPerk(career, 'workshop') && <span className="text-hi font-semibold"> Your team’s workshop takes 20% off every part.</span>}
         </p>
         {older.length > 0 && (
           <button type="button" className="btn btn-secondary mb-4" aria-expanded={showOlder} onClick={() => setShowOlder((v) => !v)}>
@@ -278,7 +282,8 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                 {EQUIPMENT_CATALOG.filter((e) => e.slot === slot && (showOlder || !older.includes(e.id))).map((item) => {
                   const owned = career.ownedEquipment.includes(item.id);
                   const equipped = career.equipped[slot] === item.id;
-                  const short = item.price - career.cash;
+                  const price = partPrice(career, item);
+                  const short = price - career.cash;
                   const g = gains[item.id];
                   return (
                     <li key={item.id} onMouseEnter={() => !equipped && setTryOn({ item })} onMouseLeave={() => setTryOn(null)} className="py-3.5 grid grid-cols-1 sm:grid-cols-[1fr_12rem] gap-x-5 gap-y-2 items-center">
@@ -320,11 +325,11 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                         <button type="button" className="btn btn-secondary flex-col !gap-0 w-full" disabled={short > 0} onClick={() => buy(item)}>
                           {short > 0 ? (
                             <>
-                              <span>{formatEuro(item.price)}</span>
+                              <span>{formatEuro(price)}</span>
                               <span className="text-meta font-normal">{formatEuro(short)} short</span>
                             </>
                           ) : (
-                            `Buy for ${formatEuro(item.price)}`
+                            `Buy for ${formatEuro(price)}`
                           )}
                         </button>
                         <button type="button" aria-pressed={career.savingFor?.id === item.id} aria-label={`Save for ${item.name}`} onClick={() => onSaveFor({ kind: 'part', id: item.id })}

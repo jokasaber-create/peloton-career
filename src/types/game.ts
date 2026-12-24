@@ -238,6 +238,7 @@ export interface ContractOffer {
   roleFeeMult?: number; // share of the team's normal fee that goes with the role
   bonusRaisePct?: number; // what asking for better pay added to the win bonus
   agreedRoles?: { role: RiderRole; feeMult: number; winBonusPct: number }[]; // roles the team has said yes to
+  hasBudgetFee?: boolean; // the fee already holds what a big budget adds
   signedRole?: RiderRole; // the role agreed at signing, to return to if the leader place is lost
 }
 
@@ -347,6 +348,7 @@ export interface RaceResultRecord {
   newBests?: NewPersonalBest[];
   newAchievements?: string[];
   rivalMeeting?: RivalMeeting;
+  seasonLead?: 'taken' | 'kept' | 'lost'; // the leader's jersey, when the player had it or has it now
 }
 
 export type PersonalBestKey = 'peakW' | 'best6sW' | 'best20mW' | 'avg5W' | 'avg20W' | 'avg40W';
@@ -507,6 +509,8 @@ export interface TourRecord {
   bestYear: number;
 }
 
+export type CampKind = 'form' | 'skills' | 'team';
+
 /** The one thing the player is saving for. */
 export interface SavingTarget {
   kind: 'part' | 'paint' | 'teammate';
@@ -547,6 +551,8 @@ export interface CareerState {
   tourRecord: TourRecord | null; // null before the first finished Tour, and never guessed for old saves
   savingFor: SavingTarget | null;
   protege: Protege | null;
+  titleHolder: { riderId: string; tier: TeamTier; seasonNumber: number } | null; // who won last season, and where
+  camp: { seasonNumber: number; kind: CampKind } | null; // the last winter camp
   bigRaceId: string | null; // the race picked for an extra day and better pay
   demandLevel: number; // 0..3, how much more than usual the team asks for
   recon: { eventId: string; plot: PlotKind } | null; // the kind of day found by driving the course
@@ -645,7 +651,7 @@ export interface LiveRiderSimState {
   isTeammate: boolean;
   isStar: boolean;
   bibNumber: number;
-  jerseyOverride: 'none' | 'yellow' | 'green' | 'polka';
+  jerseyOverride: 'none' | 'yellow' | 'green' | 'polka' | 'leader';
   role: RiderRole;
   ratings: RiderRatings;
   weightKg: number;

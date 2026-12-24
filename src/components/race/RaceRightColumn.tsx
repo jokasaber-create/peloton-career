@@ -158,6 +158,8 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
                   ? { label: 'GRN', cls: 'bg-emerald-500 text-slate-950' }
                   : nr.jersey === 'polka'
                   ? { label: 'KOM', cls: 'bg-rose-500 text-white' }
+                  : nr.jersey === 'leader'
+                  ? { label: 'LEADER', cls: 'bg-violet-700 text-white' }
                   : null;
               return (
                 <div

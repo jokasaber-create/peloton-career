@@ -4,7 +4,7 @@ import { CareerState, DistanceScale, StageDefinition } from '../types/game';
 import { getDistanceScaleFactor } from '../data/stages';
 import { getEquipmentById } from '../data/equipmentAndSkills';
 import { getRiderById, getTeamById } from '../data/teamsAndRiders';
-import { selectStartListEntries } from '../engine/pelotonAI';
+import { getTourJerseyForRider, selectStartListEntries } from '../engine/pelotonAI';
 import { formatFormEffect, formEffectPct } from '../engine/condition';
 import { compareSetups, estimateMinutes, getCourse, getRaceKind, planRider, RACE_KIND_TEXT, racePlan } from '../engine/courseInsight';
 import { objectiveReward, racePrep } from '../engine/career';
@@ -12,9 +12,10 @@ import { bigFiveLine } from '../engine/trophies';
 import { raceMemory } from '../engine/raceMemory';
 import { RECON_TEXT } from '../engine/racePlot';
 import { planStageObjectives } from '../engine/objectives';
+import { seasonLeaderId } from '../engine/seasonGoals';
 import { raceStakes } from '../engine/stakes';
 import { sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
-import { formatTierLabel } from '../utils/format';
+import { formatSurname, formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { getStageWeather, WEATHER_LABEL } from '../data/weather';
 import { cx, formatEuro, Page, Panel, Stakes, TeamBadge, Tip, useEnterKey } from './ui';
@@ -73,6 +74,12 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     .filter((r) => r.teamId !== career.teamId);
   const rivalStarts = career.rival && starters.some((s) => s.rider.id === career.rival!.riderId) ? career.rival : null;
   const stakes = raceStakes(career, stage);
+  const leaderId = seasonLeaderId(career);
+  const inJersey =
+    !leaderId || getTourJerseyForRider(leaderId, career) !== 'leader' ? null
+      : leaderId === 'player' ? 'You start in the leader’s jersey.'
+      : starters.some((s) => s.rider.id === leaderId) ? `${formatSurname(starters.find((s) => s.rider.id === leaderId)!.rider.name)} starts in the leader’s jersey.`
+      : null;
   const bigFive = bigFiveLine(career, stage);
   const memory = raceMemory(career, stage.name);
   const plot = racePrep(career, stage.id).plot;
@@ -95,6 +102,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
             {bigFive && <p className="mt-2 max-w-[70ch] font-semibold">{bigFive}</p>}
             {memory && <p className="mt-2 max-w-[70ch]">{memory}</p>}
             {reconText && <p className="mt-2 max-w-[70ch]"><b>We drove the course.</b> {reconText}</p>}
+            {inJersey && <p className="mt-2 max-w-[70ch]">{inJersey}</p>}
             {stakes && <Stakes text={stakes} />}
           </div>
           <div className="w-full sm:w-72">

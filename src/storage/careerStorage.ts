@@ -1,7 +1,8 @@
 import { CareerState } from '../types/game';
 import { readLook } from '../data/riderLook';
 import { FAN_GEAR, readStyle } from '../data/style';
-import { createInitialCareer, normalizeSeasonContract } from '../engine/career';
+import { createInitialCareer, normalizeSeasonContract, withScouting } from '../engine/career';
+import { BUDGET_FEE, hasPerk } from '../engine/teamPerks';
 import { migrateCareerDepth } from '../engine/careerDepth';
 import { readSpecialty } from '../engine/riderType';
 import { readProtege } from '../engine/protege';
@@ -57,6 +58,8 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     raceRecords: partial.raceRecords && typeof partial.raceRecords === 'object' ? partial.raceRecords : {},
     tourRecord: partial.tourRecord && typeof partial.tourRecord.best === 'number' ? partial.tourRecord : null,
     protege: readProtege(partial.protege),
+    titleHolder: partial.titleHolder?.riderId ? partial.titleHolder : null,
+    camp: partial.camp && typeof partial.camp.seasonNumber === 'number' ? partial.camp : null,
     savingFor: readSavingFor(partial),
     bigRaceId: typeof partial.bigRaceId === 'string' ? partial.bigRaceId : null,
     demandLevel: typeof partial.demandLevel === 'number' ? Math.max(0, Math.min(3, partial.demandLevel)) : 0,
@@ -88,7 +91,17 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     history: Array.isArray(partial.history) ? partial.history : [],
     workoutLogs: Array.isArray(partial.workoutLogs) ? partial.workoutLogs : [],
   });
-  return migrateCareerDepth(merged, partial);
+  // Contracts signed before teams gave anything extra get what the team page now promises
+  if (partial.contract && merged.contract && !merged.contract.hasBudgetFee && hasPerk(merged, 'budget')) {
+    const { contract } = merged;
+    merged.contract = {
+      ...contract,
+      salaryPerRace: Math.round(contract.salaryPerRace * BUDGET_FEE),
+      baseSalaryPerRace: contract.baseSalaryPerRace && Math.round(contract.baseSalaryPerRace * BUDGET_FEE),
+      hasBudgetFee: true,
+    };
+  }
+  return migrateCareerDepth(withScouting(merged), partial);
 }
 
 class LocalCareerStorage implements CareerStorageAdapter {

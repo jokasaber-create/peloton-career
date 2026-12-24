@@ -45,6 +45,11 @@ export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason
             {entry.races} races, {entry.wins} {entry.wins === 1 ? 'win' : 'wins'}, {entry.podiums} on the podium, {entry.top10s} in the top 10.
             Your reputation grew by {entry.reputationGained}.
           </p>
+          {entry.rank === 1 && (
+            <p className="mt-3 self-start rounded px-3 py-1 font-semibold text-white bg-[#6d28d9]">
+              {review.promoted ? 'Gold cuffs from now on.' : 'You start next season in the leader’s jersey.'}
+            </p>
+          )}
           <div className="flex flex-wrap gap-3 mt-6">
             <button type="button" className="btn btn-primary !px-8 border-2 border-print" onClick={onStartNextSeason}>
               Go to the {entry.year + 1} contract offers

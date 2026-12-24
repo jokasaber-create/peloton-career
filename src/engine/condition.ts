@@ -80,7 +80,7 @@ export function recommendDay(
     const workout = rehearsalFor(career, stage, minutes);
     return { kind: 'workout', workout, title: workout.name, reason: workout.description };
   }
-  if (offDaysFor(stage).includes('recon') && !offDaysUsed(career).includes('recon')) {
+  if (offDaysFor(stage, career.teamId).includes('recon') && !offDaysUsed(career).includes('recon')) {
     return { kind: 'off', offDay: 'recon', title: OFF_DAY_TITLE.recon, reason: offDayText(career, 'recon') };
   }
   const workout = getWorkoutById('z2-recovery-spin');

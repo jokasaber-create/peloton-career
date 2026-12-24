@@ -9,6 +9,7 @@ import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCa
 import { getRidersByTeam, getTeamById } from '../data/teamsAndRiders';
 import { formatRole, formatTierLabel } from '../utils/format';
 import { asRider } from '../engine/protege';
+import { loyaltyText, perkOf, PERK_TEXT } from '../engine/teamPerks';
 import { ProtegeActions, ProtegeCard } from './ProtegeCard';
 import { GoalList, goalRewardText } from './GoalList';
 import { SetupSteps } from './SetupSteps';
@@ -49,6 +50,18 @@ const Terms: React.FC<{ role: string; fee: number; bonus: number }> = ({ role, f
   </dl>
 );
 
+const TeamPerk: React.FC<{ teamId: string; loyalty?: string | null }> = ({ teamId, loyalty }) => {
+  const perk = perkOf(teamId);
+  if (!perk) return null;
+  return (
+    <div>
+      <h3 className="font-display text-lead font-bold mb-1">What this team gives you</h3>
+      <p>{PERK_TEXT[perk].text}</p>
+      {loyalty && <p className="mt-1 text-good">{loyalty}</p>}
+    </div>
+  );
+};
+
 const SignedContract: React.FC<{ career: CareerState; contract: ContractOffer; protegeActions: ProtegeActions }> = ({ career, contract, protegeActions }) => {
   const team = getTeamById(contract.teamId);
   return (
@@ -65,6 +78,9 @@ const SignedContract: React.FC<{ career: CareerState; contract: ContractOffer; p
       <Panel>
         <Terms role={career.role} fee={contract.salaryPerRace} bonus={contract.winBonusPct} />
         <p className="text-mid mt-3">{ROLE_TEXT[career.role]}</p>
+        <div className="mt-4 pt-4 border-t-2 border-raised">
+          <TeamPerk teamId={team.id} />
+        </div>
       </Panel>
       <ProtegeCard career={career} {...protegeActions} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
@@ -234,6 +250,7 @@ const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOf
                       {formatTierLabel(t.tier)}, {t.country}
                       {career.seasonNumber > 1 && t.id === career.teamId ? ', your team last season' : ''}
                     </span>
+                    {perkOf(t.id) && <span className="block text-meta font-semibold">{PERK_TEXT[perkOf(t.id)!].short}</span>}
                   </span>
                   <span className="font-semibold">{formatEuro(o.salaryPerRace)}</span>
                 </button>
@@ -280,6 +297,7 @@ const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOf
               {payAnswer ? payAnswer.message : 'You can ask once. A no does not cost you the offer.'}
             </p>
           </div>
+          <TeamPerk teamId={team.id} loyalty={offer.role === 'leader' ? null : loyaltyText(career, team.id)} />
           <RoleTalks career={career} offer={offer} answer={roleAnswer} onAsk={(role) => settle('role', requestRole(career, offer, role))} />
           <div>
             <h3 className="font-display text-lead font-bold mb-2">The manager’s goals for you {asRole(offer.role)}</h3>

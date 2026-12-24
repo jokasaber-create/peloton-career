@@ -29,6 +29,9 @@ import { generateSeasonGoals, goalValue, isGoalMet } from '../seasonGoals';
 
 const signed = (c: CareerState = createInitialCareer('Test Rider', 'DEN')) => applyContract(c, generateContractOffers(c)[0]);
 
+/** With a team that leaves every day off to the rider: no team day or scouts of its own. */
+const signedPlain = (c: CareerState = createInitialCareer('Test Rider', 'DEN')) => applyContract(c, generateContractOffers(c).find((o) => o.teamId === 'bhs-bornholm')!);
+
 /** Races the next event with a made-up classification that puts the player in `position`. */
 function race(career: CareerState, position: number, opts: { objectives?: number; gapSec?: number; watts?: number; max?: number } = {}) {
   const stage = buildStageFromCalendarEvent(getSeasonCalendar(career.seasonTier)[career.calendarIndex]);
@@ -138,7 +141,7 @@ describe('palmares, rival and news', () => {
   });
 
   it('writes headlines from results, without quotes, and keeps the list short', () => {
-    let c = race(signed(), 1).career;
+    let c = race(signedPlain(), 1).career;
     expect(c.news.some((n) => n.headline === 'Rider wins Skagen Coastal GP')).toBe(true);
     c = applyOffDay(applyOffDay(c, 'recon'), 'team');
     expect(c.news[0].kind).toBe('preview');
@@ -197,7 +200,7 @@ describe('days off the bike', () => {
   });
 
   it('give each kind once before a race and take no form', () => {
-    const c = signed();
+    const c = signedPlain();
     const once = applyOffDay(c, 'sponsor');
     expect(once.fitness).toBe(c.fitness);
     expect(once.reputation).toBe(c.reputation + 4);
@@ -219,7 +222,7 @@ describe('days off the bike', () => {
   });
 
   it('bring the kind of day found on recon to the race, every time it is started', () => {
-    const base = signed();
+    const base = signedPlain();
     const event = getSeasonCalendar('continental')[0];
     const stage = buildStageFromCalendarEvent(event);
     const spline = new CourseSpline(stage, 0.25);

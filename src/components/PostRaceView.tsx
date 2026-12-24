@@ -38,6 +38,8 @@ const JERSEY: Record<NonNullable<RaceResultRecord['jerseyEarned']>, { text: stri
   polka: { text: 'You wear the polka-dot jersey', color: '#d94545' },
 };
 
+const LEADER_CLOTH = '#6d28d9';
+
 const MARK_CLS: Record<RideMark, string> = {
   Strong: 'bg-good text-print',
   Fair: 'bg-raised',
@@ -100,7 +102,8 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
   const { nextTier, nextReq } = getNextTierProgress(career);
   const openedTier = nextTier && career.reputation >= nextReq && career.reputation - record.earnedRep < nextReq ? nextTier : null;
   const extraGoal = record.promotedToLeader ? career.seasonGoals.find((g) => g.isExtra) : undefined;
-  const highlights = Boolean(openedTier) || Boolean(record.previousBest) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.leaderOffered) || Boolean(record.jerseyEarned);
+  const isLeader = record.seasonLead === 'taken' || record.seasonLead === 'kept';
+  const highlights = Boolean(openedTier) || Boolean(record.previousBest) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.leaderOffered) || Boolean(record.jerseyEarned) || isLeader;
 
   const facts: [string, string][] = [
     ['Time', formatTime(player.timeSec)],
@@ -156,6 +159,12 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             <div className="rounded-md px-5 py-4 text-print" style={{ backgroundColor: JERSEY[record.jerseyEarned].color }}>
               <div className="font-display text-title font-bold">{JERSEY[record.jerseyEarned].text}</div>
               <div>Tour de France</div>
+            </div>
+          )}
+          {isLeader && (
+            <div className="rounded-md px-5 py-4 text-white" style={{ backgroundColor: LEADER_CLOTH }}>
+              <div className="font-display text-title font-bold">{career.seasonCompleted ? 'You won the season' : 'You lead the season'}</div>
+              <div>{career.seasonCompleted ? 'Gold cuffs from now on.' : 'You wear the leader’s jersey in your next race.'}</div>
             </div>
           )}
           {record.promotedToLeader && (

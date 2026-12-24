@@ -29,6 +29,7 @@ export interface StudioOptions {
   helmetColor: string;
   look: RiderLook;
   style?: RiderStyle;
+  cuffs?: boolean;
   view?: StudioView;
 }
 
@@ -135,7 +136,7 @@ export class RiderStudio {
       this.scene.remove(this.rig.root);
       this.rig.dispose();
     }
-    this.rig = new CyclistRig({ kit: o.kit, bibNumber: 1, bikeColor: o.frameColor, rimDepthMm: o.rimDepthMm, helmetColor: o.helmetColor, look: o.look, style: o.style, label: o.label, isShowpiece: true });
+    this.rig = new CyclistRig({ kit: o.kit, bibNumber: 1, bikeColor: o.frameColor, rimDepthMm: o.rimDepthMm, helmetColor: o.helmetColor, look: o.look, style: o.style, cuffs: o.cuffs, label: o.label, isShowpiece: true });
     this.rig.setCastShadow(true);
     this.rig.setLook(o.look, this.hasHelmet);
     this.scene.add(this.rig.root);

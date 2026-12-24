@@ -7,6 +7,7 @@ import { countFans, ownsStyle, styleLock } from '../engine/fans';
 import { uiSound } from '../renderer/uiSound';
 import { computeEquipmentStats } from '../engine/physiology';
 import { frameColor } from '../engine/upgrades';
+import { hasGoldCuffs } from '../engine/seasonGoals';
 import { RiderStudio, StudioView } from '../renderer/RiderStudio';
 import { cx, DoneMark, formatEuro, Page, ProgressLine } from './ui';
 
@@ -189,6 +190,7 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
       helmetColor: gear.helmetColorHex,
       look,
       style: career.style,
+      cuffs: hasGoldCuffs(career),
       view: 'face',
     });
     studioRef.current = studio;

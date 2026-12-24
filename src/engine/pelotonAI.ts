@@ -46,6 +46,7 @@ import {
   surname,
 } from './raceDirector';
 import { hasTrain, isInTrain, stepRivalTrains, trainLane } from './rivalTrains';
+import { seasonLeaderId } from './seasonGoals';
 import { sprintGoDistanceM } from './sprintCoach';
 import { createTourPlay } from './tourPlay';
 import { CHASE_DUTY_COST, LEADOUT_DUTY_COST, kickLegs, leadoutLegs, riderEnergyPct, settleReserve, workingLegs } from './teamEnergy';
@@ -391,13 +392,15 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
   return riders;
 }
 
-function getTourJerseyForRider(
+/** Tour jerseys come first; whoever has none may wear the season leader's. */
+export function getTourJerseyForRider(
   riderId: string,
   career: CareerState
-): 'none' | 'yellow' | 'green' | 'polka' {
-  if (!career.miniTour?.active) return 'none';
+): 'none' | 'yellow' | 'green' | 'polka' | 'leader' {
+  const without = seasonLeaderId(career) === riderId ? 'leader' : 'none';
+  if (!career.miniTour?.active) return without;
   const entries = rankTourGc(career.miniTour);
-  if (entries.length === 0 || entries[0].stagesDone === 0) return 'none';
+  if (entries.length === 0 || entries[0].stagesDone === 0) return without;
 
   if (entries[0].riderId === riderId) return 'yellow';
 
@@ -407,7 +410,7 @@ function getTourJerseyForRider(
   const polkaLeader = [...entries].sort((a, b) => b.komPoints - a.komPoints)[0];
   if (polkaLeader && polkaLeader.komPoints > 0 && polkaLeader.riderId === riderId) return 'polka';
 
-  return 'none';
+  return without;
 }
 
 function getTerrainRatingAverage(pr: ProRider, stage: StageDefinition): number {

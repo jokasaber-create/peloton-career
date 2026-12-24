@@ -12,13 +12,17 @@ import { isAeroPosition } from './riderPose';
 const jerseyTexCache = new Map<string, THREE.CanvasTexture>();
 const sharedMats = new Map<string, THREE.Material>();
 
+/** The season leader's colours. Gold trim is also what a season winner keeps. */
+const LEADER_CLOTH = '#6d28d9';
+const GOLD = '#e2ad2b';
+
 function createJerseyTexture(
   key: string,
   primary: string,
   secondary: string,
   accent: string,
   bibNumber: number,
-  override: 'none' | 'yellow' | 'green' | 'polka',
+  override: Jersey,
   label: string
 ): THREE.CanvasTexture {
   const fullKey = `${key}:${label}:${override}:${override === 'none' ? bibNumber % 10 : bibNumber}`;
@@ -40,6 +44,8 @@ function createJerseyTexture(
       ? ['#13964a', '#13964a', '#f4f6f4']
       : override === 'polka'
       ? ['#f7f8f6', '#f7f8f6', '#d3202f']
+      : override === 'leader'
+      ? [LEADER_CLOTH, LEADER_CLOTH, GOLD]
       : [primary, secondary, accent];
   ctx.fillStyle = main;
   ctx.fillRect(0, 0, W, W);
@@ -289,7 +295,7 @@ function bend(out: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3, la: number
 const BONES = ['hips', 'chest', 'neck', 'head', 'armR', 'armL', 'foreR', 'foreL', 'handR', 'handL', 'thighR', 'thighL', 'shinR', 'shinL', 'footR', 'footL'] as const;
 type BoneName = (typeof BONES)[number];
 
-type Jersey = 'none' | 'yellow' | 'green' | 'polka';
+type Jersey = 'none' | 'yellow' | 'green' | 'polka' | 'leader';
 
 export interface RigOptions {
   kit: TeamKit;
@@ -300,6 +306,8 @@ export interface RigOptions {
   helmetColor: string;
   look: RiderLook;
   style?: RiderStyle;
+  /** Gold sleeve ends and collar, for a rider who has won a season. */
+  cuffs?: boolean;
   /** Printed on the jersey. */
   label?: string;
   isPlayer?: boolean;
@@ -381,7 +389,7 @@ export class CyclistRig {
   private raised = new THREE.Vector3();
   private quat = new THREE.Quaternion();
 
-  constructor({ kit, bibNumber, jersey = 'none', bikeColor, rimDepthMm, helmetColor, look, style = DEFAULT_STYLE, label = '', isPlayer = false, isTimeTrial = false, isShowpiece = false }: RigOptions) {
+  constructor({ kit, bibNumber, jersey = 'none', bikeColor, rimDepthMm, helmetColor, look, style = DEFAULT_STYLE, cuffs = false, label = '', isPlayer = false, isTimeTrial = false, isShowpiece = false }: RigOptions) {
     const parts = riderParts().near;
     this.isTimeTrial = isTimeTrial;
     this.look = look;
@@ -394,7 +402,7 @@ export class CyclistRig {
     this.root.add(cShadow);
 
     const special = isPlayer || isShowpiece;
-    const helmetHex = jersey === 'yellow' ? '#facc15' : jersey === 'green' ? '#16a34a' : jersey === 'polka' ? '#ffffff' : helmetColor;
+    const helmetHex = jersey === 'yellow' ? '#facc15' : jersey === 'green' ? '#16a34a' : jersey === 'polka' ? '#ffffff' : jersey === 'leader' ? LEADER_CLOTH : helmetColor;
     const shared = <T extends THREE.Material>(key: string, make: () => T): T => {
       if (special) {
         const mat = make();
@@ -436,7 +444,8 @@ export class CyclistRig {
     this.poseRest();
     const jerseyTex = createJerseyTexture(`${kit.primary}-${kit.secondary}-${kit.accent}`, kit.primary, kit.secondary, kit.accent, bibNumber, jersey, label);
     const shorts = jersey === 'yellow' ? '#15171c' : kit.shorts;
-    this.bodyUniforms = createBodyUniforms(jerseyTex, shorts, jersey === 'none' ? kit.accent : jersey === 'yellow' ? '#16181d' : '#f4f6f4', look);
+    const isGold = jersey === 'leader' || (cuffs && jersey === 'none');
+    this.bodyUniforms = createBodyUniforms(jerseyTex, shorts, isGold ? GOLD : jersey === 'none' ? kit.accent : jersey === 'yellow' ? '#16181d' : '#f4f6f4', look);
     const bodyMat = createBodyMaterial(this.bodyUniforms);
     this.ownedMaterials.push(bodyMat);
     this.body = new THREE.SkinnedMesh(parts.body, bodyMat);
