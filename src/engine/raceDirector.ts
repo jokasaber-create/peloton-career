@@ -86,6 +86,15 @@ export interface RaceDirector {
   finaleAttacksLeft: number;
   /** The current move was started by the player. */
   isPlayerMove: boolean;
+  /** That move goes after riders who are up the road already, so it is a bridge and not an attack. */
+  isPlayerBridging: boolean;
+  /** The break has been clear of the bunch long enough to be told about; screens call it a break only from here. */
+  isBreakAnnounced: boolean;
+  /** The same for the player's place in it. */
+  isPlayerBreakAnnounced: boolean;
+  /** Last time the riders in front, and the player, were still with the bunch. */
+  frontContactSec: number;
+  playerContactSec: number;
   playerClearSec: number;
   attacksFollowed: number;
   attacksLaunched: number;
@@ -159,6 +168,13 @@ const RADIO_SPACING_SEC = 5;
 const PLAYER_ATTACK_M = 16;
 const PLAYER_ATTACK_FTP = 1.12;
 const PLAYER_ATTACK_SEC = 3;
+/** Riders this far ahead of the player are up the road. */
+const BRIDGE_FROM_M = 6;
+/** A break is news once it has been this far clear of the first rider of the bunch for this long. */
+const NEWS_CLEAR_M = 10;
+const NEWS_CLEAR_SEC = 5;
+/** By now only a rider or two dangling between the groups can still blur the picture. */
+const NEWS_LATEST_SEC = 25;
 /** A move the player is part of is let go once it has this lead and age. */
 const PLAYER_MOVE_CLEAR_M = 38;
 const PLAYER_MOVE_SEC = 20;
@@ -266,6 +282,11 @@ export function attachRaceDirector(
     nextBreakAttackSec: 0,
     finaleAttacksLeft: 2,
     isPlayerMove: false,
+    isPlayerBridging: false,
+    isBreakAnnounced: hasOpeningBreak,
+    isPlayerBreakAnnounced: false,
+    frontContactSec: -Infinity,
+    playerContactSec: -Infinity,
     playerClearSec: 0,
     attacksFollowed: 0,
     attacksLaunched: 0,
@@ -432,6 +453,7 @@ function launchMove(
   d.attackCount++;
   d.moveActive = true;
   d.isPlayerMove = false;
+  d.isPlayerBridging = false;
   d.hasFollowedMove = false;
   d.moveSticks = sticks;
   d.moveStartSec = nowSec;
@@ -461,12 +483,25 @@ function endMove(d: RaceDirector) {
   for (let i = 0; i < d.move.length; i++) if (d.move[i] === MOVE_ATTACK) d.move[i] = MOVE_SIT_UP;
   d.moveActive = false;
   d.isPlayerMove = false;
+  d.isPlayerBridging = false;
   d.chaseTeamIdx = -1;
+}
+
+/** Riders of a break or an attack ahead of the player, so that riding clear means going after them. */
+function isBridge(d: RaceDirector, riders: LiveRiderSimState[], player: LiveRiderSimState): boolean {
+  for (let i = 0; i < riders.length; i++) {
+    const r = riders[i];
+    if (r.finished || (!r.isBreakawayRider && d.move[i] !== MOVE_ATTACK)) continue;
+    if (r.distanceM > player.distanceM + BRIDGE_FROM_M) return true;
+  }
+  return false;
 }
 
 /** The player rides clear: whoever is close enough and has the legs goes along. */
 function startPlayerMove(d: RaceDirector, riders: LiveRiderSimState[], player: LiveRiderSimState, nowSec: number) {
-  if (!d.moveActive) {
+  const isBridging = isBridge(d, riders, player);
+  const isOwnMove = !d.moveActive;
+  if (isOwnMove) {
     const size = 1 + Math.floor(d.rng() * 3);
     let with_ = '';
     let count = 0;
@@ -494,13 +529,17 @@ function startPlayerMove(d: RaceDirector, riders: LiveRiderSimState[], player: L
     d.moveStartSec = nowSec;
     d.moveSticks = false;
     d.chaseTeamIdx = -1;
-    d.attackCount++;
-    say(d, nowSec, count > 0 ? `You attack! ${with_} with you` : 'You attack, and nobody follows!', true);
+    if (!isBridging) {
+      d.attackCount++;
+      say(d, nowSec, count > 0 ? `You attack! ${with_} with you` : 'You attack, and nobody follows!', true);
+    }
   }
   d.isPlayerMove = true;
-  d.hasFollowedMove = true;
+  d.isPlayerBridging = isBridging;
+  // Going after somebody else's attack counts as following it, once the player is there
+  if (isOwnMove || !isBridging) d.hasFollowedMove = true;
   d.moveEndSec = nowSec + PLAYER_MOVE_MAX_SEC;
-  d.attacksLaunched++;
+  if (!isBridging) d.attacksLaunched++;
 }
 
 /** 4 Attack: the mate with the best mix of legs and skill for this road goes up it. */
@@ -540,6 +579,7 @@ function sendMate(d: RaceDirector, riders: LiveRiderSimState[], nowSec: number, 
   if (!isJoining) {
     d.moveActive = true;
     d.isPlayerMove = false;
+    d.isPlayerBridging = false;
     d.hasFollowedMove = false;
     d.moveSticks = false;
     d.moveStartSec = nowSec;
@@ -561,6 +601,7 @@ function sendMate(d: RaceDirector, riders: LiveRiderSimState[], nowSec: number, 
 function enterBreak(d: RaceDirector, nowSec: number) {
   d.playerInBreak = true;
   d.teamInFront[d.playerTeamIdx] = true;
+  d.isPlayerBreakAnnounced = false;
   d.lastPullSec[d.playerIdx] = nowSec; // new in the line: the others take their turns first
   d.breakLead = -1;
   d.playerPullSec = 0;
@@ -841,15 +882,67 @@ function establishBreak(
   d.controlTeamIdx = pickControlTeam(d, riders);
   d.isControlling = false;
   d.announcedAcceleration = false;
+  return true;
+}
+
+/**
+ * Tells about the break, never before it is real: the riders in it, and the player when named, must have been clear
+ * of the bunch for some seconds. Only words and flags for the screen, the race itself does not look at them.
+ */
+function tellBreakNews(
+  d: RaceDirector,
+  riders: LiveRiderSimState[],
+  nowSec: number,
+  pelotonDistM: number,
+  bunchFrontM: number,
+  isPlayerClear: boolean
+) {
+  const isSettled = d.phase === 'settled';
+  let rear = Infinity;
+  let front = -Infinity;
+  let size = 0;
+  for (let i = 0; i < riders.length; i++) {
+    const r = riders[i];
+    if (isSettled ? !r.isBreakawayRider : d.move[i] !== MOVE_ATTACK || r.distanceM < pelotonDistM + 20) continue;
+    size++;
+    if (r.distanceM < rear) rear = r.distanceM;
+    if (r.distanceM > front) front = r.distanceM;
+  }
+  if (size === 0 || rear < bunchFrontM + NEWS_CLEAR_M) d.frontContactSec = nowSec;
+  if (!isPlayerClear) d.playerContactSec = nowSec;
+  if (!isSettled) {
+    d.isBreakAnnounced = false;
+    d.isPlayerBreakAnnounced = false;
+    return;
+  }
+  if (!d.playerInBreak) d.isPlayerBreakAnnounced = false;
+  const isPlayerReal = d.playerInBreak && nowSec - d.playerContactSec >= NEWS_CLEAR_SEC;
+  if (d.isBreakAnnounced) {
+    if (isPlayerReal && !d.isPlayerBreakAnnounced) {
+      d.isPlayerBreakAnnounced = true;
+      say(d, nowSec, 'You are across! Our team stops chasing. Share the work', true);
+    }
+    return;
+  }
+  if (d.playerInBreak && !isPlayerReal) return;
+  const isGroupReal =
+    nowSec - d.frontContactSec >= NEWS_CLEAR_SEC || (nowSec > d.settledSec + NEWS_LATEST_SEC && front > bunchFrontM + NEWS_CLEAR_M);
+  if (size > 0 ? !isGroupReal : !isPlayerReal) return;
+  d.isBreakAnnounced = true;
+  d.isPlayerBreakAnnounced = isPlayerReal;
+  if (isPlayerReal) size++;
+  let teams = 0;
+  for (let t = 0; t < d.teamInFront.length; t++) if (d.teamInFront[t]) teams++;
   say(
     d,
     nowSec,
-    isPlayerIn && size === 1 ? 'You are alone in front! Our team sits on, now it is a time trial' : `BREAK ESTABLISHED: ${size} ${size === 1 ? 'rider' : 'riders'}, ${teams} ${teams === 1 ? 'team' : 'teams'}${
-      isPlayerIn ? '. You are in it, our team stops chasing' : d.teamInFront[d.playerTeamIdx] ? '. We have a man in front' : ''
-    }`,
+    isPlayerReal && size === 1
+      ? 'You are alone in front! Our team sits on, now it is a time trial'
+      : `BREAK ESTABLISHED: ${size} ${size === 1 ? 'rider' : 'riders'}, ${teams} ${teams === 1 ? 'team' : 'teams'}${
+          isPlayerReal ? '. You are in it, our team stops chasing' : d.teamInFront[d.playerTeamIdx] ? '. We have a man in front' : ''
+        }`,
     true
   );
-  return true;
 }
 
 /** Behind a break that worries everyone the teams take turns: whoever has the best legs goes next. */
@@ -980,10 +1073,7 @@ export function directRace(
     (inBreak > 0 ? player.distanceM > breakRear - (wasInBreak ? 40 : 14) : wasInBreak) &&
     playerAheadM > (wasInBreak ? 22 : 36) &&
     strays <= (wasInBreak ? 4 : 2);
-  if (d.playerInBreak && !wasInBreak) {
-    enterBreak(d, nowSec);
-    say(d, nowSec, 'You are across! Our team stops chasing. Share the work', true);
-  }
+  if (d.playerInBreak && !wasInBreak) enterBreak(d, nowSec);
   if (d.playerInBreak && player) {
     runPlayerBreak(d, riders, player, nowSec, dtSec, playerFtp, totalDistM - player.distanceM, totalDistM, aiFront);
   } else {
@@ -1046,7 +1136,7 @@ export function directRace(
         d.phase = 'attacks';
         d.settleAt = progress + 0.1;
       }
-      if (toGoM > 300) say(d, nowSec, `The break is caught with ${(toGoM / 1000).toFixed(1)} km to go`, true);
+      if (toGoM > 300 && d.isBreakAnnounced) say(d, nowSec, `The break is caught with ${(toGoM / 1000).toFixed(1)} km to go`, true);
     } else {
       const isSolo = d.playerInBreak && d.breakCompany === 0;
       const allowed = allowedGapSec(d, progress, totalDistM) * (isSolo ? SOLO_LEASH : d.playerInBreak ? PLAYER_LEASH : 1);
@@ -1182,4 +1272,5 @@ export function directRace(
       d.tempo = 0.93 + (d.tempo - 0.93) * legs;
     }
   }
+  tellBreakNews(d, riders, nowSec, pelotonDistM, bunchFront, playerAheadM > 22 && strays <= 2);
 }

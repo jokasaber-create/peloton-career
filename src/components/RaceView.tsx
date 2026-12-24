@@ -51,12 +51,23 @@ import {
   describeFinale,
   FINALE_GROUPS_M,
   findOpenMove,
-  locateRider,
+  isBridgingToBreak,
+  isLooseOnRoad,
   NextActionInput,
   pickNextAction,
   RoadSpot,
   Situation,
+  spotPlayer,
 } from '../engine/raceHud';
+import { ChaserHold, CueHold } from '../engine/cueHold';
+import {
+  createPowerTestMoment,
+  POWER_TEST_PHASES,
+  POWER_TEST_SEC,
+  PowerTestRecorder,
+  powerTestResult,
+  readPowerTest,
+} from '../engine/powerTest';
 import { RaceStoryRecorder } from '../engine/raceTracker';
 import { getHudLayout } from '../utils/hudLayout';
 import { attackText, getRaceDirector, MOVE_ATTACK } from '../engine/raceDirector';
@@ -88,16 +99,6 @@ interface RaceViewProps {
 
 /** The bunch starts to fight for position this far before an open sector. */
 const CROSSWIND_WARN_M = 400;
-
-// `selfPaced`: the trainer must not hold the watts here, or the test would measure its own target
-const CALIBRATION_PHASES: Array<{ label: string; durationSec: number; targetPct: number; cue: string; selfPaced?: boolean }> = [
-  { label: 'Easy Warmup', durationSec: 120, targetPct: 0.58, cue: 'Spin smoothly and warm up your legs.' },
-  { label: 'Max 6s Sprint #1', selfPaced: true, durationSec: 6, targetPct: 2.6, cue: 'ALL OUT! Push maximum 6-second sprint power!' },
-  { label: 'Recovery Spin', durationSec: 90, targetPct: 0.5, cue: 'Easy recovery spin before sprint #2.' },
-  { label: 'Max 6s Sprint #2', selfPaced: true, durationSec: 6, targetPct: 2.6, cue: 'ALL OUT! Beat your first 6-second peak!' },
-  { label: 'Prep Recovery', durationSec: 120, targetPct: 0.52, cue: 'Deep breaths, prepare for 20-minute effort.' },
-  { label: '20-Min Threshold Effort', selfPaced: true, durationSec: 1200, targetPct: 1.04, cue: 'Hold highest sustainable power for 20 minutes.' },
-];
 
 /** Why the ride stands still although nobody paused it. */
 type TrainerHold = 'pedal' | 'lost' | null;
@@ -326,10 +327,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let lastUiPush = 0;
     let lastFpsPush = 0;
     let lastPhaseIdx = -1;
-    let calPeak6s = 0;
-    let cal20mSum = 0;
-    let cal20mCount = 0;
-    const cal6sBuffer: number[] = [];
+    let lastCountdown: number | null = null;
+    const powerTest = new PowerTestRecorder();
+    const testMoment = createPowerTestMoment();
+    const hudTestMoment = createPowerTestMoment();
+    const cueHold = new CueHold();
+    const chaserHold = new ChaserHold();
+    let wasOnBridge = false;
     // Zero-GC 3-second rolling power ring buffer (180 ticks @ 60 Hz)
     const powerBuf = new Float32Array(180);
     let powerBufIdx = 0;
@@ -622,9 +626,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const handleCompleteCalibration = () => {
       if (ended) return;
       ended = true;
-      const est20m = cal20mCount >= 10 ? cal20mSum / cal20mCount : career.calibration.power20m;
-      const est6s = calPeak6s >= 300 ? calPeak6s : career.calibration.power6s;
-      onFinishCalibration(buildCalibration(est20m, est6s, career.calibration.weightKg));
+      const { calibration } = powerTestResult(powerTest, career.calibration);
+      if (calibration) onFinishCalibration(calibration);
+      else onExit();
     };
 
     finishWorkoutNowRef.current = handleCompleteWorkout;
@@ -710,25 +714,19 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 break;
               }
             } else if (mode === 'calibration') {
-              let tCursor = 0;
-              let idx = CALIBRATION_PHASES.length - 1;
-              for (let i = 0; i < CALIBRATION_PHASES.length; i++) {
-                if (elapsedSec < tCursor + CALIBRATION_PHASES[i].durationSec) {
-                  idx = i;
-                  break;
-                }
-                tCursor += CALIBRATION_PHASES[i].durationSec;
+              readPowerTest(elapsedSec, testMoment);
+              targetErgWatts = Math.round(career.calibration.ftp * testMoment.phase.targetPct);
+              selfPaced = testMoment.selfPaced;
+              if (testMoment.idx !== lastPhaseIdx) {
+                lastPhaseIdx = testMoment.idx;
+                const isHard = testMoment.phase.kind !== 'easy';
+                audio.playBeep(isHard ? 1180 : 740, isHard ? 0.5 : 0.16, isHard ? 0.3 : 0.2);
               }
-              const ph = CALIBRATION_PHASES[idx];
-              targetErgWatts = Math.round(career.calibration.ftp * ph.targetPct);
-              selfPaced = Boolean(ph.selfPaced);
-              if (idx !== lastPhaseIdx) {
-                lastPhaseIdx = idx;
-                audio.playBeep(740, 0.16, 0.2);
-                showToast(`${ph.label}`);
+              if (testMoment.countdown !== lastCountdown) {
+                lastCountdown = testMoment.countdown;
+                if (lastCountdown !== null) audio.playBeep(740, 0.14, 0.24);
               }
-              const totalCalDur = CALIBRATION_PHASES.reduce((a, b) => a + b.durationSec, 0);
-              if (elapsedSec >= totalCalDur) {
+              if (elapsedSec >= POWER_TEST_SEC) {
                 handleCompleteCalibration();
                 break;
               }
@@ -766,16 +764,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 inZoneSamples += 1;
               }
             }
-            if (mode === 'calibration') {
-              cal6sBuffer.push(rawWatts);
-              if (cal6sBuffer.length > 360) cal6sBuffer.shift(); // 6s @ 60Hz
-              const avg6 = cal6sBuffer.reduce((a, b) => a + b, 0) / cal6sBuffer.length;
-              if (avg6 > calPeak6s) calPeak6s = Math.round(avg6);
-              if (lastPhaseIdx === CALIBRATION_PHASES.length - 1) {
-                cal20mSum += rawWatts;
-                cal20mCount += 1;
-              }
-            }
+            if (mode === 'calibration') powerTest.tick(rawWatts, testMoment.phase.kind, FIXED_DT);
 
             // Step 36-48 rider peloton physics & AI
             stepContext.elapsedSec = elapsedSec;
@@ -955,7 +944,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
           }
 
           let sprintCue: SprintCue | null = null;
+          let isDropped = false;
           if (mode === 'race' && stage.format === 'road') {
+            readGroups(activeRiders, groups);
+            isDropped = player.groupLabel === 'Dropped' && groups.headM < stepMetrics.pelotonDist;
             let company = 0;
             let ahead = 0;
             let isServed = false;
@@ -980,6 +972,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             coachInput.companyCount = company;
             coachInput.groupPlace = ahead + 1;
             coachInput.hasWheelAhead = nearestAheadM !== null;
+            coachInput.isDropped = isDropped;
             sprintCue = updateSprintCoach(sprintCoach, coachInput);
             if (sprintCue === 'go' && prevCue !== 'go') {
               audio.playBeep(980, 0.3, 0.24);
@@ -1097,26 +1090,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
           let calInfo;
           if (mode === 'calibration') {
-            let tCursor = 0;
-            let idx = CALIBRATION_PHASES.length - 1;
-            for (let i = 0; i < CALIBRATION_PHASES.length; i++) {
-              if (elapsedSec < tCursor + CALIBRATION_PHASES[i].durationSec) {
-                idx = i;
-                break;
-              }
-              tCursor += CALIBRATION_PHASES[i].durationSec;
-            }
-            const ph = CALIBRATION_PHASES[idx];
+            const { idx, phase, leftSec, countdown } = readPowerTest(elapsedSec, hudTestMoment);
             calInfo = {
-              label: ph.label,
-              cue: ph.cue,
-              leftSec: Math.max(0, tCursor + ph.durationSec - elapsedSec),
+              label: phase.label,
+              kind: phase.kind,
+              cue: phase.cue,
+              leftSec,
               phaseIdx: idx,
-              phaseCount: CALIBRATION_PHASES.length,
-              peak6s: calPeak6s,
-              avg20m: cal20mCount > 0 ? Math.round(cal20mSum / cal20mCount) : 0,
-              targetWatts: Math.round(career.calibration.ftp * ph.targetPct),
-              canFinishEarly: elapsedSec >= 45,
+              phaseCount: POWER_TEST_PHASES.length,
+              countdown,
+              nextLabel: POWER_TEST_PHASES[idx + 1]?.label ?? '',
+              peak6s: Math.round(powerTest.peak6sW),
+              blockAvgW: Math.round(powerTest.blockAvgW),
+              blockSec: powerTest.blockSec,
+              targetWatts: Math.round(career.calibration.ftp * phase.targetPct),
+              finishText: elapsedSec >= 45 ? powerTestResult(powerTest, career.calibration).buttonText : null,
             };
           }
 
@@ -1150,8 +1138,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
           let gapToBestSec: number | null = null;
           const pace = readPace(player, power3sW);
           if (mode === 'race' && stage.format === 'road') {
-            readGroups(activeRiders, groups);
-            const isDropped = player.groupLabel === 'Dropped' && groups.headM < stepMetrics.pelotonDist;
             let nextM = -Infinity;
             for (let i = 0; i < activeRiders.length; i++) {
               if (!activeRiders[i].isPlayer && activeRiders[i].distanceM > nextM) nextM = activeRiders[i].distanceM;
@@ -1189,7 +1175,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             // With riders home already there is no front to move up to
             actionInput.sprintCue = groups.finishedCount > 0 && sprintCue === 'move_up' ? null : sprintCue;
             actionInput.leftM = leftM;
-            actionInput.breakCue = director.playerCue;
+            actionInput.breakCue = director.isPlayerBreakAnnounced ? director.playerCue : null;
+            actionInput.isPaced = pace !== null;
             actionInput.breakTurnSec = director.playerTurnSec;
             actionInput.toWheelM = director.companionAheadM;
             const pullW = ftp * Math.max(0.85, Math.min(1.12, director.breakPacePct));
@@ -1205,25 +1192,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
             actionInput.breakAttackerName = attacker ? formatSurname(attacker.name) : null;
             actionInput.breakAttackerM = attacker ? attacker.distanceM - player.distanceM : 0;
 
-            let breakM: number | null = null;
-            for (let i = 0; i < activeRiders.length; i++) {
-              const r = activeRiders[i];
-              if (r.finished || (!r.isBreakawayRider && director.move[i] !== MOVE_ATTACK)) continue;
-              if (r.distanceM > player.distanceM && (breakM === null || r.distanceM < breakM)) breakM = r.distanceM;
-            }
-            const isLoose = !director.playerInMove && !director.playerInBreak;
+            const isLoose = isLooseOnRoad(director, activeRiders, player);
+            const isBridgingOver = isBridgingToBreak(director);
             actionInput.spot = isLoose
-              ? locateRider({
-                  playerM: player.distanceM,
-                  speedMs: player.speedMs,
-                  bunchFrontM: director.bunchFrontM,
-                  bunchMiddleM: stepMetrics.pelotonDist,
-                  groupHeadM: groups.headM,
-                  breakM,
-                })
+              ? spotPlayer(director, activeRiders, player, groups.headM, stepMetrics.pelotonDist, wasOnBridge)
               : BUNCH_SPOT;
+            wasOnBridge = actionInput.spot.kind === 'between' && actionInput.spot.isBridgeOn;
             actionInput.openMove =
-              director.moveActive && isLoose && player.distanceM > stepMetrics.pelotonDist - 25
+              director.moveActive && isLoose && !isBridgingOver && player.distanceM > stepMetrics.pelotonDist - 25
                 ? findOpenMove(activeRiders, player.distanceM, isMovingRider)
                 : null;
             actionInput.groupAheadSec = groups.aheadSec;
@@ -1240,7 +1216,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             const isInGutter = !!stepMetrics.isPlayerInGutter && isLoose;
             actionInput.isInGutter = isInGutter && wasInGutter;
             wasInGutter = isInGutter;
-            action = pickNextAction(actionInput);
+            action = cueHold.update(pickNextAction(actionInput), elapsedSec, pace !== null, isDropped);
           }
           const nextMessage = messages.update(elapsedSec);
           if (nextMessage !== shownMessage) {
@@ -1252,6 +1228,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             elapsedSec,
             distanceTotalM: spline.totalLengthM,
             player: { ...player },
+            isWaiting: holdRef.current !== null,
             power3sW,
             avgPowerW: Math.round(wattSum / Math.max(1, wattSamples)),
             workKj: Math.round(totalWorkJ / 1000),
@@ -1268,13 +1245,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
             windRelLabel,
             nearbyRiders,
             teammates,
-            isBreakEstablished: !!stepMetrics.isBreakEstablished,
-            chasingTeamCode: stepMetrics.chasingTeamCode ?? null,
+            isBreakEstablished: !!stepMetrics.isBreakEstablished && !!director?.isBreakAnnounced,
+            chasingTeamCode: chaserHold.update(stepMetrics.chasingTeamCode ?? null, stepMetrics.breakawayCount > 0, elapsedSec),
             nextLineLabel: nextLineObj?.label ?? null,
             nextLineType: nextLineObj?.type ?? null,
             nextLineDistM: nextLineObj ? nextLineObj.distKm * 1000 * spline.scaleFactor - player.distanceM : 0,
             climbAheadPct,
-            isPlayerInBreak: !!stepMetrics.isPlayerInBreak,
+            isPlayerInBreak: !!stepMetrics.isPlayerInBreak && !!director?.isPlayerBreakAnnounced,
             gapToBestSec,
             situation,
             action,
@@ -1420,7 +1397,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             <RaceLeftColumn
               hud={hud}
               mode={mode}
-              title={mode === 'workout' ? workout?.name ?? '' : '20m + 6s CP Calibration'}
+              title={mode === 'workout' ? workout?.name ?? '' : 'Power test'}
               isCompact={hudLayout.narrow}
               teamOrder={teamOrder}
               onOrder={changeTeamOrder}

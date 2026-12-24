@@ -1,6 +1,7 @@
 import React from 'react';
 import { Radio } from 'lucide-react';
 import { RaceMessage } from '../../engine/messageQueue';
+import { ESTIMATE_FROM_SEC } from '../../engine/powerTest';
 import { ActionTone, SituationTone } from '../../engine/raceHud';
 import { formatClockGap, formatTime } from '../../utils/format';
 import { HudState } from './hudState';
@@ -62,6 +63,62 @@ const BreakPill: React.FC<{ hud: HudState }> = ({ hud }) => {
   );
 };
 
+const PowerTestCard: React.FC<{ cal: NonNullable<HudState['calInfo']>; onFinish: () => void }> = ({ cal, onFinish }) => {
+  const isCounting = cal.countdown !== null;
+  return (
+    <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-yellow-400/50 p-3.5 shadow-2xl">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <div className="text-[13px] font-bold text-yellow-400">
+            Part {cal.phaseIdx + 1} of {cal.phaseCount} · {cal.label}
+          </div>
+          <div className={isCounting ? 'text-2xl font-bold text-white' : 'text-sm text-slate-200'}>
+            {isCounting ? `${cal.nextLabel} starts in` : cal.cue}
+          </div>
+          {cal.kind === 'steady' && (
+            <div className="mt-1 text-[13px] text-slate-400">Suggestion: start around {cal.targetWatts} W, then ride by feel.</div>
+          )}
+        </div>
+        <div className="text-right font-mono tabular-nums shrink-0">
+          {isCounting ? (
+            <div className="text-8xl leading-none font-extrabold text-yellow-400">{cal.countdown}</div>
+          ) : cal.kind === 'sprint' ? (
+            <>
+              <div className="text-7xl leading-none font-extrabold text-emerald-400">MAX</div>
+              <div className="mt-1 text-xl font-bold text-white">{Math.ceil(cal.leftSec)} s left</div>
+            </>
+          ) : cal.kind === 'steady' ? (
+            <>
+              <div className="text-[13px] font-sans text-slate-300">Your average</div>
+              <div className="text-7xl leading-none font-extrabold text-orange-400">
+                {cal.blockAvgW}
+                <span className="text-2xl ml-1">W</span>
+              </div>
+              <div className="mt-1 text-3xl font-bold text-white">{formatTime(cal.leftSec)} left</div>
+            </>
+          ) : (
+            <>
+              <div className="text-5xl leading-none font-extrabold text-yellow-400">{cal.targetWatts} W</div>
+              <div className="mt-1 text-[13px] text-slate-300">{formatTime(cal.leftSec)} left</div>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-3 text-[13px]">
+        <span className="text-emerald-400 font-mono whitespace-nowrap">Best 6 s: {cal.peak6s > 0 ? `${cal.peak6s} W` : '–'}</span>
+        {cal.finishText && !isCounting && cal.kind !== 'sprint' && (
+          <button onClick={onFinish} className="text-yellow-300 hover:underline font-semibold text-right">
+            {cal.finishText}
+          </button>
+        )}
+      </div>
+      {cal.kind === 'steady' && cal.blockSec < ESTIMATE_FROM_SEC && (
+        <div className="mt-1 text-[13px] text-slate-400 text-right">From {ESTIMATE_FROM_SEC / 60} minutes on you can stop early and save an estimate.</div>
+      )}
+    </div>
+  );
+};
+
 interface RaceCenterProps {
   hud: HudState | null;
   isRace: boolean;
@@ -103,31 +160,7 @@ export const RaceCenter: React.FC<RaceCenterProps> = ({ hud, isRace, isRoad, mes
         </div>
       </div>
     )}
-    {hud?.calInfo && (
-      <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-yellow-400/50 p-3.5 shadow-2xl">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <div className="text-[12px] uppercase font-bold text-yellow-400">
-              Phase {hud.calInfo.phaseIdx + 1} / {hud.calInfo.phaseCount} · {hud.calInfo.label}
-            </div>
-            <div className="text-sm text-slate-200">{hud.calInfo.cue}</div>
-          </div>
-          <div className="text-right font-mono shrink-0">
-            <div className="text-5xl leading-none font-extrabold text-yellow-400">{hud.calInfo.targetWatts} W</div>
-            <div className="mt-1 text-[13px] text-slate-300">{formatTime(hud.calInfo.leftSec)} left</div>
-          </div>
-        </div>
-        <div className="mt-2 flex items-center justify-between text-[13px] font-mono">
-          <span className="text-emerald-400">Peak 6s: {hud.calInfo.peak6s} W</span>
-          <span className="text-orange-400">20m Avg: {hud.calInfo.avg20m} W</span>
-          {hud.calInfo.canFinishEarly && (
-            <button onClick={onFinishCalibration} className="text-yellow-300 hover:underline font-sans font-semibold">
-              Finish & Apply
-            </button>
-          )}
-        </div>
-      </div>
-    )}
+    {hud?.calInfo && <PowerTestCard cal={hud.calInfo} onFinish={onFinishCalibration} />}
 
     {isRace && hud && <Countdown hud={hud} />}
     {isRace && hud?.situation && (

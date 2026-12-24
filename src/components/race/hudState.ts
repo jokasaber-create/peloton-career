@@ -37,6 +37,8 @@ export interface HudState {
   elapsedSec: number;
   distanceTotalM: number;
   player: LiveRiderSimState;
+  /** The ride stands still until power comes in, so there are no numbers for the legs yet. */
+  isWaiting: boolean;
   power3sW: number;
   avgPowerW: number;
   workKj: number;
@@ -84,9 +86,15 @@ export interface HudState {
     leftSec: number;
     phaseIdx: number;
     phaseCount: number;
+    kind: 'easy' | 'sprint' | 'steady';
+    /** 5 to 1 before a hard block that is called `nextLabel`. */
+    countdown: number | null;
+    nextLabel: string;
     peak6s: number;
-    avg20m: number;
+    blockAvgW: number;
+    blockSec: number;
     targetWatts: number;
-    canFinishEarly: boolean;
+    /** What the button to stop now will save; null while it is too early to stop. */
+    finishText: string | null;
   };
 }

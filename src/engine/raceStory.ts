@@ -19,10 +19,12 @@ export interface RaceStory {
   points: StoryPoint[]; // what decided it, most telling first
 }
 
-/** Riders this close at the line arrived together. */
+/** This close behind the winner is together with the winner; further back, this close to the next rider is one string. */
 const SAME_GROUP_SEC = 3;
 /** A group this big is the main group of the race. */
 const MAIN_GROUP_SIZE = 5;
+/** From this long ahead of the bunch it counts as having been in the breakaway. */
+const IN_BREAK_SEC = 45;
 /** Behind the main group by this much, contact was lost and not just the sprint. */
 const DROPPED_SEC = 15;
 
@@ -44,7 +46,7 @@ function placeOnCourse(stage: StoryStage, record: RaceResultRecord, distM: numbe
 /** What the player did, as logged during the ride. Most decisive first. */
 function rideMoments(ride: RideLog, place: number, wasAlone: boolean): StoryPoint[] {
   const out: StoryPoint[] = [];
-  if (ride.timeInBreakSec >= 45) {
+  if (ride.timeInBreakSec >= IN_BREAK_SEC) {
     // Riding alone there are no turns to take
     const turns =
       wasAlone
@@ -128,7 +130,8 @@ function soloWinPoints(stage: StoryStage, results: RaceResultEntry[], record: Ra
 function droppedPoints(
   stage: StoryStage,
   player: RaceResultEntry,
-  main: RaceResultEntry[],
+  winner: RaceResultEntry,
+  main: RaceResultEntry[] | null,
   own: RaceResultEntry[],
   record: RaceResultRecord,
   calibration: CareerState['calibration'],
@@ -142,7 +145,11 @@ function droppedPoints(
       title: 'You lost contact',
       text: `${
         lostAt !== undefined && lostAt !== null ? `It happened ${placeOnCourse(stage, record, lostAt)}. ` : ''
-      }The main group finished with ${main.length} riders, ${secs(wholeGapSec(player.timeSec, main[main.length - 1].timeSec))} ahead of you.`,
+      }${
+        main
+          ? `The main group finished with ${main.length} riders, ${secs(wholeGapSec(player.timeSec, main[main.length - 1].timeSec))} ahead of you.`
+          : `You came in ${secs(wholeGapSec(player.timeSec, winner.timeSec))} after the winner.`
+      }`,
     },
     {
       title: own.length > 1 ? `You came in with ${own.length - 1} other${own.length > 2 ? 's' : ''}` : 'You came in alone',
@@ -224,19 +231,24 @@ export function buildRaceStory(
   const own = groups[ownIdx];
   // The main group is the biggest one, but only a group ahead can have been lost
   const main = groups.slice(0, ownIdx).reduce<RaceResultEntry[] | null>((best, g) => (!best || g.length > best.length ? g : best), null);
-  if (main && main.length >= MAIN_GROUP_SIZE && main.length > own.length && player.timeSec - main[main.length - 1].timeSec >= DROPPED_SEC) {
-    return { headline, summary, points: droppedPoints(stage, player, main, own, record, calibration, ride).slice(0, 4) };
+  const mainGroup = main && main.length >= MAIN_GROUP_SIZE && player.timeSec - main[main.length - 1].timeSec > SAME_GROUP_SEC ? main : null;
+  const isFarBack = mainGroup !== null && mainGroup.length > own.length && player.timeSec - mainGroup[mainGroup.length - 1].timeSec >= DROPPED_SEC;
+  // The ride itself knows best: whoever was behind the bunch at the end had lost it, whatever the groups at the line look like
+  const lostContact = ride?.contactLostAtM !== undefined && ride.contactLostAtM !== null && player.timeSec - winner.timeSec > SAME_GROUP_SEC;
+  if (isFarBack || lostContact) {
+    return { headline, summary, points: droppedPoints(stage, player, winner, mainGroup, own, record, calibration, ride).slice(0, 4) };
   }
 
   const points: StoryPoint[] = [];
-  const front = groups[0];
-  const isInFront = ownIdx === 0;
-  if (front.length >= 8) {
+  const front = results.filter((r) => r.timeSec - winner.timeSec <= SAME_GROUP_SEC);
+  const isInFront = front.includes(player);
+  const isSprint = groups[0].length >= 8;
+  if (isSprint) {
     points.push({
       title: 'It came down to a sprint',
       text: isInFront
         ? `${front.length} riders reached the line together, and you were one of them.`
-        : `${front.length} riders reached the line together. You came in ${secs(gapToWinner)} after the winner.`,
+        : `${front.length > 1 ? `${front.length} riders reached the line together. ` : ''}You came in ${secs(gapToWinner)} after the winner.`,
     });
   } else {
     points.push({
@@ -249,7 +261,7 @@ export function buildRaceStory(
     });
   }
 
-  if (isInFront && front.length >= 8 && record.maxWatts > 0) {
+  if (isInFront && isSprint && record.maxWatts > 0) {
     const share = Math.round((record.maxWatts / Math.max(1, calibration.power6s)) * 100);
     points.push({
       title: 'Your sprint',
@@ -263,7 +275,7 @@ export function buildRaceStory(
   if (record.avgDraftPct !== undefined) {
     const d = record.avgDraftPct;
     points.push({
-      title: d >= 25 ? 'You used the bunch well' : d >= 12 ? 'You shared the wind' : 'You rode in the wind',
+      title: d >= 25 ? (ride && ride.timeInBreakSec >= IN_BREAK_SEC ? 'You found shelter' : 'You used the bunch well') : d >= 12 ? 'You shared the wind' : 'You rode in the wind',
       text:
         d >= 25
           ? `Other riders took ${d}% of your air resistance on average.`
@@ -274,9 +286,10 @@ export function buildRaceStory(
   }
 
   if (!isInFront) {
+    const company = finishGroups(results.slice(front.length)).find((g) => g.includes(player)) ?? [player];
     points.push({
       title: 'Where you finished',
-      text: own.length > 1 ? `You came in with a group of ${own.length}.` : 'You came in alone.',
+      text: company.length > 1 ? `You came in with a group of ${company.length}.` : 'You came in alone.',
     });
   }
 

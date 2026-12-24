@@ -65,9 +65,9 @@ export const RaceDock: React.FC<RaceDockProps> = ({
 
   return (
     <>
-      {hud.pace && <PaceStrip pace={hud.pace} />}
+      {hud.pace && !hud.isWaiting && <PaceStrip pace={hud.pace} />}
       {/* Dynamic Draft / Aero Tuck / Surface Cue Pill */}
-      {isRace &&
+      {isRace && !hud.isWaiting &&
         (stage.format === 'road' ||
           hud.player.effortState === 'tuck' ||
           hud.player.surface === 'cobbles') && (
@@ -170,16 +170,18 @@ export const RaceDock: React.FC<RaceDockProps> = ({
         <div className="min-w-0 overflow-hidden">
           <div className="flex items-center gap-1 text-[11px] uppercase text-slate-400 whitespace-nowrap">
             <span>3s Pwr</span>
-            <span className={`px-1 rounded text-[11px] font-bold leading-tight ${pZone.badgeClass}`}>
-              {pZone.zone}
-            </span>
+            {!hud.isWaiting && (
+              <span className={`px-1 rounded text-[11px] font-bold leading-tight ${pZone.badgeClass}`}>
+                {pZone.zone}
+              </span>
+            )}
           </div>
-          <div className={`font-mono text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-none ${pZone.colorClass}`}>
-            {hud.power3sW}<span className="text-lg text-slate-400 ml-0.5">W</span>
+          <div className={`font-mono text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-none ${hud.isWaiting ? 'text-slate-400' : pZone.colorClass}`}>
+            {hud.isWaiting ? '–' : hud.power3sW}<span className="text-lg text-slate-400 ml-0.5">W</span>
           </div>
           <div className="text-[12px] font-mono text-slate-300 truncate">
-            {(hud.power3sW / weightKg).toFixed(1)} W/kg
-            {Math.abs(hud.player.powerW - hud.power3sW) >= 25 && (
+            {hud.isWaiting ? '–' : (hud.power3sW / weightKg).toFixed(1)} W/kg
+            {!hud.isWaiting && Math.abs(hud.player.powerW - hud.power3sW) >= 25 && (
               <span
                 title="Live instant power"
                 className={`ml-1 font-bold ${
@@ -195,7 +197,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
         <div>
           <div className="text-[11px] uppercase text-slate-400">Speed</div>
           <div className="font-mono text-2xl font-bold text-white leading-none">
-            {(hud.player.speedMs * 3.6).toFixed(1)}
+            {hud.isWaiting ? '–' : (hud.player.speedMs * 3.6).toFixed(1)}
           </div>
           <div className="text-[12px] text-slate-400">km/h</div>
         </div>
@@ -240,21 +242,21 @@ export const RaceDock: React.FC<RaceDockProps> = ({
           <div className="hidden sm:block">
             <div className="text-[11px] uppercase text-slate-400">Draft Saved</div>
             <div className="font-mono text-3xl font-extrabold text-sky-400 leading-none">
-              {hud.player.draftWattsSaved > 0 ? '-' : ''}{hud.player.draftWattsSaved}<span className="text-xs ml-0.5">W</span>
+              {hud.isWaiting ? '–' : `${hud.player.draftWattsSaved > 0 ? '-' : ''}${hud.player.draftWattsSaved}`}<span className="text-xs ml-0.5">W</span>
             </div>
-            <div className="text-[12px] text-slate-400">{Math.round(hud.player.draftFactor * 100)}% slip</div>
+            <div className="text-[12px] text-slate-400">{hud.isWaiting ? '–' : Math.round(hud.player.draftFactor * 100)}% slip</div>
           </div>
         )}
 
         <div>
           <div className="text-[11px] uppercase text-slate-400">Cadence</div>
-          <div className="font-mono text-xl font-bold text-white leading-none">{Math.round(hud.player.cadenceRpm)}</div>
+          <div className="font-mono text-xl font-bold text-white leading-none">{hud.isWaiting ? '–' : Math.round(hud.player.cadenceRpm)}</div>
           <div className="text-[12px] text-slate-400">rpm</div>
         </div>
 
         <div className="hidden sm:block">
           <div className="text-[11px] uppercase text-slate-400">Heart Rate</div>
-          <div className="font-mono text-xl font-bold text-rose-400 leading-none">{Math.round(hud.player.hrBpm)}</div>
+          <div className="font-mono text-xl font-bold text-rose-400 leading-none">{hud.isWaiting ? '–' : Math.round(hud.player.hrBpm)}</div>
           <div className="text-[12px] text-slate-400">bpm</div>
         </div>
 
@@ -262,7 +264,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
         <div className="hidden sm:flex flex-col items-end justify-center gap-0.5 min-w-0 overflow-hidden">
           <div className="text-[11px] uppercase text-slate-400 leading-none truncate max-w-full">Avg / Work</div>
           <div className="font-mono text-sm font-bold text-white leading-tight whitespace-nowrap truncate max-w-full">
-            AVG {hud.avgPowerW}<span className="text-emerald-400">W</span>
+            AVG {hud.isWaiting && hud.avgPowerW === 0 ? '–' : hud.avgPowerW}<span className="text-emerald-400">W</span>
           </div>
           <div className="font-mono text-[12px] text-slate-300 leading-none whitespace-nowrap truncate max-w-full">
             {hud.workKj} kJ
@@ -270,7 +272,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
           <span
             className={`mt-0.5 px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase tracking-wide leading-none whitespace-nowrap truncate max-w-full ${rideBadge.cls}`}
           >
-            {rideBadge.label}
+            {hud.isWaiting ? 'READY' : rideBadge.label}
           </span>
         </div>
       </div>

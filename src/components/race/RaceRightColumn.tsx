@@ -135,7 +135,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
                     <span className={nr.relGapSec < -0.5 ? 'text-sky-300' : nr.relGapSec > 0.5 ? 'text-slate-400' : 'text-yellow-300'}>
                       {gapStr}
                     </span>
-                    <span className="w-8 text-right">{nr.wkg.toFixed(1)}</span>
+                    <span className="w-8 text-right">{nr.isPlayer && hud.isWaiting ? '–' : nr.wkg.toFixed(1)}</span>
                   </span>
                 </div>
               );

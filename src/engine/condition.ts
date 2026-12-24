@@ -74,7 +74,12 @@ export function recommendDay(
     return {
       kind: 'race',
       title: 'Your first race is ready',
-      reason: 'You are fresh, so you can race right away. Training first is fine too.',
+      reason:
+        fresh < 75
+          ? 'You start a little tired, so a rest day first is a good choice.'
+          : career.workoutLogs.length > 0
+          ? 'Your training is done and you are fresh enough to race.'
+          : 'You are fresh, so you can race right away. Training first is fine too.',
     };
   }
   if (fresh < 60) {

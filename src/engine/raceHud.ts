@@ -1,4 +1,4 @@
-import { BreakCue } from './raceDirector';
+import { BreakCue, MOVE_ATTACK, RaceDirector } from './raceDirector';
 import { PlayerGroups } from './groups';
 import { LiveRiderSimState } from '../types/game';
 import { SPRINT_CUE_TEXT, SprintCue } from './sprintCoach';
@@ -69,6 +69,9 @@ const BUNCH_CLEAR_M = 20;
 const DROPPED_M = 42;
 /** A break this close is worth the effort, whatever is behind. */
 const BRIDGE_REACH_M = 120;
+/** Once on the way, the break is only given up when it is this far, or the bunch this close. */
+const BRIDGE_LOST_M = 260;
+const BRIDGE_LOST_CLEAR_M = 6;
 
 export type RoadSpot =
   | { kind: 'bunch' }
@@ -88,15 +91,68 @@ export function locateRider(i: {
   groupHeadM: number;
   /** Nearest rider of a break or attack ahead, null when there is none. */
   breakM: number | null;
+  /** On the way across already: that goes on until the break is reached, or clearly gone, or the bunch is back. */
+  isBridging?: boolean;
 }): RoadSpot {
   const clearM = i.playerM - i.bunchFrontM;
-  if (clearM > BUNCH_CLEAR_M) {
+  if (clearM > (i.isBridging ? BRIDGE_LOST_CLEAR_M : BUNCH_CLEAR_M)) {
     const bunchSec = clearM / Math.max(4, i.speedMs);
     if (i.breakM === null || i.breakM <= i.playerM) return { kind: 'clear', bunchSec };
     const toBreakM = i.breakM - i.playerM;
-    return { kind: 'between', toBreakM, bunchSec, isBridgeOn: toBreakM <= BRIDGE_REACH_M || toBreakM < clearM };
+    return { kind: 'between', toBreakM, bunchSec, isBridgeOn: toBreakM <= (i.isBridging ? BRIDGE_LOST_M : BRIDGE_REACH_M) || toBreakM < clearM };
   }
   return { kind: i.playerM < i.bunchMiddleM - DROPPED_M && i.groupHeadM < i.bunchMiddleM ? 'dropped' : 'bunch' };
+}
+
+/** The player rides after somebody up the road and is not with them yet. */
+export function isBridgingToBreak(d: RaceDirector): boolean {
+  return d.isPlayerBridging && !d.playerInBreak;
+}
+
+/** Riders the player can be riding towards. Company on the way across to a break is not among them. */
+function isTarget(d: RaceDirector, r: LiveRiderSimState, i: number): boolean {
+  if (r.finished || r.isPlayer) return false;
+  return r.isBreakawayRider || (d.move[i] === MOVE_ATTACK && !(isBridgingToBreak(d) && d.phase === 'settled'));
+}
+
+function nearestTargetM(d: RaceDirector, riders: LiveRiderSimState[], playerM: number): number | null {
+  let best: number | null = null;
+  for (let i = 0; i < riders.length; i++) {
+    if (!isTarget(d, riders[i], i) || riders[i].distanceM <= playerM) continue;
+    if (best === null || riders[i].distanceM < best) best = riders[i].distanceM;
+  }
+  return best;
+}
+
+/** Whether the player rides neither in the break nor in an attack, so that the place on the road decides the cue. */
+export function isLooseOnRoad(d: RaceDirector, riders: LiveRiderSimState[], player: LiveRiderSimState): boolean {
+  if (d.playerInBreak) return false;
+  if (!isBridgingToBreak(d)) return !d.playerInMove;
+  const targetM = nearestTargetM(d, riders, player.distanceM);
+  if (targetM === null || targetM - player.distanceM < JOIN_FROM_M) return false;
+  if (d.phase === 'settled') return true; // the race itself says when a break has been reached
+  // An attack is joined on its last wheel
+  for (let i = 0; i < riders.length; i++) if (isTarget(d, riders[i], i) && riders[i].distanceM < player.distanceM) return false;
+  return true;
+}
+
+export function spotPlayer(
+  d: RaceDirector,
+  riders: LiveRiderSimState[],
+  player: LiveRiderSimState,
+  groupHeadM: number,
+  bunchMiddleM: number,
+  wasOnBridge: boolean
+): RoadSpot {
+  return locateRider({
+    playerM: player.distanceM,
+    speedMs: player.speedMs,
+    bunchFrontM: d.bunchFrontM,
+    bunchMiddleM,
+    groupHeadM,
+    breakM: nearestTargetM(d, riders, player.distanceM),
+    isBridging: wasOnBridge || isBridgingToBreak(d),
+  });
 }
 
 /** An attack is worth following from here to here: closer you are in it already, further it is gone. */
@@ -136,12 +192,20 @@ export interface NextAction {
   tone: ActionTone;
   /** Shown at full size; the rest is one step smaller. */
   isUrgent: boolean;
+  /** Shown at once although it is not urgent. */
+  isInstant?: boolean;
+  /** Names a power of its own. */
+  hasWatts?: boolean;
+  /** Only makes sense in the bunch on its way to a sprint. */
+  isBunchSprint?: boolean;
 }
 
 export interface NextActionInput {
   sprintCue: SprintCue | null;
   breakCue: BreakCue | null;
   breakTurnSec: number;
+  /** A power target for the climb is on screen, so no cue may name another one. */
+  isPaced: boolean;
   /** Watts the pace on the front of the break asks of the player. */
   pullLowW: number;
   pullHighW: number;
@@ -173,7 +237,7 @@ export interface NextActionInput {
 
 export function createNextActionInput(): NextActionInput {
   return {
-    sprintCue: null, breakCue: null, breakTurnSec: 0, pullLowW: 0, pullHighW: 0, breakAttackerName: null, breakAttackerM: 0,
+    sprintCue: null, breakCue: null, breakTurnSec: 0, isPaced: false, pullLowW: 0, pullHighW: 0, breakAttackerName: null, breakAttackerM: 0,
     sitLowW: 0, sitHighW: 0, easeW: 0, toWheelM: Infinity, soloW: null, spot: { kind: 'bunch' }, openMove: null,
     groupAheadSec: null, groupAheadSize: 0, canCallHelp: false, crosswindInM: null, linePlace: 1, leftM: Infinity,
     isSurging: false, helperName: null, isInGutter: false,
@@ -190,28 +254,37 @@ const ECHELON_SAFE_PLACE = 12;
 export function pickNextAction(i: NextActionInput): NextAction | null {
   if (i.sprintCue === 'go') return { text: SPRINT_CUE_TEXT.go, detail: '', tone: 'go', isUrgent: true };
   if (i.sprintCue === 'keep_pushing' || i.sprintCue === 'to_the_line') {
-    return { text: SPRINT_CUE_TEXT[i.sprintCue], detail: '', tone: 'go', isUrgent: false };
+    return { text: SPRINT_CUE_TEXT[i.sprintCue], detail: '', tone: 'go', isUrgent: false, isInstant: true };
   }
   if (i.breakCue === 'follow' && i.breakAttackerName) {
     return { text: `FOLLOW ${i.breakAttackerName.toUpperCase()}`, detail: metres(i.breakAttackerM), tone: 'push', isUrgent: true };
   }
   if (i.sprintCue) {
-    return { text: SPRINT_CUE_TEXT[i.sprintCue], detail: '', tone: i.sprintCue === 'move_up' ? 'push' : 'calm', isUrgent: false };
+    return { text: SPRINT_CUE_TEXT[i.sprintCue], detail: '', tone: i.sprintCue === 'move_up' ? 'push' : 'calm', isUrgent: false, isBunchSprint: true };
   }
   const turnSec = Math.max(1, Math.round(i.breakTurnSec));
   switch (i.breakCue) {
     case 'pull':
-      return { text: 'YOUR TURN · PULL', detail: `${i.pullLowW}–${i.pullHighW} W · ${turnSec}s`, tone: 'work', isUrgent: true };
+      return {
+        text: 'YOUR TURN · PULL',
+        detail: joined(i.isPaced ? null : watts({ lowW: i.pullLowW, highW: i.pullHighW }), `${turnSec}s`),
+        tone: 'work',
+        isUrgent: true,
+        hasWatts: !i.isPaced,
+      };
     case 'swing_off':
-      return { text: 'SWING OFF', detail: `ease to ${i.easeW} W`, tone: 'calm', isUrgent: false };
+      return { text: 'SWING OFF', detail: i.isPaced ? '' : `ease to ${i.easeW} W`, tone: 'calm', isUrgent: false, hasWatts: !i.isPaced };
     case 'next':
       return { text: 'YOUR TURN NEXT', detail: `in ${turnSec}s`, tone: 'work', isUrgent: false };
     case 'sit_on':
+      // Easy watts in the wheels and a target for the climb say opposite things, and the climb decides
+      if (i.isPaced) return null;
       return {
         text: 'SIT ON',
         detail: joined(watts({ lowW: i.sitLowW, highW: i.sitHighW }), i.breakTurnSec > 0 ? `your turn in ${turnSec}s` : null),
         tone: 'calm',
         isUrgent: false,
+        hasWatts: true,
       };
     case 'finale':
       return { text: 'WATCH FOR ATTACKS', detail: 'save your legs', tone: 'calm', isUrgent: false };
@@ -230,6 +303,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
       detail: isSafe ? 'well placed' : 'move up now',
       tone: isSafe ? 'calm' : 'push',
       isUrgent: false,
+      isInstant: true,
     };
   }
   if (i.isInGutter) return { text: 'MOVE UP', detail: 'no shelter this far back', tone: 'warn', isUrgent: true };
@@ -264,5 +338,6 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
 const CATCHABLE_SEC = 15;
 
 function ridePace(i: NextActionInput, extra: string | null): NextAction {
-  return { text: 'RIDE YOUR PACE', detail: joined(i.soloW ? watts(i.soloW) : null, extra), tone: 'calm', isUrgent: false };
+  const solo = i.isPaced ? null : i.soloW;
+  return { text: 'RIDE YOUR PACE', detail: joined(solo ? watts(solo) : null, extra), tone: 'calm', isUrgent: false, hasWatts: solo !== null };
 }

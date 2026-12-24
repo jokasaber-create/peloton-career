@@ -55,6 +55,8 @@ export interface SprintCoachInput {
   /** Place among the riders around the player, not counting a breakaway up the road. */
   groupPlace: number;
   hasWheelAhead: boolean;
+  /** Lost the bunch: there is no sprint to move up for, only a line to reach. */
+  isDropped?: boolean;
 }
 
 export interface SprintCoachState {
@@ -85,7 +87,7 @@ export function updateSprintCoach(state: SprintCoachState, input: SprintCoachInp
 
   const next = pickCue(state.cue, target === 'finish' ? input.finishM : input.intermediateM, target, input);
   if (next !== state.cue) {
-    const urgent = next === 'go' || next === 'keep_pushing' || next === 'to_the_line';
+    const urgent = input.isDropped || next === 'go' || next === 'keep_pushing' || next === 'to_the_line';
     if (urgent || state.cue === null || input.elapsedSec - state.cueSinceSec >= MIN_CUE_SEC) {
       state.cue = next;
       state.cueSinceSec = input.elapsedSec;
@@ -106,7 +108,7 @@ function pickCue(
   const sprinting = input.powerW >= input.ftp * SPRINTING_FTP;
   if (current === 'go') return sprinting ? 'keep_pushing' : 'go';
 
-  if (input.companyCount === 0) {
+  if (input.companyCount === 0 || input.isDropped) {
     return target === 'finish' && lineM <= goM ? 'to_the_line' : null;
   }
   if (lineM <= goM) return 'go';
