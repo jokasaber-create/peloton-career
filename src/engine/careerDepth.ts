@@ -10,18 +10,32 @@ import {
 } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import { getSeasonCalendar } from '../data/seasonCalendar';
-import { getStageById } from '../data/stages';
+import { getDistanceScaleFactor, getStageById } from '../data/stages';
 import { formatTierTeam } from '../utils/format';
 import { getNextSeasonTier } from './career';
+import { challengeMoves, challengePay, ChallengeStep, getChallenge, payChallenges } from './challenges';
 import { addNews, raceNews } from './news';
 import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
 import { rivalForSeason, updateRival } from './rival';
 import { generateSeasonGoals, getSeasonRank, isGoalMet } from './seasonGoals';
 
-export function withAchievements(career: CareerState): { career: CareerState; ids: string[] } {
-  const { career: next, unlocked } = unlockAchievements(career);
+export function withAchievements(career: CareerState): { career: CareerState; ids: string[]; steps: ChallengeStep[] } {
+  const paid = payChallenges(career);
+  const { career: next, unlocked } = unlockAchievements(paid.career);
   return {
-    career: addNews(next, unlocked.map((a) => ({ kind: 'milestone' as const, headline: `Milestone: ${a.title}`, body: a.description }))),
+    steps: paid.steps,
+    career: addNews(next, [
+      ...paid.steps.map(({ id, level }) => {
+        const def = getChallenge(id);
+        const pay = challengePay(def, level);
+        return {
+          kind: 'milestone' as const,
+          headline: `${def.title}, level ${level}: ${def.task(def.levels[level - 1]).toLowerCase()}`,
+          body: `Worth ${pay.sp > 0 ? `${pay.sp} skill points` : `€${pay.cash.toLocaleString('en-US')}`}.`,
+        };
+      }),
+      ...unlocked.map((a) => ({ kind: 'milestone' as const, headline: `Milestone: ${a.title}`, body: a.description })),
+    ]),
     ids: unlocked.map((a) => a.id),
   };
 }
@@ -41,6 +55,9 @@ export function applyRaceDepth(
   const terrain = before.totals.terrainTop10s;
   const tourFinished = Boolean(before.miniTour?.active && after.miniTour && !after.miniTour.active);
 
+  const scale = getDistanceScaleFactor(before.distanceScale);
+  const player = results.find((r) => r.isPlayer);
+
   let next: CareerState = {
     ...after,
     personalBests: bests,
@@ -51,12 +68,18 @@ export function applyRaceDepth(
       objectives: before.totals.objectives + objectives.filter((o) => o.completed).length,
       workKj: before.totals.workKj + (record.workKj ?? 0),
       tours: before.totals.tours + (tourFinished ? 1 : 0),
+      raceKm: before.totals.raceKm + stage.baseDistanceKm * scale,
+      frontKm: before.totals.frontKm + (record.frontKm ?? 0),
+      climbM: before.totals.climbM + stage.elevationGainM * scale,
+      sprintPoints: before.totals.sprintPoints + (player?.sprintPoints ?? 0),
+      komPoints: before.totals.komPoints + (player?.komPoints ?? 0),
+      rivalWins: before.totals.rivalWins + (meeting && meeting.playerPosition < meeting.rivalPosition ? 1 : 0),
       terrainTop10s: record.position <= 10 && !terrain.includes(kind) ? [...terrain, kind] : terrain,
     },
   };
   const withRival: RaceResultRecord = { ...record, newBests: beaten, rivalMeeting: meeting };
   const unlocked = withAchievements(next);
-  const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids };
+  const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids, challengeSteps: unlocked.steps, challengeMoves: challengeMoves(before, unlocked.career) };
   next = addNews(unlocked.career, raceNews(before, after.rival === rival ? after : { ...after, rival }, stage, results, fullRecord));
   return {
     record: fullRecord,
@@ -178,12 +201,15 @@ export function migrateCareerDepth(career: CareerState, saved: Partial<CareerSta
     terrain.add(courseKind(ev ? { format: ev.format, biome: getStageById(ev.baseStageId).biome } : getStageById(h.stageId)));
   }
 
+  const ridden = history.reduce((s, h) => s + ((h.avgSpeedKmh ?? 0) * h.timeSec) / 3600, 0);
   const next: CareerState = {
     ...career,
     personalBests,
     totals: isObject(saved.totals)
-      ? { ...EMPTY_TOTALS, ...saved.totals }
+      ? { ...EMPTY_TOTALS, ...saved.totals, raceKm: saved.totals.raceKm ?? ridden }
       : {
+          ...EMPTY_TOTALS,
+          raceKm: ridden,
           races: history.length,
           workouts: workoutLogs.length,
           objectives: history.reduce((s, h) => s + (h.objectivesCompleted?.length ?? 0), 0),

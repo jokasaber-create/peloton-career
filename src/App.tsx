@@ -38,6 +38,7 @@ import { careerStorage } from './storage/careerStorage';
 import { bleTrainer } from './hardware/bleTrainer';
 import { HeaderBar } from './components/HeaderBar';
 import { CalibrationView } from './components/CalibrationView';
+import { buyPaint } from './engine/upgrades';
 import { ContractView } from './components/ContractView';
 import { CareerHubView } from './components/CareerHubView';
 import { BriefingView } from './components/BriefingView';
@@ -129,7 +130,6 @@ export function App() {
 
   const handleBuy = (itemId: string) => {
     updateCareer(purchaseEquipment(career, itemId));
-    notify(`${getEquipmentById(itemId).name} is yours and on the bike.`);
   };
 
   const handleFit = (itemId: string, setup: BikeSetup) => {
@@ -139,7 +139,6 @@ export function App() {
 
   const handleUpgradeAbility = (key: AbilityKey) => {
     updateCareer(upgradeAbility(career, key));
-    notify('Skill raised one level.');
   };
 
   const handleChangeScale = (scale: DistanceScale) => {
@@ -197,7 +196,7 @@ export function App() {
     results: RaceResultEntry[],
     objectives: CoachObjective[],
     maxWatts: number,
-    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; story?: RaceStory }
+    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; frontKm?: number; story?: RaceStory }
   ) => {
     const ride = rideSummary?.story;
     const { career: next, record } = applyRaceCompletion(
@@ -335,6 +334,7 @@ export function App() {
             onBuy={handleBuy}
             onFit={handleFit}
             onUpgradeAbility={handleUpgradeAbility}
+            onPaint={(id) => updateCareer(buyPaint(career, id))}
             onSwitchPreset={handleSwitchPreset}
           />
         )}
@@ -387,6 +387,7 @@ export function App() {
                 career.seasonCompleted ? 'See the season review' : tour ? `Prepare for stage ${tour.currentStageIdx + 1}` : 'Plan the next race'
               }
               onNext={() => setView(career.seasonCompleted ? 'seasonreview' : 'hub')}
+              onOpenGarage={() => setView('garage')}
             />
           );
         })()}

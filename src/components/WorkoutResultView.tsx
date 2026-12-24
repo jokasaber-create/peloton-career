@@ -1,10 +1,13 @@
 import React from 'react';
 import { CareerState, WorkoutDefinition } from '../types/game';
-import { ABILITY_META } from '../data/equipmentAndSkills';
+import { ABILITY_META, MAX_ABILITY } from '../data/equipmentAndSkills';
 import { WorkoutRewards } from '../engine/career';
+import { xpForNextLevel } from '../engine/upgrades';
 import { recommendDay } from '../engine/condition';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { formatTime } from '../utils/format';
+import { CHALLENGES } from '../engine/challenges';
+import { ChallengeStone } from './ChallengeStone';
 import { Change, Page, Panel, ProgressLine } from './ui';
 
 export interface WorkoutResult {
@@ -29,10 +32,12 @@ export const WorkoutResultView: React.FC<{
   const skill = ABILITY_META.find((a) => a.key === workout.targetSkill)!;
   const level = career.abilities[workout.targetSkill];
   const xp = career.skillXp[workout.targetSkill];
+  const need = xpForNextLevel(level);
   const isDone = rewards.completedPct >= 99;
   const calendar = getSeasonCalendar(career.seasonTier);
   const event = calendar[Math.min(calendar.length - 1, career.calendarIndex)];
   const advice = recommendDay(career, buildStageFromCalendarEvent(event));
+  const steps = CHALLENGES.map((d) => ({ id: d.id, level: career.challenges[d.id] ?? 0 })).filter((s) => s.level > (before.challenges[s.id] ?? 0));
   const isRaceNext = career.trainingDaysLeft <= 0;
   const next = isRaceNext ? event.name : advice.kind === 'workout' ? advice.workout.name : advice.kind === 'rest' ? 'a rest day' : event.name;
 
@@ -77,23 +82,31 @@ export const WorkoutResultView: React.FC<{
 
         <Panel title={`${skill.shortName} skill`}>
           {rewards.leveledUp ? (
-            <p className="text-good font-semibold">Free level earned. You are now at level {level} of 5.</p>
-          ) : level >= 5 ? (
+            <p className="text-good font-semibold">Free level earned. You are now at level {level} of {MAX_ABILITY}.</p>
+          ) : level >= MAX_ABILITY ? (
             <p className="text-mid">Already at the highest level.</p>
           ) : (
             <>
               <div className="flex items-baseline justify-between gap-3">
                 <span className="font-semibold">Towards a free level</span>
-                <span>{xp} of 100</span>
+                <span>{xp} of {need}</span>
               </div>
               <div className="my-1.5">
-                <ProgressLine pct={xp} label={`${xp} of 100 towards a free level`} />
+                <ProgressLine pct={(xp / need) * 100} label={`${xp} of ${need} towards a free level`} />
               </div>
               <p className="text-meta text-mid">This workout added {rewards.skillXp}.</p>
             </>
           )}
         </Panel>
       </div>
+
+      {steps.length > 0 && (
+        <div className="flex flex-wrap gap-4">
+          {steps.map((s) => (
+            <ChallengeStone key={s.id} id={s.id} level={s.level} />
+          ))}
+        </div>
+      )}
 
       <p className="text-lead">
         <b>Next: {next}.</b> <span className="text-mid">{advice.reason}</span>

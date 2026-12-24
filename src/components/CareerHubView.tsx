@@ -9,6 +9,8 @@ import { getNextTierProgress, getSeasonYear, LEADER_TRUST } from '../engine/care
 import { afterRestDay, afterWorkout, formatFormEffect, formEffectPct, recommendDay } from '../engine/condition';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { planStageObjectives } from '../engine/objectives';
+import { CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
+import { canRaiseSkill } from '../engine/upgrades';
 import { hasOwnJob } from '../engine/roles';
 import { sortStandings } from '../engine/seasonGoals';
 import { raceStakes } from '../engine/stakes';
@@ -51,10 +53,14 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const canTrain = career.trainingDaysLeft > 0 && !career.seasonCompleted;
   const after =
     advice.kind === 'rest' ? afterRestDay(career) : advice.kind === 'workout' ? afterWorkout(career, advice.workout) : undefined;
-  const skillReady = ABILITY_META.some((a) => career.abilities[a.key] < 5 && career.skillPoints >= a.costs[career.abilities[a.key] - 1]);
+  const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
   const progress = getNextTierProgress(career);
   const stakes = raceStakes(career, stage);
   const firstRace = career.totals.races === 0;
+  const closest = CHALLENGES.map((d) => viewChallenge(d, d.value(career)))
+    .filter((c) => c.target !== null && c.value > 0)
+    .sort((a, b) => b.pct - a.pct)
+    .slice(0, 3);
 
   return (
     <Page>
@@ -219,6 +225,26 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         <Standings career={career} />
         <News career={career} />
       </div>
+
+      {closest.length > 0 && (
+        <Panel title="Challenges within reach" aside="All of them are in Palmares">
+          <ul className="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-4">
+            {closest.map((c) => (
+              <li key={c.def.id}>
+                <div className="flex justify-between gap-3">
+                  <span className="font-semibold">{c.def.task(c.target!)}</span>
+                  <span className="text-mid whitespace-nowrap">
+                    {formatChallengeValue(c.def, c.value)} of {c.target!.toLocaleString('en-US')}
+                  </span>
+                </div>
+                <div className="mt-1.5">
+                  <ProgressLine pct={c.pct} label={`${formatChallengeValue(c.def, c.value)} of ${c.target}`} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
     </Page>
   );
 };

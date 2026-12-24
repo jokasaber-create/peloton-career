@@ -4,7 +4,14 @@ import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview } from '../engine/careerDepth';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { formatOrdinal, formatTierLabel, formatTime } from '../utils/format';
-import { cx, DoneMark, Empty, Page, Panel, ProgressLine, TeamBadge } from './ui';
+import { ChallengeDef, challengePay, CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
+import { STONE_CAP } from './ChallengeStone';
+import { cx, DoneMark, Empty, formatEuro, Page, Panel, ProgressLine, TeamBadge } from './ui';
+
+const rewardText = (def: ChallengeDef, level: number) => {
+  const pay = challengePay(def, level);
+  return pay.sp > 0 ? `${pay.sp} skill points` : formatEuro(pay.cash);
+};
 
 export const PalmaresView: React.FC<{ career: CareerState }> = ({ career }) => {
   const current = buildSeasonReview(career).entry;
@@ -12,6 +19,7 @@ export const PalmaresView: React.FC<{ career: CareerState }> = ({ career }) => {
   const bests = PERSONAL_BEST_META.filter((m) => career.personalBests[m.key]);
   const earned = ACHIEVEMENTS.filter((a) => career.achievements[a.id]).length;
   const milestones = [...ACHIEVEMENTS].sort((a, b) => Number(Boolean(career.achievements[b.id])) - Number(Boolean(career.achievements[a.id])));
+  const levelsDone = Object.values(career.challenges).reduce((s, l) => s + (l ?? 0), 0);
   const { rival } = career;
 
   return (
@@ -108,6 +116,44 @@ export const PalmaresView: React.FC<{ career: CareerState }> = ({ career }) => {
           </p>
         </Panel>
       </div>
+
+      <Panel title="Challenges" aside={`${levelsDone} of ${CHALLENGES.length * 4} levels`}>
+        <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-6">
+          {CHALLENGES.map((d) => viewChallenge(d, d.value(career))).map((c) => (
+            <li key={c.def.id}>
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-display text-title font-bold">{c.def.title}</span>
+                <span className="flex gap-1" role="img" aria-label={`${c.level} of 4 levels done`}>
+                  {STONE_CAP.map((color, i) => (
+                    <span
+                      key={color}
+                      className="w-5 h-6 rounded-t-full rounded-b-sm border-2"
+                      style={i < c.level ? { backgroundColor: color, borderColor: color } : { borderColor: 'var(--color-rule)' }}
+                    />
+                  ))}
+                </span>
+              </div>
+              {c.target === null ? (
+                <p className="text-good font-semibold">All four levels done, with {formatChallengeValue(c.def, c.value)} {c.def.unit}.</p>
+              ) : (
+                <>
+                  <div className="flex justify-between gap-3 text-meta">
+                    <span>
+                      {c.def.task(c.target)} <span className="text-mid">for {rewardText(c.def, c.level + 1)}</span>
+                    </span>
+                    <span className="text-mid whitespace-nowrap">
+                      {formatChallengeValue(c.def, c.value)} of {c.target.toLocaleString('en-US')}
+                    </span>
+                  </div>
+                  <div className="mt-1.5">
+                    <ProgressLine pct={c.pct} label={`${formatChallengeValue(c.def, c.value)} of ${c.target}`} />
+                  </div>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Panel>
 
       <Panel title="Milestones" aside={`${earned} of ${ACHIEVEMENTS.length} reached`}>
         <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-5">

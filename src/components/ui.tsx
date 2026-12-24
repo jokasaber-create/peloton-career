@@ -7,7 +7,7 @@ export const cx = (...parts: (string | false | null | undefined)[]) => parts.fil
 export const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-US')}`;
 
 /** Dark or light lettering, whichever reads better on the team colour. */
-function letteringOn(hex: string): string {
+export function letteringOn(hex: string): string {
   const n = parseInt(hex.slice(1), 16);
   const lum = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
   return lum > 140 ? '#12262c' : '#ffffff';

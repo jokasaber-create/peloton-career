@@ -17,6 +17,7 @@ import { buildStartList, PelotonStepContext, PelotonStepMetrics, stepPelotonSimu
 import { computeWorkoutRewards, getWorkoutPlannedSec } from '../engine/career';
 import { GapClock } from '../engine/gapClock';
 import { GapTrend } from '../engine/gapTrend';
+import { isSoundMuted, setSoundMuted } from '../renderer/uiSound';
 import { evaluateObjectives, planStageObjectives } from '../engine/objectives';
 import { buildRaceResults } from '../engine/raceResults';
 import {
@@ -91,7 +92,7 @@ interface RaceViewProps {
     results: RaceResultEntry[],
     objectives: CoachObjective[],
     maxWatts: number,
-    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; story?: RaceStory }
+    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; frontKm?: number; story?: RaceStory }
   ) => void;
   onFinishWorkout: (avgWatts: number, compliancePct: number, durationSec: number) => void;
   onFinishCalibration: (cal: RiderCalibration) => void;
@@ -126,7 +127,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const [loadLabel, setLoadLabel] = useState('Initializing 3D world...');
   const [paused, setPaused] = useState(false);
   const [finishPlace, setFinishPlace] = useState<number | null>(null);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(isSoundMuted);
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
   const [teamOrder, setTeamOrder] = useState<TeamOrder>('sit_in');
   const nameplateElsRef = useRef<Array<HTMLDivElement | null>>(
@@ -348,6 +349,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     virtualRef.current.setWatts(Math.round(career.calibration.ftp * 0.68));
 
     const audio = new AudioEngine();
+    audio.muted = isSoundMuted();
     audioRef.current = audio;
 
     const sceneCtrl = new RaceSceneController(canvas);
@@ -483,6 +485,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         avgSpeedKmh: Number(((speedSumMs / Math.max(1, wattSamples)) * 3.6).toFixed(1)),
         workKj: Math.round(totalWorkJ / 1000),
         avgDraftPct: Math.round(draftSumPct / Math.max(1, wattSamples)),
+        frontKm: (playerObj.breakawayDistM ?? 0) / 1000,
         story: story.finish(playerObj.position, {
           followed: director?.attacksFollowed ?? 0,
           launched: director?.attacksLaunched ?? 0,
@@ -1427,6 +1430,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               }}
               onMute={() => {
                 setMuted(!muted);
+                setSoundMuted(!muted);
                 audioRef.current?.setMuted(!muted);
               }}
               onOpenTrainer={onOpenTrainer}

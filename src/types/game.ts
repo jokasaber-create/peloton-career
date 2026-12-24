@@ -38,7 +38,7 @@ export type AbilityKey =
   | 'pelotonDrafting'
   | 'aeroDescending';
 
-export type RiderAbilities = Record<AbilityKey, number>; // 1..5
+export type RiderAbilities = Record<AbilityKey, number>; // 1..8
 
 export type EquipmentSlot = 'frame' | 'wheels' | 'helmet' | 'drivetrain';
 
@@ -47,7 +47,7 @@ export interface EquipmentItem {
   slot: EquipmentSlot;
   name: string;
   brand: string;
-  tier: 1 | 2 | 3 | 4;
+  tier: 1 | 2 | 3 | 4 | 5;
   price: number;
   weightKg: number;
   cdaDelta: number; // negative = faster (more aero)
@@ -302,6 +302,9 @@ export interface RaceResultRecord {
   freshnessDelta?: number;
   fitnessDelta?: number;
   promotedToLeader?: boolean;
+  frontKm?: number; // ridden clear in front of the bunch
+  challengeSteps?: { id: ChallengeId; level: number }[]; // levels reached in this race
+  challengeMoves?: { id: ChallengeId; from: number; to: number }[];
   leaderOffered?: boolean; // the team asked, the rider decides
   avgSpeedKmh?: number;
   workKj?: number;
@@ -399,6 +402,9 @@ export interface NewsItem {
 }
 
 /** Counters over the whole career. `history` and `workoutLogs` are capped, these are not. */
+export type ChallengeId =
+  | 'wins' | 'front' | 'podiums' | 'top10s' | 'jobs' | 'sprint' | 'kom' | 'climb' | 'distance' | 'rival' | 'workouts';
+
 export interface CareerTotals {
   races: number;
   workouts: number;
@@ -406,6 +412,12 @@ export interface CareerTotals {
   workKj: number;
   tours: number;
   terrainTop10s: string[]; // kinds of course with a top 10
+  raceKm: number;
+  frontKm: number; // ridden clear in front of the bunch
+  climbM: number;
+  sprintPoints: number;
+  komPoints: number;
+  rivalWins: number;
 }
 
 export interface SeasonStandingEntry {
@@ -470,6 +482,9 @@ export interface CareerState {
   wins: number;
   podiums: number;
   top10s: number;
+  challenges: Partial<Record<ChallengeId, number>>; // levels reached and paid
+  framePaint: string | null;
+  ownedPaints: string[];
   leaderOffer: 'none' | 'open' | 'declined'; // a leader place offered during the season
   seasonGoals: SeasonGoal[];
   seasonStartReputation: number;
@@ -566,6 +581,7 @@ export interface LiveRiderSimState {
   leadoutLegs?: number; // 0..1, how much a lead-out man had left when the final run-in began
   isChasePulling?: boolean; // currently one of the 2 teammates on the front in "2 Chase"
   isHelpingPlayer?: boolean; // dropped back to pace the player up to the bunch
+  breakawayDistM?: number; // player only: metres ridden clear in front of the bunch
   breakawayTimeSec?: number; // player only: time spent clear in front of the bunch
   frontTimeSec?: number; // player only: time spent on the front of the bunch
   splitsSec?: Record<string, number>;

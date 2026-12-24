@@ -1,3 +1,4 @@
+import { frameColor } from './upgrades';
 import * as THREE from 'three';
 import {
   CareerState,
@@ -216,7 +217,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
     prevCrankAngleRad: 0,
     position: 18,
     gapToLeaderSec: 0,
-    bikeColor: eq.frameColorHex,
+    bikeColor: frameColor(career, eq.frameColorHex),
     rimDepthMm: eq.rimDepthMm,
     helmetColor: eq.helmetColorHex,
     breakawayTimeSec: 0,
@@ -1162,7 +1163,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
       if (director && director.bunchFrontM > 0) {
         const aheadM = r.distanceM - director.bunchFrontM;
-        if (aheadM >= CLEAR_OF_BUNCH_M) r.breakawayTimeSec = (r.breakawayTimeSec ?? 0) + dtSec;
+        if (aheadM >= CLEAR_OF_BUNCH_M) {
+          r.breakawayTimeSec = (r.breakawayTimeSec ?? 0) + dtSec;
+          r.breakawayDistM = (r.breakawayDistM ?? 0) + r.speedMs * dtSec;
+        }
         else if (aheadM >= -ON_THE_FRONT_M && r.draftFactor < IN_THE_WIND_DRAFT) r.frontTimeSec = (r.frontTimeSec ?? 0) + dtSec;
       }
     } else {

@@ -46,6 +46,9 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     seasonCompleted: Boolean(partial.seasonCompleted),
     fitness: typeof partial.fitness === 'number' ? Math.max(0, Math.min(100, partial.fitness)) : 62,
     managerTrust: typeof partial.managerTrust === 'number' ? Math.max(0, Math.min(100, partial.managerTrust)) : 55,
+    challenges: partial.challenges && typeof partial.challenges === 'object' ? partial.challenges : {},
+    framePaint: typeof partial.framePaint === 'string' ? partial.framePaint : null,
+    ownedPaints: Array.isArray(partial.ownedPaints) ? partial.ownedPaints : [],
     leaderOffer: partial.leaderOffer === 'open' || partial.leaderOffer === 'declined' ? partial.leaderOffer : 'none',
     seasonStandings:
       partial.seasonStandings && typeof partial.seasonStandings === 'object' ? partial.seasonStandings : {},

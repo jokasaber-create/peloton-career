@@ -598,6 +598,13 @@ export class GarageTurntableController {
   private angle = 0.65;
   private dragging = false;
   private lastX = 0;
+  private key: THREE.DirectionalLight;
+  private ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  /** Seconds left of the show for a new part, and where the camera looks meanwhile. */
+  private showLeft = 0;
+  private showAtY = 0.76;
+  private lookY = 0.76;
+  private zoom = 1;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -631,6 +638,7 @@ export class GarageTurntableController {
     const rim = new THREE.DirectionalLight('#38bdf8', 1.4);
     rim.position.set(-4, 2, -3);
     this.scene.add(hemi, key, rim);
+    this.key = key;
 
     const plinth = new THREE.Mesh(
       new THREE.CylinderGeometry(1.42, 1.5, 0.14, 48),
@@ -647,6 +655,7 @@ export class GarageTurntableController {
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 0.005;
     this.scene.add(ring);
+    this.ring = ring;
 
     this.rig = new CyclistRig(
       { primary: primaryColor, secondary: secondaryColor, accent: accentColor, shorts: '#0f172a', helmet: helmetColor, bike: frameColor },
@@ -677,7 +686,19 @@ export class GarageTurntableController {
       this.raf = requestAnimationFrame(tick);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      if (!this.dragging) this.angle += dt * 0.42;
+      this.showLeft = Math.max(0, this.showLeft - dt);
+      const show = Math.min(1, this.showLeft / 0.9);
+      if (!this.dragging) this.angle += dt * (0.42 + show * show * 7);
+      const ease = Math.min(1, dt * 5);
+      this.lookY += ((this.showLeft > 0.5 ? this.showAtY : 0.76) - this.lookY) * ease;
+      this.zoom += ((this.showLeft > 0.5 ? 1.5 : 1) - this.zoom) * ease;
+      if (Math.abs(this.zoom - this.camera.zoom) > 0.0005) {
+        this.camera.zoom = this.zoom;
+        this.camera.updateProjectionMatrix();
+      }
+      this.camera.lookAt(0, this.lookY, 0);
+      this.key.intensity = 2.4 + show * 3.2;
+      this.ring.scale.setScalar(1 + show * 0.05);
       if (this.rig) {
         this.rig.root.rotation.y = this.angle;
         this.rig.updatePose(now * 0.005, 8, 'seated', dt);
@@ -695,6 +716,12 @@ export class GarageTurntableController {
     this.angle += (e.clientX - this.lastX) * 0.012;
     this.lastX = e.clientX;
   };
+
+  /** Spins the bike and brings the camera in on the part that was just fitted. */
+  showOff(part: 'frame' | 'wheels' | 'helmet' | 'drivetrain') {
+    this.showLeft = 1.9;
+    this.showAtY = part === 'helmet' ? 1.4 : part === 'frame' ? 0.7 : 0.42;
+  }
 
   updateVisuals(frameColor: string, rimDepthMm: number, helmetColor: string) {
     this.rig?.applyEquipmentVisuals(frameColor, rimDepthMm, helmetColor);

@@ -1,8 +1,11 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AbilityKey, CareerState, EquipmentItem } from '../types/game';
-import { ABILITY_META, EQUIPMENT_CATALOG, EQUIPMENT_SLOTS, getEquipmentById } from '../data/equipmentAndSkills';
+import { ABILITY_META, FRAME_PAINTS, MAX_ABILITY, EQUIPMENT_CATALOG, EQUIPMENT_SLOTS, getEquipmentById } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { BikeSetup, presetOf } from '../engine/career';
+import { bestPart, frameColor, partGains, xpForNextLevel } from '../engine/upgrades';
+import { uiSound } from '../renderer/uiSound';
+import { useTween } from './useTween';
 import { REFERENCE_TEXT, referenceTimes, skillEffectText } from '../engine/courseInsight';
 import { computeEquipmentStats } from '../engine/physiology';
 import { GarageTurntableController } from '../renderer/RaceScene';
@@ -16,6 +19,7 @@ interface GarageAndSkillsViewProps {
   onFit: (itemId: string, setup: BikeSetup) => void;
   onUpgradeAbility: (key: AbilityKey) => void;
   onSwitchPreset: (preset: 'aero' | 'climbing') => void;
+  onPaint: (id: string | null) => void;
 }
 
 /** Seconds won or lost, in words that do not depend on the colour. */
@@ -31,11 +35,17 @@ const Seconds: React.FC<{ label: string; delta: number }> = ({ label, delta }) =
   );
 };
 
-export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, onBuy, onFit, onUpgradeAbility, onSwitchPreset }) => {
+export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, onBuy, onFit, onUpgradeAbility, onSwitchPreset, onPaint }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctrlRef = useRef<GarageTurntableController | null>(null);
   const team = getTeamById(career.teamId);
+  /** A part or paint under the pointer, shown on the bike before it is bought. */
+  const [tryOn, setTryOn] = useState<{ item?: EquipmentItem; paint?: string | null } | null>(null);
+  const [upgrade, setUpgrade] = useState<{ title: string; text: string; seq: number; skill?: AbilityKey } | null>(null);
   const eqStats = computeEquipmentStats(career.equipped);
+  const look = computeEquipmentStats(tryOn?.item ? { ...career.equipped, [tryOn.item.slot]: tryOn.item.id } : career.equipped);
+  const lookPaint = tryOn?.paint !== undefined ? tryOn.paint : tryOn?.item?.slot === 'frame' ? null : career.framePaint;
+  const lookFrame = frameColor({ framePaint: lookPaint }, look.frameColorHex);
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -44,7 +54,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
       team.kit.primary,
       team.kit.secondary,
       team.kit.accent,
-      eqStats.frameColorHex,
+      lookFrame,
       eqStats.rimDepthMm,
       eqStats.helmetColorHex
     );
@@ -56,33 +66,64 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
   }, [team.id]);
 
   useEffect(() => {
-    ctrlRef.current?.updateVisuals(eqStats.frameColorHex, eqStats.rimDepthMm, eqStats.helmetColorHex);
-  }, [eqStats.frameColorHex, eqStats.rimDepthMm, eqStats.helmetColorHex]);
+    ctrlRef.current?.updateVisuals(lookFrame, look.rimDepthMm, look.helmetColorHex);
+  }, [lookFrame, look.rimDepthMm, look.helmetColorHex]);
 
   const now = useMemo(
     () => referenceTimes(career.calibration, career.equipped, career.abilities),
     [career.calibration, career.equipped, career.abilities]
   );
-  const gains = useMemo(() => {
-    const out: Record<string, { flat: number; climb: number }> = {};
-    for (const item of EQUIPMENT_CATALOG) {
-      const t = referenceTimes(career.calibration, { ...career.equipped, [item.slot]: item.id }, career.abilities);
-      out[item.id] = { flat: t.flatSec - now.flatSec, climb: t.climbSec - now.climbSec };
-    }
-    return out;
-  }, [career.calibration, career.equipped, career.abilities, now]);
+  const gains = useMemo(() => partGains(career), [career.calibration, career.equipped, career.abilities]);
+  const best = bestPart(career, gains);
+  const flatShown = useTween(now.flatSec);
+  const climbShown = useTween(now.climbSec);
 
-  // Most seconds for the money among the parts within reach
-  const saved = (i: EquipmentItem) => -(gains[i.id].flat + gains[i.id].climb);
-  const best = EQUIPMENT_CATALOG.filter((i) => !career.ownedEquipment.includes(i.id) && career.cash >= i.price && saved(i) > 1).sort(
-    (a, b) => saved(b) / b.price - saved(a) / a.price
-  )[0];
+  const buy = (item: EquipmentItem) => {
+    const g = gains[item.id];
+    const won = [
+      Math.round(g.flat) < 0 && `${-Math.round(g.flat)} s faster over 10 km flat`,
+      Math.round(g.climb) < 0 && `${-Math.round(g.climb)} s faster up a 5 km climb`,
+    ].filter(Boolean);
+    onBuy(item.id);
+    setTryOn(null);
+    setUpgrade({ title: `${item.name} is on the bike`, text: won.length > 0 ? `${won.join(', ')}.` : 'It is ready for your other setup too.', seq: Date.now() });
+    uiSound.fit();
+    ctrlRef.current?.showOff(item.slot);
+    canvasRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const raise = (key: AbilityKey) => {
+    onUpgradeAbility(key);
+    setUpgrade({ title: '', text: '', seq: Date.now(), skill: key });
+    uiSound.unlock();
+  };
+
+  const paint = (id: string | null) => {
+    const isNew = id !== null && !career.ownedPaints.includes(id);
+    onPaint(id);
+    setTryOn(null);
+    if (!isNew) return;
+    setUpgrade({ title: `${FRAME_PAINTS.find((p) => p.id === id)!.name} it is`, text: 'You race in this colour from now on.', seq: Date.now() });
+    uiSound.fit();
+    ctrlRef.current?.showOff('frame');
+  };
 
   return (
     <Page>
       <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-5 items-start">
-        <section className="panel !p-0 overflow-hidden">
-          <canvas ref={canvasRef} aria-label="Your bike and rider. Drag to turn." className="w-full h-[320px] cursor-grab active:cursor-grabbing block bg-raised" />
+        <section className="panel !p-0 overflow-hidden relative">
+          {tryOn && (
+            <p className="absolute left-5 top-4 rounded bg-hi text-print font-semibold px-3 py-1 z-10">
+              Trying on: {tryOn.item?.name ?? FRAME_PAINTS.find((p) => p.id === tryOn.paint)?.name ?? 'Standard finish'}
+            </p>
+          )}
+          {upgrade && !upgrade.skill && !tryOn && (
+            <div key={upgrade.seq} className="absolute left-5 top-4 rounded bg-maillot text-print px-4 py-2.5 z-10 reveal" role="status">
+              <div className="font-display text-title font-extrabold">{upgrade.title}</div>
+              <div className="font-semibold">{upgrade.text}</div>
+            </div>
+          )}
+          <canvas ref={canvasRef} aria-label="Your bike and rider. Drag to turn." className="w-full h-[380px] cursor-grab active:cursor-grabbing block bg-raised" />
           <div className="px-6 py-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="font-display text-head font-extrabold">Your bike</h1>
@@ -103,8 +144,8 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
             <p className="text-meta text-mid mt-1">You keep two setups. A part you own can be on both.</p>
             <dl className="grid grid-cols-3 gap-4 mt-4">
               {[
-                ['10 km flat', formatTime(now.flatSec)],
-                ['5 km climb at 8%', formatTime(now.climbSec)],
+                ['10 km flat', formatTime(flatShown)],
+                ['5 km climb at 8%', formatTime(climbShown)],
                 ['Bike weight', `${eqStats.bikeWeightKg.toFixed(1)} kg`],
               ].map(([k, v]) => (
                 <div key={k}>
@@ -122,6 +163,33 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                 </li>
               ))}
             </ul>
+            <div className="mt-4 pt-4 border-t-2 border-raised">
+              <h2 className="font-semibold">Frame paint <span className="text-mid font-normal">for looks only</span></h2>
+              <div className="flex flex-wrap gap-2 mt-2" onMouseLeave={() => setTryOn(null)}>
+                {[{ id: null, name: 'Standard finish', hex: eqStats.frameColorHex, price: 0 }, ...FRAME_PAINTS].map((p) => {
+                  const owned = p.id === null || career.ownedPaints.includes(p.id);
+                  const isOn = career.framePaint === p.id;
+                  const isShort = !owned && career.cash < p.price;
+                  return (
+                    <button
+                      key={p.id ?? 'standard'}
+                      type="button"
+                      aria-pressed={isOn}
+                      aria-label={`${p.name}${owned ? '' : `, ${formatEuro(p.price)}`}`}
+                      aria-disabled={isShort}
+                      onMouseEnter={() => setTryOn({ paint: p.id })}
+                      onFocus={() => setTryOn({ paint: p.id })}
+                      onBlur={() => setTryOn(null)}
+                      onClick={() => !isShort && paint(p.id)}
+                      className={cx('w-20 rounded-md border-2 p-1.5 text-center', isOn ? 'border-hi' : 'border-raised hover:border-mid', isShort && 'cursor-not-allowed')}
+                    >
+                      <span className="block h-7 rounded-sm" style={{ background: `linear-gradient(135deg, ${p.hex} 55%, color-mix(in srgb, ${p.hex} 65%, white) 56% 68%, ${p.hex} 69%)` }} />
+                      <span className={cx('block text-meta mt-1', isOn ? 'text-good' : isShort ? 'text-mid' : '')}>{isOn ? 'On' : owned ? 'Owned' : formatEuro(p.price)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -130,7 +198,8 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
             {ABILITY_META.map((ab) => {
               const lvl = career.abilities[ab.key];
               const xp = career.skillXp[ab.key] ?? 0;
-              const isMax = lvl >= 5;
+              const isMax = lvl >= MAX_ABILITY;
+              const isFresh = upgrade?.skill === ab.key;
               const cost = isMax ? 0 : ab.costs[lvl - 1];
               const short = cost - career.skillPoints;
               return (
@@ -138,17 +207,22 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <div className="font-semibold">
-                        {ab.name} <span className="text-mid font-normal whitespace-nowrap">level {lvl} of 5</span>
+                        {ab.name} <span className="text-mid font-normal whitespace-nowrap">level {lvl}</span>
+                      </div>
+                      <div key={isFresh ? upgrade!.seq : 'still'} className="flex gap-1 my-1.5" role="img" aria-label={`Level ${lvl} of ${MAX_ABILITY}`}>
+                        {Array.from({ length: MAX_ABILITY }, (_, i) => (
+                          <span key={i} className={cx('h-3 w-6 sm:w-8 rounded-sm -skew-x-12', i < lvl ? 'bg-maillot' : 'bg-road', isFresh && i === lvl - 1 && 'pip-new')} />
+                        ))}
                       </div>
                       {lvl > 1 && <p className="text-meta text-mid">Now: {skillEffectText(ab.key, lvl, career.calibration.ftp)}.</p>}
                       {!isMax && <p className="text-meta">Next: {skillEffectText(ab.key, lvl + 1, career.calibration.ftp)}.</p>}
-                      {!isMax && xp > 0 && <p className="text-meta text-mid">Training has earned {xp} of 100 towards a free level.</p>}
+                      {!isMax && xp > 0 && <p className="text-meta text-mid">Training has earned {xp} of {xpForNextLevel(lvl)} towards a free level.</p>}
                     </div>
                     <button
                       type="button"
-                      onClick={() => onUpgradeAbility(ab.key)}
+                      onClick={() => raise(ab.key)}
                       disabled={isMax || short > 0}
-                      className="btn btn-secondary shrink-0 min-w-32"
+                      className={cx('btn shrink-0 min-w-32', isMax || short > 0 ? 'btn-secondary' : 'bg-hi text-print hover:bg-maillot')}
                     >
                       {isMax ? 'Complete' : short > 0 ? `${short} short` : `Raise for ${cost}`}
                     </button>
@@ -181,7 +255,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                   const short = item.price - career.cash;
                   const g = gains[item.id];
                   return (
-                    <li key={item.id} className="py-3.5 grid grid-cols-1 sm:grid-cols-[1fr_12rem] gap-x-5 gap-y-2 items-center">
+                    <li key={item.id} onMouseEnter={() => !equipped && setTryOn({ item })} onMouseLeave={() => setTryOn(null)} className="py-3.5 grid grid-cols-1 sm:grid-cols-[1fr_12rem] gap-x-5 gap-y-2 items-center">
                       <div>
                         <div className="font-semibold">
                           {item.name}
@@ -216,7 +290,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                           })}
                         </div>
                       ) : (
-                        <button type="button" className="btn btn-secondary flex-col !gap-0" disabled={short > 0} onClick={() => onBuy(item.id)}>
+                        <button type="button" className="btn btn-secondary flex-col !gap-0" disabled={short > 0} onClick={() => buy(item)}>
                           {short > 0 ? (
                             <>
                               <span>{formatEuro(item.price)}</span>

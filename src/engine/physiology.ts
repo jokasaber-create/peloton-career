@@ -1,5 +1,5 @@
 import { EquippedLoadout, RiderAbilities, RiderCalibration } from '../types/game';
-import { getEquipmentById } from '../data/equipmentAndSkills';
+import { FULL_STEP_ABILITY, getEquipmentById } from '../data/equipmentAndSkills';
 
 export interface DerivedEquipmentStats {
   bikeWeightKg: number;
@@ -99,12 +99,17 @@ export interface AbilityMultipliers {
   cdaMult: number;            // aero multiplier (< 1 is faster)
 }
 
+/** How many full steps of bonus a level is worth. */
+export function abilitySteps(level = 1): number {
+  return Math.max(0, Math.min(level, FULL_STEP_ABILITY) - 1) + Math.max(0, level - FULL_STEP_ABILITY) * 0.5;
+}
+
 export function computeAbilityMultipliers(abilities: RiderAbilities): AbilityMultipliers {
-  const sLvl = Math.max(0, (abilities.sprintExplosiveness ?? 1) - 1);
-  const eLvl = Math.max(0, (abilities.enduranceTank ?? 1) - 1);
-  const cLvl = Math.max(0, (abilities.climbingEfficiency ?? 1) - 1);
-  const dLvl = Math.max(0, (abilities.pelotonDrafting ?? 1) - 1);
-  const aLvl = Math.max(0, (abilities.aeroDescending ?? 1) - 1);
+  const sLvl = abilitySteps(abilities.sprintExplosiveness);
+  const eLvl = abilitySteps(abilities.enduranceTank);
+  const cLvl = abilitySteps(abilities.climbingEfficiency);
+  const dLvl = abilitySteps(abilities.pelotonDrafting);
+  const aLvl = abilitySteps(abilities.aeroDescending);
 
   return {
     sprintPowerMult: 1 + sLvl * 0.035,

@@ -2,7 +2,7 @@ import { AbilityKey, CareerState, EquippedLoadout, StageDefinition, SurfaceType 
 import { getDistanceScaleFactor, getStageHazards } from '../data/stages';
 import { CourseSpline } from './CourseSpline';
 import { airDensityAtAltitude, DRIVETRAIN_EFFICIENCY, GRAVITY } from './physics';
-import { AbilityMultipliers, applyEffectivePower, computeAbilityMultipliers, computeEquipmentStats } from './physiology';
+import { abilitySteps, AbilityMultipliers, applyEffectivePower, computeAbilityMultipliers, computeEquipmentStats } from './physiology';
 import { Climb, findClimbs, PaceTarget, planClimb, planTimeTrial } from './pacing';
 import { isBunchSprintStage } from './sprintCoach';
 
@@ -242,8 +242,8 @@ export function referenceTimes(
 
 /** What a skill level does for this rider, in watts they will recognise. */
 export function skillEffectText(key: AbilityKey, level: number, ftp: number): string {
-  const steps = level - 1;
-  const pct = (perLevel: number) => `${(steps * perLevel).toFixed(1).replace('.0', '')}%`;
+  const steps = abilitySteps(level);
+  const pct = (perLevel: number) => `${(Math.round(steps * perLevel * 10) / 10).toFixed(1).replace('.0', '')}%`;
   switch (key) {
     case 'sprintExplosiveness':
       return steps === 0 ? 'No bonus yet' : `Above ${Math.round(ftp * 1.35)} W, your power counts ${pct(3.5)} more`;

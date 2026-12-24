@@ -1,9 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, RaceStory, StageDefinition } from '../types/game';
 import { getNextTierProgress, objectiveReward, rankTourGc } from '../engine/career';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { buildRaceStory } from '../engine/raceStory';
 import { formatGap, formatOrdinal, formatTierTeam, formatTime, wholeGapSec } from '../utils/format';
+import { getChallenge } from '../engine/challenges';
+import { RewardScene } from './RewardScene';
 import { GoalList } from './GoalList';
 import { cx, DoneMark, formatEuro, Page, Panel } from './ui';
 
@@ -17,6 +19,7 @@ interface PostRaceViewProps {
   ride?: RaceStory;
   nextLabel: string;
   onNext: () => void;
+  onOpenGarage: () => void;
 }
 
 const JERSEY: Record<NonNullable<RaceResultRecord['jerseyEarned']>, { text: string; color: string }> = {
@@ -27,9 +30,11 @@ const JERSEY: Record<NonNullable<RaceResultRecord['jerseyEarned']>, { text: stri
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
-export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, nextLabel, onNext }) => {
+export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, nextLabel, onNext, onOpenGarage }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration, ride), [stage, results, record, career.calibration, ride]);
+
+  const [showsRewards, setShowsRewards] = useState(true);
 
   // Whole-second times and gaps that add up in the table
   const gapTo = (r: RaceResultEntry) => (r === results[0] ? '' : formatGap(wholeGapSec(r.timeSec, results[0].timeSec)));
@@ -38,6 +43,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
   const gcRows = gc.map((s, idx) => ({ s, idx })).filter(({ s, idx }) => idx < 8 || s.isPlayer);
   const unlocked = ACHIEVEMENTS.filter((a) => record.newAchievements?.includes(a.id) && !(a.id === 'leader' && record.promotedToLeader));
   const bests = record.newBests ?? [];
+  const steps = record.challengeSteps ?? [];
   const meeting = record.rivalMeeting;
   const { nextTier, nextReq } = getNextTierProgress(career);
   const openedTier = nextTier && career.reputation >= nextReq && career.reputation - record.earnedRep < nextReq ? nextTier : null;
@@ -53,6 +59,23 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
     ...(record.workKj !== undefined ? ([['Work', `${record.workKj} kJ`]] as [string, string][]) : []),
     ...(record.avgDraftPct !== undefined && stage.format !== 'tt' ? ([['Shelter from others', `${record.avgDraftPct}%`]] as [string, string][]) : []),
   ];
+
+  if (showsRewards) {
+    return (
+      <RewardScene
+        stage={stage}
+        career={career}
+        objectives={objectives}
+        record={record}
+        summary={story.summary}
+        onReport={() => {
+          setShowsRewards(false);
+          window.scrollTo(0, 0);
+        }}
+        onUpgrade={onOpenGarage}
+      />
+    );
+  }
 
   return (
     <Page>
@@ -159,6 +182,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
                 [
                   ['Prize money and race fee', formatEuro(record.earnedCash)],
                   ['Skill points', signed(record.earnedSp)],
+                  ...(steps.length > 0 ? [[steps.length === 1 ? 'Challenge level reached' : 'Challenge levels reached', steps.map((s) => getChallenge(s.id).title).join(', ')] as const] : []),
                   ['Reputation', signed(record.earnedRep)],
                   ['Season points', signed(record.seasonPointsEarned ?? 0)],
                   ['Manager’s trust', `${signed(record.trustDelta ?? 0)}, now ${career.managerTrust}`],

@@ -58,6 +58,20 @@ export const EQUIPMENT_CATALOG: EquipmentItem[] = [
     style: 'climbing',
     description: 'UCI minimum-weight climber frame raced on Alpe d’Huez. Razor acceleration.',
   },
+  {
+    id: 'frame-proto',
+    slot: 'frame',
+    name: 'Prototype Frame',
+    brand: 'Team workshop',
+    tier: 5,
+    price: 24000,
+    weightKg: 6.75,
+    cdaDelta: -0.027,
+    crr: 0,
+    colorHex: '#22d3c5',
+    style: 'allround',
+    description: 'Built for one rider by the team’s own workshop. As light as the climbers’ frame and faster than the aero one.',
+  },
 
   // WHEELS
   {
@@ -115,6 +129,20 @@ export const EQUIPMENT_CATALOG: EquipmentItem[] = [
     rimDepthMm: 65,
     style: 'aero',
     description: 'Deep 65 mm WorldTour aero rims paired with cotton tubeless race tires.',
+  },
+  {
+    id: 'wheels-proto',
+    slot: 'wheels',
+    name: 'Prototype Wheels',
+    brand: 'Team workshop',
+    tier: 5,
+    price: 20000,
+    weightKg: -0.4,
+    cdaDelta: -0.022,
+    crr: 0.0025,
+    rimDepthMm: 60,
+    style: 'allround',
+    description: 'Deep rims at the weight of climbing wheels. There are only a few pairs.',
   },
 
   // HELMETS
@@ -174,6 +202,20 @@ export const EQUIPMENT_CATALOG: EquipmentItem[] = [
     style: 'tt',
     description: 'Wind-tunnel optimized aero helmet used in Tour de France finales.',
   },
+  {
+    id: 'helmet-proto',
+    slot: 'helmet',
+    name: 'Prototype Helmet',
+    brand: 'Team workshop',
+    tier: 5,
+    price: 14000,
+    weightKg: -0.1,
+    cdaDelta: -0.024,
+    crr: 0,
+    colorHex: '#22d3c5',
+    style: 'allround',
+    description: 'Shaped around a scan of your head and your position on the bike.',
+  },
 
   // DRIVETRAIN & TIRES
   {
@@ -228,6 +270,44 @@ export const EQUIPMENT_CATALOG: EquipmentItem[] = [
     style: 'allround',
     description: 'Tour de France marginal-gains drivetrain paired with GP5000 TT TR tires.',
   },
+  {
+    id: 'drive-proto',
+    slot: 'drivetrain',
+    name: 'Prototype Drivetrain',
+    brand: 'Team workshop',
+    tier: 5,
+    price: 18000,
+    weightKg: -0.25,
+    cdaDelta: -0.009,
+    crr: -0.0006,
+    style: 'allround',
+    description: 'Hand-picked bearings, a polished chain and tyres made for race day only.',
+  },
+];
+
+/** Levels past this one add half as much each. */
+export const FULL_STEP_ABILITY = 5;
+export const MAX_ABILITY = 8;
+
+export interface FramePaint {
+  id: string;
+  name: string;
+  hex: string;
+  price: number;
+}
+
+/** Looks only: a paint job makes nobody faster. */
+export const FRAME_PAINTS: FramePaint[] = [
+  { id: 'signal-red', name: 'Signal red', hex: '#d62828', price: 400 },
+  { id: 'fjord-blue', name: 'Fjord blue', hex: '#1d6fd1', price: 400 },
+  { id: 'moss', name: 'Moss green', hex: '#2f7d4f', price: 600 },
+  { id: 'violet', name: 'Violet', hex: '#7a3fd0', price: 900 },
+  { id: 'tangerine', name: 'Tangerine', hex: '#ff7a1a', price: 900 },
+  { id: 'pearl', name: 'Pearl white', hex: '#fbf7ee', price: 1800 },
+  { id: 'midnight', name: 'Midnight black', hex: '#0b0d12', price: 2500 },
+  { id: 'rose', name: 'Rose', hex: '#ff6fa8', price: 4000 },
+  { id: 'copper', name: 'Copper', hex: '#b8642e', price: 8000 },
+  { id: 'gold', name: 'Champion’s gold', hex: '#e2ad2b', price: 20000 },
 ];
 
 export const EQUIPMENT_SLOTS: { slot: EquipmentSlot; label: string }[] = [
@@ -244,7 +324,7 @@ export interface AbilityMeta {
   description: string;
   perLevelBonus: string;
   accentColor: string;
-  costs: [number, number, number, number]; // Lv1->2, 2->3, 3->4, 4->5 SP costs
+  costs: [number, number, number, number, number, number, number]; // SP for each level from 1->2 to 7->8
 }
 
 export const ABILITY_META: AbilityMeta[] = [
@@ -255,7 +335,7 @@ export const ABILITY_META: AbilityMeta[] = [
     description: 'Boosts peak power transfer when riding above 135% FTP in launches and final sprints.',
     perLevelBonus: '+3.5% Sprint Power per lvl',
     accentColor: '#10b981',
-    costs: [10, 20, 40, 70],
+    costs: [10, 20, 40, 70, 90, 120, 160],
   },
   {
     key: 'enduranceTank',
@@ -264,7 +344,7 @@ export const ABILITY_META: AbilityMeta[] = [
     description: 'Improves sustained pedaling efficiency during tempo, threshold pulls, breakaways, and time trials (85–118% FTP).',
     perLevelBonus: '+1.8% Threshold Power per lvl',
     accentColor: '#3b82f6',
-    costs: [10, 20, 40, 70],
+    costs: [10, 20, 40, 70, 90, 120, 160],
   },
   {
     key: 'climbingEfficiency',
@@ -273,7 +353,7 @@ export const ABILITY_META: AbilityMeta[] = [
     description: 'Improves mechanical climbing efficiency on sustained gradients of 4% or steeper.',
     perLevelBonus: '+2.5% Climb Power per lvl',
     accentColor: '#ef4444',
-    costs: [12, 24, 46, 78],
+    costs: [12, 24, 46, 78, 100, 130, 170],
   },
   {
     key: 'pelotonDrafting',
@@ -282,7 +362,7 @@ export const ABILITY_META: AbilityMeta[] = [
     description: 'Reads wheels and crosswind echelons better for stronger slipstream protection.',
     perLevelBonus: '+3.5% Draft Savings per lvl',
     accentColor: '#facc15',
-    costs: [8, 18, 36, 60],
+    costs: [8, 18, 36, 60, 80, 110, 150],
   },
   {
     key: 'aeroDescending',
@@ -291,7 +371,7 @@ export const ABILITY_META: AbilityMeta[] = [
     description: 'Tighter riding posture and faster corner lines reducing CdA on flats and descents.',
     perLevelBonus: '-2.2% Rider CdA per lvl',
     accentColor: '#a855f7',
-    costs: [8, 18, 36, 60],
+    costs: [8, 18, 36, 60, 80, 110, 150],
   },
 ];
 

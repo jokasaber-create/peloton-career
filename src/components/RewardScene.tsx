@@ -1,0 +1,329 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CareerState, CoachObjective, RaceResultRecord, StageDefinition } from '../types/game';
+import { challengePay, formatChallengeValue, getChallenge, viewChallenge } from '../engine/challenges';
+import { getNextTierProgress, objectiveReward } from '../engine/career';
+import { nextPart, nextSkill } from '../engine/upgrades';
+import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
+import { getTeamById } from '../data/teamsAndRiders';
+import { uiSound } from '../renderer/uiSound';
+import { formatOrdinal, formatTierTeam } from '../utils/format';
+import { ConfettiCanvas } from './ConfettiCanvas';
+import { ChallengeStone } from './ChallengeStone';
+import { cx, formatEuro, letteringOn } from './ui';
+
+interface Line {
+  label: string;
+  cash: number;
+  sp: number;
+  rep: number;
+}
+
+interface Bar {
+  label: string;
+  /** What reaching the end means, said when it is reached. */
+  done: string;
+  from: number;
+  to: number;
+  target: number;
+  format: (v: number) => string;
+}
+
+const LINE_FROM = 1.3;
+const LINE_EVERY = 0.5;
+const STONE_EVERY = 0.55;
+
+const ease = (x: number) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
+
+function earnings(career: CareerState, objectives: CoachObjective[], record: RaceResultRecord): Line[] {
+  const fee = Math.min(record.earnedCash - (record.objCash ?? 0), career.contract?.salaryPerRace ?? 0);
+  const lines: Line[] = [
+    { label: 'Race fee', cash: fee, sp: 0, rep: 0 },
+    {
+      label: `${formatOrdinal(record.position)} place`,
+      cash: record.earnedCash - (record.objCash ?? 0) - fee,
+      sp: record.earnedSp - (record.objSp ?? 0),
+      rep: record.earnedRep - (record.objRep ?? 0),
+    },
+  ];
+  for (const o of objectives) if (o.completed) lines.push({ label: o.title, ...objectiveReward(o) });
+  const steps = record.challengeSteps ?? [];
+  const paid = steps.reduce(
+    (s, x) => {
+      const p = challengePay(getChallenge(x.id), x.level);
+      return { cash: s.cash + p.cash, sp: s.sp + p.sp };
+    },
+    { cash: 0, sp: 0 }
+  );
+  if (steps.length > 0) lines.push({ label: steps.length === 1 ? 'Challenge completed' : `${steps.length} challenge levels`, ...paid, rep: 0 });
+  return lines;
+}
+
+/** Right after the line: the place, what it paid and what it moved. Everything is driven by one clock, so a tap can jump to the end. */
+export const RewardScene: React.FC<{
+  stage: StageDefinition;
+  career: CareerState;
+  objectives: CoachObjective[];
+  record: RaceResultRecord;
+  summary: string;
+  onReport: () => void;
+  onUpgrade: () => void;
+}> = ({ stage, career, objectives, record, summary, onReport, onUpgrade }) => {
+  const team = getTeamById(career.teamId);
+  const lines = useMemo(() => earnings(career, objectives, record), [career, objectives, record]);
+  const steps = record.challengeSteps ?? [];
+  // The highest level of each challenge is the one to celebrate
+  const stones = useMemo(
+    () => steps.filter((s) => !steps.some((o) => o.id === s.id && o.level > s.level)).sort((a, b) => b.level - a.level),
+    [steps]
+  );
+  const extras = [
+    ...(record.newBests ?? []).map((b) => `Personal best: ${b.value} W, ${PERSONAL_BEST_META.find((m) => m.key === b.key)!.label.toLowerCase()}`),
+    ...ACHIEVEMENTS.filter((a) => record.newAchievements?.includes(a.id)).map((a) => `Milestone: ${a.title}`),
+  ];
+
+  const total = lines.reduce((s, l) => ({ cash: s.cash + l.cash, sp: s.sp + l.sp, rep: s.rep + l.rep }), { cash: 0, sp: 0, rep: 0 });
+  const bars = useMemo(() => {
+    const out: Bar[] = [];
+    const skill = nextSkill(career);
+    if (skill)
+      out.push({
+        label: `${skill.meta.shortName} level ${skill.level}`, done: `You can raise ${skill.meta.shortName} to level ${skill.level}`,
+        from: career.skillPoints - total.sp, to: career.skillPoints, target: skill.cost, format: (v) => (v >= skill.cost ? `It costs ${skill.cost}, you have ${Math.floor(v)}` : `${Math.floor(v)} of ${skill.cost} skill points`),
+      });
+    const part = nextPart(career);
+    if (part)
+      out.push({
+        label: part.name, done: `You can buy the ${part.name}`,
+        from: career.cash - total.cash, to: career.cash, target: part.price, format: (v) => (v >= part.price ? `It costs ${formatEuro(part.price)}, you have ${formatEuro(v)}` : `${formatEuro(v)} of ${formatEuro(part.price)}`),
+      });
+    const { nextTier, nextReq } = getNextTierProgress(career);
+    if (nextTier)
+      out.push({
+        label: `${formatTierTeam(nextTier)} contract`, done: `${formatTierTeam(nextTier)} contracts are open next season`,
+        from: career.reputation - total.rep, to: career.reputation, target: nextReq, format: (v) => `${Math.floor(v)} of ${nextReq} reputation`,
+      });
+    return out;
+  }, [career, total.sp, total.cash, total.rep]);
+
+  // Challenges that moved without finishing a level, the closest ones first
+  const moves = useMemo(
+    () =>
+      (record.challengeMoves ?? [])
+        .filter((m) => !stones.some((s) => s.id === m.id))
+        .map((m) => ({ ...m, view: viewChallenge(getChallenge(m.id), m.to) }))
+        .filter((m) => m.view.target !== null)
+        .sort((a, b) => b.view.pct - a.view.pct)
+        .slice(0, stones.length > 3 ? 0 : stones.length > 0 ? 2 : 4),
+    [record.challengeMoves, stones]
+  );
+
+  const barsAt = LINE_FROM + lines.length * LINE_EVERY + 0.2;
+  const stonesAt = barsAt + 1.1;
+  const movesAt = stonesAt + stones.length * STONE_EVERY;
+  const endAt = movesAt + 1.2;
+
+  const [t, setT] = useState(() => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? endAt : 0));
+  const isDone = t >= endAt;
+  const skipped = useRef(false);
+  const finishRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (isDone) {
+      finishRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      setT((v) => Math.min(endAt, v + dt));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const skip = (e: Event) => {
+      e.preventDefault();
+      skipped.current = true;
+      setT(endAt);
+    };
+    window.addEventListener('keydown', skip);
+    window.addEventListener('pointerdown', skip);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', skip);
+      window.removeEventListener('pointerdown', skip);
+    };
+  }, [isDone, endAt]);
+
+  // Sounds follow the clock: each cue plays once, when its moment passes
+  const played = useRef(0);
+  const cues = useMemo(() => {
+    const list: [number, () => void][] = [[0.42, uiSound.slam]];
+    if (record.position <= 3) list.push([0.62, () => uiSound.fanfare(record.position === 1)]);
+    lines.forEach((_, i) => list.push([LINE_FROM + i * LINE_EVERY, () => uiSound.coin(i)]));
+    stones.forEach((_, i) => list.push([stonesAt + i * STONE_EVERY, uiSound.unlock]));
+    return list.sort((a, b) => a[0] - b[0]);
+  }, [lines, stones, record.position, stonesAt]);
+  useEffect(() => {
+    if (skipped.current) {
+      if (played.current < cues.length) uiSound.unlock();
+      played.current = cues.length;
+      return;
+    }
+    while (played.current < cues.length && t >= cues[played.current][0]) cues[played.current++][1]();
+  }, [t, cues]);
+
+  const shown = (i: number) => ease((t - (LINE_FROM + i * LINE_EVERY)) / 0.45);
+  const running = lines.reduce(
+    (s, l, i) => ({ cash: s.cash + l.cash * shown(i), sp: s.sp + l.sp * shown(i), rep: s.rep + l.rep * shown(i) }),
+    { cash: 0, sp: 0, rep: 0 }
+  );
+  const barPart = ease((t - barsAt) / 0.9);
+  const canUpgrade = bars.slice(0, 2).some((b) => b.to >= b.target && b.label !== undefined && !b.label.endsWith('contract'));
+  const slam = ease((t - 0.18) / 0.26);
+  const ink = letteringOn(team.kit.primary);
+  const power = record.position === 1 ? 1 : record.position <= 3 ? 0.6 : steps.some((s) => s.level >= 3) ? 0.4 : 0;
+
+  return (
+    <div className="fixed inset-0 z-40 overflow-y-auto bg-road">
+      {t > 0.4 && power > 0 && <ConfettiCanvas power={power} colors={[team.kit.primary, team.kit.accent, team.kit.secondary, '#ffd21a', '#f1f4ea']} />}
+      <div className="min-h-full grid grid-cols-1 lg:grid-cols-[minmax(20rem,2fr)_3fr]">
+        <section className="relative overflow-hidden lg:sticky lg:top-0 lg:h-screen px-7 sm:px-10 py-8 flex flex-col justify-between gap-6" style={{ backgroundColor: team.kit.primary, color: ink }}>
+          <div aria-hidden className="absolute inset-y-0 -right-6 w-28 flex -skew-x-12" style={{ transform: `skewX(-12deg) translateY(${(1 - slam) * 100}%)` }}>
+            <span className="flex-1" style={{ backgroundColor: team.kit.secondary }} />
+            <span className="flex-1" style={{ backgroundColor: team.kit.accent }} />
+          </div>
+          <p className="relative font-semibold text-lead max-w-[80%]">{stage.name}</p>
+          <div className="relative">
+            <h1
+              className="font-display font-extrabold leading-[0.8] text-[clamp(8rem,19vw,17rem)] -ml-1 origin-bottom-left"
+              style={{ transform: `scale(${1 + (1 - slam) * 1.6})`, opacity: slam }}
+              aria-label={`${formatOrdinal(record.position)} of ${record.totalRiders}`}
+            >
+              {record.position}
+              <span className="text-[0.32em] align-top leading-none ml-1">{formatOrdinal(record.position).replace(/\d+/, '')}</span>
+            </h1>
+            <p className="font-display text-head font-bold mt-4" style={{ opacity: ease((t - 0.6) / 0.3) }}>
+              {record.position === 1 ? 'You won' : record.position <= 3 ? 'On the podium' : `of ${record.totalRiders} riders`}
+            </p>
+          </div>
+          <p className="relative text-lead max-w-[62%]" style={{ opacity: ease((t - 0.9) / 0.4) }}>{summary}</p>
+        </section>
+
+        <section className="px-6 sm:px-10 pt-7 flex flex-col gap-5 min-h-screen">
+          <dl className="flex flex-wrap justify-between gap-x-10 gap-y-3 lg:mt-auto">
+            {(
+              [
+                [formatEuro(running.cash), 'Earned'],
+                [Math.round(running.sp), 'Skill points'],
+                [Math.round(running.rep), 'Reputation'],
+              ] as const
+            ).map(([v, k]) => (
+              <div key={k} className="flex flex-col-reverse justify-end min-w-28">
+                <dt className="text-mid">{k}</dt>
+                <dd className="font-display text-hero font-extrabold text-maillot leading-none">{v}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <ul className="border-t-2 border-raised">
+            {lines.map((l, i) => {
+              const v = shown(i);
+              return (
+                <li
+                  key={i}
+                  className="grid grid-cols-[1fr_auto] gap-4 py-1 border-b border-raised"
+                  style={{ opacity: v, transform: `translateX(${(1 - v) * 40}px)` }}
+                >
+                  <span className="font-semibold truncate">{l.label}</span>
+                  <span className="text-right">
+                    {[l.cash > 0 && formatEuro(l.cash), l.sp > 0 && `${l.sp} skill points`, l.rep > 0 && `${l.rep} reputation`].filter(Boolean).join(', ')}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-3" style={{ opacity: ease((t - barsAt + 0.2) / 0.3) }}>
+            {bars.map((b) => {
+              const v = b.from + (b.to - b.from) * barPart;
+              const isFull = v >= b.target;
+              return (
+                <div key={b.label}>
+                  <div className={cx('font-semibold leading-tight min-h-[2.6em] flex items-end', isFull && 'text-good')}>{isFull ? b.done : b.label}</div>
+                  <GainBar from={b.from} now={v} target={b.target} label={b.format(b.to)} />
+                  <div className="text-meta text-mid">{b.format(v)}</div>
+                </div>
+              );
+            })}
+          </div>
+
+          {(stones.length > 0 || moves.length > 0) && (
+            <div className="flex flex-wrap items-end gap-3">
+              {stones.map((s, i) => {
+                const v = (t - (stonesAt + i * STONE_EVERY)) / 0.5;
+                return (
+                  <div key={s.id} style={{ opacity: v > 0 ? 1 : 0, transform: `translateY(${(1 - ease(v)) * 60}px) scale(${1 + Math.max(0, Math.sin(Math.min(1, Math.max(0, v)) * Math.PI)) * 0.08})` }}>
+                    <ChallengeStone id={s.id} level={s.level} small={stones.length > 3} />
+                  </div>
+                );
+              })}
+              {moves.length > 0 && (
+                <ul className={cx('flex-1 min-w-64 grid gap-x-6 gap-y-2', stones.length === 0 && 'sm:grid-cols-2')} style={{ opacity: ease((t - movesAt) / 0.3) }}>
+                  {moves.map((m) => {
+                    const v = m.from + (m.to - m.from) * ease((t - movesAt) / 0.9);
+                    return (
+                      <li key={m.id}>
+                        <div className="flex justify-between gap-3">
+                          <span className="font-semibold">{m.view.def.task(m.view.target!)}</span>
+                          <span className="text-mid whitespace-nowrap">{formatChallengeValue(m.view.def, v)} of {m.view.target!.toLocaleString('en-US')}</span>
+                        </div>
+                        <GainBar from={m.from} now={v} target={m.view.target!} label={`${formatChallengeValue(m.view.def, m.to)} of ${m.view.target}`} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {extras.length > 0 && (
+            <ul className="flex flex-wrap gap-2" style={{ opacity: ease((t - movesAt) / 0.4) }}>
+              {extras.map((e) => (
+                <li key={e} className="rounded bg-good text-print text-meta font-semibold px-2.5 py-0.5">{e}</li>
+              ))}
+            </ul>
+          )}
+
+          <div className="sticky bottom-0 mt-auto bg-road py-4 grid grid-cols-1 sm:grid-cols-2 gap-3 min-h-23 z-20">
+            {isDone ? (
+              <>
+                <button ref={finishRef} type="button" className="btn btn-primary" onClick={onReport}>
+                  See the race report
+                </button>
+                {canUpgrade && (
+                  <button type="button" className="btn btn-secondary" onClick={onUpgrade}>
+                    Spend it now
+                  </button>
+                )}
+              </>
+            ) : (
+              <p className="text-mid self-center">Tap or press any key to skip</p>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
+
+/** What was there before in white, what this race added in yellow. */
+const GainBar: React.FC<{ from: number; now: number; target: number; label: string }> = ({ from, now, target, label }) => {
+  const pct = (v: number) => Math.max(0, Math.min(100, (v / target) * 100));
+  return (
+    <div className="h-3 my-1 rounded-sm bg-raised overflow-hidden relative" role="img" aria-label={label}>
+      <div className={cx('absolute inset-y-0 left-0', now >= target ? 'bg-good' : 'bg-maillot')} style={{ width: `${pct(now)}%` }} />
+      {now < target && <div className="absolute inset-y-0 left-0 bg-mid" style={{ width: `${pct(from)}%` }} />}
+    </div>
+  );
+};

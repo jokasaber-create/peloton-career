@@ -7,6 +7,7 @@ import {
   RaceResultRecord,
   StageDefinition,
 } from '../types/game';
+import { getEquipmentById, MAX_ABILITY } from '../data/equipmentAndSkills';
 
 export const PERSONAL_BEST_META: { key: PersonalBestKey; label: string; note: string }[] = [
   { key: 'peakW', label: 'Highest power', note: 'Highest reading in a race' },
@@ -65,17 +66,15 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'first-top10', title: 'In the mix', description: 'Finish in the top 10.', target: 1, value: (c) => c.top10s },
   { id: 'first-podium', title: 'On the podium', description: 'Finish in the top 3.', target: 1, value: (c) => c.podiums },
   { id: 'first-win', title: 'First across the line', description: 'Win a race.', target: 1, value: (c) => c.wins },
-  { id: 'five-wins', title: 'Serial winner', description: 'Win 5 races.', target: 5, value: (c) => c.wins },
-  { id: 'ten-podiums', title: 'Regular on the steps', description: 'Finish in the top 3 in 10 races.', target: 10, value: (c) => c.podiums },
   { id: 'all-terrain', title: 'All-terrain rider', description: 'Top 10 on all five kinds of course, time trial included.', target: 5, value: (c) => c.totals.terrainTop10s.length },
-  { id: 'orders', title: 'The coach’s rider', description: 'Complete 20 race objectives.', target: 20, value: (c) => c.totals.objectives },
   { id: 'leader', title: 'The team rides for you', description: 'Become protected leader.', target: 1, value: (c) => reached(c.role === 'leader') },
   { id: 'goals', title: 'Promise kept', description: 'Meet every season goal in one season.', target: 1, value: (c) => reached(c.seasonHistory.some((s) => s.goalsTotal > 0 && s.goalsMet === s.goalsTotal)) },
   { id: 'proteam', title: 'Turned pro', description: 'Sign with a ProTeam.', target: 1, value: (c) => reached(c.contract !== null && c.seasonTier !== 'continental') },
   { id: 'worldtour', title: 'Top of the sport', description: 'Sign with a WorldTour team.', target: 1, value: (c) => reached(c.contract !== null && c.seasonTier === 'worldtour') },
   { id: 'tour', title: 'Made it to the end', description: 'Finish all stages of the Tour de France.', target: 1, value: (c) => c.totals.tours },
+  { id: 'top-skill', title: 'World class', description: 'Raise a skill to the highest level.', target: 1, value: (c) => reached(Object.values(c.abilities).some((l) => l >= MAX_ABILITY)) },
+  { id: 'prototype', title: 'One of a kind', description: 'Own a prototype part.', target: 1, value: (c) => reached(c.ownedEquipment.some((id) => getEquipmentById(id).tier === 5)) },
   { id: 'yellow', title: 'A day in yellow', description: 'Take the yellow jersey at the Tour de France.', target: 1, value: (c) => reached(c.history.some((h) => h.jerseyEarned === 'yellow')) },
-  { id: 'workouts', title: 'Winter miles', description: 'Ride 25 workouts.', target: 25, value: (c) => c.totals.workouts },
 ];
 
 /** Marks everything newly reached. Returns the same object when nothing is. */
@@ -94,4 +93,10 @@ export const EMPTY_TOTALS: CareerTotals = {
   workKj: 0,
   tours: 0,
   terrainTop10s: [],
+  raceKm: 0,
+  frontKm: 0,
+  climbM: 0,
+  sprintPoints: 0,
+  komPoints: 0,
+  rivalWins: 0,
 };

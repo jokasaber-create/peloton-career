@@ -17,7 +17,7 @@ import {
   WorkoutLogRecord,
 } from '../types/game';
 import { getTeamById, getTeamsByTier, TEAMS_2026 } from '../data/teamsAndRiders';
-import { ABILITY_META, getEquipmentById } from '../data/equipmentAndSkills';
+import { ABILITY_META, getEquipmentById, MAX_ABILITY } from '../data/equipmentAndSkills';
 import { TDF_MINI_TOUR_STAGES } from '../data/stages';
 import { getSeasonCalendar } from '../data/seasonCalendar';
 import { buildCalibration } from './physiology';
@@ -26,6 +26,7 @@ import { addNews, previewNews } from './news';
 import { EMPTY_TOTALS } from './palmares';
 import { rivalForSeason } from './rival';
 import { leaderGoal } from './seasonGoals';
+import { xpForNextLevel } from './upgrades';
 import { hasOwnJob } from './roles';
 import { formatRole, wholeGapSec } from '../utils/format';
 
@@ -111,6 +112,9 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     trainerDifficulty: 65,
     distanceScale: 'standard',
     leaderOffer: 'none',
+    challenges: {},
+    framePaint: null,
+    ownedPaints: [],
     miniTour: null,
     history: [],
     workoutLogs: [],
@@ -356,7 +360,7 @@ export function purchaseEquipment(career: CareerState, itemId: string): CareerSt
   // The other setup gets it too when it still has the starter part there
   const other = career.activePreset === 'aero' ? 'climbing' : 'aero';
   const otherPart = getEquipmentById(presetOf(career, other)[item.slot]);
-  return equipItem(otherPart.tier === 1 ? fitToSetup(next, itemId, other) : next, itemId);
+  return withAchievements(equipItem(otherPart.tier === 1 ? fitToSetup(next, itemId, other) : next, itemId)).career;
 }
 
 export type BikeSetup = CareerState['activePreset'];
@@ -402,14 +406,14 @@ export function upgradeAbility(career: CareerState, key: AbilityKey): CareerStat
   const meta = ABILITY_META.find((a) => a.key === key);
   if (!meta) return career;
   const lvl = career.abilities[key];
-  if (lvl >= 5) return career;
+  if (lvl >= MAX_ABILITY) return career;
   const cost = meta.costs[lvl - 1];
   if (career.skillPoints < cost) return career;
-  return {
+  return withAchievements({
     ...career,
     skillPoints: career.skillPoints - cost,
     abilities: { ...career.abilities, [key]: lvl + 1 },
-  };
+  }).career;
 }
 
 export function applyRestDay(career: CareerState): CareerState {
@@ -452,7 +456,8 @@ export function computeWorkoutRewards(
   const fitness = career.fitness ?? 62;
   const skillXp = Math.round(Math.max(8, workout.skillXp * Math.max(0.4, compliancePct / 100)) * share);
   const leveledUp =
-    career.skillXp[workout.targetSkill] + skillXp >= 100 && career.abilities[workout.targetSkill] < 5;
+    career.skillXp[workout.targetSkill] + skillXp >= xpForNextLevel(career.abilities[workout.targetSkill]) &&
+    career.abilities[workout.targetSkill] < MAX_ABILITY;
   const room = Math.min(1, Math.max(0, FITNESS_CEILING - fitness) / FULL_GAIN_ROOM);
   const fullGain = Math.max(1, (workout.category === 'recovery' ? 2 : 5) * room);
   return {
@@ -495,7 +500,7 @@ export function applyWorkoutCompletion(
   const rewards = computeWorkoutRewards(career, workout, compliancePct, durationSec);
   const { leveledUp } = rewards;
   const nextLevel = career.abilities[workout.targetSkill] + (leveledUp ? 1 : 0);
-  const remXp = career.skillXp[workout.targetSkill] + rewards.skillXp - (leveledUp ? 100 : 0);
+  const remXp = career.skillXp[workout.targetSkill] + rewards.skillXp - (leveledUp ? xpForNextLevel(career.abilities[workout.targetSkill]) : 0);
 
   const log: WorkoutLogRecord = {
     id: `wo-${Date.now()}`,
@@ -667,7 +672,7 @@ export function applyRaceCompletion(
   results: RaceResultEntry[],
   objectives: CoachObjective[],
   maxWatts: number,
-  rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; best6sW?: number; best20mW?: number }
+  rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; best6sW?: number; best20mW?: number; frontKm?: number }
 ): { career: CareerState; record: RaceResultRecord } {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const rewards = computeRaceRewards(stage, player.position, objectives, career);
@@ -816,6 +821,7 @@ export function applyRaceCompletion(
           avgDraftPct: rideSummary.avgDraftPct,
           best6sW: rideSummary.best6sW,
           best20mW: rideSummary.best20mW,
+          frontKm: rideSummary.frontKm,
         }
       : {}),
   };
