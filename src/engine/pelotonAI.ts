@@ -550,6 +550,7 @@ const TRAIN_PULL_PCT = 1.7;
 const TRAIN_PULL_LATE_PCT = 1.9;
 /** In the wind at this pace the short reserve goes this much faster than the watts alone say. */
 const TRAIN_WIND_COST = 1.1;
+const TRAIN_LAST_PCT = 1.6;
 /** With this much of it left he swings off, and the next man takes over. */
 const TRAIN_EMPTY = 0.1;
 /** The bunch has to ride this hard to stay on the wheels. */
@@ -563,7 +564,7 @@ const TEAM_DAY_RESERVE = 1.12;
 /** Whether the coach holds men back from 2 Chase for this job. */
 export const hasSmallChaseCrew = (role: RiderRole) => CHASE_CREW[role] !== undefined;
 /** Share of his own peak sprint a lead-out man reaches, fresh and empty. */
-const LEADOUT_FRESH_SHARE = 1.02;
+const LEADOUT_FRESH_SHARE = 0.88;
 const LEADOUT_EMPTY_SHARE = 0.66;
 const LEADOUT_TRAIN_REACH_M = 14;
 /** The last man swings off this far before the player's jump, each man ahead of him this much sooner. */
@@ -581,9 +582,9 @@ const LEADOUT_FRESH_CLEAR_M = 12;
 /** Share of the usual effort to bring the player forward that is left in empty legs. */
 const LEADOUT_TIRED_PUSH = 0.15;
 /** Extra shelter behind a train with fresh legs: several men in line instead of one. */
-const LEADOUT_SHELTER = 0.13;
+const LEADOUT_SHELTER = 0.16;
 /** A fast train strings the bunch out: this much is taken off the run at the sprint of those behind it. */
-const LEADOUT_HOLDS_BUNCH = 0.05;
+const LEADOUT_HOLDS_BUNCH = 0.12;
 const SPRINTER_MOVE_UP = 0.3;
 const TOWED_SPRINT_GAIN = 0.16;
 const SPRINT_FADE_TAU_SEC = 12;
@@ -594,12 +595,12 @@ const NO_SPRINTER_EFFORT = 0.88;
 /** Riders without a sprint to ride for roll over the line in the bunch. */
 const PASSENGER_EFFORT = 0.74;
 const PASSENGER_PCT = 1.12;
-const PASSENGER_BELOW: Record<TeamTier, number> = { continental: 70, proteam: 73, worldtour: 75 };
+const PASSENGER_BELOW: Record<TeamTier, number> = { continental: 69, proteam: 73, worldtour: 75 };
 /** Sprinters come fresher off their own train, which must not make the sprint harder to win. */
-const TRAIN_SPRINT_SHARE = 0.95;
+const TRAIN_SPRINT_SHARE = 1;
 const SPRINT_SIT_UP_MIN_SEC = 26;
 const SPRINT_SIT_UP_MAX_SEC = 45;
-const SPRINT_TIER_MULT: Record<TeamTier, number> = { continental: 1.05, proteam: 1.14, worldtour: 1.09 };
+const SPRINT_TIER_MULT: Record<TeamTier, number> = { continental: 1.16, proteam: 1.14, worldtour: 1.09 };
 
 /**
  * Peak sprint watts, scaled from the player's 6 s W/kg. The best Continental sprinters (72-73) nearly match
@@ -1705,11 +1706,16 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           trainDeltaM = playerRef.distanceM + 2.4 + _leadoutSlots[i] * 2.3 - r.distanceM;
           if (trainDeltaM > LEADOUT_TRAIN_REACH_M || trainDeltaM < -LEADOUT_SERVE_REACH_M) trainDeltaM = Infinity;
           if (r.leadoutPeelSide === undefined && Math.abs(playerRef.distanceM - r.distanceM) < LEADOUT_SERVE_REACH_M) {
+            // The last man stays until the player goes, however tired he is; those in front of him are done sooner
+            let menBehind = 0;
+            for (let j = 0; j < riders.length; j++) {
+              if (j === i || !isTrainMan(riders[j], director, j) || riders[j].distanceM < playerRef.distanceM - 1) continue;
+              if (riders[j].distanceM < r.distanceM || (riders[j].distanceM === r.distanceM && j < i)) menBehind++;
+            }
             const peelM =
               sprintGoDistanceM(playerRef.speedMs, playerRef.gradePct) +
               LEADOUT_PEEL_LEAD_M +
-              LEADOUT_TIRED_PEEL_M * (1 - (r.leadoutLegs ?? leadoutLegs(riderEnergyPct(r)))) +
-              _leadoutSlots[i] * LEADOUT_PEEL_STEP_M;
+              (menBehind > 0 ? LEADOUT_TIRED_PEEL_M * (1 - (r.leadoutLegs ?? leadoutLegs(riderEnergyPct(r)))) + menBehind * LEADOUT_PEEL_STEP_M : 0);
             if (myDistToFinish < peelM) {
               // Swing off to the nearer edge, unless the player is already riding along it
               const nearSide = playerRef.lateralOffsetM >= 0 ? 1 : -1;
@@ -1803,6 +1809,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           const windup = Math.min(1, (2 * (SPRINT_WINDUP_SEC - secToLine)) / SPRINT_WINDUP_SEC);
           const held = inTrain ? 1 : 1 - LEADOUT_HOLDS_BUNCH * trainLegs;
           aiWatts = Math.max(aiWatts, peak * SPRINT_WINDUP_SHARE * (0.75 + 0.25 * windup) * held);
+          // A train on its last men still rides as hard as it can, or the bunch would swallow it
+          if (inTrain && trainDeltaM > -5) aiWatts = Math.max(aiWatts, baseAiFtp * (r.wPrimeJ > r.wPrimeMaxJ * 0.06 ? TRAIN_LAST_PCT : 1.1));
         }
         // Lead-out men open early and burn out in front, so the player comes off a fast wheel
         const launchSec = inTrain
