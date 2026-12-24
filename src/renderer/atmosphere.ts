@@ -14,6 +14,7 @@ const LOOK: Record<StageWeather, { sun: string; sunI: number; hemiI: number; env
   golden: { sun: '#ffb566', sunI: 1.3, hemiI: 0.8, env: 0.78, sky: 0.86, fogMul: 1.25, fogTint: '#f7c795', fogMix: 0.7 },
   overcast: { sun: '#e6edf5', sunI: 0.85, hemiI: 1.15, env: 1.5, sky: 1.1, fogMul: 1.7, fogTint: '#bcc7d1', fogMix: 0.75 },
   rain: { sun: '#d5e0ec', sunI: 0.62, hemiI: 1.0, env: 1.7, sky: 1.05, fogMul: 2.6, fogTint: '#98a5b2', fogMix: 0.9 },
+  mist: { sun: '#e9eef3', sunI: 0.7, hemiI: 1.15, env: 1.45, sky: 1.12, fogMul: 1, fogTint: '#a3abb5', fogMix: 0.9 },
 };
 
 /** Painted sky panorama: scattered clouds in fair weather, a closed layered deck otherwise. */
@@ -28,7 +29,7 @@ function createCloudSky(kind: StageWeather): THREE.CanvasTexture {
   const N = 64;
   const grid = new Float32Array(N * N);
   const dark = kind === 'rain';
-  const closed = dark || kind === 'overcast';
+  const closed = dark || kind === 'overcast' || kind === 'mist';
   const [zenith, mid, horizon, cloudLit, cloudShade] =
     kind === 'golden'
       ? [[70, 104, 158], [150, 160, 182], [250, 205, 150], [255, 226, 190], [176, 150, 156]]
@@ -86,8 +87,22 @@ export function getSunOffset(weather: StageWeather): THREE.Vector3 {
   return weather === 'golden' ? new THREE.Vector3(74, 40, 30) : new THREE.Vector3(55, 85, 35);
 }
 
+export interface Weather {
+  /** Once per frame. `heightShare` is how far up the course the rider is, 0 at its lowest and 1 at its highest point. */
+  update: (camera: THREE.Camera, elapsed: number, heightShare: number) => void;
+  /** Half the rain on slow graphics hardware. */
+  setLowDetail: () => void;
+  dispose: () => void;
+}
+
+/** Clear in the valley, four times the haze near the top. */
+export function mistFactor(heightShare: number): number {
+  const t = Math.max(0, Math.min(1, (heightShare - 0.5) / 0.4));
+  return 1 + 3 * t * t * (3 - 2 * t);
+}
+
 /** Tunes light, haze and road surface to the weather. Returns a per-frame updater for falling rain, if any. */
-export function applyWeather(weather: StageWeather, biome: StageBiome, t: AtmosphereTargets): { update: (camera: THREE.Camera, elapsed: number) => void; setLowDetail: () => void; dispose: () => void } {
+export function applyWeather(weather: StageWeather, biome: StageBiome, t: AtmosphereTargets): Weather {
   const L = LOOK[weather];
   t.sun.color.set(L.sun);
   t.sun.intensity *= L.sunI;
@@ -99,7 +114,7 @@ export function applyWeather(weather: StageWeather, biome: StageBiome, t: Atmosp
     t.scene.fog.color.lerp(new THREE.Color(L.fogTint), L.fogMix);
   }
   let sky: THREE.CanvasTexture | null = null;
-  const closed = weather === 'overcast' || weather === 'rain';
+  const closed = weather === 'overcast' || weather === 'rain' || weather === 'mist';
   // The hill and city photo skies carry blurred trees and haze on the horizon, so those biomes get a painted one;
   // so do the mountains in the evening, whose photo sky is blue
   if (closed || biome === 'hills' || biome === 'boulevard' || (biome === 'alpine' && weather === 'golden')) {
@@ -108,6 +123,11 @@ export function applyWeather(weather: StageWeather, biome: StageBiome, t: Atmosp
     t.scene.backgroundIntensity = closed ? L.sky : 1;
     if (closed || biome === 'boulevard') t.scene.environment = sky;
     if (!closed && biome === 'boulevard') t.scene.environmentIntensity = 1.5;
+  }
+  if (weather === 'mist' && t.scene.fog instanceof THREE.FogExp2) {
+    const fog = t.scene.fog;
+    const base = fog.density;
+    return { update: (_camera, _elapsed, heightShare) => void (fog.density = base * mistFactor(heightShare)), setLowDetail: () => {}, dispose: () => sky?.dispose() };
   }
   if (weather !== 'rain') return { update: () => {}, setLowDetail: () => {}, dispose: () => sky?.dispose() };
 
@@ -159,7 +179,6 @@ export function applyWeather(weather: StageWeather, biome: StageBiome, t: Atmosp
       uniforms.uT.value = elapsed;
       uniforms.uCam.value.copy(camera.position);
     },
-    // Half the rain on slow graphics hardware
     setLowDetail: () => geo.setDrawRange(0, COUNT),
     dispose: () => {
       sky?.dispose();

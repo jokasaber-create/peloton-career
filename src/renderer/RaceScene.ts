@@ -13,6 +13,7 @@ import { RiderStyle, styleForRider } from '../data/style';
 import { DEFAULT_LOOK, lookForRider, RiderLook } from '../data/riderLook';
 import { getStageWeather } from '../data/weather';
 import { getSunOffset } from './atmosphere';
+import { RoadSpray } from './spray';
 import { Confetti } from './confetti';
 import { chooseEffort, TIRED_STAMINA_PCT } from './riderPose';
 import { RaceVehicles } from './raceVehicles';
@@ -96,6 +97,9 @@ export class RaceSceneController {
 
   private sunOffset = new THREE.Vector3(55, 85, 35);
   private vehicles: RaceVehicles | null = null;
+  private spray: RoadSpray | null = null;
+  private lowestM = 0;
+  private climbedM = 1;
 
   /** Slow-motion orbit around the player as they cross the line. */
   private finish: { t: number; won: boolean; confetti: Confetti | null } | null = null;
@@ -166,6 +170,7 @@ export class RaceSceneController {
       this.renderer.setPixelRatio(this.pixelRatio);
     } else {
       this.world?.setLowDetail();
+      this.spray?.setLowDetail();
     }
   }
 
@@ -189,6 +194,8 @@ export class RaceSceneController {
   ) {
     this.vehicles?.dispose();
     this.vehicles = null;
+    this.spray?.dispose();
+    this.spray = null;
     this.clearRigs();
     if (this.world) {
       this.world.dispose();
@@ -199,6 +206,15 @@ export class RaceSceneController {
     this.sunOffset.copy(getSunOffset(weather));
     this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan);
     this.isTimeTrial = stage.format === 'tt';
+    if (weather === 'rain') this.spray = new RoadSpray(this.scene);
+    let highestM = -Infinity;
+    this.lowestM = Infinity;
+    for (let d = 0; d <= spline.totalLengthM; d += 50) {
+      const y = spline.sampleAtDistanceInto(d, this.sampleScratch).position.y;
+      highestM = Math.max(highestM, y);
+      this.lowestM = Math.min(this.lowestM, y);
+    }
+    this.climbedM = Math.max(1, highestM - this.lowestM);
     if (stage.format === 'road') this.vehicles = new RaceVehicles(this.scene, spline);
 
     await loadRiderAssets();
@@ -661,7 +677,16 @@ export class RaceSceneController {
     }
 
     this.vehicles?.update(leaderDist, playerDist, this.elapsed, safeDt);
-    this.world?.updateWeather(this.camera, this.elapsed);
+    if (this.spray && playerRig) {
+      this.spray.begin();
+      this.spray.add(playerRig.root.position, this.smoothTangent, player.speedMs);
+      for (let k = 0; k < 7; k++) {
+        const near = this.shadowCandidateRigs[k];
+        if (near) this.spray.add(near.root.position, this.smoothTangent, near.speedMs);
+      }
+      this.spray.end(this.smoothTangent, safeDt, this.renderer.domElement.height);
+    }
+    this.world?.updateWeather(this.camera, this.elapsed, (this.pPos.y - this.lowestM) / this.climbedM);
     this.renderer.render(this.scene, this.camera);
     return { crowdIntensity, fps: this.currentFps };
   }
@@ -684,6 +709,8 @@ export class RaceSceneController {
   dispose() {
     this.vehicles?.dispose();
     this.vehicles = null;
+    this.spray?.dispose();
+    this.spray = null;
     this.clearRigs();
     this.world?.dispose();
     this.renderer.dispose();

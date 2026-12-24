@@ -1,19 +1,20 @@
 import { StageBiome } from '../types/game';
 
-export type StageWeather = 'sunny' | 'golden' | 'overcast' | 'rain';
+export type StageWeather = 'sunny' | 'golden' | 'overcast' | 'rain' | 'mist';
 
 export const WEATHER_LABEL: Record<StageWeather, string> = {
   sunny: 'Sunny',
   golden: 'Low evening sun',
   overcast: 'Overcast',
   rain: 'Rain',
+  mist: 'Mist on the climb',
 };
 
 const BY_BIOME: Record<StageBiome, StageWeather[]> = {
   coastal: ['sunny', 'overcast', 'golden', 'rain'],
   hills: ['overcast', 'sunny', 'rain', 'golden'],
   boulevard: ['golden', 'sunny', 'overcast', 'rain'],
-  alpine: ['sunny', 'golden', 'overcast', 'rain'],
+  alpine: ['sunny', 'golden', 'mist', 'rain'],
 };
 
 /** Weather for one race. Fixed per stage and season, so the briefing and the race always agree. It changes the look, not the speed. */

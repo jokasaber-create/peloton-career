@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ordinalWord, placeLine, welcomeLine, winnerLine } from '../announcer';
 import { pickSecondVoice, pickVoice } from '../../renderer/CoachSpeaker';
 import { getStageWeather, WEATHER_LABEL } from '../../data/weather';
+import { mistFactor } from '../../renderer/atmosphere';
 import { StageBiome } from '../../types/game';
 
 describe('the speaker at the finish', () => {
@@ -27,7 +28,7 @@ describe('the speaker at the finish', () => {
 });
 
 describe('weather', () => {
-  it('every kind has a label, and the mountains get rain too', () => {
+  it('every kind has a label, and the mountains get mist and rain', () => {
     const seen: Record<string, Set<string>> = {};
     for (const biome of ['coastal', 'hills', 'boulevard', 'alpine'] as StageBiome[]) {
       seen[biome] = new Set();
@@ -37,6 +38,14 @@ describe('weather', () => {
         seen[biome].add(w);
       }
     }
-    expect([...seen.alpine].sort()).toEqual(['golden', 'overcast', 'rain', 'sunny']);
+    expect([...seen.alpine].sort()).toEqual(['golden', 'mist', 'rain', 'sunny']);
+    expect(seen.coastal.has('mist')).toBe(false);
+  });
+
+  it('mist is thin in the valley and four times as thick near the top', () => {
+    expect(mistFactor(0.3)).toBe(1);
+    expect(mistFactor(0.5)).toBe(1);
+    expect(mistFactor(0.9)).toBeCloseTo(4);
+    expect(mistFactor(1)).toBeCloseTo(4);
   });
 });

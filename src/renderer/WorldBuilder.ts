@@ -6,7 +6,7 @@ import { CourseSpline } from '../engine/CourseSpline';
 import { assetManager, LoadedModelAsset } from './AssetManager';
 import { assetUrl } from '../utils/assetUrl';
 import { StageWeather } from '../data/weather';
-import { applyWeather } from './atmosphere';
+import { applyWeather, Weather } from './atmosphere';
 import {
   addBarriers,
   crowdInZones,
@@ -28,7 +28,7 @@ export interface BuiltWorld {
   spectatorAnimators: Array<(t: number, playerDistM: number) => void>;
   crowdLineDists: number[];
   /** Falling rain and the like; call once per frame with the active camera. */
-  updateWeather: (camera: THREE.Camera, elapsed: number) => void;
+  updateWeather: Weather['update'];
   /** Drops roadside decoration on slow graphics hardware. */
   setLowDetail: () => void;
   dispose: () => void;
