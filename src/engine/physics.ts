@@ -54,6 +54,7 @@ export function computeDraftFactor(
 ): number {
   if (isTT) return 0;
   let bestDraft = 0;
+  let sumDraft = 0;
   let nearbyCount = 0;
   for (let i = 0; i < allRiders.length; i++) {
     const other = allRiders[i];
@@ -62,9 +63,11 @@ export function computeDraftFactor(
     if (dx <= -1.5 || dx >= 20) continue;
     const dy = Math.abs(other.lateralOffsetM - myLatM);
     if (dy < 4.2) nearbyCount++;
-    bestDraft = Math.max(bestDraft, wheelShelter(dx, dy));
+    const d = wheelShelter(dx, dy);
+    sumDraft += d;
+    bestDraft = Math.max(bestDraft, d);
   }
-  return shelterToDraft(bestDraft, nearbyCount, skillBonusAdd);
+  return shelterToDraft(bestDraft, sumDraft, nearbyCount, skillBonusAdd);
 }
 
 /** The same, for the race loop: flat arrays instead of rider objects keep the many-to-many check cheap. */
@@ -72,6 +75,7 @@ export function computeFieldDraft(me: number, count: number, distM: Float64Array
   const myDistM = distM[me];
   const myLatM = latM[me];
   let bestDraft = 0;
+  let sumDraft = 0;
   let nearbyCount = 0;
   for (let i = 0; i < count; i++) {
     const dx = distM[i] - myDistM;
@@ -79,20 +83,30 @@ export function computeFieldDraft(me: number, count: number, distM: Float64Array
     const dy = Math.abs(latM[i] - myLatM);
     if (dy < 4.2) nearbyCount++;
     const d = wheelShelter(dx, dy);
+    sumDraft += d;
     if (d > bestDraft) bestDraft = d;
   }
-  return shelterToDraft(bestDraft, nearbyCount, skillBonusAdd);
+  return shelterToDraft(bestDraft, sumDraft, nearbyCount, skillBonusAdd);
 }
 
-/** Shelter from one rider ahead: best 1.5-5 m behind the wheel, gone at 18 m or well off to the side. */
+/** Half a bike of overlap already puts the head out in the wind; a full bike back the shelter is whole. */
+const OVERLAP_M = 0.95;
+const ON_WHEEL_M = 1.75;
+
+/** Shelter from one rider ahead: best 1.75-5 m behind the wheel, none alongside, gone at 18 m or off to the side. */
 function wheelShelter(dx: number, dy: number): number {
-  if (dx < 0.7 || dx > 18.0 || dy > 1.85) return 0;
+  if (dx <= OVERLAP_M || dx > 18.0 || dy > 1.6) return 0;
   const distScore = dx <= 5.0 ? 1.0 - (Math.abs(dx - 2.6) / 5.5) * 0.18 : Math.max(0, 1.0 - (dx - 5.0) / 13.5);
-  const latScore = dy <= 0.95 ? 1.0 : Math.max(0, 1.0 - (dy - 0.95) / 0.9);
-  return distScore * latScore * 0.40;
+  const behind = Math.min(1, (dx - OVERLAP_M) / (ON_WHEEL_M - OVERLAP_M));
+  const latScore = dy <= 0.6 ? 1.0 : Math.max(0, 1.0 - (dy - 0.6) / 1.0);
+  return distScore * behind * latScore * 0.40;
 }
 
-function shelterToDraft(bestDraft: number, nearbyCount: number, skillBonusAdd: number): number {
+/** What a second and third rider ahead add when none of them is straight in front. */
+const SIDE_SHELTER = 0.35;
+
+function shelterToDraft(best: number, sum: number, nearbyCount: number, skillBonusAdd: number): number {
+  const bestDraft = Math.min(Math.max(best, 0.4), best + (sum - best) * SIDE_SHELTER);
   if (bestDraft <= 0.04) return 0;
   // Riders all around shelter more than one wheel does
   const packBonus = Math.min(0.10, Math.max(0, nearbyCount - 1) * 0.016);

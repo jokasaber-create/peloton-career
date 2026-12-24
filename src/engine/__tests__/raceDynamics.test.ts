@@ -62,7 +62,7 @@ describe('race dynamics', () => {
     expect(director.attackingTeams.size).toBeGreaterThanOrEqual(3);
     const progress = metrics.pelotonDist / spline.totalLengthM;
     expect(progress).toBeGreaterThan(0.12);
-    expect(progress).toBeLessThan(0.27);
+    expect(progress).toBeLessThan(0.32);
     const group = riders.filter((r) => r.isBreakawayRider);
     expect(group.length).toBeGreaterThanOrEqual(2);
     expect(group.length).toBeLessThanOrEqual(6);

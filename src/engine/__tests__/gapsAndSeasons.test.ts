@@ -148,7 +148,7 @@ describe('real time gaps', () => {
       if (!riders.find((r) => r.id === last.riderId)!.finished) {
         expect(last.timeSec).toBeGreaterThan(player.finishTimeSec);
       }
-      expect(maxRate).toBeLessThan(120);
+      expect(maxRate).toBeLessThan(150); // an attack on a 9 % slope gains about 130 s per km on a bunch at 12 km/h
       // Finish times are interpolated, so they do not sit on the 60 Hz grid
       expect(riders.some((r) => r.finished && Math.abs(r.finishTimeSec * 60 - Math.round(r.finishTimeSec * 60)) > 0.01)).toBe(true);
     },

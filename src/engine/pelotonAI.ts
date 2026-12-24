@@ -354,7 +354,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
             : Math.max(0, (leadDist - ranked[i].distanceM) / Math.max(4.5, ranked[i].speedMs * 0.65 + leadSpeed * 0.35));
       }
     }
-    const director = attachRaceDirector(riders, stage, openingBreak, raceRng);
+    const director = attachRaceDirector(riders, stage, openingBreak, raceRng, cfg.spline.totalLengthM);
     for (const { climb, target } of coursePlan.climbs) {
       director.climbs.push({ startM: climb.startM, endM: climb.endM, effort: climb.isToFinish ? sustainableFtpPct(target.durationSec) : 1 + (sustainableFtpPct(target.durationSec) - 1) * EARLY_CLIMB_SHARE, isToFinish: climb.isToFinish });
     }
@@ -679,6 +679,45 @@ const BREAK_COOPERATION_PCT = 0.16;
 const BREAK_LONG_RACE_PCT = 0.05;
 
 const COHESION_MAX_GRADE_PCT = 2.5;
+
+/** An attack: a real jump out of the saddle, a hard stretch to open the gap, then a pace that hurts but can be held. */
+const ATTACK_JUMP_SEC = 5;
+const ATTACK_JUMP_PCT = 2.5;
+const ATTACK_CLEAR_SEC = 17;
+const ATTACK_HOLD_PCT = 1.44;
+/** Uphill nobody gets shelter behind, so the same gap costs less and the effort must last to the top. */
+const ATTACK_CLIMB_EASE = 0.14;
+const ATTACK_FADE_PER_SEC = 0.0062;
+const ATTACK_FADE_MAX = 0.3;
+
+/** The mate who paces the player back: how hard he picks up speed, and what he can ride for that long. */
+const HELPER_PUSH_MS2 = 0.5;
+const HELPER_MAX_PCT = 1.55;
+/** How gently he matches speed, so the player rolls onto the wheel instead of past it. */
+const HELPER_MATCH_MS2 = 0.13;
+const HELPER_BRAKE_MS2 = 0.4;
+/** Pacing one man back is steady work, not a chase at the front of the bunch. */
+const HELPER_DUTY_COST = 0.95;
+/** This far behind the bunch a rider is on his own and looks for others to share the wind with. */
+const OFF_BACK_M = 22;
+const OFF_BACK_WHEEL_M = 2.1;
+/** What the man in the wind gives while the bunch is still in sight. */
+const OFF_BACK_PULL_PCT = 1.32;
+const OFF_BACK_SIGHT_M = 180;
+/** Riding this far ahead of the player keeps him in the best shelter. */
+const HELPER_LEAD_M = 3;
+
+/**
+ * Speed for the helper `leadM` ahead of the player. Far ahead he rolls slowly; the closer the player comes, the nearer
+ * his speed is to the player's, so that both ride equally fast when the wheel is there to take.
+ */
+export function helperSpeedMs(leadM: number, playerMs: number, bunchMs: number): number {
+  const slackM = leadM - HELPER_LEAD_M;
+  if (slackM > 1.5) return Math.max(playerMs * 0.7, playerMs - Math.min(4, Math.sqrt(2 * HELPER_MATCH_MS2 * (slackM - 1.5))));
+  // On the wheel: go a little faster than the player as long as he stays there, more when he comes past
+  const pullMs = playerMs - slackM * 0.35;
+  return Math.max(playerMs - 0.7, Math.min(pullMs, Math.max(playerMs + 1.6, bunchMs)));
+}
 
 /** This far ahead of the first rider in the bunch, the player has got away. */
 const CLEAR_OF_BUNCH_M = 25;
@@ -1093,10 +1132,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const o = riders[j];
             if (o.isPlayer) continue;
             const dx = o.distanceM - r.distanceM;
-            if (dx < 1.6 || dx > 12.0) continue;
+            if (dx < 1.0 || dx > 12.0) continue; // stay in line behind a wheel that is a little close, too
             const dy = Math.abs(o.lateralOffsetM - r.lateralOffsetM);
             if (dy > 2.5) continue;
-            const score = dx + dy * 2.5;
+            const score = dx + dy * 2.5 + Math.max(0, 1.6 - dx) * 4;
             if (score < bestScore) {
               bestScore = score;
               bestTarget = o;
@@ -1341,10 +1380,16 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         if (director && move === MOVE_ATTACK && elapsedSec >= director.moveSinceSec[i]) {
           // Jump hard, then ride together with whoever came along
           const behindM = director.moveFrontM - r.distanceM;
+          const sinceSec = elapsedSec - director.moveSinceSec[i];
+          const holdPct = ATTACK_HOLD_PCT - ATTACK_CLIMB_EASE * Math.max(0, Math.min(1, grade / 6));
           const movePct =
-            elapsedSec - director.moveSinceSec[i] < 7
-              ? 1.75
-              : (i === director.orderedMate ? 1.3 : 1.24) + Math.min(0.22, Math.max(0, behindM - 2) * 0.03) - (director.moveSize > 1 && behindM < 1 ? 0.04 : 0);
+            sinceSec < ATTACK_JUMP_SEC
+              ? ATTACK_JUMP_PCT
+              : sinceSec < ATTACK_CLEAR_SEC
+              ? ATTACK_JUMP_PCT + ((holdPct + 0.1 - ATTACK_JUMP_PCT) * (sinceSec - ATTACK_JUMP_SEC)) / (ATTACK_CLEAR_SEC - ATTACK_JUMP_SEC)
+              : (i === director.orderedMate ? holdPct + 0.04 : holdPct) -
+                // Nobody holds that for ever: from here on the chase gains
+                (director.moveSticks || director.phase === 'settled' || director.isPlayerMove ? 0 : Math.min(ATTACK_FADE_MAX, (sinceSec - ATTACK_CLEAR_SEC) * (ATTACK_FADE_PER_SEC / director.moveScale))) + Math.min(0.22, Math.max(0, behindM - 2) * 0.03) - (director.moveSize > 1 && behindM < 1 ? 0.04 : 0);
           targetPct = Math.max(targetPct, movePct);
           intent = 'attack';
           isBreakActive = true;
@@ -1365,11 +1410,18 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         }
 
         if (r.isHelpingPlayer && playerRef) {
-          // Wait for the player, then ride back to the bunch at a pace that keeps them on the wheel
-          const slotDelta = playerRef.distanceM + 2.6 - r.distanceM;
-          targetPct = 1.08 + Math.max(-0.75, Math.min(0.25, slotDelta * 0.07));
+          // Soft-pedal until the player is near, then come up to his speed in time and take him along
+          const leadM = r.distanceM - playerRef.distanceM;
+          const wantMs = helperSpeedMs(leadM, playerRef.speedMs, pelotonSpeedMs);
+          // He sits up and feathers the brakes, or the bunch is out of sight before the two have met
+          if (leadM > 12 && r.speedMs > wantMs) r.speedMs = Math.max(wantMs, r.speedMs - HELPER_BRAKE_MS2 * dtSec);
+          const bikeKg = 8;
+          const airMs = wantMs + headwindMs;
+          const holdN = 0.5 * 1.2 * 0.295 * (1 - r.draftFactor) * airMs * Math.abs(airMs) + (r.weightKg + bikeKg) * 9.81 * (0.004 + sample.grade);
+          const needW = (holdN + (r.weightKg + bikeKg) * Math.max(-1, Math.min(HELPER_PUSH_MS2, (wantMs - r.speedMs) * 0.9))) * wantMs / 0.97;
+          targetPct = Math.max(0.2, Math.min(leadM < 1.5 ? 1.9 : HELPER_MAX_PCT, needW / Math.max(1, baseAiFtp)));
           intent = 'protect';
-          onDuty = slotDelta > -8;
+          onDuty = leadM < 10;
         }
 
         // PCM Tactical Team Radio orders for active teammates
@@ -1458,6 +1510,22 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         }
       }
 
+      // Riders who lost the bunch share the work: one in the wind, the others in line on his wheel
+      const isOffBack =
+        !isTT && !isBreakActive && !r.isHelpingPlayer && intent === 'cruise' && grade < 4 && !r.isSpent && r.distanceM < pelotonDist - OFF_BACK_M && myDistToFinish > finaleM;
+      if (isOffBack) {
+        let nextM = Infinity;
+        for (let j = 0; j < riders.length; j++) {
+          const dx = _distM[j] - r.distanceM;
+          if (j === i || dx < 0 || dx > 12 || (dx === 0 && j > i) || riders[j].isPlayer) continue;
+          // Whoever has fresher legs than the man in front comes through, and so the turns go round
+          if (dx < 5 && riders[j].staminaPct < r.staminaPct - 2) continue;
+          if (dx < nextM) nextM = dx;
+        }
+        if (nextM < OFF_BACK_WHEEL_M) targetPct = Math.max(0.5, targetPct - (OFF_BACK_WHEEL_M - nextM) * 0.14);
+        else if (r.distanceM > pelotonDist - OFF_BACK_SIGHT_M) targetPct = Math.max(targetPct, OFF_BACK_PULL_PCT * (1 - r.draftFactor * 0.35));
+      }
+
       // On a climb of close to an hour the limit lies below FTP, for everyone
       const sustainPct = Math.min(1, plannedPct);
       if (targetPct > 1.06 * sustainPct && r.wPrimeJ < 400) {
@@ -1539,7 +1607,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         0.92 + (r.ratings.stamina - 65) * 0.015,
         95
       );
-      if (!isTT) settleReserve(r, reserveBefore, !onDuty ? 1 : intent === 'chase' ? CHASE_DUTY_COST : LEADOUT_DUTY_COST);
+      if (!isTT) settleReserve(r, reserveBefore, !onDuty ? 1 : intent === 'chase' ? CHASE_DUTY_COST : r.isHelpingPlayer ? HELPER_DUTY_COST : LEADOUT_DUTY_COST);
       // A planned effort lasts as long as it was planned for: only what goes beyond it eats into the reserve
       r.wPrimeJ = stepWPrime(r.wPrimeJ, r.wPrimeMaxJ, aiWatts, baseAiFtp * plannedPct, dtSec, r.staminaPct < 30 ? 0.6 : 1.0);
       r.cadenceRpm = Math.round(80 + Math.min(34, (targetPct - 0.6) * 30 - grade * 1.1));
@@ -1574,6 +1642,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           desiredLat = playerRef.lateralOffsetM;
         } else if (isBreakPacelineRider) {
           desiredLat = -0.35;
+        } else if (isOffBack) {
+          desiredLat = 0.4 + weave * 0.5;
         } else if (isLeadoutTrainRider && playerRef) {
           desiredLat = playerRef.lateralOffsetM;
         } else if (director && (i === director.pullerA || i === director.pullerB)) {
@@ -1594,7 +1664,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           const dy = r.lateralOffsetM - _latM[j];
           if (dy >= 0.85 || dy <= -0.85) continue;
           const o = riders[j];
-          const isOwnLine = (isBreakPacelineRider && o.isBreakawayRider) || (isLeadoutTrainRider && o.isTeammate && !o.isStar);
+          const isOwnLine = (isBreakPacelineRider && o.isBreakawayRider) || (isOffBack && _distM[j] < pelotonDist - OFF_BACK_M) || (isLeadoutTrainRider && o.isTeammate && !o.isStar);
           const push = isOwnLine ? 0.08 : 0.52;
           desiredLat += dy >= 0 ? push : -push;
         }

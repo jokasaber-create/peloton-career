@@ -143,6 +143,10 @@ export interface RaceDirector {
   workTeamIdx: number;
   isControlling: boolean;
   announcedAcceleration: boolean;
+  /** Seconds into the current move when another team jumps after it, Infinity for never. */
+  jumpAcrossSec: number;
+  /** Attacks and chases last shorter on a short course. */
+  readonly moveScale: number;
   pullTurnEndSec: number;
   lastRadioSec: number;
 }
@@ -159,6 +163,8 @@ const CAUGHT_M = 10;
 /** Small hills all day make a chase hard to organise, so it starts later and rides less well together. */
 const ROLLING_CHASE_LOSS = 0.7;
 const PULL_TURN_SEC = 14;
+/** How long an attack is left alone before a team takes it on. */
+const CHASE_REACT_SEC = 11;
 /** The last kilometre belongs to the sprint trains. */
 const NO_ATTACKS_M = 1000;
 const BUNCH_MS = 10.8;
@@ -222,7 +228,8 @@ export function attachRaceDirector(
   riders: LiveRiderSimState[],
   stage: StageDefinition,
   hasOpeningBreak: boolean,
-  rng: () => number
+  rng: () => number,
+  totalDistM = 20000
 ): RaceDirector {
   const teamIds: string[] = [];
   const teamCodes: string[] = [];
@@ -324,6 +331,8 @@ export function attachRaceDirector(
     workTeamIdx: -1,
     isControlling: false,
     announcedAcceleration: false,
+    jumpAcrossSec: Infinity,
+    moveScale: Math.max(0.5, Math.min(1, totalDistM / 15000)),
     pullTurnEndSec: 0,
     lastRadioSec: -Infinity,
   };
@@ -457,8 +466,9 @@ function launchMove(
   d.hasFollowedMove = false;
   d.moveSticks = sticks;
   d.moveStartSec = nowSec;
-  d.moveEndSec = nowSec + (d.phase === 'settled' ? 55 : 24 + d.rng() * 14);
+  d.moveEndSec = nowSec + (d.phase === 'settled' ? 60 : (125 + d.rng() * 30) * d.moveScale);
   d.chaseTeamIdx = -1;
+  d.jumpAcrossSec = !sticks && d.phase !== 'settled' && d.rng() < 0.5 ? (9 + d.rng() * 12) * d.moveScale : Infinity;
   const a = riders[first];
   const who = `${surname(a.name)} (${a.teamCode})`;
   const player = riders[d.playerIdx];
@@ -485,6 +495,30 @@ function endMove(d: RaceDirector) {
   d.isPlayerMove = false;
   d.isPlayerBridging = false;
   d.chaseTeamIdx = -1;
+}
+
+/** One or two from another team go after a move that has a gap, instead of leaving it to the bunch. */
+function jumpAcross(d: RaceDirector, riders: LiveRiderSimState[], nowSec: number, pelotonDistM: number, order: TeamOrder) {
+  const team = pickAttackingTeam(d, riders, pelotonDistM, order);
+  if (team < 0) return;
+  let first = -1;
+  let count = 0;
+  for (let k = 0; k < (d.rng() < 0.4 ? 2 : 1); k++) {
+    const idx = pickAttacker(d, riders, team, pelotonDistM, order);
+    if (idx < 0) break;
+    d.move[idx] = MOVE_ATTACK;
+    d.moveSinceSec[idx] = nowSec + count * 0.8;
+    d.attackingTeams.add(d.teamIds[team]);
+    if (first < 0) first = idx;
+    count++;
+  }
+  if (first < 0) return;
+  d.teamAttacks[team]++;
+  d.attackCount++;
+  d.moveEndSec = Math.max(d.moveEndSec, nowSec + 35 * d.moveScale);
+  const player = riders[d.playerIdx];
+  const who = `${surname(riders[first].name)} (${riders[first].teamCode})`;
+  say(d, nowSec, player && riders[first].distanceM - player.distanceM < -8 ? `${who} comes past and jumps after them!` : `${who} jumps after them!`, true);
 }
 
 /** Riders of a break or an attack ahead of the player, so that riding clear means going after them. */
@@ -1203,8 +1237,12 @@ export function directRace(
         else if (ageSec > 60 && !establishBreak(d, riders, nowSec, pelotonDistM, progress)) d.nextAttackSec = nowSec + 2;
         else d.tempo = 0.86;
       } else {
-        // Teams without a man in the move close it down
-        if (d.chaseTeamIdx < 0 && ageSec > 7) {
+        if (ageSec > d.jumpAcrossSec && clearM > 25 && !d.isPlayerMove) {
+          d.jumpAcrossSec = Infinity;
+          jumpAcross(d, riders, nowSec, pelotonDistM, order);
+        }
+        // The bunch looks round for a moment, then a team without a man in the move closes it down
+        if (d.chaseTeamIdx < 0 && ageSec > CHASE_REACT_SEC) {
           let pick = Math.floor(d.rng() * d.teamIds.length);
           for (let k = 0; k < d.teamIds.length; k++, pick++) {
             const t = pick % d.teamIds.length;
@@ -1215,13 +1253,13 @@ export function directRace(
             if (represented) continue;
             d.chaseTeamIdx = t;
             d.pullTurnEndSec = 0;
-            say(d, nowSec, `${d.teamCodes[t]} closes it down`);
+            say(d, nowSec, `${d.teamCodes[t]} goes to the front to close it down`, true);
             break;
           }
         }
         workTeam = d.chaseTeamIdx;
         d.isChasing = workTeam >= 0;
-        d.tempo = d.isChasing ? 1.05 + Math.min(0.07, Math.max(0, clearM) * 0.001) : 0.97;
+        d.tempo = d.isChasing ? Math.min(1.25, 1.09 + (Math.max(0, ageSec - CHASE_REACT_SEC) * 0.0028) / d.moveScale) : 0.95;
         // With the player in it everyone looks at someone else, a little less so once the finish is near
         if (d.playerInMove && ageSec > 5) d.tempo = Math.min(d.tempo, isOpening ? 0.97 : 1.01);
         const isMateMove = d.orderedMate >= 0 && d.move[d.orderedMate] === MOVE_ATTACK;
@@ -1230,10 +1268,11 @@ export function directRace(
             ? clearM > PLAYER_MOVE_CLEAR_M && ageSec > PLAYER_MOVE_SEC
             : isMateMove && clearM > CLEAR_M && ageSec > 26;
         if (isLetGo && toGoM > NO_ATTACKS_M + 300) establishBreak(d, riders, nowSec, pelotonDistM, progress);
-        else if (d.isPlayerMove ? playerAheadM < 6 || nowSec > d.moveEndSec || toGoM < NO_ATTACKS_M : nowSec > d.moveEndSec || (ageSec > 14 && clearM < CAUGHT_M) || toGoM < NO_ATTACKS_M) {
+        else if (d.isPlayerMove ? playerAheadM < 6 || nowSec > d.moveEndSec || toGoM < NO_ATTACKS_M : nowSec > d.moveEndSec || (ageSec > 20 && clearM < CAUGHT_M) || toGoM < NO_ATTACKS_M) {
           endMove(d);
-          const pause = isOpening ? 3 + d.rng() * 9 : 20 + d.rng() * 40;
-          d.nextAttackSec = nowSec + (d.rng() < 0.35 ? 1.5 : pause);
+          const pause = isOpening ? 8 + d.rng() * 14 : 20 + d.rng() * 40;
+          // The moment it comes back together is when the next one goes
+          d.nextAttackSec = nowSec + (d.rng() < 0.45 ? 1.5 : pause);
         }
       }
     } else if (nowSec >= d.nextAttackSec && toGoM > NO_ATTACKS_M + 300 && (isOpening || progress < 0.9)) {
