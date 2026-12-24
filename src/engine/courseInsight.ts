@@ -64,7 +64,7 @@ export function getCourse(stage: StageDefinition, scaleFactor: number): Course {
   };
 }
 
-export type RaceKind = 'tt' | 'bunch_sprint' | 'summit' | 'hills' | 'crosswind' | 'pave' | 'flat';
+export type RaceKind = 'tt' | 'bunch_sprint' | 'summit' | 'hills' | 'crosswind' | 'pave' | 'rolling' | 'late_climb' | 'flat';
 
 /** One or two sectors are a feature of a race, this many are what it is about. */
 const PAVE_SECTORS = 3;
@@ -74,6 +74,7 @@ export function getRaceKind(stage: StageDefinition, course: Pick<Course, 'totalM
   if (stage.biome === 'alpine') return 'summit';
   if (course.crosswind.length > 0) return 'crosswind';
   if (course.cobbles.length >= PAVE_SECTORS) return 'pave';
+  if (stage.profile) return stage.profile;
   if (stage.biome === 'hills') return 'hills';
   return isBunchSprintStage(stage, course.finalKmGradePct) ? 'bunch_sprint' : 'flat';
 }
@@ -85,6 +86,8 @@ export const RACE_KIND_TEXT: Record<RaceKind, { label: string; summary: string }
   hills: { label: 'Hilly race', summary: 'Short steep climbs thin out the field, and the finish is uphill.' },
   crosswind: { label: 'Crosswind race', summary: 'Wind from the side splits the field. Only the first group finds shelter, so ride near the front.' },
   pave: { label: 'Cobbled race', summary: 'Rough sectors stretch the field until it breaks. Be near the front before each one.' },
+  rolling: { label: 'Breakaway day', summary: 'Up and down all day. The bunch finds no rhythm, so the right break can stay away.' },
+  late_climb: { label: 'Late climb, flat finish', summary: 'The last climb splits the field well before the line. Those who hang on sprint for it.' },
   flat: { label: 'Flat race', summary: 'Fast and open. The draft is worth more than extra watts.' },
 };
 
@@ -335,6 +338,24 @@ export function racePlan(stage: StageDefinition, course: Course, rider: PlanRide
         {
           when: `Final climb, from ${km(last.startM)}`,
           what: last.isToFinish ? `It goes to the line. Hold ${watts(target(last))}, then sprint.` : `Hold ${watts(target(last))}.`,
+        },
+      ];
+    }
+    case 'rolling':
+      return [
+        { when: 'First third', what: 'Attacks go one after the other. Follow one with three or four riders in it, or send a teammate with key 4.' },
+        { when: 'In the break', what: 'Take your turns so the others keep riding. If you only sit on, they will attack you.' },
+        { when: 'In the bunch', what: 'If your team has nobody up front, call Chase (key 2) before the gap grows too big. Then sprint.' },
+      ];
+    case 'late_climb': {
+      const last = course.climbs[course.climbs.length - 1];
+      if (!last) break;
+      return [
+        { when: `Before ${km(last.startM)}`, what: 'Move into the first 10 riders. The last climb starts here.' },
+        { when: 'On the climb', what: `Hold ${watts(target(last))}. Reach the top with a group, not alone.` },
+        {
+          when: `The last ${((course.totalM - last.endM) / 1000).toFixed(1)} km`,
+          what: 'Stay in the group and share the work until the final kilometre. Then sprint.',
         },
       ];
     }
