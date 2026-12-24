@@ -81,7 +81,7 @@ import { findClimbs } from '../engine/pacing';
 import { getHudLayout } from '../utils/hudLayout';
 import { attackText, getRaceDirector, MOVE_ATTACK } from '../engine/raceDirector';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
-import { energyState, riderEnergyPct, teammateJob } from '../engine/teamEnergy';
+import { energyState, riderEnergyPct, shortReservePct, teammateJob } from '../engine/teamEnergy';
 import { computeLiveNp, formatClockGap, formatSurname, formatOrdinal } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
@@ -316,6 +316,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const director = mode === 'race' && stage.format === 'road' ? getRaceDirector(activeRiders) : undefined;
     let radioSeq = 0;
     let playerInBreakSec = 0;
+    let chaseWorkSec = 0;
+    let prevFrontSec = 0;
     let announcedBreakClosing = false;
     let announcedFlamme = false;
     const announcedAttackers = new Set<string>();
@@ -380,6 +382,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const getBreakawayContext = () => ({
       ...readBreakaway(),
       movesJoined: (director?.attacksFollowed ?? 0) + (director?.attacksLaunched ?? 0),
+      chaseWorkSec,
       avgPowerPct: wattSamples > 0 ? (wattSum / wattSamples / career.calibration.ftp) * 100 : 0,
       behindBunchM: stepMetrics.pelotonDist - (activeRiders.find((r) => r.isPlayer)?.distanceM ?? 0),
     });
@@ -456,6 +459,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const climbCalls = mode === 'race' && stage.format === 'road' ? findClimbs(spline).map((c) => ({ ...c, isCalled: false })) : [];
     let hasBriefed = false;
     let calledThreeKm = false;
+    let calledTrain = false;
     let hasReminded = false;
 
     const sceneCtrl = new RaceSceneController(canvas);
@@ -518,7 +522,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
           ? stepMetrics.breakawayCount > 0
             ? `${names} go to the front and chase`
             : `${names} are ready to chase the next break`
-          : `Leadout: get on the wheel of ${names.split(' and ')[0]}`,
+          : spline.totalLengthM - player.distanceM > 2800
+          ? 'The train goes now, but this is early. It may not last to the line'
+          : 'The train goes now. Get on the last wheel and hold it',
         'info',
         3
       );
@@ -1104,6 +1110,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 }
               }
               if (stage.format === 'road') {
+                const frontSec = player.frontTimeSec ?? 0;
+                if (stepMetrics.isBreakEstablished) chaseWorkSec += frontSec - prevFrontSec;
+                prevFrontSec = frontSec;
                 if (stepMetrics.isPlayerInBreak) {
                   playerInBreakSec += FIXED_DT;
                   if (teamOrderRef.current === 'chase' || teamOrderRef.current === 'leadout') resetOrder();
@@ -1138,6 +1147,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
               if (!calledThreeKm && spline.totalLengthM > 4500 && toGoM <= 3000 && stage.format === 'road') {
                 calledThreeKm = true;
                 speaker.say(spokenDistance(3, stage.biome !== 'alpine' && stage.biome !== 'hills'), 3);
+              }
+              if (!calledTrain && toGoM <= 1900 && stage.format === 'road' && stage.biome !== 'alpine') {
+                calledTrain = true;
+                const fresh = activeRiders.filter((r) => r.isTeammate && !r.isStar && !r.isSpent && !r.finished && Math.abs(r.distanceM - player.distanceM) < 60 && shortReservePct(r) > 40).length;
+                if (fresh >= 2 && teamOrderRef.current === 'sit_in' && !stepMetrics.isPlayerInBreak && ['leader', 'sprinter', 'free_role'].includes(career.role)) {
+                  sayRadio('This is the moment for the train. Press 3', 'info', 3);
+                }
               }
               if (!hasReminded && player.distanceM > spline.totalLengthM * 0.55) {
                 hasReminded = true;
@@ -1409,6 +1425,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 id: r.id,
                 lastName: formatSurname(r.name),
                 energyPct,
+                enginePct: Math.round(r.staminaPct),
+                punchPct: Math.round(shortReservePct(r)),
                 state: energyState(energyPct),
                 job: teammateJob(r, teamOrderRef.current),
               });

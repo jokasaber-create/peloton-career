@@ -11,7 +11,7 @@ export type TeamNames = (code: string) => string | undefined;
 export function spokenRadio(text: string, teamName: TeamNames, roll = 0): string | null {
   const team = (code: string) => teamName(code) ?? 'another team';
   let m: RegExpMatchArray | null;
-  if ((m = text.match(/^(Counter-attack by )?(.+?) \((\w+)\)(?: attacks)?(?: with (\d+) more on the wheel)?!$/))) {
+  if ((m = text.match(/^(Counter-attack by )?(.+?) \((\w+)\)(?: attacks)?(?: on the climb)?(?: with (\d+) more on the wheel)?!$/))) {
     const [, counter, who, code, more] = m;
     const extra = more ? (more === '1' ? ', and one more goes with him' : `, and ${more} more go with him`) : '';
     if (counter) return at([`Counter attack! ${who}, ${team(code)}${extra}.`, `There goes the next one. ${who}${extra}.`], roll);
@@ -24,6 +24,7 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0): string
   if ((m = text.match(/^(\w+) goes to the front to close it down$/)))
     return at([`${team(m[1])} are chasing. Let them do the work.`, `${team(m[1])} go to the front. Stay on the wheels.`], roll);
   if ((m = text.match(/^(\w+) drives the chase!$/))) return `${team(m[1])} are driving the chase now. The pace goes up.`;
+  if ((m = text.match(/^(\w+) sets a hard pace for (.+?) on the climb$/))) return `${team(m[1])} are making it hard for ${m[2]}. Stay near the front.`;
   if (/^\w+ controls the pace$/.test(text)) return null;
   if ((m = text.match(/^You attack! (.+)$/))) return at(['Good attack! You have company. Work together.', 'You are clear, and you are not alone. Keep the speed up.'], roll);
   if (text.startsWith('You attack, and nobody')) return 'You are on your own. Commit to it, or sit up.';
@@ -38,6 +39,7 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0): string
   if (text.startsWith('You are back in the bunch')) return 'You are back. Well done. Now hide and recover.';
   if (text.startsWith('They want you to take')) return 'They want you to pull through.';
   if ((m = text.match(/^Crosswind on the (.+?)\./))) return 'Crosswind coming up. Move to the front now, before it splits.';
+  if (text.startsWith('This is the moment for the train')) return 'This is the moment. Send the train to the front!';
   if (text.startsWith('Your turn')) return 'Now! Go, go, go!';
   if (/joins the break$/.test(text)) return null;
   if (text.length > 90) return null;

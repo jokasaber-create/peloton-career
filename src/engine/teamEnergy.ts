@@ -27,6 +27,16 @@ export function leadoutLegs(energyPct: number): number {
   return Math.max(0, Math.min(1, (energyPct - 48) / 34));
 }
 
+/** The short, anaerobic reserve in percent: what a lead-out, an attack or a hard pull is paid with. */
+export function shortReservePct(r: Pick<LiveRiderSimState, 'wPrimeJ' | 'wPrimeMaxJ'>): number {
+  return Math.max(0, Math.min(1, r.wPrimeJ / Math.max(1, r.wPrimeMaxJ))) * 100;
+}
+
+/** Legs for the last kick: a good long reserve does not help a man who has emptied the short one. */
+export function kickLegs(r: Pick<LiveRiderSimState, 'staminaPct' | 'wPrimeJ' | 'wPrimeMaxJ'>): number {
+  return leadoutLegs(riderEnergyPct(r)) * Math.min(1, 0.2 + shortReservePct(r) / 70);
+}
+
 /** Call after the reserve was stepped from `beforePct`: adds the cost of duty and caps the later recovery. */
 export function settleReserve(r: LiveRiderSimState, beforePct: number, dutyCost: number) {
   let cap = r.staminaCapPct ?? 100;

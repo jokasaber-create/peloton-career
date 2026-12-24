@@ -78,13 +78,23 @@ const TeamPanel: React.FC<{
           </button>
         ))}
       </div>
+      {rows.length > 0 && !isCompact && (
+        <div className="flex items-center justify-end gap-3 text-[11px] text-slate-400 leading-none">
+          <span className="flex items-center gap-1"><span className="w-3 h-[5px] rounded-full bg-emerald-500" />Engine</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-[4px] rounded-full bg-violet-400" />Punch</span>
+        </div>
+      )}
       {rows.map((m) => (
         <div key={m.id} className="flex items-center gap-1.5 whitespace-nowrap text-[13px] leading-tight">
           <span className="w-[96px] truncate font-semibold text-sky-200">{m.lastName}</span>
-          <span className="flex-1 min-w-[48px] h-2 rounded-full bg-slate-800 overflow-hidden">
-            <span className={`block h-full rounded-full ${ENERGY_BAR_CLS[m.state]}`} style={{ width: `${m.energyPct}%` }} />
+          <span className="flex-1 min-w-[72px] space-y-[3px]" title={`Engine ${m.enginePct}%, punch ${m.punchPct}%`}>
+            <span className="block h-[6px] rounded-full bg-slate-800 overflow-hidden">
+              <span className={`block h-full rounded-full ${ENERGY_BAR_CLS[m.state]}`} style={{ width: `${m.enginePct}%` }} />
+            </span>
+            <span className="block h-[4px] rounded-full bg-slate-800 overflow-hidden">
+              <span className={`block h-full rounded-full ${m.punchPct < 25 ? 'bg-rose-400' : 'bg-violet-400'}`} style={{ width: `${m.punchPct}%` }} />
+            </span>
           </span>
-          <span className="w-7 text-right font-mono text-[12px] text-slate-300">{m.energyPct}</span>
           <span
             className={`w-[84px] text-right text-[11px] font-bold ${ACTIVE_JOBS.has(m.job) ? 'text-white' : 'text-slate-400'}`}
           >

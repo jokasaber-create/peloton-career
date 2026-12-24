@@ -178,7 +178,7 @@ function keysFor(stage: StageDefinition, career: TaskCareer): [TaskKey, TaskKey]
 const round10 = (sec: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(sec / 10) * 10));
 
 type Task = Pick<CoachObjective, 'type' | 'title' | 'description' | 'targetValue' | 'currentDisplay'> &
-  Partial<Pick<CoachObjective, 'rivalId' | 'rivalName' | 'atPct'>>;
+  Partial<Pick<CoachObjective, 'rivalId' | 'rivalName' | 'atPct' | 'workSec'>>;
 
 function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, starters: TaskRival[], distanceFactor: number, seed: string, isMain: boolean): Task {
   const ground = groundOf(stage);
@@ -251,8 +251,13 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
     }
     case 'join':
       return { type: 'join_attack', title: 'Get into an attack', description: 'Follow a move or start one yourself, and get clear of the bunch. It need not last.', targetValue: 1, currentDisplay: 'Not yet' };
-    case 'chase':
-      return { type: 'chase_breakaway', title: 'Catch the break or ride in it', description: 'Once a break is let go, help bring it back under 10 seconds, or ride in it yourself for a minute.', targetValue: 10, currentDisplay: 'Waiting for break' };
+    case 'chase': {
+      const workSec = round10(raceSec * 0.045, 20, 60);
+      return {
+        type: 'chase_breakaway', title: 'Catch the break or ride in it', targetValue: 10, workSec, currentDisplay: 'Waiting for break',
+        description: `Bring the break back under 10 seconds, with at least ${workSec} s of your own work on the front. Teammates may help. Riding in the break for a minute counts too.`,
+      };
+    }
     case 'team': {
       const n = LEADER_FINISH[tier] + (ground === 'flat' ? 0 : 3);
       return top('team_top', n, `Get a teammate in the Top ${n}`, `Any of your teammates finishing in the first ${n} counts.`);

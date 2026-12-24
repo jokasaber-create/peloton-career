@@ -356,6 +356,8 @@ export function evaluateObjectives(
     isCaught?: boolean;
     /** Attacks the player has been part of, his own and others'. */
     movesJoined?: number;
+    /** Seconds the player has pulled on the front while a break was away. */
+    chaseWorkSec?: number;
     /** The player's average so far, in % of FTP. */
     avgPowerPct?: number;
     /** Metres behind the bunch, negative in front of it. */
@@ -417,7 +419,13 @@ export function evaluateObjectives(
         next.currentDisplay = finished ? 'No break got away' : 'No break yet';
       } else {
         const bestGap = Math.min(breakawayContext.currentGapSec, breakawayContext.minGapAfterFormedSec);
-        if (bestGap <= obj.targetValue) {
+        // The team may help, but somebody else's work is not the player's job done
+        const work = breakawayContext.chaseWorkSec ?? Infinity;
+        const owedSec = Math.max(0, (obj.workSec ?? 0) - work);
+        if (bestGap <= obj.targetValue && owedSec > 0) {
+          next.progress = Math.min(0.9, work / (obj.workSec ?? 1));
+          next.currentDisplay = breakawayContext.isCaught ? `Caught, you pulled ${Math.floor(work)}/${obj.workSec} s` : `You pulled ${Math.floor(work)}/${obj.workSec} s`;
+        } else if (bestGap <= obj.targetValue) {
           next.completed = true;
           next.progress = 1;
           next.currentDisplay = breakawayContext.isCaught ? 'Caught!' : `Under ${obj.targetValue}s`;

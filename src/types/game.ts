@@ -197,6 +197,8 @@ export interface CoachObjective {
   title: string;
   description: string;
   targetValue: number;
+  /** Seconds of the work the player has to do himself for it to count. */
+  workSec?: number;
   /** Judged once, when this share of the race is done. */
   atPct?: number;
   /** It has been judged, for better or worse. */

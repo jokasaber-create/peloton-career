@@ -24,6 +24,10 @@ export interface TeammateRow {
   id: string;
   lastName: string;
   energyPct: number;
+  /** Long reserve, for a day of work. */
+  enginePct: number;
+  /** Short reserve, for pulls above threshold and sprints. */
+  punchPct: number;
   state: EnergyState;
   job: TeammateJob;
 }

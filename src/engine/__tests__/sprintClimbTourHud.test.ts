@@ -80,7 +80,13 @@ describe('bunch sprint', () => {
       const rem = total - player.distanceM;
       if (rem < opts.jumpAtM && !jumpedAt) jumpedAt = now();
       const offWheel = player.distanceM - metrics.pelotonDist - 8;
-      const hold = career.calibration.ftp * Math.max(0.5, Math.min(1.5, 0.85 - offWheel * 0.05));
+      // Behind a train the rider holds the wheel in front of him, as he is told to
+      const wheel = opts.order === 'leadout'
+        ? riders.filter((r) => r.isTeammate && r.leadoutPeelSide === undefined && r.distanceM > player.distanceM).sort((a, b) => a.distanceM - b.distanceM)[0]
+        : undefined;
+      const hold = career.calibration.ftp * (wheel
+        ? Math.max(0.5, Math.min(1.5, 0.75 + (wheel.distanceM - player.distanceM - 2.6) * 0.09 + (wheel.speedMs - player.speedMs) * 0.5))
+        : Math.max(0.5, Math.min(1.5, 0.85 - offWheel * 0.05)));
       step(jumpedAt ? opts.watts(rem, now() - jumpedAt) : hold, opts.order);
       for (const r of riders) {
         if (r.isPlayer || r.finished) continue;

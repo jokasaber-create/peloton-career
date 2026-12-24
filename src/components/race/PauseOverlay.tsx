@@ -13,8 +13,8 @@ const CONTROLS: ReadonlyArray<readonly [string, string, string]> = [
 
 const ORDER_HELP: ReadonlyArray<readonly [string, string]> = [
   ['1 Sit In', 'Mates save their legs, and one drops back if you lose the bunch'],
-  ['2 Chase', 'Mates pull the bunch towards the break. It costs a later leadout'],
-  ['3 Leadout', 'Fresh mates bring you to the front and open the sprint'],
+  ['2 Chase', 'Mates pull towards the break. A leader gets the whole team, others two or three men'],
+  ['3 Leadout', 'The train goes at once, one man at a time until his punch is gone. Too early and nobody is left for the sprint'],
   ['4 Attack', 'The best mate goes up the road, so the others must chase'],
 ];
 

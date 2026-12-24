@@ -1,3 +1,4 @@
+import { ClimbPlay, createClimbPlay } from './climbPlay';
 import { LiveRiderSimState, StageDefinition, TeamOrder } from '../types/game';
 import { riderEnergyPct } from './teamEnergy';
 
@@ -115,6 +116,11 @@ export interface RaceDirector {
   ownChaseSec: number;
 
   /** Climbs of the course and the share of FTP each allows over its length. */
+  readonly climbPlay: ClimbPlay;
+  /** The mates sent to chase when the player asked for it. */
+  chaseCrew: number[];
+  /** Front man of the player's lead-out train. */
+  trainLead: number;
   readonly climbs: Array<{ startM: number; endM: number; effort: number; isToFinish: boolean }>;
   /** AI riders of the break within reach of the player who is in it. */
   breakCompany: number;
@@ -308,6 +314,9 @@ export function attachRaceDirector(
     hardChaseSec: 0,
     ownChaseSec: 0,
     climbs: [],
+    climbPlay: createClimbPlay(0, riders.length),
+    chaseCrew: [],
+    trainLead: -1,
     breakCompany: 0,
     playerIdx: riders.findIndex((r) => r.isPlayer),
     rng,
@@ -337,11 +346,12 @@ export function attachRaceDirector(
     lastRadioSec: -Infinity,
   };
   if (hasOpeningBreak) d.controlTeamIdx = pickControlTeam(d, riders);
+  d.climbPlay.seed = Math.floor(d.settleAt * 1e9);
   _directors.set(riders, d);
   return d;
 }
 
-function say(d: RaceDirector, nowSec: number, message: string, important = false) {
+export function say(d: RaceDirector, nowSec: number, message: string, important = false) {
   if (!important && nowSec - d.lastRadioSec < RADIO_SPACING_SEC) return;
   d.radio = message;
   d.radioSeq++;
@@ -1125,6 +1135,8 @@ export function directRace(
     !d.playerInBreak &&
     !d.isPlayerMove &&
     !d.playerInMove &&
+    // Behind his own train he is being brought to the sprint, not attacking
+    order !== 'leadout' &&
     toGoM > NO_ATTACKS_M + 200 &&
     nowSec > 8 &&
     playerAheadM > PLAYER_ATTACK_M &&
