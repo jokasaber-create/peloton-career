@@ -1,3 +1,4 @@
+import { createRivalTrains, RivalTrains } from './rivalTrains';
 import { ClimbPlay, createClimbPlay } from './climbPlay';
 import { drawPlot, PlotKind, RacePlot } from './racePlot';
 import { LiveRiderSimState, StageDefinition, TeamOrder } from '../types/game';
@@ -125,6 +126,8 @@ export interface RaceDirector {
   chaseCrew: number[];
   /** Front man of the player's lead-out train. */
   trainLead: number;
+  /** Rival teams that line up for the sprint. */
+  readonly rivalTrains: RivalTrains;
   readonly climbs: Array<{ startM: number; endM: number; effort: number; isToFinish: boolean }>;
   /** AI riders of the break within reach of the player who is in it. */
   breakCompany: number;
@@ -231,6 +234,8 @@ const FINALE_ATTACKS_FROM_M = 2400;
 const FINALE_ATTACKS_TO_M = 1000;
 /** Lost this far behind the middle of the bunch the player gets help, until this close again. */
 const HELP_FROM_M = 45;
+/** Going down, speed stretches a gap: only this many seconds behind the bunch counts as having lost it. */
+const DESCENT_LOST_SEC = 4.5;
 const HELP_TO_M = 14;
 const HELP_REACH_M = 260;
 
@@ -324,6 +329,7 @@ export function attachRaceDirector(
     lateAttacksDone: 0,
     chaseCrew: [],
     trainLead: -1,
+    rivalTrains: createRivalTrains(riders.length),
     breakCompany: 0,
     playerIdx: riders.findIndex((r) => r.isPlayer),
     rng,
@@ -856,6 +862,11 @@ function runPlayerBreak(
   }
 }
 
+/** Metres behind the bunch that count as having lost it: `flatM`, or on a descent more, as the same seconds are longer there. */
+export function offBackLimitM(flatM: number, gradePct: number, bunchMs: number): number {
+  return gradePct < -2 ? Math.max(flatM, DESCENT_LOST_SEC * bunchMs) : flatM;
+}
+
 /** A mate drops back for a player who has lost the bunch, and paces them back up to it. */
 function runHelper(
   d: RaceDirector,
@@ -865,7 +876,8 @@ function runHelper(
   playerAheadM: number,
   toGoM: number,
   pelotonDistM: number,
-  order: TeamOrder
+  order: TeamOrder,
+  lostFromM: number
 ) {
   if (d.helper >= 0) {
     d.canCallHelp = false;
@@ -880,7 +892,7 @@ function runHelper(
     }
     return;
   }
-  const isOut = playerAheadM < -HELP_FROM_M && playerAheadM > -HELP_REACH_M && toGoM > 1500;
+  const isOut = playerAheadM < -lostFromM && playerAheadM > -HELP_REACH_M && toGoM > 1500;
   if (isOut && order !== 'sit_in' && !d.canCallHelp) say(d, nowSec, 'You are losing the bunch. Press 1 and one of us drops back for you', true);
   d.canCallHelp = isOut && order !== 'sit_in';
   const isLost = isOut && order === 'sit_in';
@@ -1064,7 +1076,8 @@ export function directRace(
   breakGapSec: number,
   order: TeamOrder,
   playerFtp = Infinity,
-  dtSec = 1 / 60
+  dtSec = 1 / 60,
+  bunchMs = 0
 ) {
   const progress = pelotonDistM / Math.max(1, totalDistM);
   const toGoM = totalDistM - pelotonDistM;
@@ -1176,7 +1189,7 @@ export function directRace(
     d.orderedMate = -1;
     d.ordersDone++;
   }
-  runHelper(d, riders, nowSec, dtSec, playerAheadM, toGoM, pelotonDistM, order);
+  runHelper(d, riders, nowSec, dtSec, playerAheadM, toGoM, pelotonDistM, order, offBackLimitM(HELP_FROM_M, player?.gradePct ?? 0, bunchMs));
 
   d.playerTeamInFront = d.playerInBreak;
   for (let i = 0; i < riders.length && !d.playerTeamInFront; i++) {
