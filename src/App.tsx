@@ -46,7 +46,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { CalibrationView } from './components/CalibrationView';
 import { buyFanGear, wearStyle } from './engine/fans';
 import { chooseType, raiseSignature } from './engine/riderType';
-import { buyPaint } from './engine/upgrades';
+import { buyPaint, saveFor } from './engine/upgrades';
 import { ContractView } from './components/ContractView';
 import { CareerHubView } from './components/CareerHubView';
 import { BriefingView } from './components/BriefingView';
@@ -467,6 +467,7 @@ export function App() {
             onFit={handleFit}
             onUpgradeAbility={handleUpgradeAbility}
             onPaint={(id) => updateCareer(buyPaint(career, id))}
+            onSaveFor={(target) => updateCareer(saveFor(career, target))}
             onChooseType={(type) => updateCareer(chooseType(career, type))}
             onRaiseSignature={() => updateCareer(raiseSignature(career))}
             onSwitchPreset={handleSwitchPreset}

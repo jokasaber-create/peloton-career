@@ -92,6 +92,8 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     fitness: 62,
     calendarVariant: 0,
     raceRecords: {},
+    tourRecord: null,
+    savingFor: null,
     bigRaceId: null,
     demandLevel: 0,
     recon: null,
@@ -378,6 +380,7 @@ export function purchaseEquipment(career: CareerState, itemId: string): CareerSt
     ...career,
     cash: career.cash - item.price,
     ownedEquipment: [...career.ownedEquipment, itemId],
+    savingFor: career.savingFor?.id === itemId ? null : career.savingFor,
   };
   // The other setup gets it too when it still has the starter part there
   const other = career.activePreset === 'aero' ? 'climbing' : 'aero';

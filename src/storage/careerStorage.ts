@@ -4,6 +4,7 @@ import { FAN_GEAR, readStyle } from '../data/style';
 import { createInitialCareer, normalizeSeasonContract } from '../engine/career';
 import { migrateCareerDepth } from '../engine/careerDepth';
 import { readSpecialty } from '../engine/riderType';
+import { readSavingFor } from '../engine/upgrades';
 import { RECON_TEXT } from '../engine/racePlot';
 
 const STORAGE_KEY = 'peloton-career-save-v1';
@@ -53,6 +54,8 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     fitness: typeof partial.fitness === 'number' ? Math.max(0, Math.min(100, partial.fitness)) : 62,
     calendarVariant: Number.isInteger(partial.calendarVariant) ? partial.calendarVariant! : 0,
     raceRecords: partial.raceRecords && typeof partial.raceRecords === 'object' ? partial.raceRecords : {},
+    tourRecord: partial.tourRecord && typeof partial.tourRecord.best === 'number' ? partial.tourRecord : null,
+    savingFor: readSavingFor(partial),
     bigRaceId: typeof partial.bigRaceId === 'string' ? partial.bigRaceId : null,
     demandLevel: typeof partial.demandLevel === 'number' ? Math.max(0, Math.min(3, partial.demandLevel)) : 0,
     recon: partial.recon?.eventId && partial.recon.plot in RECON_TEXT ? partial.recon : null,

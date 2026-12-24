@@ -8,6 +8,7 @@ import { selectStartListEntries } from '../engine/pelotonAI';
 import { formatFormEffect, formEffectPct } from '../engine/condition';
 import { compareSetups, estimateMinutes, getCourse, getRaceKind, planRider, RACE_KIND_TEXT, racePlan } from '../engine/courseInsight';
 import { objectiveReward, racePrep } from '../engine/career';
+import { bigFiveLine } from '../engine/trophies';
 import { raceMemory } from '../engine/raceMemory';
 import { RECON_TEXT } from '../engine/racePlot';
 import { planStageObjectives } from '../engine/objectives';
@@ -71,6 +72,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     .filter((r) => r.teamId !== career.teamId);
   const rivalStarts = career.rival && starters.some((s) => s.rider.id === career.rival!.riderId) ? career.rival : null;
   const stakes = raceStakes(career, stage);
+  const bigFive = bigFiveLine(career, stage);
   const memory = raceMemory(career, stage.name);
   const plot = racePrep(career, stage.id).plot;
   const reconText = plot && RECON_TEXT[plot];
@@ -89,6 +91,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
             <p className="font-semibold text-print-mid">{formatTierLabel(stage.tier)}, {stage.region}. {WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)]}.</p>
             <h1 className="font-display text-hero font-extrabold mt-1">{stage.name}</h1>
             <p className="text-lead mt-2 max-w-[70ch]"><b>{kindText.label}.</b> {kindText.summary}</p>
+            {bigFive && <p className="mt-2 max-w-[70ch] font-semibold">{bigFive}</p>}
             {memory && <p className="mt-2 max-w-[70ch]">{memory}</p>}
             {reconText && <p className="mt-2 max-w-[70ch]"><b>We drove the course.</b> {reconText}</p>}
             {stakes && <Stakes text={stakes} />}

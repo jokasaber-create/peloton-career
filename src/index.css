@@ -197,6 +197,22 @@
   }
 }
 
+/* A dark cabinet with a lamp over every trophy */
+.trophy-case {
+  background: linear-gradient(#0a1c22, #0f2830 62%, #0a1c22);
+  border: 1px solid var(--color-rule);
+}
+.trophy-spot.is-lit {
+  background: radial-gradient(58% 82% at 50% 100%, rgb(255 214 120 / 0.26), transparent 72%);
+}
+.trophy-spot.is-lit svg {
+  filter: drop-shadow(0 5px 4px rgb(0 0 0 / 0.55));
+}
+.trophy-board {
+  background: linear-gradient(#9a6a43, #6a4326 35%, #3b2313);
+  box-shadow: 0 7px 10px -3px rgb(0 0 0 / 0.6);
+}
+
 @keyframes reveal {
   from { opacity: 0; transform: translateY(16px) scale(0.92); }
   60% { transform: translateY(0) scale(1.03); }

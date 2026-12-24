@@ -330,6 +330,7 @@ export interface RaceResultRecord {
   frontKm?: number; // ridden clear in front of the bunch
   challengeSteps?: { id: ChallengeId; level: number }[]; // levels reached in this race
   challengeMoves?: { id: ChallengeId; from: number; to: number }[];
+  newTrophies?: { id: TrophyId; grade: TrophyGrade; from?: TrophyGrade }[];
   leaderOffered?: boolean; // the team asked, the rider decides
   avgSpeedKmh?: number;
   workKj?: number;
@@ -491,6 +492,22 @@ export interface Specialty {
   changedFor: number | null; // the season before which the type was last changed; one change per winter
 }
 
+export type TrophyId = 'cobbles' | 'dyke' | 'fens' | 'wall' | 'tour';
+export type TrophyGrade = 'bronze' | 'silver' | 'gold';
+
+/** Finished Tours, by place in the overall standings. */
+export interface TourRecord {
+  starts: number;
+  best: number;
+  bestYear: number;
+}
+
+/** The one thing the player is saving for. */
+export interface SavingTarget {
+  kind: 'part' | 'paint';
+  id: string;
+}
+
 export interface CareerState {
   version: number;
   riderName: string;
@@ -514,6 +531,8 @@ export interface CareerState {
   fitness: number;        // 0..100, shown as Form
   calendarVariant: number; // which edition of the calendar this season uses; goes up by one every season
   raceRecords: Record<string, RaceRecord>; // by race name
+  tourRecord: TourRecord | null; // null before the first finished Tour, and never guessed for old saves
+  savingFor: SavingTarget | null;
   bigRaceId: string | null; // the race picked for an extra day and better pay
   demandLevel: number; // 0..3, how much more than usual the team asks for
   recon: { eventId: string; plot: PlotKind } | null; // the kind of day found by driving the course

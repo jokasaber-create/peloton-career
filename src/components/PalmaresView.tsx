@@ -9,6 +9,7 @@ import { formatOrdinal, formatTierLabel, formatTime } from '../utils/format';
 import { ActivityList } from './ActivityList';
 import { ChallengeDef, challengePay, CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
 import { STONE_CAP } from './ChallengeStone';
+import { TrophyShelf } from './TrophyShelf';
 import { cx, DoneMark, Empty, formatEuro, Page, Panel, ProgressLine, TeamBadge } from './ui';
 
 const rewardText = (def: ChallengeDef, level: number) => {
@@ -79,6 +80,8 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
           ))}
         </dl>
       </section>
+
+      <TrophyShelf career={career} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <Panel title="Season by season">
@@ -188,8 +191,12 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
         </ul>
       </Panel>
 
-      <Panel title="Milestones" aside={`${earned} of ${ACHIEVEMENTS.length} reached`}>
-        <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-5">
+      <details className="panel group">
+        <summary className="flex items-baseline justify-between gap-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+          <h2 className="font-display text-title font-bold">Milestones</h2>
+          <span className="text-meta text-mid">{earned} of {ACHIEVEMENTS.length} reached, <span className="underline underline-offset-4"><span className="group-open:hidden">show</span><span className="hidden group-open:inline">hide</span></span></span>
+        </summary>
+        <ul className="mt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-5">
           {milestones.map((a) => {
             const got = career.achievements[a.id];
             const value = Math.min(a.target, a.value(career));
@@ -213,7 +220,7 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
             );
           })}
         </ul>
-      </Panel>
+      </details>
 
       <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-5 items-start">
         <Panel title="Results" aside={career.history.length > 0 ? `Last ${Math.min(20, career.history.length)}` : undefined}>

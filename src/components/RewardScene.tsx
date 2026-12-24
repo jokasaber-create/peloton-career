@@ -5,9 +5,11 @@ import { getNextTierProgress } from '../engine/career';
 import { newInShop } from '../engine/fans';
 import { STYLE_SLOTS } from '../data/style';
 import { earnings } from '../engine/rewardLines';
-import { nextPart, nextPointsBuy } from '../engine/upgrades';
+import { moneyTarget, nextPointsBuy } from '../engine/upgrades';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { getTeamById } from '../data/teamsAndRiders';
+import { BIG_FIVE } from '../engine/trophies';
+import { TrophySvg } from './Trophy';
 import { uiSound } from '../renderer/uiSound';
 import { formatOrdinal, formatTierTeam } from '../utils/format';
 import { ConfettiCanvas } from './ConfettiCanvas';
@@ -25,7 +27,9 @@ interface Bar {
   format: (v: number) => string;
 }
 
-const LINE_FROM = 1.3;
+const SCENE_FROM = 1.3;
+/** How long a trophy has the stage to itself before the money comes in. */
+const TROPHY_SEC = 1.2;
 const LINE_EVERY = 0.5;
 const STONE_EVERY = 0.55;
 
@@ -65,11 +69,11 @@ export const RewardScene: React.FC<{
         label: `${skill.name} level ${skill.level}`, done: `You can raise ${skill.name} to level ${skill.level}`,
         from: career.skillPoints - total.sp, to: career.skillPoints, target: skill.cost, format: (v) => (v >= skill.cost ? `It costs ${skill.cost}, you have ${Math.floor(v)}` : `${Math.floor(v)} of ${skill.cost} skill points`),
       });
-    const part = nextPart(career);
+    const part = moneyTarget(career);
     if (part)
       out.push({
         kind: 'part',
-        label: part.name, done: `You can buy the ${part.name}`,
+        label: part.isPicked ? `Saving for: ${part.name}` : part.name, done: `You can buy the ${part.name}`,
         from: career.cash - total.cash, to: career.cash, target: part.price, format: (v) => (v >= part.price ? `It costs ${formatEuro(part.price)}, you have ${formatEuro(v)}` : `${formatEuro(v)} of ${formatEuro(part.price)}`),
       });
     const { nextTier, nextReq } = getNextTierProgress(career);
@@ -94,7 +98,9 @@ export const RewardScene: React.FC<{
     [record.challengeMoves, stones]
   );
 
-  const barsAt = LINE_FROM + lines.length * LINE_EVERY + 0.2;
+  const trophies = record.newTrophies ?? [];
+  const lineFrom = SCENE_FROM + (trophies.length > 0 ? TROPHY_SEC : 0);
+  const barsAt = lineFrom + lines.length * LINE_EVERY + 0.2;
   const stonesAt = barsAt + 1.1;
   const movesAt = stonesAt + stones.length * STONE_EVERY;
   const endAt = movesAt + 1.2;
@@ -146,10 +152,11 @@ export const RewardScene: React.FC<{
   const cues = useMemo(() => {
     const list: [number, () => void][] = [[0.42, uiSound.slam]];
     if (record.position <= 3) list.push([0.62, () => uiSound.fanfare(record.position === 1)]);
-    lines.forEach((_, i) => list.push([LINE_FROM + i * LINE_EVERY, () => uiSound.coin(i)]));
+    if (trophies.length > 0) list.push([SCENE_FROM + 0.25, uiSound.unlock]);
+    lines.forEach((_, i) => list.push([lineFrom + i * LINE_EVERY, () => uiSound.coin(i)]));
     stones.forEach((_, i) => list.push([stonesAt + i * STONE_EVERY, uiSound.unlock]));
     return list.sort((a, b) => a[0] - b[0]);
-  }, [lines, stones, record.position, stonesAt]);
+  }, [lines, stones, record.position, stonesAt, lineFrom, trophies.length]);
   useEffect(() => {
     if (skipped.current) {
       if (played.current < cues.length && stones.length > 0) uiSound.unlock();
@@ -159,7 +166,7 @@ export const RewardScene: React.FC<{
     while (played.current < cues.length && t >= cues[played.current][0]) cues[played.current++][1]();
   }, [t, cues, stones.length]);
 
-  const shown = (i: number) => ease((t - (LINE_FROM + i * LINE_EVERY)) / 0.45);
+  const shown = (i: number) => ease((t - (lineFrom + i * LINE_EVERY)) / 0.45);
   const running = lines.reduce(
     (s, l, i) => ({ cash: s.cash + l.cash * shown(i), sp: s.sp + l.sp * shown(i), rep: s.rep + l.rep * shown(i) }),
     { cash: 0, sp: 0, rep: 0 }
@@ -213,6 +220,24 @@ export const RewardScene: React.FC<{
         </section>
 
         <section className="px-6 sm:px-10 pt-7 flex flex-col gap-5 min-h-screen">
+          {trophies.map((w) => {
+            const v = (t - SCENE_FROM) / 0.45;
+            const def = BIG_FIVE.find((b) => b.id === w.id)!;
+            return (
+              <div key={w.id} className="trophy-case rounded-md flex items-end gap-5 px-5 pt-3 overflow-hidden" style={{ opacity: ease(v * 2) }}>
+                <div className="trophy-spot is-lit shrink-0 px-2">
+                  <div style={{ transform: `translateY(${(1 - ease(v)) * -70}px) scale(${1 + Math.max(0, Math.sin(Math.min(1, Math.max(0, v)) * Math.PI)) * 0.06})` }}>
+                    <TrophySvg id={w.id} grade={w.grade} className="h-32" />
+                  </div>
+                </div>
+                <div className="pb-4 self-center" style={{ opacity: ease((t - SCENE_FROM - 0.35) / 0.3) }}>
+                  <p className="font-display text-head font-extrabold leading-tight">{w.from ? `From ${w.from} to ${w.grade}` : `${w.grade[0].toUpperCase()}${w.grade.slice(1)} for your shelf`}</p>
+                  <p className="text-mid">{def.name}{w.id === 'tour' ? ' overall' : ''}, one of the Big Five</p>
+                </div>
+              </div>
+            );
+          })}
+
           <dl className="flex flex-wrap justify-between gap-x-10 gap-y-3 lg:mt-auto">
             {(
               [

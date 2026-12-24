@@ -1,5 +1,5 @@
-import { AbilityKey, CareerState, EquipmentItem } from '../types/game';
-import { ABILITY_META, AbilityMeta, EQUIPMENT_CATALOG, FRAME_PAINTS } from '../data/equipmentAndSkills';
+import { AbilityKey, CareerState, EquipmentItem, SavingTarget } from '../types/game';
+import { ABILITY_META, AbilityMeta, EQUIPMENT_CATALOG, ALL_PAINTS, FRAME_PAINTS } from '../data/equipmentAndSkills';
 import { signatureCost, skillCap, typeDef } from './riderType';
 import { referenceTimes } from './courseInsight';
 
@@ -65,14 +65,45 @@ export function canRaiseSkill(career: Pick<CareerState, 'abilities' | 'skillPoin
 
 /** Colour of the player's frame: the paint he chose, or the one the frame comes in. */
 export function frameColor(career: Pick<CareerState, 'framePaint'>, standardHex: string): string {
-  return FRAME_PAINTS.find((p) => p.id === career.framePaint)?.hex ?? standardHex;
+  return ALL_PAINTS.find((p) => p.id === career.framePaint)?.hex ?? standardHex;
 }
 
 export function buyPaint(career: CareerState, id: string | null): CareerState {
   if (id === null) return { ...career, framePaint: null };
+  if (career.ownedPaints.includes(id)) return { ...career, framePaint: id };
   const paint = FRAME_PAINTS.find((p) => p.id === id);
   if (!paint) return career;
-  if (career.ownedPaints.includes(id)) return { ...career, framePaint: id };
   if (career.cash < paint.price) return career;
-  return { ...career, cash: career.cash - paint.price, ownedPaints: [...career.ownedPaints, id], framePaint: id };
+  return { ...career, cash: career.cash - paint.price, ownedPaints: [...career.ownedPaints, id], framePaint: id, savingFor: career.savingFor?.id === id ? null : career.savingFor };
+}
+
+/** What the money is being saved for: the player's own pick, or what makes the bike faster next. */
+export function moneyTarget(career: CareerState): { name: string; price: number; isPicked: boolean } | undefined {
+  const s = career.savingFor;
+  const picked = s && (s.kind === 'part' ? EQUIPMENT_CATALOG : FRAME_PAINTS).find((x) => x.id === s.id);
+  const item = picked || nextPart(career);
+  return item && { name: item.name, price: item.price, isPicked: Boolean(picked) };
+}
+
+/** Picks the one thing to save for. Picking it again lets go of it. */
+export function saveFor(career: CareerState, target: SavingTarget): CareerState {
+  return { ...career, savingFor: career.savingFor?.id === target.id ? null : target };
+}
+
+/** Reads the target from a save, unless it is gone or already bought. */
+export function readSavingFor(saved: Partial<CareerState>): SavingTarget | null {
+  const s = saved.savingFor;
+  if (!s) return null;
+  const [list, owned] = s.kind === 'part' ? [EQUIPMENT_CATALOG, saved.ownedEquipment] : [FRAME_PAINTS, saved.ownedPaints];
+  return list.some((x) => x.id === s.id) && !owned?.includes(s.id) ? { kind: s.kind === 'part' ? 'part' : 'paint', id: s.id } : null;
+}
+
+/** Owned parts that are on neither setup and slower than the current one on both rides. */
+export function olderParts(career: CareerState, gains = partGains(career)): string[] {
+  return EQUIPMENT_CATALOG.filter(
+    (i) =>
+      career.ownedEquipment.includes(i.id) &&
+      career.aeroPreset[i.slot] !== i.id && career.climbingPreset[i.slot] !== i.id && career.equipped[i.slot] !== i.id &&
+      gains[i.id].flat > 0 && gains[i.id].climb > 0
+  ).map((i) => i.id);
 }

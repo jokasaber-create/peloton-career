@@ -17,6 +17,7 @@ import { challengeMoves, challengePay, ChallengeStep, getChallenge, payChallenge
 import { addNews, raceNews } from './news';
 import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
 import { rivalForSeason, updateRival } from './rival';
+import { fileTour, newTrophies, trophyPaints } from './trophies';
 import { fileRace, recordsFromHistory } from './raceMemory';
 import { generateSeasonGoals, getSeasonRank, isGoalMet, MAX_DEMAND } from './seasonGoals';
 
@@ -63,6 +64,7 @@ export function applyRaceDepth(
     ...after,
     personalBests: bests,
     raceRecords: fileRace(before.raceRecords, stage.name, record.position, 2025 + before.seasonNumber, results.find((r) => r.position === 1)?.name ?? null),
+    tourRecord: tourFinished ? fileTour(before.tourRecord, after.miniTour, 2025 + before.seasonNumber) : before.tourRecord,
     rival,
     totals: {
       races: before.totals.races + 1,
@@ -79,8 +81,10 @@ export function applyRaceDepth(
       terrainTop10s: record.position <= 10 && !terrain.includes(kind) ? [...terrain, kind] : terrain,
     },
   };
+  next = trophyPaints(next);
+  const trophies = newTrophies(before, next);
   const oldBest = before.raceRecords[stage.name]?.best;
-  const withRival: RaceResultRecord = { ...record, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting };
+  const withRival: RaceResultRecord = { ...record, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting, newTrophies: trophies };
   const unlocked = withAchievements(next);
   const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids, challengeSteps: unlocked.steps, challengeMoves: challengeMoves(before, unlocked.career) };
   next = addNews(unlocked.career, raceNews(before, after.rival === rival ? after : { ...after, rival }, stage, results, fullRecord));

@@ -310,6 +310,11 @@ export const FRAME_PAINTS: FramePaint[] = [
   { id: 'gold', name: 'Champion’s gold', hex: '#e2ad2b', price: 20000 },
 ];
 
+/** Never for sale: the first comes with a trophy from each of the Big Five, the second when all five are gold. */
+export const BIG_FIVE_PAINT: FramePaint = { id: 'big-five', name: 'Big Five', hex: '#0e8f8a', price: 0 };
+export const LEGEND_PAINT: FramePaint = { id: 'legend', name: 'Legend', hex: '#f6df9c', price: 0 };
+export const ALL_PAINTS: FramePaint[] = [...FRAME_PAINTS, BIG_FIVE_PAINT, LEGEND_PAINT];
+
 export const EQUIPMENT_SLOTS: { slot: EquipmentSlot; label: string }[] = [
   { slot: 'frame', label: 'Frameset' },
   { slot: 'wheels', label: 'Wheelset' },

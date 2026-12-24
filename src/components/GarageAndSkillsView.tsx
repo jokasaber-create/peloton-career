@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AbilityKey, CareerState, EquipmentItem, RiderTypeId } from '../types/game';
-import { ABILITY_META, FRAME_PAINTS, MAX_ABILITY, EQUIPMENT_CATALOG, EQUIPMENT_SLOTS, getEquipmentById } from '../data/equipmentAndSkills';
+import { AbilityKey, CareerState, EquipmentItem, RiderTypeId, SavingTarget } from '../types/game';
+import { ABILITY_META, ALL_PAINTS, BIG_FIVE_PAINT, FRAME_PAINTS, LEGEND_PAINT, MAX_ABILITY, EQUIPMENT_CATALOG, EQUIPMENT_SLOTS, getEquipmentById } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { BikeSetup, presetOf } from '../engine/career';
-import { bestPart, frameColor, partGains, xpForNextLevel } from '../engine/upgrades';
+import { bestPart, frameColor, olderParts, partGains, xpForNextLevel } from '../engine/upgrades';
 import { uiSound } from '../renderer/uiSound';
 import { useTween } from './useTween';
 import { REFERENCE_TEXT, referenceTimes, skillEffectText } from '../engine/courseInsight';
@@ -22,6 +22,7 @@ interface GarageAndSkillsViewProps {
   onUpgradeAbility: (key: AbilityKey) => void;
   onSwitchPreset: (preset: 'aero' | 'climbing') => void;
   onPaint: (id: string | null) => void;
+  onSaveFor: (target: SavingTarget) => void;
   onChooseType: (type: RiderTypeId) => void;
   onRaiseSignature: () => void;
 }
@@ -39,7 +40,7 @@ const Seconds: React.FC<{ label: string; delta: number }> = ({ label, delta }) =
   );
 };
 
-export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, onBuy, onFit, onUpgradeAbility, onSwitchPreset, onPaint, onChooseType, onRaiseSignature }) => {
+export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, onBuy, onFit, onUpgradeAbility, onSwitchPreset, onPaint, onSaveFor, onChooseType, onRaiseSignature }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctrlRef = useRef<RiderStudio | null>(null);
   const team = getTeamById(career.teamId);
@@ -79,6 +80,8 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
   );
   const gains = useMemo(() => partGains(career), [career.calibration, career.equipped, career.abilities]);
   const best = bestPart(career, gains);
+  const older = olderParts(career, gains);
+  const [showOlder, setShowOlder] = useState(false);
   const flatShown = useTween(now.flatSec);
   const climbShown = useTween(now.climbSec);
 
@@ -118,7 +121,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
         <section className="panel !p-0 overflow-hidden relative">
           {tryOn && (
             <p className="absolute left-5 top-4 rounded bg-hi text-print font-semibold px-3 py-1 z-10">
-              Trying on: {tryOn.item?.name ?? FRAME_PAINTS.find((p) => p.id === tryOn.paint)?.name ?? 'Standard finish'}
+              Trying on: {tryOn.item?.name ?? ALL_PAINTS.find((p) => p.id === tryOn.paint)?.name ?? 'Standard finish'}
             </p>
           )}
           {upgrade && !upgrade.skill && !tryOn && (
@@ -169,14 +172,15 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
             </ul>
             <div className="mt-4 pt-4 border-t-2 border-raised">
               <h2 className="font-semibold">Frame paint <span className="text-mid font-normal">for looks only</span></h2>
-              <div className="flex flex-wrap gap-2 mt-2" onMouseLeave={() => setTryOn(null)}>
-                {[{ id: null, name: 'Standard finish', hex: eqStats.frameColorHex, price: 0 }, ...FRAME_PAINTS].map((p) => {
+              <div className="flex flex-wrap items-start gap-2 mt-2" onMouseLeave={() => setTryOn(null)}>
+                {[{ id: null, name: 'Standard finish', hex: eqStats.frameColorHex, price: 0 }, ...FRAME_PAINTS, ...[BIG_FIVE_PAINT, LEGEND_PAINT].filter((p) => career.ownedPaints.includes(p.id))].map((p) => {
                   const owned = p.id === null || career.ownedPaints.includes(p.id);
                   const isOn = career.framePaint === p.id;
                   const isShort = !owned && career.cash < p.price;
+                  const isTarget = p.id !== null && career.savingFor?.id === p.id;
                   return (
+                    <div key={p.id ?? 'standard'} className="w-20">
                     <button
-                      key={p.id ?? 'standard'}
                       type="button"
                       aria-pressed={isOn}
                       aria-label={`${p.name}${owned ? '' : `, ${formatEuro(p.price)}`}`}
@@ -185,11 +189,18 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                       onFocus={() => setTryOn({ paint: p.id })}
                       onBlur={() => setTryOn(null)}
                       onClick={() => !isShort && paint(p.id)}
-                      className={cx('w-20 rounded-md border-2 p-1.5 text-center', isOn ? 'border-hi' : 'border-raised hover:border-mid', isShort && 'cursor-not-allowed')}
+                      className={cx('w-full rounded-md border-2 p-1.5 text-center', isOn ? 'border-hi' : 'border-raised hover:border-mid', isShort && 'cursor-not-allowed')}
                     >
                       <span className="block h-7 rounded-sm" style={{ background: `linear-gradient(135deg, ${p.hex} 55%, color-mix(in srgb, ${p.hex} 65%, white) 56% 68%, ${p.hex} 69%)` }} />
                       <span className={cx('block text-meta mt-1', isOn ? 'text-good' : isShort ? 'text-mid' : '')}>{isOn ? 'On' : owned ? 'Owned' : formatEuro(p.price)}</span>
                     </button>
+                    {isShort && (
+                      <button type="button" aria-pressed={isTarget} aria-label={`Save for ${p.name}`} onClick={() => onSaveFor({ kind: 'paint', id: p.id! })}
+                        className={cx('w-full min-h-8 text-meta underline-offset-4', isTarget ? 'text-maillot font-semibold' : 'text-mid underline hover:text-hi')}>
+                        {isTarget ? 'Saving' : 'Save for'}
+                      </button>
+                    )}
+                    </div>
                   );
                 })}
               </div>
@@ -255,11 +266,16 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
             : 'Nothing new within reach improves this setup. Prize money comes from results and objectives.'}{' '}
           Seconds are compared with what is on the bike now.
         </p>
+        {older.length > 0 && (
+          <button type="button" className="btn btn-secondary mb-4" aria-expanded={showOlder} onClick={() => setShowOlder((v) => !v)}>
+            {showOlder ? 'Hide' : 'Show'} {older.length} older {older.length === 1 ? 'part' : 'parts'}
+          </button>
+        )}
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
           {EQUIPMENT_SLOTS.map(({ slot, label }) => (
             <Panel key={slot} title={label}>
               <ul className="divide-y-2 divide-raised -mt-1">
-                {EQUIPMENT_CATALOG.filter((e) => e.slot === slot).map((item) => {
+                {EQUIPMENT_CATALOG.filter((e) => e.slot === slot && (showOlder || !older.includes(e.id))).map((item) => {
                   const owned = career.ownedEquipment.includes(item.id);
                   const equipped = career.equipped[slot] === item.id;
                   const short = item.price - career.cash;
@@ -300,7 +316,8 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                           })}
                         </div>
                       ) : (
-                        <button type="button" className="btn btn-secondary flex-col !gap-0" disabled={short > 0} onClick={() => buy(item)}>
+                        <div>
+                        <button type="button" className="btn btn-secondary flex-col !gap-0 w-full" disabled={short > 0} onClick={() => buy(item)}>
                           {short > 0 ? (
                             <>
                               <span>{formatEuro(item.price)}</span>
@@ -310,6 +327,11 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                             `Buy for ${formatEuro(item.price)}`
                           )}
                         </button>
+                        <button type="button" aria-pressed={career.savingFor?.id === item.id} aria-label={`Save for ${item.name}`} onClick={() => onSaveFor({ kind: 'part', id: item.id })}
+                          className={cx('w-full min-h-9 text-meta underline-offset-4', career.savingFor?.id === item.id ? 'text-maillot font-semibold' : 'text-mid underline hover:text-hi')}>
+                          {career.savingFor?.id === item.id ? 'Saving for this' : 'Save for this'}
+                        </button>
+                        </div>
                       )}
                     </li>
                   );
