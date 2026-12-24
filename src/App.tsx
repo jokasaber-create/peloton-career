@@ -17,6 +17,7 @@ import { STAGES, getStageById } from './data/stages';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from './data/seasonCalendar';
 import {
   applyCalibration,
+  answerLeaderOffer,
   applyContract,
   applyRaceCompletion,
   applyRestDay,
@@ -298,6 +299,7 @@ export function App() {
             onStartWorkout={handleStartWorkout}
             onRestDay={handleRestDay}
             onOpenGarage={() => setView('garage')}
+            onAnswerLeaderOffer={(accept) => updateCareer(answerLeaderOffer(career, accept))}
             onSeenTip={(id) => updateCareer({ ...career, seenTips: [...career.seenTips, id] })}
           />
         )}

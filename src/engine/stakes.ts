@@ -2,6 +2,7 @@ import { CareerState, SeasonGoal, StageDefinition } from '../types/game';
 import { getSeasonCalendar } from '../data/seasonCalendar';
 import { formatTierTeam } from '../utils/format';
 import { getNextTierProgress, LEADER_TRUST, placeReputation, trustForRace } from './career';
+import { hasOwnJob } from './roles';
 import { getSeasonRank, goalValue, isGoalMet, sortStandings } from './seasonGoals';
 
 const PLACE_GOALS: Partial<Record<SeasonGoal['kind'], string>> = {
@@ -27,7 +28,8 @@ export function raceStakes(career: CareerState, stage: Pick<StageDefinition, 'id
 
   const bestTrust = trustForRace([{ kind: 'primary', completed: true }], 10);
   if (career.role !== 'leader' && career.managerTrust + bestTrust >= LEADER_TRUST) {
-    return 'A top 10 and the main objective here make you protected leader.';
+    if (!hasOwnJob(career.role)) return 'A top 10 and the main objective here make you protected leader.';
+    if (career.leaderOffer === 'none' && racesLeft > 1) return 'With a top 10 and the main objective here, the team offers you the leader place.';
   }
 
   const open = career.seasonGoals.filter((g) => !isGoalMet(g, career));

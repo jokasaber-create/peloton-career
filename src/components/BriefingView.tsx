@@ -59,7 +59,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     const goM = k === 'bunch_sprint' || k === 'crosswind' ? Math.round(sprintGoDistanceM(TYPICAL_RUN_IN_MS, c.finalKmGradePct) / 10) * 10 : null;
     return { course: c, kind: k, plan: racePlan(stage, c, planRider(career), goM) };
   }, [stage, scaleFactor, career.calibration, career.equipped]);
-  const objectives = useMemo(() => planStageObjectives(stage, career), [stage, career.role, career.teamId]);
+  const objectives = useMemo(() => planStageObjectives(stage, career), [stage, career.role, career.teamId, career.distanceScale]);
   const starters = useMemo(() => selectStartListEntries(stage, career.teamId), [stage, career.teamId]);
   const setups = useMemo(() => compareSetups(stage, scaleFactor, career), [stage, scaleFactor, career]);
 

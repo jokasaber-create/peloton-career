@@ -91,6 +91,14 @@ export function raceNews(
     });
   }
 
+  if (record.leaderOffered) {
+    items.push({
+      kind: 'team',
+      headline: `${team.shortName} offer ${you} the leader place`,
+      body: 'You can take it or keep the job you signed for.',
+    });
+  }
+
   if (winner?.isPlayer) {
     const second = results.find((r) => r.position === 2);
     const gap = second ? wholeGapSec(second.timeSec, winner.timeSec) : 0;

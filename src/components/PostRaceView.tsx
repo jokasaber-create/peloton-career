@@ -42,7 +42,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
   const { nextTier, nextReq } = getNextTierProgress(career);
   const openedTier = nextTier && career.reputation >= nextReq && career.reputation - record.earnedRep < nextReq ? nextTier : null;
   const extraGoal = record.promotedToLeader ? career.seasonGoals.find((g) => g.isExtra) : undefined;
-  const highlights = Boolean(openedTier) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.jerseyEarned);
+  const highlights = Boolean(openedTier) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.leaderOffered) || Boolean(record.jerseyEarned);
 
   const facts: [string, string][] = [
     ['Time', formatTime(player.timeSec)],
@@ -82,6 +82,12 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
                 Teammates ride for you, and your race fee is 15% higher.
                 {extraGoal && ` New goal: ${extraGoal.title.toLowerCase()}.`}
               </div>
+            </div>
+          )}
+          {record.leaderOffered && (
+            <div className="rounded-md px-5 py-4 bg-good text-print">
+              <div className="font-display text-title font-bold">The team wants you as leader</div>
+              <div>Answer on the next page. You can also keep the job you signed for.</div>
             </div>
           )}
           {openedTier && (

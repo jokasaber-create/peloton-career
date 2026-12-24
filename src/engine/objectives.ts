@@ -1,5 +1,5 @@
 import { CareerState, CoachObjective, LiveRiderSimState, RiderRole, StageDefinition, TeamTier } from '../types/game';
-import { getStageHazards } from '../data/stages';
+import { getDistanceScaleFactor, getStageHazards } from '../data/stages';
 import { getRiderById } from '../data/teamsAndRiders';
 import { selectStartListEntries } from './pelotonAI';
 
@@ -11,7 +11,7 @@ type ObjectiveRival = Pick<
 /** The objectives the rider will race for. Every screen that shows them must get them from here. */
 export function planStageObjectives(
   stage: StageDefinition,
-  career: Pick<CareerState, 'role' | 'teamId'>
+  career: Pick<CareerState, 'role' | 'teamId'> & Partial<Pick<CareerState, 'distanceScale'>>
 ): CoachObjective[] {
   const rivals = selectStartListEntries(stage, career.teamId).map(({ team, rider, isTeammate }) => ({
     id: rider.id,
@@ -23,7 +23,7 @@ export function planStageObjectives(
     isStar: Boolean(rider.isStar),
     ratings: rider.ratings,
   }));
-  return generateStageObjectives(stage, career.role, career.teamId, rivals);
+  return generateStageObjectives(stage, career.role, career.teamId, rivals, getDistanceScaleFactor(career.distanceScale ?? 'standard'));
 }
 
 function tierScaleRewards(tier: TeamTier): number {
@@ -42,12 +42,125 @@ const FINISH_TOP: Record<TeamTier, { free: number; leader: number; leaderAlpine:
 /** From this many cobbled sectors on the stones decide the race, not an intermediate sprint. */
 const DECISIVE_PAVE_SECTORS = 3;
 
+/** Roughly how fast the bunch rides, to turn a course length into a share of the race in seconds. */
+const BUNCH_SPEED_MS = 11;
+/** Riding this much of a race on the front, or in front of the bunch, is a job done. Faster bunches leave less room there. */
+const PULL_SHARE: Record<TeamTier, number> = { continental: 0.14, proteam: 0.12, worldtour: 0.07 };
+const AWAY_SHARE = 0.12;
+const shareSec = (totalM: number, share: number, min: number, max: number) =>
+  Math.max(min, Math.min(max, Math.round(((totalM / BUNCH_SPEED_MS) * share) / 10) * 10));
+
+type Task = Pick<CoachObjective, 'type' | 'title' | 'description' | 'targetValue' | 'currentDisplay'> &
+  Partial<Pick<CoachObjective, 'rivalId' | 'rivalName'>>;
+
+/** What the coach asks of a rider with a specialist job, or null when the job has no say in this race. */
+function jobObjectives(
+  stage: StageDefinition,
+  role: RiderRole,
+  startList: ObjectiveRival[],
+  distanceFactor: number
+): CoachObjective[] | null {
+  if (stage.format === 'tt') return null;
+  if (role !== 'domestique' && role !== 'sprinter' && role !== 'climber' && role !== 'breakaway') return null;
+
+  const totalM = stage.baseDistanceKm * 1000 * distanceFactor;
+  const tops = FINISH_TOP[stage.tier];
+  const kom = stage.lines.find((l) => l.type === 'kom');
+  const sprint = stage.lines.find((l) => l.type === 'sprint');
+  const mates = startList.filter((r) => r.isTeammate);
+  const isSummit = stage.biome === 'alpine';
+  // The captain of the day is the teammate this course suits best
+  const terrain = isSummit ? 'mountain' : stage.biome === 'hills' ? 'hills' : 'flat';
+  const captain = mates.reduce<ObjectiveRival | undefined>((best, r) => (!best || r.ratings[terrain] > best.ratings[terrain] ? r : best), undefined);
+  const isHilly = isSummit || stage.biome === 'hills' || stage.profile !== undefined;
+
+  const finish = (n: number, description: string): Task => ({
+    type: 'finish_top', title: `Finish Top ${n}`, description, targetValue: n, currentDisplay: `Target Top ${n}`,
+  });
+  const sprintTop = (n: number): Task | null =>
+    sprint
+      ? { type: 'sprint_top', title: `Top ${n} at ${sprint.label}`, description: `Move up in time and cross ${sprint.label} in the first ${n}.`, targetValue: n, currentDisplay: `Target Top ${n}` }
+      : null;
+  const komTop = (n: number): Task | null =>
+    kom
+      ? { type: 'kom_top', title: `Top ${n} at ${kom.label}`, description: `Be among the first ${n} over ${kom.label}.`, targetValue: n, currentDisplay: 'Upcoming' }
+      : null;
+  const stay = (pct: number): Task | null =>
+    captain
+      ? {
+          type: 'protect_captain', title: `Stay with ${captain.name}`,
+          description: `Be within 18 m of your captain with ${pct}% of the race done, or at any point after that.`,
+          targetValue: pct, rivalId: captain.id, rivalName: captain.name, currentDisplay: 'Stay close',
+        }
+      : null;
+  const pull = (): Task => {
+    const sec = shareSec(totalM, PULL_SHARE[stage.tier], 20, 180);
+    return { type: 'pull_front', title: `Pull on the front for ${sec} s`, description: `Take the wind at the head of the bunch for ${sec} seconds in all. It does not have to be in one go.`, targetValue: sec, currentDisplay: `0 of ${sec} s` };
+  };
+  const away = (): Task => {
+    const sec = shareSec(totalM, AWAY_SHARE, 30, 180);
+    return { type: 'breakaway_time', title: `Ride ${sec} s in front of the bunch`, description: `Go with an attack or make your own, and stay clear of the bunch for ${sec} seconds in all.`, targetValue: sec, currentDisplay: `0 of ${sec} s` };
+  };
+  const chase = (): Task => ({
+    type: 'chase_breakaway', title: 'Catch the break or ride in it',
+    description: 'Once a break is let go, help bring it back under 10 seconds, or ride in it yourself for a minute.',
+    targetValue: 10, currentDisplay: 'Waiting for break',
+  });
+  const teamTop = (n: number): Task => ({
+    type: 'team_top', title: `Get a teammate in the Top ${n}`, description: `Any of your teammates finishing in the first ${n} counts.`, targetValue: n, currentDisplay: `Target Top ${n}`,
+  });
+
+  let main: Task;
+  let extra: Task;
+  if (role === 'domestique') {
+    main = isSummit ? stay(50) ?? pull() : stage.profile === 'rolling' ? chase() : stage.biome === 'hills' ? stay(75) ?? pull() : pull();
+    extra = teamTop(isHilly && stage.tier === 'continental' ? tops.free : tops.leader);
+  } else if (role === 'sprinter') {
+    if (isSummit) {
+      main = sprintTop(8) ?? stay(40) ?? pull();
+      extra = main.type === 'sprint_top' ? stay(40) ?? pull() : pull();
+    } else if (isHilly) {
+      main = sprintTop(6) ?? finish(tops.free, `Get over the climbs with the group and use your sprint for a place in the first ${tops.free}.`);
+      extra = main.type === 'sprint_top' ? finish(tops.free, `Get over the climbs with the group and use your sprint at the end.`) : pull();
+    } else {
+      main = finish(tops.leader, `This is your kind of finish. Save your legs in the draft and sprint into the first ${tops.leader}.`);
+      extra = sprintTop(6) ?? pull();
+    }
+  } else if (role === 'climber') {
+    if (isSummit) {
+      main = finish(tops.leaderAlpine, `This is your day. Ride your own pace on the last climb and finish in the first ${tops.leaderAlpine}.`);
+      extra = komTop(5) ?? stay(50) ?? pull();
+    } else if (isHilly) {
+      main = komTop(5) ?? finish(tops.free, `Use the climbs to stay with the best and finish in the first ${tops.free}.`);
+      extra = main.type === 'kom_top' ? finish(tops.free, 'Use the climbs to stay with the best to the finish.') : stay(75) ?? pull();
+    } else {
+      main = stay(75) ?? pull();
+      extra = pull();
+    }
+  } else {
+    main = away();
+    extra = (isHilly ? komTop(5) : sprintTop(5)) ?? sprintTop(5) ?? finish(tops.free, 'If the break stays away, finish it off.');
+  }
+
+  const mult = tierScaleRewards(stage.tier);
+  const reward = (sp: number, cash: number, rep: number) => ({
+    rewardSp: Math.round(sp * mult), rewardCash: Math.round(cash * mult), rewardRep: Math.round(rep * mult), progress: 0, completed: false,
+  });
+  return [
+    { id: `obj-primary-${stage.id}`, kind: 'primary', ...main, ...reward(12, 520, 34) },
+    { id: `obj-bonus-${stage.id}`, kind: 'bonus', ...extra, ...reward(9, 340, 22) },
+  ];
+}
+
 export function generateStageObjectives(
   stage: StageDefinition,
   role: RiderRole,
   playerTeamId: string | null,
-  availableRivals: ObjectiveRival[]
+  availableRivals: ObjectiveRival[],
+  distanceFactor = 1
 ): CoachObjective[] {
+  const job = jobObjectives(stage, role, availableRivals, distanceFactor);
+  if (job) return job;
   const mult = tierScaleRewards(stage.tier);
   const objectives: CoachObjective[] = [];
 
@@ -204,7 +317,7 @@ export function generateStageObjectives(
       kind: 'bonus',
       type: 'protect_captain',
       title: info ? `Protect ${info.name}` : 'Protect Team Leader',
-      description: 'Stay within 12 m of your team leader past halfway to shield them from wind.',
+      description: 'Stay within 18 m of your team leader past halfway to shield them from wind.',
       targetValue: 50,
       rivalId: captain?.id,
       rivalName: info?.name,
@@ -310,13 +423,26 @@ export function evaluateObjectives(
         if (progressPct >= obj.targetValue) next.completed = true;
         next.currentDisplay = next.completed ? 'Done!' : `Shielding (${Math.round(Math.min(100, progressPct))}%)`;
       } else if (!next.completed) {
-        next.currentDisplay = cap ? `${Math.round(Math.abs(player.distanceM - cap.distanceM))}m away` : 'Ride steady';
+        next.currentDisplay = cap ? `${Math.round(Math.abs(player.distanceM - cap.distanceM))} m ${cap.distanceM > player.distanceM ? 'ahead' : 'behind'}` : 'Ride steady';
       }
     } else if (obj.type === 'breakaway_time') {
       const t = player.breakawayTimeSec ?? 0;
       next.progress = Math.min(1, t / obj.targetValue);
       next.completed = t >= obj.targetValue;
-      next.currentDisplay = `${Math.floor(t)}s / ${obj.targetValue}s`;
+      next.currentDisplay = `${Math.floor(Math.min(t, obj.targetValue))} of ${obj.targetValue} s`;
+    } else if (obj.type === 'pull_front') {
+      const t = player.frontTimeSec ?? 0;
+      next.progress = Math.min(1, t / obj.targetValue);
+      next.completed = t >= obj.targetValue;
+      next.currentDisplay = `${Math.floor(Math.min(t, obj.targetValue))} of ${obj.targetValue} s`;
+    } else if (obj.type === 'team_top') {
+      let best = Infinity;
+      for (const r of allRiders) if (r.isTeammate && r.position < best) best = r.position;
+      if (best < Infinity) {
+        next.progress = best <= obj.targetValue ? 1 : Math.max(0, 1 - (best - obj.targetValue) / 25);
+        next.completed = finished && best <= obj.targetValue;
+        next.currentDisplay = `Best P${best}`;
+      }
     }
     return next;
   });

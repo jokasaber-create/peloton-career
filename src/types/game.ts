@@ -1,6 +1,6 @@
 export type TeamTier = 'continental' | 'proteam' | 'worldtour';
 
-export type RiderRole = 'leader' | 'domestique' | 'sprinter' | 'climber' | 'puncheur' | 'tt_specialist' | 'free_role';
+export type RiderRole = 'leader' | 'domestique' | 'sprinter' | 'climber' | 'puncheur' | 'tt_specialist' | 'free_role' | 'breakaway';
 
 export type SurfaceType = 'asphalt' | 'cobbles';
 
@@ -173,6 +173,8 @@ export interface CoachObjective {
     | 'breakaway_time'
     | 'chase_breakaway'
     | 'protect_captain'
+    | 'pull_front'
+    | 'team_top'
     | 'avg_watt_ratio'
     | 'tt_target';
   title: string;
@@ -210,6 +212,10 @@ export interface ContractOffer {
   negotiatedRole?: boolean;
   acceptedCounter?: boolean;
   baseSalaryPerRace?: number;
+  roleFeeMult?: number; // share of the team's normal fee that goes with the role
+  bonusRaisePct?: number; // what asking for better pay added to the win bonus
+  agreedRoles?: { role: RiderRole; feeMult: number; winBonusPct: number }[]; // roles the team has said yes to
+  signedRole?: RiderRole; // the role agreed at signing, to return to if the leader place is lost
 }
 
 export interface WorkoutInterval {
@@ -296,6 +302,7 @@ export interface RaceResultRecord {
   freshnessDelta?: number;
   fitnessDelta?: number;
   promotedToLeader?: boolean;
+  leaderOffered?: boolean; // the team asked, the rider decides
   avgSpeedKmh?: number;
   workKj?: number;
   avgDraftPct?: number;
@@ -463,6 +470,7 @@ export interface CareerState {
   wins: number;
   podiums: number;
   top10s: number;
+  leaderOffer: 'none' | 'open' | 'declined'; // a leader place offered during the season
   seasonGoals: SeasonGoal[];
   seasonStartReputation: number;
   seasonHistory: SeasonHistoryEntry[]; // newest first
@@ -558,7 +566,8 @@ export interface LiveRiderSimState {
   leadoutLegs?: number; // 0..1, how much a lead-out man had left when the final run-in began
   isChasePulling?: boolean; // currently one of the 2 teammates on the front in "2 Chase"
   isHelpingPlayer?: boolean; // dropped back to pace the player up to the bunch
-  breakawayTimeSec?: number;
+  breakawayTimeSec?: number; // player only: time spent clear in front of the bunch
+  frontTimeSec?: number; // player only: time spent on the front of the bunch
   splitsSec?: Record<string, number>;
   linePlace?: number; // place in the unbroken line of riders he is in, from 1
   ttPacePct?: number; // share of FTP an AI rider holds all through a time trial

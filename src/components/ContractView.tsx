@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CareerState, ContractOffer } from '../types/game';
+import { CareerState, ContractOffer, RiderRole } from '../types/game';
 import { generateContractOffers, getSeasonYear, negotiateContractOffer } from '../engine/career';
 import { goalReputation } from '../engine/careerDepth';
 import { generateSeasonGoals } from '../engine/seasonGoals';
+import { CONTRACT_ROLES, isRoleSettled, requestRole, ROLE_TEXT, roleStance } from '../engine/roles';
+import { planStageObjectives } from '../engine/objectives';
+import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getRidersByTeam, getTeamById } from '../data/teamsAndRiders';
 import { formatRole, formatTierLabel } from '../utils/format';
 import { GoalList, goalRewardText } from './GoalList';
@@ -13,13 +16,6 @@ interface ContractViewProps {
   career: CareerState;
   onSignContract: (offer: ContractOffer) => void;
 }
-
-const ROLE_TEXT: Record<string, string> = {
-  leader: 'Teammates ride for you. More is expected.',
-  free_role: 'You may ride for your own result, and help when asked.',
-  puncheur: 'You are the rider for short, steep finishes.',
-  domestique: 'You help the leader first.',
-};
 
 export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContract }) =>
   career.contract ? <SignedContract career={career} contract={career.contract} /> : <Offers career={career} onSignContract={onSignContract} />;
@@ -65,7 +61,7 @@ const SignedContract: React.FC<{ career: CareerState; contract: ContractOffer }>
       </div>
       <Panel>
         <Terms role={career.role} fee={contract.salaryPerRace} bonus={contract.winBonusPct} />
-        <p className="text-mid mt-3">{ROLE_TEXT[career.role] ?? ''}</p>
+        <p className="text-mid mt-3">{ROLE_TEXT[career.role]}</p>
       </Panel>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <Panel title="Goals for the season" aside="Set by the manager when you signed">
@@ -79,8 +75,96 @@ const SignedContract: React.FC<{ career: CareerState; contract: ContractOffer }>
   );
 };
 
+const asRole = (role: RiderRole) => (role === 'free_role' ? 'in a free role' : `as ${formatRole(role).toLowerCase()}`);
+
+const STANCE_TEXT = { open: 'Yours if you want it', likely: 'Likely yes', unproven: 'Yes, for 12% less', unlikely: 'Likely no' } as const;
+
+/** Pick a job on the team and see what it means in this season's races before asking for it. */
+const RoleTalks: React.FC<{
+  career: CareerState;
+  offer: ContractOffer;
+  answer?: { accepted: boolean; message: string };
+  onAsk: (role: RiderRole) => void;
+}> = ({ career, offer, answer, onAsk }) => {
+  const [viewed, setViewed] = useState<RiderRole>(offer.role);
+  useEffect(() => setViewed(offer.role), [offer.id, offer.role]);
+  const team = getTeamById(offer.teamId);
+  const roles: RiderRole[] = [...CONTRACT_ROLES];
+  const races = useMemo(
+    () =>
+      getSeasonCalendar(team.tier).map((ev) => ({
+        id: ev.id,
+        name: ev.name,
+        task: planStageObjectives(buildStageFromCalendarEvent(ev), { role: viewed, teamId: team.id, distanceScale: career.distanceScale })[0].title,
+      })),
+    [team, viewed, career.distanceScale]
+  );
+  const isCurrent = viewed === offer.role;
+  const isFree = isRoleSettled(offer, viewed) || (!offer.agreedRoles && isCurrent);
+  const isShut = !isFree && Boolean(offer.negotiatedRole);
+  const { stance, reason } = roleStance(career, offer, viewed);
+  return (
+    <div>
+      <h3 className="font-display text-lead font-bold mb-2">Your role on the team</h3>
+      <div role="group" aria-label="Roles" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        {roles.map((role) => (
+          <button
+            key={role}
+            type="button"
+            aria-pressed={role === viewed}
+            onClick={() => setViewed(role)}
+            className={cx(
+              'rounded-md px-3 py-2 text-left border-2',
+              role === viewed ? 'bg-raised border-hi' : 'bg-panel border-raised hover:border-rule'
+            )}
+          >
+            <span className="block font-semibold">{formatRole(role)}</span>
+            <span className={cx('block text-meta', role === offer.role ? 'text-good' : 'text-mid')}>
+              {role === offer.role
+                ? 'In your offer'
+                : isRoleSettled(offer, role)
+                  ? 'Yours if you want it'
+                  : offer.negotiatedRole
+                    ? 'Not on the table'
+                    : STANCE_TEXT[roleStance(career, offer, role).stance]}
+            </span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-3">{ROLE_TEXT[viewed]}</p>
+      <h4 className="font-semibold mt-3 mb-1">The coach’s main task in each race</h4>
+      <ul className="space-y-1">
+        {races.map((r) => (
+          <li key={r.id} className="flex flex-wrap justify-between gap-x-4">
+            <span className="text-mid">{r.name}</span>
+            <span className="font-semibold">{r.task}</span>
+          </li>
+        ))}
+      </ul>
+      {!isCurrent && (
+        <div className="mt-3">
+          <button type="button" className="btn btn-secondary w-full" disabled={isShut} onClick={() => onAsk(viewed)}>
+            {isShut ? 'You have used your request here' : isFree ? `Take the ${formatRole(viewed).toLowerCase()} role` : `Ask to be ${formatRole(viewed).toLowerCase()}`}
+          </button>
+          {!isShut && (
+            <p className="text-meta text-mid mt-2">
+              {isFree ? '' : `${STANCE_TEXT[stance]}. `}
+              {isRoleSettled(offer, viewed) && offer.agreedRoles?.some((a) => a.role === viewed) ? 'You have already agreed on this.' : reason}
+              {!isFree && ' You can ask each team once for a role like this. A no does not cost you the offer.'}
+            </p>
+          )}
+        </div>
+      )}
+      {answer && (isCurrent || !answer.accepted) && (
+        <p className={cx('text-meta mt-2', answer.accepted ? 'text-good' : 'text-warn')} role="status">
+          {answer.message}
+        </p>
+      )}
+    </div>
+  );
+};
+
 const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOffer) => void }> = ({ career, onSignContract }) => {
-  const managerTrust = career.managerTrust;
   const initial = useMemo(() => generateContractOffers(career), [career]);
   const [offers, setOffers] = useState<ContractOffer[]>(initial);
   const [selectedId, setSelectedId] = useState(() => (initial.find((o) => career.reputation >= o.minReputation) ?? initial[0]).id);
@@ -99,12 +183,12 @@ const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOf
   const year = getSeasonYear(career.seasonNumber);
   const outlook = goalReputation(career);
   const goals = generateSeasonGoals(career, team, offer.role);
-  const answer = answers[offer.id];
+  const roleAnswer = answers[`${offer.id}-role`];
+  const payAnswer = answers[`${offer.id}-pay`];
 
-  const ask = (demand: 'higher_bonus' | 'leader_role') => {
-    const res = negotiateContractOffer(offer, demand, career.reputation, managerTrust);
+  const settle = (topic: 'role' | 'pay', res: { offer: ContractOffer; accepted: boolean; message: string }) => {
     setOffers((prev) => prev.map((o) => (o.id === offer.id ? res.offer : o)));
-    setAnswers((a) => ({ ...a, [offer.id]: { accepted: res.accepted, message: res.message } }));
+    setAnswers((a) => ({ ...a, [`${offer.id}-${topic}`]: { accepted: res.accepted, message: res.message } }));
   };
 
   return (
@@ -174,31 +258,24 @@ const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOf
           </div>
           <div>
             <Terms role={offer.role} fee={offer.salaryPerRace} bonus={offer.winBonusPct} />
-            <p className="text-mid mt-2">
-              {ROLE_TEXT[offer.role] ?? ''}
-              {career.seasonNumber > 1 && offer.teamId !== career.teamId && ' A new manager has to get to know you, so trust starts again.'}
+            {career.seasonNumber > 1 && offer.teamId !== career.teamId && (
+              <p className="text-mid mt-2">A new manager has to get to know you, so trust starts again.</p>
+            )}
+            <button
+              type="button"
+              className="btn btn-secondary mt-4"
+              disabled={Boolean(offer.negotiatedBonus)}
+              onClick={() => settle('pay', negotiateContractOffer(offer, 'higher_bonus', career.reputation, career.managerTrust))}
+            >
+              {offer.negotiatedBonus ? 'Pay is settled' : 'Ask for better pay'}
+            </button>
+            <p className={cx('text-meta mt-2', payAnswer ? (payAnswer.accepted ? 'text-good' : 'text-warn') : 'text-mid')} role="status">
+              {payAnswer ? payAnswer.message : 'You can ask once. A no does not cost you the offer.'}
             </p>
           </div>
+          <RoleTalks career={career} offer={offer} answer={roleAnswer} onAsk={(role) => settle('role', requestRole(career, offer, role))} />
           <div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button type="button" className="btn btn-secondary" disabled={Boolean(offer.negotiatedBonus)} onClick={() => ask('higher_bonus')}>
-                {offer.negotiatedBonus ? 'Pay is settled' : 'Ask for better pay'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={Boolean(offer.negotiatedRole) || offer.role === 'leader'}
-                onClick={() => ask('leader_role')}
-              >
-                {offer.role === 'leader' ? 'You are leader' : offer.negotiatedRole ? 'Role is settled' : 'Ask to be leader'}
-              </button>
-            </div>
-            <p className={cx('text-meta mt-2', answer ? (answer.accepted ? 'text-good' : 'text-warn') : 'text-mid')} role="status">
-              {answer ? answer.message : 'You can ask for each once. A no does not cost you the offer.'}
-            </p>
-          </div>
-          <div>
-            <h3 className="font-display text-lead font-bold mb-2">The manager’s goals for you</h3>
+            <h3 className="font-display text-lead font-bold mb-2">The manager’s goals for you {asRole(offer.role)}</h3>
             <ul className="space-y-2">
               {goals.map((g) => (
                 <li key={g.id}>
@@ -213,7 +290,7 @@ const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOf
             <Squad teamId={team.id} />
           </div>
           <button type="button" className="btn btn-primary w-full" onClick={() => onSignContract(offer)}>
-            Sign with {team.shortName}
+            Sign with {team.shortName} {asRole(offer.role)}
           </button>
         </Panel>
       </div>

@@ -679,6 +679,13 @@ const BREAK_LONG_RACE_PCT = 0.05;
 
 const COHESION_MAX_GRADE_PCT = 2.5;
 
+/** This far ahead of the first rider in the bunch, the player has got away. */
+const CLEAR_OF_BUNCH_M = 25;
+/** Up to this far behind him, the player is one of those setting the pace. */
+const ON_THE_FRONT_M = 4;
+/** With less shelter than this he takes the wind himself. */
+const IN_THE_WIND_DRAFT = 0.15;
+
 function climbAt(director: RaceDirector | undefined, distM: number): RaceDirector['climbs'][number] | null {
   if (!director) return null;
   for (let i = 0; i < director.climbs.length; i++) {
@@ -1153,8 +1160,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         ? 'standing'
         : 'seated';
 
-      if (r.groupLabel === 'Breakaway') {
-        r.breakawayTimeSec = (r.breakawayTimeSec ?? 0) + dtSec;
+      if (director && director.bunchFrontM > 0) {
+        const aheadM = r.distanceM - director.bunchFrontM;
+        if (aheadM >= CLEAR_OF_BUNCH_M) r.breakawayTimeSec = (r.breakawayTimeSec ?? 0) + dtSec;
+        else if (aheadM >= -ON_THE_FRONT_M && r.draftFactor < IN_THE_WIND_DRAFT) r.frontTimeSec = (r.frontTimeSec ?? 0) + dtSec;
       }
     } else {
       const aiScale = r.aiScale ?? 1.0;

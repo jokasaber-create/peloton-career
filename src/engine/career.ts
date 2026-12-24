@@ -26,7 +26,8 @@ import { addNews, previewNews } from './news';
 import { EMPTY_TOTALS } from './palmares';
 import { rivalForSeason } from './rival';
 import { leaderGoal } from './seasonGoals';
-import { wholeGapSec } from '../utils/format';
+import { hasOwnJob } from './roles';
+import { formatRole, wholeGapSec } from '../utils/format';
 
 export const REST_DAY_FRESHNESS = 22;
 export const REST_DAY_FITNESS = -1;
@@ -109,6 +110,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     activePreset: 'aero',
     trainerDifficulty: 65,
     distanceScale: 'standard',
+    leaderOffer: 'none',
     miniTour: null,
     history: [],
     workoutLogs: [],
@@ -182,7 +184,7 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
           : tier === 'continental' && (career.reputation > 90 || standing.provenLeader)
           ? 'leader'
           : tier === 'proteam' && career.reputation > 260
-          ? 'puncheur'
+          ? 'breakaway'
           : 'free_role';
       offers.push({
         id: `offer-${team.id}-s${career.seasonNumber}`,
@@ -193,9 +195,10 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
         racesPerSeason: 5,
         minReputation: team.minReputation,
         summary: eligible
-          ? `${team.shortName} (${team.country}) offers a ${role.replace('_', ' ')} slot on ${team.bikeBrand} bikes.`
+          ? `${team.shortName} (${team.country}) offers a ${formatRole(role).toLowerCase()} slot on ${team.bikeBrand} bikes.`
           : `Requires ${team.minReputation} UCI Reputation to unlock this seat.`,
         negotiated: false,
+        roleFeeMult: role === 'leader' ? (team.baseSalary + 140) / team.baseSalary : 1,
       });
     }
   }
@@ -224,6 +227,7 @@ export function negotiateContractOffer(
           ...offer,
           winBonusPct: offer.winBonusPct + 12,
           salaryPerRace: Math.round(offer.salaryPerRace * 1.12),
+          bonusRaisePct: 12,
           negotiatedBonus: true,
           negotiated: Boolean(offer.negotiatedRole),
           acceptedCounter: true,
@@ -286,7 +290,8 @@ export function applyContract(career: CareerState, offer: ContractOffer): Career
     teamId: offer.teamId,
     role: offer.role,
     managerTrust: isFreshSeason && offer.teamId !== career.teamId ? NEW_TEAM_TRUST : career.managerTrust,
-    contract: offer,
+    contract: { ...offer, signedRole: offer.role },
+    leaderOffer: 'none',
     seasonTier: isFreshSeason ? team.tier : career.seasonTier,
     seasonStartReputation: isFreshSeason ? career.reputation : career.seasonStartReputation,
   };
@@ -627,6 +632,35 @@ export function trustForRace(objectives: Pick<CoachObjective, 'kind' | 'complete
   return forObjectives + (position <= 3 ? TRUST.podium : 0);
 }
 
+const leaderContract = (contract: ContractOffer | null): ContractOffer | null => {
+  if (!contract) return null;
+  const baseSalary = contract.baseSalaryPerRace ?? contract.salaryPerRace;
+  return { ...contract, role: 'leader', baseSalaryPerRace: baseSalary, salaryPerRace: Math.round(baseSalary * 1.15) };
+};
+
+/** The rider's answer to the leader place he was offered during the season. */
+export function answerLeaderOffer(career: CareerState, accept: boolean): CareerState {
+  if (career.leaderOffer !== 'open') return career;
+  if (!accept) return { ...career, leaderOffer: 'declined' };
+  const goal = leaderGoal(career, career.seasonTier);
+  const next: CareerState = {
+    ...career,
+    leaderOffer: 'none',
+    role: 'leader',
+    contract: leaderContract(career.contract),
+    seasonGoals: career.seasonGoals.length > 0 && !career.seasonGoals.some((g) => g.isExtra) ? [...career.seasonGoals, goal] : career.seasonGoals,
+  };
+  return withAchievements(
+    addNews(next, [
+      {
+        kind: 'team',
+        headline: `${getTeamById(career.teamId).shortName} make ${career.riderName} protected leader`,
+        body: 'Teammates now ride for you, and your race fee goes up 15%.',
+      },
+    ])
+  ).career;
+}
+
 export function applyRaceCompletion(
   career: CareerState,
   stage: StageDefinition,
@@ -707,30 +741,28 @@ export function applyRaceCompletion(
   let nextRole: RiderRole = career.role;
   let nextContract = career.contract;
   let promotedToLeader = false;
-  if (
+  let leaderOffer = career.leaderOffer;
+  const isLastRace = career.calendarIndex + 1 >= getSeasonCalendar(career.seasonTier).length;
+  if (nextTrust >= LEADER_TRUST && player.position <= 10 && hasOwnJob(career.role)) {
+    // Someone who picked his job is asked first, and only once a season
+    if (leaderOffer === 'none' && !isLastRace) leaderOffer = 'open';
+  } else if (
     nextTrust >= LEADER_TRUST &&
     player.position <= 10 && // trust opens the door, a result takes the rider through it
-    (career.role === 'free_role' || career.role === 'domestique' || career.role === 'puncheur')
+    (career.role === 'free_role' || career.role === 'puncheur')
   ) {
     nextRole = 'leader';
     promotedToLeader = true;
-    if (nextContract) {
-      const baseSalary = nextContract.baseSalaryPerRace ?? nextContract.salaryPerRace;
-      nextContract = {
-        ...nextContract,
-        role: 'leader',
-        baseSalaryPerRace: baseSalary,
-        salaryPerRace: Math.round(baseSalary * 1.15),
-      };
-    }
+    nextContract = leaderContract(nextContract);
   } else if (nextTrust < 35 && career.role === 'leader') {
-    nextRole = 'free_role';
+    const signedRole = nextContract?.signedRole;
+    nextRole = signedRole && signedRole !== 'leader' ? signedRole : 'free_role';
     if (nextContract) {
       const revertedSalary =
         nextContract.baseSalaryPerRace ?? Math.round(nextContract.salaryPerRace / 1.15);
       nextContract = {
         ...nextContract,
-        role: 'free_role',
+        role: nextRole,
         salaryPerRace: revertedSalary,
       };
     }
@@ -774,6 +806,7 @@ export function applyRaceCompletion(
     freshnessDelta,
     fitnessDelta,
     promotedToLeader,
+    leaderOffered: leaderOffer === 'open' && career.leaderOffer === 'none',
     seasonNumber: career.seasonNumber,
     teamBest,
     ...(rideSummary
@@ -830,6 +863,7 @@ export function applyRaceCompletion(
     seasonCompleted: nextSeasonDone,
     role: nextRole,
     contract: nextContract,
+    leaderOffer: nextSeasonDone ? 'none' : leaderOffer,
     freshness: nextFreshness,
     fitness: nextFitness,
     managerTrust: nextTrust,

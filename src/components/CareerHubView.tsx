@@ -9,9 +9,10 @@ import { getNextTierProgress, getSeasonYear, LEADER_TRUST } from '../engine/care
 import { afterRestDay, afterWorkout, formatFormEffect, formEffectPct, recommendDay } from '../engine/condition';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { planStageObjectives } from '../engine/objectives';
+import { hasOwnJob } from '../engine/roles';
 import { sortStandings } from '../engine/seasonGoals';
 import { raceStakes } from '../engine/stakes';
-import { formatOrdinal, formatTierLabel, formatTierTeam } from '../utils/format';
+import { formatOrdinal, formatRole, formatTierLabel, formatTierTeam } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { GoalList } from './GoalList';
 import { SeasonRoad } from './SeasonRoad';
@@ -25,6 +26,7 @@ interface CareerHubViewProps {
   onStartWorkout: (workout: WorkoutDefinition) => void;
   onRestDay: () => void;
   onOpenGarage: () => void;
+  onAnswerLeaderOffer: (accept: boolean) => void;
   onSeenTip: (id: string) => void;
 }
 
@@ -35,6 +37,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   onStartWorkout,
   onRestDay,
   onOpenGarage,
+  onAnswerLeaderOffer,
   onSeenTip,
 }) => {
   const calendar = getSeasonCalendar(career.seasonTier);
@@ -64,6 +67,23 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           </p>
           <p>You have two days before each race. Train on the first if you are fresh, and rest on the last.</p>
         </Tip>
+      )}
+
+      {career.leaderOffer === 'open' && !career.seasonCompleted && (
+        <Panel title={`${getTeamById(career.teamId).shortName} want you as leader`}>
+          <p className="text-mid max-w-[75ch]">
+            Teammates would ride for you and your race fee goes up 15%, but the coach asks for higher places and sets one more season goal. Or you stay{' '}
+            {formatRole(career.role).toLowerCase()} and keep the tasks you signed for.
+          </p>
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-[40rem]">
+            <button type="button" className="btn btn-primary" onClick={() => onAnswerLeaderOffer(true)}>
+              Become leader
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => onAnswerLeaderOffer(false)}>
+              Stay {formatRole(career.role).toLowerCase()}
+            </button>
+          </div>
+        </Panel>
       )}
 
       {career.seasonCompleted ? (
@@ -173,7 +193,9 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               hint={
                 career.role === 'leader'
                   ? 'You are protected leader. Below 35 you lose that place.'
-                  : `From ${LEADER_TRUST}, a top-10 finish makes you protected leader. Race objectives raise it.`
+                  : hasOwnJob(career.role)
+                    ? `You ride as ${formatRole(career.role).toLowerCase()}. From ${LEADER_TRUST}, a top-10 finish brings an offer to lead the team.`
+                    : `From ${LEADER_TRUST}, a top-10 finish makes you protected leader. Race objectives raise it.`
               }
             />
             {progress.nextTier && (
