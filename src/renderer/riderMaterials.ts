@@ -389,8 +389,8 @@ export function createHeadwearMaterial(hex: string, kind: 'helmet' | 'hair', acc
             vec2 g = floor(vec2(q.x * 46.0 + 0.5, (q.z + q.y * 0.4) * 46.0));
             diffuseColor.rgb = mix(diffuseColor.rgb, ink, step(0.5, mod(g.x + g.y, 2.0)));
           } else if (uArt > 4.5) { diffuseColor.rgb = vec3(0.95, 0.62, 0.16); hMetal = 1.0; hRough = 0.2; }
-          // Down in the vents and inside there is dark foam
-          float shell = smoothstep(0.985, 1.02, length((vRest - vec3(0.0, 0.026, 0.012)) / vec3(0.0875, 0.1015, 0.113)));
+          // Down in the vents and inside there is dark foam; the tail of a time trial helmet is all shell
+          float shell = vKind < -0.5 ? 1.0 : smoothstep(0.985, 1.02, length((vRest - vec3(0.0, 0.026, 0.012)) / vec3(0.0875, 0.1015, 0.113)));
           diffuseColor.rgb = mix(vec3(0.014), diffuseColor.rgb, shell); hMetal *= shell; hRough = mix(0.8, hRough, shell);
         }`
           : `float hMetal = metalness, hRough = roughness;

@@ -14,6 +14,7 @@ import { DEFAULT_LOOK, lookForRider, RiderLook } from '../data/riderLook';
 import { getStageWeather } from '../data/weather';
 import { getSunOffset } from './atmosphere';
 import { Confetti } from './confetti';
+import { chooseEffort, TIRED_STAMINA_PCT } from './riderPose';
 import { RaceVehicles } from './raceVehicles';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { assetManager } from './AssetManager';
@@ -72,6 +73,7 @@ export class RaceSceneController {
   private prevModeOffset = new THREE.Vector3();
   private prevModeLookOffset = new THREE.Vector3();
   private modeBlend = 1;
+  private modeBlendSec = 0;
   private prevCameraMode: CameraMode = 'chase';
   /** Screen boxes of the HUD panels (left, top, right, bottom each) that nameplates stay clear of. */
   readonly hudPanels = new Float32Array(16);
@@ -97,6 +99,11 @@ export class RaceSceneController {
 
   /** Slow-motion orbit around the player as they cross the line. */
   private finish: { t: number; won: boolean; confetti: Confetti | null } | null = null;
+
+  /** The first man over the line gets a moment with his arms in the air, when it is not the player. */
+  private winnerRig: CyclistRig | null = null;
+  private winnerSec = 0;
+  private isTimeTrial = false;
 
   /** Optional IDs used to highlight season rivals and live attackers on nameplates. */
   rivalRiderId: string | null = null;
@@ -191,6 +198,7 @@ export class RaceSceneController {
     const weather = getStageWeather(stage, opts.seasonNumber);
     this.sunOffset.copy(getSunOffset(weather));
     this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan);
+    this.isTimeTrial = stage.format === 'tt';
     if (stage.format === 'road') this.vehicles = new RaceVehicles(this.scene, spline);
 
     await loadRiderAssets();
@@ -207,6 +215,7 @@ export class RaceSceneController {
         style: r.isPlayer ? opts.style : styleForRider(r.bibNumber),
         label: team.shortName,
         isPlayer: r.isPlayer,
+        isTimeTrial: this.isTimeTrial,
       });
       this.scene.add(rig.root);
       this.rigs.set(r.id, rig);
@@ -270,6 +279,11 @@ export class RaceSceneController {
       this.shadowCandidateDists[k] = Infinity;
     }
 
+    if (this.winnerRig) {
+      this.winnerSec += realDt;
+      this.winnerRig.celebrating = this.winnerSec < 3;
+    }
+
     let crowdIntensity = 0;
     let leaderDist = 0;
 
@@ -299,9 +313,24 @@ export class RaceSceneController {
 
       rig.root.position.copy(s.position).addScaledVector(s.right, rLat);
       rig.root.rotation.set(Math.atan(s.grade), s.headingRad, 0, 'YXZ');
+      rig.isOver = r.finished || (this.finish !== null && rDist >= this.spline.totalLengthM);
+      if (r.finished && r.position === 1 && !r.isPlayer && !this.winnerRig && !this.finish && !this.isTimeTrial) {
+        this.winnerRig = rig;
+        this.winnerSec = 0;
+      }
+      rig.gradePct = s.gradePct;
+      rig.speedMs = r.speedMs;
+      let effort = r.effortState;
+      if (!r.isPlayer) {
+        const isAttacking = r.aiIntent === 'attack';
+        rig.attackSec = isAttacking ? rig.attackSec + safeDt : 0;
+        rig.isTired = r.staminaPct < TIRED_STAMINA_PCT;
+        effort = chooseEffort(effort, isAttacking, rig.attackSec, s.gradePct, r.bibNumber, this.elapsed);
+      }
       // Skip 2-bone IK pose updates when non-player rider is behind camera or very far away
-      if (r.isPlayer || (rDist >= playerDist - 12 && Math.abs(rDist - playerDist) <= 48)) {
-        rig.updatePose(rCrank, r.speedMs, r.effortState, safeDt);
+      if (r.isPlayer || (rDist >= playerDist - (this.finish ? 20 : 12) && Math.abs(rDist - playerDist) <= 48)) {
+        // Sitting up happens in real time, also while the finish runs in slow motion
+        rig.updatePose(rCrank, r.speedMs, effort, rig.isOver ? realDt : safeDt, safeDt);
       }
 
       if (r.isPlayer) {
@@ -392,6 +421,7 @@ export class RaceSceneController {
         this.prevModeOffset.subVectors(this.camPos, this.pPos);
         this.prevModeLookOffset.subVectors(this.camLook, this.pPos);
         this.modeBlend = 0;
+        this.modeBlendSec = 0;
         this.prevCameraMode = this.cameraMode;
       }
 
@@ -460,9 +490,12 @@ export class RaceSceneController {
           const switchS = 1 - Math.exp(-9.0 * safeDt);
           this.prevModeOffset.lerp(this.modeOffset, switchS);
           this.prevModeLookOffset.lerp(this.modeLookOffset, switchS);
+          // In a bend the target keeps moving, so the change also ends on time
+          this.modeBlendSec += safeDt;
           if (
-            this.prevModeOffset.distanceToSquared(this.modeOffset) < 0.0004 &&
-            this.prevModeLookOffset.distanceToSquared(this.modeLookOffset) < 0.0004
+            this.modeBlendSec > 1.2 ||
+            (this.prevModeOffset.distanceToSquared(this.modeOffset) < 0.0004 &&
+              this.prevModeLookOffset.distanceToSquared(this.modeLookOffset) < 0.0004)
           ) {
             this.modeBlend = 1;
             this.camPos.copy(this.pPos).add(this.modeOffset);
@@ -609,7 +642,6 @@ export class RaceSceneController {
       f.t += realDt;
       if (f.won) {
         playerRig.celebrating = true;
-        playerRig.updatePose(player.crankAngleRad, 0, 'seated', realDt);
         if (!f.confetti) f.confetti = new Confetti(this.scene, playerRig.root.position);
         f.confetti.update(f.t);
       }
@@ -637,6 +669,7 @@ export class RaceSceneController {
   private clearRigs() {
     this.finish?.confetti?.dispose();
     this.finish = null;
+    this.winnerRig = null;
     for (const rig of this.rigs.values()) {
       rig.dispose();
       this.scene.remove(rig.root);

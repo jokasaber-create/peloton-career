@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TeamKit } from '../types/game';
 import { RiderLook } from '../data/riderLook';
 import { DEFAULT_STYLE, RiderStyle } from '../data/style';
@@ -6,6 +7,7 @@ import { CRANK, crankGeometry, drivetrainGeometry, lensGeometry, RimKey, WHEEL_R
 import { DetailLevel, riderParts } from './riderAssets';
 import { applyLook, BodyUniforms, createBikeMaterial, createBodyMaterial, createBodyUniforms, createDrivetrainMaterial, createHeadwearMaterial, createWheelMaterial } from './riderMaterials';
 import { RIDER_REST } from './riderMeshes';
+import { isAeroPosition } from './riderPose';
 
 const jerseyTexCache = new Map<string, THREE.CanvasTexture>();
 const sharedMats = new Map<string, THREE.Material>();
@@ -235,6 +237,30 @@ const CRANK_LEN = 0.17;
 const ON_HOODS = vec(wrist);
 const IN_DROPS = new THREE.Vector3(0.204, 0.806, -0.478);
 
+/** Time trial: hands together on the extensions, forearms on the pads. */
+const ON_EXTENSIONS = new THREE.Vector3(0.05, 1.03, -0.7);
+const tube = (r: number, a: [number, number, number], b: [number, number, number]) => {
+  const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), dir = to.clone().sub(from);
+  const g = new THREE.CylinderGeometry(r, r, dir.length(), 8);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
+  return g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+};
+const ttBarsGeo = mergeGeometries([-1, 1].flatMap((s) => [
+  tube(0.011, [s * 0.075, 0.95, -0.36], [s * 0.06, 0.97, -0.66]),
+  tube(0.011, [s * 0.06, 0.97, -0.66], [s * 0.05, 1.03, -0.74]),
+  tube(0.012, [s * 0.075, 0.9, -0.45], [s * 0.075, 0.95, -0.42]),
+  new THREE.BoxGeometry(0.085, 0.02, 0.11).translate(s * 0.1, 0.965, -0.39),
+]))!;
+const ttDiscGeo = mergeGeometries([-1, 1].map((s) => new THREE.CircleGeometry(0.315, 40).rotateY((s * Math.PI) / 2).translate(s * 0.014, 0, 0)))!;
+const ttTailGeo = new THREE.LatheGeometry(
+  [[0.088, -0.12], [0.08, -0.05], [0.062, 0.03], [0.036, 0.09], [0.014, 0.117], [0, 0.12]].map(([r, y]) => new THREE.Vector2(r, y)),
+  14
+).rotateX(Math.PI / 2).scale(0.95, 1.05, 1);
+// Kind -1: painted shell all over, nowhere foam
+ttTailGeo.setAttribute('aOpen', new THREE.BufferAttribute(new Float32Array(ttTailGeo.attributes.position.count).fill(1), 1));
+ttTailGeo.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(ttTailGeo.attributes.position.count).fill(-1), 1));
+const ttBlackMat = new THREE.MeshStandardMaterial({ color: '#14161a', roughness: 0.38, metalness: 0.2 });
+
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const bX = new THREE.Vector3();
 const bY = new THREE.Vector3();
@@ -277,6 +303,7 @@ export interface RigOptions {
   /** Printed on the jersey. */
   label?: string;
   isPlayer?: boolean;
+  isTimeTrial?: boolean;
   /** Owns its materials, so colours can change while it is on screen. */
   isShowpiece?: boolean;
 }
@@ -329,8 +356,20 @@ export class CyclistRig {
   coastM = 0;
   /** Hands off the bars, arms in the air. */
   celebrating = false;
+  /** Over the line: sits up and lets the legs hang still. */
+  isOver = false;
+  isTired = false;
+  gradePct = 0;
+  speedMs = 0;
+  /** Seconds since his attack began, 0 when he is not attacking. */
+  attackSec = 0;
+  private tired = 0;
+  private lastCrankRad = 0;
+  private ttParts: THREE.Mesh[] = [];
   private armsUp = 0;
   private inDrops = 0;
+  private isTimeTrial = false;
+  private aero = 0;
   private lean = REST_LEAN;
   private lifeSec = 0;
   private lifePhase = 0;
@@ -342,8 +381,9 @@ export class CyclistRig {
   private raised = new THREE.Vector3();
   private quat = new THREE.Quaternion();
 
-  constructor({ kit, bibNumber, jersey = 'none', bikeColor, rimDepthMm, helmetColor, look, style = DEFAULT_STYLE, label = '', isPlayer = false, isShowpiece = false }: RigOptions) {
+  constructor({ kit, bibNumber, jersey = 'none', bikeColor, rimDepthMm, helmetColor, look, style = DEFAULT_STYLE, label = '', isPlayer = false, isTimeTrial = false, isShowpiece = false }: RigOptions) {
     const parts = riderParts().near;
+    this.isTimeTrial = isTimeTrial;
     this.look = look;
     this.style = style;
     this.root.add(this.bikePivot);
@@ -421,6 +461,17 @@ export class CyclistRig {
     this.bones.head.add(this.helmet, this.hair, this.crown, this.glasses, this.lens);
 
     this.shadowMeshes = [this.bike, this.body, this.helmet, this.crank, ...this.rims];
+    if (isTimeTrial) {
+      const bars = new THREE.Mesh(ttBarsGeo, ttBlackMat);
+      const disc = new THREE.Mesh(ttDiscGeo, ttBlackMat);
+      this.bikePivot.add(bars);
+      this.rearWheel.add(disc);
+      const tail = new THREE.Mesh(ttTailGeo, this.helmetMat);
+      tail.position.set(0, 0.035, 0.17);
+      tail.rotation.x = 0.12;
+      this.helmet.add(tail);
+      this.ttParts.push(bars, disc, tail);
+    }
     this.setCastShadow(isPlayer);
     this.setStyle(style);
     this.showHeadwear();
@@ -454,6 +505,7 @@ export class CyclistRig {
     this.crank.geometry = crankGeometry[level];
     this.drivetrain.visible = level !== 'far';
     this.crank.visible = level !== 'far';
+    for (let i = 0; i < this.ttParts.length; i++) this.ttParts[i].visible = level !== 'far';
     this.showHeadwear();
     this.applyWheelGeometry();
   }
@@ -550,10 +602,14 @@ export class CyclistRig {
     aim(fore, el, wr, this.side);
   }
 
-  updatePose(crankAngleRad: number, speedMs: number, effort: 'seated' | 'standing' | 'sprint' | 'tuck', dtSec: number) {
-    this.wheelAngle -= (speedMs / WHEEL_R) * dtSec;
+  updatePose(crankAngleRad: number, speedMs: number, effort: 'seated' | 'standing' | 'sprint' | 'tuck', dtSec: number, rollDtSec = dtSec) {
+    this.wheelAngle -= (speedMs / WHEEL_R) * rollDtSec;
     this.frontWheel.rotation.x = this.wheelAngle;
     this.rearWheel.rotation.x = this.wheelAngle;
+    if (this.isOver) {
+      crankAngleRad = this.lastCrankRad;
+      effort = 'seated';
+    } else this.lastCrankRad = crankAngleRad;
     this.crankPivot.rotation.x = -crankAngleRad;
 
     const isUp = effort === 'standing' || effort === 'sprint';
@@ -565,7 +621,10 @@ export class CyclistRig {
     const ease = Math.min(1, dtSec * 7);
     this.lifeSec += dtSec;
     const breath = Math.sin(this.lifeSec * 2.3 + this.lifePhase);
-    const leanTo = this.celebrating ? (this.style.victory === 'fist' ? 0.55 : 0.22) : isTuck ? 1.2 : effort === 'sprint' ? 1.13 : effort === 'standing' ? 0.84 : REST_LEAN;
+    // Down on the extensions, except uphill out of the saddle, in a sprint and when he sits up
+    const isAero = !this.isOver && !this.celebrating && isAeroPosition(this.isTimeTrial, effort, speedMs, this.gradePct);
+    this.aero += ((isAero ? 1 : 0) - this.aero) * Math.min(1, dtSec * 3);
+    const leanTo = isAero ? 1.27 : this.celebrating ? (this.style.victory === 'fist' ? 0.55 : 0.22) : this.isOver ? 0.6 : isTuck ? 1.2 : effort === 'sprint' ? 1.13 : effort === 'standing' ? 0.84 : REST_LEAN;
     this.lean += (leanTo - this.lean) * ease;
     const off = this.bodyPivot.position;
     off.y += ((isUp ? 0.085 : 0) + turn * turn * (isUp ? 0.012 : 0) - off.y) * ease;
@@ -576,11 +635,12 @@ export class CyclistRig {
     const b = this.bones;
     const more = this.lean - REST_LEAN + breath * 0.006;
     // The pelvis tips a little, the back does the rest; hips and shoulders roll against each other
+    this.tired += ((this.isTired && !this.isOver ? 1 : 0) - this.tired) * Math.min(1, dtSec);
     const roll = turn * (isUp ? 0.05 : 0.018);
     b.hips.rotation.set(-more * 0.5, turn * 0.02, roll);
     this.a.subVectors(WAIST, HIPS).applyQuaternion(b.hips.quaternion);
     b.chest.position.copy(HIPS).add(this.a);
-    b.chest.rotation.set(-more, -turn * (isUp ? 0.05 : 0.015), -roll * 0.6);
+    b.chest.rotation.set(-more, -turn * (isUp ? 0.05 : 0.015), -roll * 0.6 * (1 + this.tired));
     this.a.subVectors(NECK, WAIST).applyQuaternion(b.chest.quaternion);
     b.neck.position.copy(b.chest.position).add(this.a);
     b.neck.rotation.set(-more * 0.45, 0, 0);
@@ -589,7 +649,7 @@ export class CyclistRig {
     // Small habits: a glance to the side now and then, eyes on the road otherwise
     const glance = Math.sin(this.lifeSec * 0.31 + this.lifePhase) * Math.sin(this.lifeSec * 0.83 + this.lifePhase * 2.7);
     b.head.rotation.set(
-      Math.sin(this.lifeSec * 0.5 + this.lifePhase) * 0.035 - (effort === 'sprint' ? 0.16 : 0.03) + this.armsUp * 0.12,
+      Math.sin(this.lifeSec * 0.5 + this.lifePhase) * 0.035 - (effort === 'sprint' ? 0.16 : 0.03) - this.tired * 0.15 + this.armsUp * 0.12,
       effort === 'sprint' ? 0 : Math.sign(glance) * Math.max(0, Math.abs(glance) - 0.55) * 1.4,
       turn * (isUp ? 0.05 : 0.014)
     );
@@ -630,6 +690,7 @@ export class CyclistRig {
     const from = this.a.set(s * shoulder[0], shoulder[1], shoulder[2]).sub(WAIST).applyQuaternion(b.chest.quaternion).add(b.chest.position);
     const to = this.b.copy(ON_HOODS).lerp(IN_DROPS, this.inDrops).sub(off);
     to.x = s * ON_HOODS.x;
+    if (this.aero > 0.001) to.lerp(this.raised.set(s * ON_EXTENSIONS.x, ON_EXTENSIONS.y - off.y, ON_EXTENSIONS.z - off.z), this.aero);
     const v = VICTORY[this.style.victory];
     const up = v.right && s === -1 ? 0 : this.armsUp;
     // A small pump, so nobody freezes on the line
@@ -641,7 +702,7 @@ export class CyclistRig {
       if (up > 0.5) to.sub(from).multiplyScalar(reach / d).add(from);
       else from.lerp(to, 1 - reach / d);
     }
-    const mid = bend(this.c, from, to, UPPER_ARM, FOREARM, this.pole.set(s * (0.55 + (v.pole[0] - 0.55) * up), -0.6 + (v.pole[1] + 0.6) * up, 0.5 + (v.pole[2] - 0.5) * up));
+    const mid = bend(this.c, from, to, UPPER_ARM, FOREARM, this.pole.set(s * ((0.55 - 0.45 * this.aero) + (v.pole[0] - 0.55) * up), -0.6 + (v.pole[1] + 0.6) * up, 0.5 + (v.pole[2] - 0.5) * up));
     this.aimArm(upper, fore, from, mid, to);
     hand.position.copy(to);
     hand.rotation.set(-0.42 * this.inDrops + up * v.turn, 0, -s * up * 0.3);

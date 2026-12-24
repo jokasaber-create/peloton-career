@@ -1,0 +1,32 @@
+import { LiveRiderSimState } from '../types/game';
+
+/** What a rider's body shows, read from what he is doing. Looks only: nothing here goes back into the race. */
+type Effort = LiveRiderSimState['effortState'];
+
+const ATTACK_STANDS_SEC = 8;
+const CLIMB_PCT = 5;
+export const TIRED_STAMINA_PCT = 30;
+const AERO_MIN_MS = 5.5;
+const AERO_MAX_PCT = 6;
+
+const frac = (x: number) => x - Math.floor(x);
+
+/** Out of the saddle for 8 to 14 s, then down for 35 to 60 s, every rider on his own rhythm. */
+export function isUpOnClimb(seed: number, sec: number): boolean {
+  const standSec = 8 + frac(seed * 0.618034) * 6;
+  const sitSec = 35 + frac(seed * 0.754878) * 25;
+  const cycleSec = standSec + sitSec;
+  return (sec + frac(seed * 0.569841) * cycleSec) % cycleSec < standSec;
+}
+
+/** For the riders the game moves. The player's own pose comes from his cadence and watts alone. */
+export function chooseEffort(effort: Effort, isAttacking: boolean, attackSec: number, gradePct: number, seed: number, sec: number): Effort {
+  if (effort === 'tuck' || effort === 'sprint') return effort;
+  if (isAttacking && attackSec < ATTACK_STANDS_SEC) return 'standing';
+  return gradePct > CLIMB_PCT && isUpOnClimb(seed, sec) ? 'standing' : 'seated';
+}
+
+/** Down on the extensions of a time trial bike: at speed, in the saddle and not on a steep climb. */
+export function isAeroPosition(isTimeTrial: boolean, effort: Effort, speedMs: number, gradePct: number): boolean {
+  return isTimeTrial && effort === 'seated' && speedMs > AERO_MIN_MS && gradePct <= AERO_MAX_PCT;
+}

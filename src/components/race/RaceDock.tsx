@@ -4,6 +4,7 @@ import { RiderAbilities, StageDefinition } from '../../types/game';
 import { formatHrDisplay, getPowerZone } from '../../utils/format';
 import { HudState } from './hudState';
 import { PaceStrip } from './PaceStrip';
+import { isAeroPosition } from '../../renderer/riderPose';
 
 const SteerButton: React.FC<{ dir: -1 | 1; disabled: boolean; onSteer: (dir: number) => void }> = ({ dir, disabled, onSteer }) => (
   <button
@@ -60,6 +61,8 @@ export const RaceDock: React.FC<RaceDockProps> = ({
       ? { label: 'TEMPO BOOST', cls: 'bg-sky-500/25 border-sky-400/50 text-sky-300' }
       : hud.player.effortState === 'standing'
       ? { label: 'STANDING', cls: 'bg-amber-500/20 border-amber-400/40 text-amber-300' }
+      : isAeroPosition(stage.format === 'tt', hud.player.effortState, hud.player.speedMs, hud.player.gradePct)
+      ? { label: 'AERO', cls: 'bg-indigo-500/20 border-indigo-400/40 text-indigo-300' }
       : { label: 'SEATED', cls: 'bg-slate-800/90 border-slate-700 text-slate-300' };
 
   const trace = hud.powerTrace;
