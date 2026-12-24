@@ -40,7 +40,7 @@ export const WorkoutResultView: React.FC<{
   const xp = career.skillXp[workout.targetSkill];
   const need = xpForNextLevel(level);
   const isDone = rewards.completedPct >= 99;
-  const calendar = getSeasonCalendar(career.seasonTier);
+  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
   const event = calendar[Math.min(calendar.length - 1, career.calendarIndex)];
   const advice = recommendDay(career, buildStageFromCalendarEvent(event));
   const steps = CHALLENGES.map((d) => ({ id: d.id, level: career.challenges[d.id] ?? 0 })).filter((s) => s.level > (before.challenges[s.id] ?? 0));

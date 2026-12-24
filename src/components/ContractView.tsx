@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CareerState, ContractOffer, RiderRole } from '../types/game';
 import { generateContractOffers, getSeasonYear, negotiateContractOffer } from '../engine/career';
 import { goalReputation } from '../engine/careerDepth';
-import { generateSeasonGoals } from '../engine/seasonGoals';
+import { demandFor, generateSeasonGoals } from '../engine/seasonGoals';
 import { CONTRACT_ROLES, isRoleSettled, requestRole, ROLE_TEXT, roleStance } from '../engine/roles';
 import { planStageObjectives } from '../engine/objectives';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
@@ -92,7 +92,7 @@ const RoleTalks: React.FC<{
   const roles: RiderRole[] = [...CONTRACT_ROLES];
   const races = useMemo(
     () =>
-      getSeasonCalendar(team.tier).map((ev) => ({
+      getSeasonCalendar(team.tier, career.calendarVariant).map((ev) => ({
         id: ev.id,
         name: ev.name,
         task: planStageObjectives(buildStageFromCalendarEvent(ev), { ...career, role: viewed, teamId: team.id })[0].title,
@@ -183,6 +183,9 @@ const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOf
   const year = getSeasonYear(career.seasonNumber);
   const outlook = goalReputation(career);
   const goals = generateSeasonGoals(career, team, offer.role);
+  const demand = demandFor(career, team.tier);
+  const last = career.seasonHistory[0];
+  const hasDelivered = Boolean(last && last.goalsTotal > 0 && last.goalsMet === last.goalsTotal);
   const roleAnswer = answers[`${offer.id}-role`];
   const payAnswer = answers[`${offer.id}-pay`];
 
@@ -276,6 +279,11 @@ const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOf
           <RoleTalks career={career} offer={offer} answer={roleAnswer} onAsk={(role) => settle('role', requestRole(career, offer, role))} />
           <div>
             <h3 className="font-display text-lead font-bold mb-2">The manager’s goals for you {asRole(offer.role)}</h3>
+            {demand > 0 && (
+              <p className="text-mid mb-2">
+                {hasDelivered ? 'You delivered last year, so the team asks for more.' : 'The team still asks for more than from a newcomer.'} Goals pay {demand * 25}% extra.
+              </p>
+            )}
             <ul className="space-y-2">
               {goals.map((g) => (
                 <li key={g.id}>

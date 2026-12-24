@@ -41,35 +41,54 @@ export function leaderGoal(career: Pick<CareerState, 'seasonNumber' | 'calendarR
   };
 }
 
+export const MAX_DEMAND = 3;
+const DEMAND_PAY = 0.25;
+const RANK_STEPS = [15, 10, 5, 3];
+
+/** How much more than usual this team asks for. A new level of racing starts from nothing. */
+export function demandFor(career: Partial<Pick<CareerState, 'demandLevel' | 'seasonHistory'>>, tier: TeamTier): number {
+  return career.seasonHistory?.[0]?.tier === tier ? career.demandLevel ?? 0 : 0;
+}
+
 /** What the team manager asks for this season, from the level of racing and the job the rider was given. */
 export function generateSeasonGoals(
-  career: Pick<CareerState, 'seasonNumber' | 'fitness'>,
+  career: Pick<CareerState, 'seasonNumber' | 'fitness'> & Partial<Pick<CareerState, 'demandLevel' | 'seasonHistory'>>,
   team: Pick<Team, 'tier' | 'shortName'>,
   role: RiderRole
 ): SeasonGoal[] {
   const { tier } = team;
+  const demand = demandFor(career, tier);
   const make = (kind: SeasonGoalKind, target: number, title: string, description: string, weight: number): SeasonGoal => ({
     id: `goal-s${career.seasonNumber}-${kind}`,
     kind,
     target,
     title,
     description,
-    ...goalPay(tier, weight),
+    ...goalPay(tier, weight * (1 + demand * DEMAND_PAY)),
   });
-  const top10s = (n: number) =>
-    make('top10s', n, n === 1 ? 'Finish in the top 10' : `${n} top-10 finishes`, 'Any race on the calendar counts.', 1);
+  const top10s = (usual: number) => {
+    const n = Math.max(usual, Math.min(4, usual + demand));
+    return make('top10s', n, n === 1 ? 'Finish in the top 10' : `${n} top-10 finishes`, 'Any race on the calendar counts.', 1);
+  };
+  const win = () => make('wins', 1, 'Win a race', 'Any race on the calendar counts.', 1.5);
+  const podium = () =>
+    demand >= 2 ? win() : make('podiums', 1, 'Finish on the podium', 'One top-3 finish this season.', 1.5);
   const teamPodiums = () =>
-    make('team_podiums', 2, `Help ${team.shortName} to 2 podiums`, 'A top-3 finish by you or a teammate counts.', 1);
-  const rank = (n: number) =>
-    make('season_rank', n, `Top ${n} in the season standings`, 'Decided after the last race.', 1.3);
+    demand >= 2
+      ? make('podiums', 1, 'Finish on the podium', 'One top-3 finish this season.', 1.5)
+      : make('team_podiums', 2, `Help ${team.shortName} to 2 podiums`, 'A top-3 finish by you or a teammate counts.', 1);
+  const rank = (usual: number) => {
+    let n = usual;
+    for (let i = 0; i < demand; i++) n = RANK_STEPS.find((s) => s < n) ?? n;
+    return make('season_rank', n, `Top ${n} in the season standings`, 'Decided after the last race.', 1.3);
+  };
 
   if (role === 'leader') {
     return tier === 'worldtour'
-      ? [top10s(2), make('podiums', 1, 'Finish on the podium', 'One top-3 finish this season.', 1.5), rank(10)]
+      ? [top10s(2), podium(), rank(10)]
       : [top10s(4), make('wins', 1, 'Win a race', 'You lead the team, so the team rides for you.', 1.5), rank(tier === 'proteam' ? 6 : 5)];
   }
   const topLevel = tier === 'worldtour';
-  const podium = () => make('podiums', 1, 'Finish on the podium', 'One top-3 finish this season.', 1.5);
   const orders = (n: number) => make('coach_orders', n, `Do the job in ${n} races`, 'A race counts when you complete one of the coach’s objectives.', 1);
   switch (role) {
     case 'domestique':

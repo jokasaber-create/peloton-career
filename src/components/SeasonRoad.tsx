@@ -1,23 +1,25 @@
 import React from 'react';
 import { CareerState } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { prepDaysFor } from '../engine/career';
 import { getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { formatOrdinal } from '../utils/format';
 import { cx } from './ui';
 
-const PREP_DAYS = 2;
-
 /** The season as one road: a milestone stone per race, with the preparation days before the next one. */
 export const SeasonRoad: React.FC<{ career: CareerState }> = ({ career }) => {
-  const calendar = getSeasonCalendar(career.seasonTier);
+  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
   return (
-    <ol className="grid grid-cols-5 relative">
+    <div className="overflow-x-auto" tabIndex={-1}>
+    <ol className="grid grid-cols-5 relative min-w-[38rem]">
       <li aria-hidden className="absolute left-0 right-0 top-[5.35rem] h-3 bg-raised">
         <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t-2 border-dashed border-mid/60" />
       </li>
       {calendar.map((ev, idx) => {
         const done = career.calendarResults[ev.id];
         const isNext = !career.seasonCompleted && !done && idx === career.calendarIndex;
+        const isBig = career.bigRaceId === ev.id;
+        const prepDays = prepDaysFor(career, ev.id);
         const stage = buildStageFromCalendarEvent(ev);
         const kind = RACE_KIND_TEXT[getRaceKind(stage, getCourse(stage, 1))].label;
         return (
@@ -36,19 +38,20 @@ export const SeasonRoad: React.FC<{ career: CareerState }> = ({ career }) => {
               <div
                 className="absolute top-[4.9rem] right-[calc(50%+3.1rem)] flex gap-1.5"
                 role="img"
-                aria-label={`${PREP_DAYS - career.trainingDaysLeft} of ${PREP_DAYS} preparation days used`}
+                aria-label={`${prepDays - career.trainingDaysLeft} of ${prepDays} preparation days used`}
               >
-                {Array.from({ length: PREP_DAYS }, (_, d) => (
+                {Array.from({ length: prepDays }, (_, d) => (
                   <span
                     key={d}
                     className={cx(
                       'w-6 h-6 rounded-full border-[3px] border-maillot',
-                      d < PREP_DAYS - career.trainingDaysLeft ? 'bg-maillot' : 'bg-road'
+                      d < prepDays - career.trainingDaysLeft ? 'bg-maillot' : 'bg-road'
                     )}
                   />
                 ))}
               </div>
             )}
+            {isBig && <div className="mt-2 -mb-1.5 text-meta font-semibold rounded bg-maillot text-print px-2 py-0.5">Big race</div>}
             <div className={cx('mt-3 font-semibold leading-snug', !done && !isNext && 'text-mid')}>{ev.name}</div>
             <div className="text-meta text-mid">
               {done
@@ -63,5 +66,6 @@ export const SeasonRoad: React.FC<{ career: CareerState }> = ({ career }) => {
         );
       })}
     </ol>
+    </div>
   );
 };

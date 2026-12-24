@@ -122,7 +122,7 @@ export function raceNews(
 
 /** Published when the preparation is over and only the race is left. */
 export function previewNews(career: CareerState): { kind: NewsKind; headline: string; body?: string }[] {
-  const ev = getSeasonCalendar(career.seasonTier)[career.calendarIndex];
+  const ev = getSeasonCalendar(career.seasonTier, career.calendarVariant)[career.calendarIndex];
   if (!ev || career.seasonCompleted) return [];
   const starters = selectStartListEntries(buildStageFromCalendarEvent(ev), career.teamId);
   const ids = new Set(starters.map((s) => s.rider.id));

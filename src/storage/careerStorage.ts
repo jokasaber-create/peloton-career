@@ -50,6 +50,10 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     calendarResults: partial.calendarResults && typeof partial.calendarResults === 'object' ? partial.calendarResults : {},
     seasonCompleted: Boolean(partial.seasonCompleted),
     fitness: typeof partial.fitness === 'number' ? Math.max(0, Math.min(100, partial.fitness)) : 62,
+    calendarVariant: Number.isInteger(partial.calendarVariant) ? partial.calendarVariant! : 0,
+    raceRecords: partial.raceRecords && typeof partial.raceRecords === 'object' ? partial.raceRecords : {},
+    bigRaceId: typeof partial.bigRaceId === 'string' ? partial.bigRaceId : null,
+    demandLevel: typeof partial.demandLevel === 'number' ? Math.max(0, Math.min(3, partial.demandLevel)) : 0,
     recon: partial.recon?.eventId && partial.recon.plot in RECON_TEXT ? partial.recon : null,
     daysOff: partial.daysOff?.eventId && Array.isArray(partial.daysOff.used) ? partial.daysOff : null,
     seasonGoals: Array.isArray(partial.seasonGoals)

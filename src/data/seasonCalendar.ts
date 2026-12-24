@@ -89,7 +89,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       distanceKmOverride: 16.0,
       dailyObjectiveTheme: 'mountain_gc',
       description:
-        'Season 1 finale! Prove you belong in the ProTeam ranks by battling top European Continental climbers up the iconic Alpine switchbacks.',
+        'The last race of the season. Show the ProTeams what you can do against the best Continental climbers on the Alpine switchbacks.',
       featuredRivals: ['vld-2', 'gfc-1', 'rnb-1', 'cop-1', 'bpc-4', 'ldd-4'],
     },
   ],
@@ -289,8 +289,48 @@ export function buildStageFromCalendarEvent(ev: CalendarEvent): StageDefinition 
   };
 }
 
-export function getSeasonCalendar(tier: TeamTier): CalendarEvent[] {
-  return SEASON_CALENDARS[tier];
+/** Every other season these races take place on another course. Ids stay, so results and the Tour keep working. */
+const ODD_SEASONS: Record<string, Pick<CalendarEvent, 'name' | 'region' | 'baseStageId' | 'description'>> = {
+  'conti-1-skagen': {
+    name: 'West Coast GP', region: 'West Jutland, Denmark', baseStageId: 'polder-crosswind',
+    description: 'The season opens on exposed dyke roads. Hold a place near the front when the wind comes from the side.',
+  },
+  'conti-4-escaut': {
+    name: 'Vineyard GP', region: 'Loire Valley, France', baseStageId: 'vineyard-rolling',
+    description: 'Small hills between the vines, made for a break. The sprinters need their teams to bring it back.',
+  },
+  'pro-1-nordic': {
+    name: 'Cobbled Classic Pro', region: 'Flanders / Northern France', baseStageId: 'pave-classic',
+    description: 'Five cobbled sectors to open the ProTeam season. Be near the front before each one.',
+  },
+  'pro-4-tours': {
+    name: 'Canal Classic Pro', region: 'Scheldt Valley', baseStageId: 'canal-cobbles',
+    description: 'Flat roads along the canals, then narrow cobbled sectors late in the race and a sprint for those who are left.',
+  },
+  'wt-1-classic': {
+    name: 'North Sea Dyke Race', region: 'Denmark / North Sea', baseStageId: 'polder-crosswind',
+    description: 'Open dyke roads and side wind against Mads Pedersen, Mathieu van der Poel, and Wout van Aert. Miss the first echelon and the race is gone.',
+  },
+  'wt-2-liege': {
+    name: 'Ardennes Wall Classic', region: 'Huy, Belgium', baseStageId: 'mur-classic',
+    description: 'Valley roads, two climbs and a finish at the top of the wall. Against Tadej Pogačar, Remco Evenepoel, and Mattias Skjelmose.',
+  },
+  'wt-3-tdf-1': {
+    name: 'Stage 1: Hill Time Trial', region: 'Brittany, France', baseStageId: 'hilly-chrono',
+    description: 'The Tour de France opens with three climbs against the clock. Pace them against Ganna, Evenepoel, Tarling, Vingegaard, and Pogačar.',
+  },
+  'wt-4-tdf-2': {
+    name: 'Stage 2: Vineyard Roads', region: 'Loire Valley, France', baseStageId: 'vineyard-rolling',
+    description: 'Small hills give a break a chance before the finish. The sprinters need their teams all day.',
+  },
+};
+
+const ODD_CALENDARS = Object.fromEntries(
+  Object.entries(SEASON_CALENDARS).map(([tier, events]) => [tier, events.map((ev) => ({ ...ev, ...ODD_SEASONS[ev.id] }))])
+) as Record<TeamTier, CalendarEvent[]>;
+
+export function getSeasonCalendar(tier: TeamTier, variant = 0): CalendarEvent[] {
+  return (variant % 2 === 1 ? ODD_CALENDARS : SEASON_CALENDARS)[tier];
 }
 
 /** Crosswind and pavé on a calendar event: `getEventHazards(event).hasCrosswind`, with the sectors themselves. */

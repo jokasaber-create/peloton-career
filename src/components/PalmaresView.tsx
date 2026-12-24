@@ -53,6 +53,7 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
   const milestones = [...ACHIEVEMENTS].sort((a, b) => Number(Boolean(career.achievements[b.id])) - Number(Boolean(career.achievements[a.id])));
   const levelsDone = Object.values(career.challenges).reduce((s, l) => s + (l ?? 0), 0);
   const { rival } = career;
+  const races = Object.entries(career.raceRecords).sort(([, a], [, b]) => a.best - b.best || b.starts - a.starts);
 
   return (
     <Page>
@@ -234,6 +235,24 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
             </ul>
           )}
         </Panel>
+        <div className="space-y-5">
+        <Panel title="Your races">
+          {races.length === 0 ? (
+            <Empty>Every race you finish is listed here with your best place.</Empty>
+          ) : (
+            <ul className="divide-y divide-raised -mt-2">
+              {races.map(([name, r]) => (
+                <li key={name} className="py-2.5 flex items-center justify-between gap-4">
+                  <span>
+                    <span className="font-semibold">{name}</span>
+                    <span className="block text-meta text-mid">{r.starts} {r.starts === 1 ? 'start' : 'starts'}</span>
+                  </span>
+                  <span className="font-display text-title font-bold">{formatOrdinal(r.best)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
         <Panel title="Rival">
           {rival ? (
             <div className="flex items-center gap-4">
@@ -249,6 +268,7 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
             <Empty>After two races in a season, the rider closest to you on points becomes your rival.</Empty>
           )}
         </Panel>
+        </div>
       </div>
 
       <Panel

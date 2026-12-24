@@ -5,9 +5,10 @@ import { getDistanceScaleFactor } from '../data/stages';
 import { ABILITY_META } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { WORKOUT_CATALOG } from '../data/workouts';
-import { getNextTierProgress, getSeasonYear, LEADER_TRUST, offDaysFor, offDaysUsed } from '../engine/career';
+import { getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, offDaysFor, offDaysUsed } from '../engine/career';
 import { formAfterWorkout, formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayText, recommendDay, workoutForStage } from '../engine/condition';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
+import { raceMemory } from '../engine/raceMemory';
 import { planStageObjectives } from '../engine/objectives';
 import { CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
 import { canRaiseSkill } from '../engine/upgrades';
@@ -28,6 +29,7 @@ interface CareerHubViewProps {
   onOpenSeasonReview: () => void;
   onStartWorkout: (workout: WorkoutDefinition) => void;
   onOffDay: (kind: OffDayKind) => void;
+  onPickBigRace: (eventId: string) => void;
   onOpenGarage: () => void;
   onAnswerLeaderOffer: (accept: boolean) => void;
   onSeenTip: (id: string) => void;
@@ -39,11 +41,12 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   onOpenSeasonReview,
   onStartWorkout,
   onOffDay,
+  onPickBigRace,
   onOpenGarage,
   onAnswerLeaderOffer,
   onSeenTip,
 }) => {
-  const calendar = getSeasonCalendar(career.seasonTier);
+  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
   const event = calendar[Math.min(calendar.length - 1, career.calendarIndex)];
   const stage = useMemo(() => buildStageFromCalendarEvent(event), [event]);
   const course = useMemo(() => getCourse(stage, getDistanceScaleFactor(career.distanceScale)), [stage, career.distanceScale]);
@@ -56,6 +59,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
   const progress = getNextTierProgress(career);
   const stakes = raceStakes(career, stage);
+  const memory = raceMemory(career, stage.name);
   const firstRace = career.totals.races === 0;
   const closest = CHALLENGES.map((d) => viewChallenge(d, d.value(career)))
     .filter((c) => c.target !== null && c.value > 0)
@@ -112,11 +116,12 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             <p className="text-lead mt-2">
               <b>{kind.label}.</b> {kind.summary}
             </p>
+            {memory && <p className="mt-2">{memory}</p>}
             {stakes && <Stakes text={stakes} />}
             <div className="mt-auto pt-3">
               <CourseProfile stage={stage} course={course} height={128} />
             </div>
-            <dl className="mt-3 pt-3 border-t-2 border-print grid grid-cols-3 gap-x-5">
+            <dl className="mt-3 pt-3 border-t-2 border-print grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-2">
               <div>
                 <dt className="text-meta text-print-mid">Climbing</dt>
                 <dd className="font-display text-title font-bold">{Math.round(stage.elevationGainM * (course.totalM / 1000 / stage.baseDistanceKm))} m</dd>
@@ -125,7 +130,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                 <dt className="text-meta text-print-mid">Time for you</dt>
                 <dd className="font-display text-title font-bold">{minutes.low} to {minutes.high} min</dd>
               </div>
-              <div>
+              <div className="col-span-2 sm:col-span-1">
                 <dt className="text-meta text-print-mid">Main objective</dt>
                 <dd className="font-display text-title font-bold">{objectives[0].title}</dd>
               </div>
@@ -183,6 +188,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           )}
         </div>
         <SeasonRoad career={career} />
+        {!firstRace && <BigRacePicker career={career} onPick={onPickBigRace} />}
       </section>
 
       {canTrain && <DayChoices career={career} stage={stage} advised={advice} onStartWorkout={onStartWorkout} onOffDay={onOffDay} />}
@@ -244,6 +250,52 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         </Panel>
       )}
     </Page>
+  );
+};
+
+/** One race a season gets an extra day and better pay. Folds away once it is picked. */
+const BigRacePicker: React.FC<{ career: CareerState; onPick: (eventId: string) => void }> = ({ career, onPick }) => {
+  const [open, setOpen] = useState(!career.bigRaceId);
+  const choices = bigRaceChoices(career);
+  if (choices.length === 0) return null;
+  if (!open) {
+    return (
+      <button type="button" className="mt-2 py-2 font-semibold underline underline-offset-4 decoration-2" onClick={() => setOpen(true)}>
+        Change your big race
+      </button>
+    );
+  }
+  return (
+    <div className="mt-5">
+      <p className="mb-3">
+        <b>Pick your big race.</b> <span className="text-mid">You get an extra day to prepare, and the result pays 50% more.</span>
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {choices.map((ev) => {
+          const stage = buildStageFromCalendarEvent(ev);
+          const best = career.raceRecords[ev.name]?.best;
+          const active = career.bigRaceId === ev.id;
+          return (
+            <button
+              key={ev.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                onPick(ev.id);
+                setOpen(false);
+              }}
+              className={cx('rounded border-2 px-3.5 py-2.5 text-left', active ? 'border-maillot' : 'border-rule hover:border-mid')}
+            >
+              <span className="font-semibold block">{ev.name}</span>
+              <span className="text-meta text-mid block">
+                {RACE_KIND_TEXT[getRaceKind(stage, getCourse(stage, 1))].label}
+                {best ? `, your best is ${formatOrdinal(best)}` : ''}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 };
 

@@ -41,7 +41,7 @@ export function pickRival(career: CareerState, results: RaceResultEntry[], notRi
   const player = results.find((r) => r.isPlayer);
   if (!player || Object.keys(career.calendarResults).length < RACES_BEFORE_PICK) return null;
   const starts = new Map<string, number>();
-  const calendar = getSeasonCalendar(career.seasonTier);
+  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
   for (const ev of calendar) {
     for (const { rider } of selectStartListEntries(buildStageFromCalendarEvent(ev), career.teamId)) {
       starts.set(rider.id, (starts.get(rider.id) ?? 0) + 1);

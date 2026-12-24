@@ -88,7 +88,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
   const { nextTier, nextReq } = getNextTierProgress(career);
   const openedTier = nextTier && career.reputation >= nextReq && career.reputation - record.earnedRep < nextReq ? nextTier : null;
   const extraGoal = record.promotedToLeader ? career.seasonGoals.find((g) => g.isExtra) : undefined;
-  const highlights = Boolean(openedTier) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.leaderOffered) || Boolean(record.jerseyEarned);
+  const highlights = Boolean(openedTier) || Boolean(record.previousBest) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.leaderOffered) || Boolean(record.jerseyEarned);
 
   const facts: [string, string][] = [
     ['Time', formatTime(player.timeSec)],
@@ -157,6 +157,12 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             <div className="rounded-md px-5 py-4 bg-good text-print">
               <div className="font-display text-title font-bold">{formatTierTeam(openedTier)} contracts are open</div>
               <div>Your reputation is high enough to sign one next season.</div>
+            </div>
+          )}
+          {record.previousBest && (
+            <div className="rounded-md px-5 py-4 bg-good text-print">
+              <div className="font-display text-title font-bold">Your best result in this race</div>
+              <div>Before: {formatOrdinal(record.previousBest)}.</div>
             </div>
           )}
           {bests.map((b) => (

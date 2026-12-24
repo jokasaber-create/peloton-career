@@ -23,6 +23,7 @@ import {
   applyContract,
   applyRaceCompletion,
   applyOffDay,
+  pickBigRace,
   applyWorkoutCompletion,
   BikeSetup,
   computeWorkoutRewards,
@@ -426,6 +427,7 @@ export function App() {
             onOpenSeasonReview={() => setView('seasonreview')}
             onStartWorkout={handleStartWorkout}
             onOffDay={handleOffDay}
+            onPickBigRace={(id) => updateCareer(pickBigRace(career, id))}
             onOpenGarage={() => setView('garage')}
             onAnswerLeaderOffer={(accept) => updateCareer(answerLeaderOffer(career, accept))}
             onSeenTip={(id) => updateCareer({ ...career, seenTips: [...career.seenTips, id] })}
@@ -496,7 +498,7 @@ export function App() {
             career={career}
             onNext={(to) => {
               if (to === 'briefing') {
-                const cal = getSeasonCalendar(career.seasonTier);
+                const cal = getSeasonCalendar(career.seasonTier, career.calendarVariant);
                 setSelectedStage(buildStageFromCalendarEvent(cal[Math.min(cal.length - 1, career.calendarIndex)]));
               }
               setView(to);

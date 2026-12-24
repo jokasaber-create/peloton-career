@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CareerState, CoachObjective, RaceResultRecord, StageDefinition } from '../types/game';
-import { challengePay, formatChallengeValue, getChallenge, viewChallenge } from '../engine/challenges';
-import { getNextTierProgress, objectiveReward } from '../engine/career';
+import { formatChallengeValue, getChallenge, viewChallenge } from '../engine/challenges';
+import { getNextTierProgress } from '../engine/career';
 import { newInShop } from '../engine/fans';
 import { STYLE_SLOTS } from '../data/style';
+import { earnings } from '../engine/rewardLines';
 import { nextPart, nextSkill } from '../engine/upgrades';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { getTeamById } from '../data/teamsAndRiders';
@@ -12,13 +13,6 @@ import { formatOrdinal, formatTierTeam } from '../utils/format';
 import { ConfettiCanvas } from './ConfettiCanvas';
 import { ChallengeStone } from './ChallengeStone';
 import { cx, formatEuro, letteringOn } from './ui';
-
-interface Line {
-  label: string;
-  cash: number;
-  sp: number;
-  rep: number;
-}
 
 interface Bar {
   kind: 'skill' | 'part' | 'tier';
@@ -36,30 +30,6 @@ const LINE_EVERY = 0.5;
 const STONE_EVERY = 0.55;
 
 const ease = (x: number) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
-
-function earnings(career: CareerState, objectives: CoachObjective[], record: RaceResultRecord): Line[] {
-  const fee = Math.min(record.earnedCash - (record.objCash ?? 0), career.contract?.salaryPerRace ?? 0);
-  const lines: Line[] = [
-    { label: 'Race fee', cash: fee, sp: 0, rep: 0 },
-    {
-      label: `${formatOrdinal(record.position)} place`,
-      cash: record.earnedCash - (record.objCash ?? 0) - fee,
-      sp: record.earnedSp - (record.objSp ?? 0),
-      rep: record.earnedRep - (record.objRep ?? 0),
-    },
-  ];
-  for (const o of objectives) if (o.completed) lines.push({ label: o.title, ...objectiveReward(o) });
-  const steps = record.challengeSteps ?? [];
-  const paid = steps.reduce(
-    (s, x) => {
-      const p = challengePay(getChallenge(x.id), x.level);
-      return { cash: s.cash + p.cash, sp: s.sp + p.sp };
-    },
-    { cash: 0, sp: 0 }
-  );
-  if (steps.length > 0) lines.push({ label: steps.length === 1 ? 'Challenge completed' : `${steps.length} challenge levels`, ...paid, rep: 0 });
-  return lines;
-}
 
 /** Right after the line: the place, what it paid and what it moved. Everything is driven by one clock, so a tap can jump to the end. */
 export const RewardScene: React.FC<{

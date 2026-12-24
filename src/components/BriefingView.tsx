@@ -8,6 +8,7 @@ import { selectStartListEntries } from '../engine/pelotonAI';
 import { formatFormEffect, formEffectPct } from '../engine/condition';
 import { compareSetups, estimateMinutes, getCourse, getRaceKind, planRider, RACE_KIND_TEXT, racePlan } from '../engine/courseInsight';
 import { objectiveReward, racePrep } from '../engine/career';
+import { raceMemory } from '../engine/raceMemory';
 import { RECON_TEXT } from '../engine/racePlot';
 import { planStageObjectives } from '../engine/objectives';
 import { raceStakes } from '../engine/stakes';
@@ -70,6 +71,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     .filter((r) => r.teamId !== career.teamId);
   const rivalStarts = career.rival && starters.some((s) => s.rider.id === career.rival!.riderId) ? career.rival : null;
   const stakes = raceStakes(career, stage);
+  const memory = raceMemory(career, stage.name);
   const plot = racePrep(career, stage.id).plot;
   const reconText = plot && RECON_TEXT[plot];
   const kindText = RACE_KIND_TEXT[kind];
@@ -87,6 +89,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
             <p className="font-semibold text-print-mid">{formatTierLabel(stage.tier)}, {stage.region}. {WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)]}.</p>
             <h1 className="font-display text-hero font-extrabold mt-1">{stage.name}</h1>
             <p className="text-lead mt-2 max-w-[70ch]"><b>{kindText.label}.</b> {kindText.summary}</p>
+            {memory && <p className="mt-2 max-w-[70ch]">{memory}</p>}
             {reconText && <p className="mt-2 max-w-[70ch]"><b>We drove the course.</b> {reconText}</p>}
             {stakes && <Stakes text={stakes} />}
           </div>
@@ -127,7 +130,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
 
         <fieldset className="mt-5 pt-4 border-t-2 border-print">
           <legend className="sr-only">Race distance</legend>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {DISTANCES.map(({ key, label }) => {
               const m = estimateMinutes(stage, key, career);
               const active = career.distanceScale === key;

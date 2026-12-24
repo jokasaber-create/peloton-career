@@ -325,6 +325,8 @@ export interface RaceResultRecord {
   seasonPointsEarned?: number;
   fitnessDelta?: number;
   promotedToLeader?: boolean;
+  isBigRace?: boolean;
+  previousBest?: number; // set when this was the best result yet in this race
   frontKm?: number; // ridden clear in front of the bunch
   challengeSteps?: { id: ChallengeId; level: number }[]; // levels reached in this race
   challengeMoves?: { id: ChallengeId; from: number; to: number }[];
@@ -464,6 +466,16 @@ export interface WorkoutLogRecord {
   durationSec: number;
 }
 
+/** What the player has done in one race over the years. */
+export interface RaceRecord {
+  starts: number;
+  wins: number;
+  best: number;
+  bestYear: number; // the latest year with that place
+  lastWinner: string | null; // null when it is not known
+  lastYear: number;
+}
+
 /** What kind of day a race turns into. */
 export type PlotKind = 'classic' | 'early_break' | 'nervous' | 'big_break' | 'controlled' | 'nobody_chases' | 'late_raid' | 'war';
 
@@ -491,6 +503,10 @@ export interface CareerState {
   skillPoints: number;    // SP currency
   cash: number;           // €
   fitness: number;        // 0..100, shown as Form
+  calendarVariant: number; // which edition of the calendar this season uses; goes up by one every season
+  raceRecords: Record<string, RaceRecord>; // by race name
+  bigRaceId: string | null; // the race picked for an extra day and better pay
+  demandLevel: number; // 0..3, how much more than usual the team asks for
   recon: { eventId: string; plot: PlotKind } | null; // the kind of day found by driving the course
   daysOff: { eventId: string; used: OffDayKind[] } | null; // days off the bike before the next race
   managerTrust: number;   // 0..100

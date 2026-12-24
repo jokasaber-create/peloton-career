@@ -3,7 +3,7 @@ import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview, goalReputation } from '../engine/careerDepth';
 import { getNextTierProgress, nextSeasonForm } from '../engine/career';
-import { sortStandings } from '../engine/seasonGoals';
+import { MAX_DEMAND, sortStandings } from '../engine/seasonGoals';
 import { formatOrdinal, formatTierLabel, formatTierTeam } from '../utils/format';
 import { goalRewardText } from './GoalList';
 import { SeasonRoad } from './SeasonRoad';
@@ -103,7 +103,9 @@ export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason
                 : 'Faster racing, better pay and stronger opponents.'
               : progress.nextTier
               ? `You need ${Math.max(0, progress.nextReq - entry.reputation)} more reputation for a ${formatTierTeam(progress.nextTier)} contract.`
-              : 'You are already at the top level.'}
+              : review.nextDemand > career.demandLevel || review.nextDemand === MAX_DEMAND
+              ? 'Next year: a new calendar, and a team that expects more.'
+              : 'Next year: a new calendar.'}
           </p>
           {outlook.text && <p className="mt-3">{outlook.text.replace('last season', 'this season')}</p>}
           <p className="mt-3 text-mid">

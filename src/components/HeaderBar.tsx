@@ -84,16 +84,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
   return (
     <header className="sticky top-0 z-30 bg-road border-b-2 border-raised">
-      <div className="max-w-[1480px] mx-auto px-5 sm:px-8 min-h-17 flex items-center justify-between gap-5">
-        <div className="flex items-center gap-3 shrink-0">
+      <div className="max-w-[1480px] mx-auto px-5 sm:px-8 min-h-17 flex items-center justify-between gap-3 sm:gap-5">
+        <div className="flex items-center gap-3 min-w-0">
           {settingUp ? (
             <span className="font-display text-title font-extrabold">Peloton Career</span>
           ) : (
             <>
               <TeamBadge team={team} />
-              <div className="leading-tight">
-                <div className="font-display text-lead font-bold leading-none">{career.riderName}</div>
-                <div className="text-meta text-mid">{career.contract ? team.shortName : 'No contract'}</div>
+              <div className="leading-tight min-w-0 whitespace-nowrap">
+                <div className="font-display text-lead font-bold leading-none truncate">{career.riderName}</div>
+                <div className="text-meta text-mid truncate">{career.contract ? team.shortName : 'No contract'}</div>
               </div>
             </>
           )}
@@ -101,7 +101,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
         <div className="hidden lg:block">{nav}</div>
 
-        <div className="flex items-center gap-4 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
           {!settingUp && (
             <div className="hidden sm:flex lg:hidden xl:flex gap-4 text-meta whitespace-nowrap">
               <span><b className="text-body">{formatEuro(career.cash)}</b></span>
@@ -119,7 +119,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </button>
           <button type="button" onClick={onOpenTrainer} className="btn btn-secondary" title="Trainer and heart rate">
             <Bluetooth className={cx('w-5 h-5', bleConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
-            <span className="max-w-40 truncate">{bleConnectedName ?? 'Trainer'}</span>
+            <span className="hidden sm:inline max-w-40 truncate">{bleConnectedName ?? 'Trainer'}</span>
           </button>
           <div className="relative" ref={menuRef}>
             <button

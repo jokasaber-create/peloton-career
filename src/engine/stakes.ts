@@ -1,7 +1,7 @@
 import { CareerState, SeasonGoal, StageDefinition } from '../types/game';
 import { getSeasonCalendar } from '../data/seasonCalendar';
 import { formatTierTeam } from '../utils/format';
-import { getNextTierProgress, LEADER_TRUST, placeReputation, trustForRace } from './career';
+import { bigRaceMult, getNextTierProgress, LEADER_TRUST, placeReputation, trustForRace } from './career';
 import { hasOwnJob } from './roles';
 import { getSeasonRank, goalValue, isGoalMet, sortStandings } from './seasonGoals';
 
@@ -16,13 +16,13 @@ const PLACE_GOALS: Partial<Record<SeasonGoal['kind'], string>> = {
  * Everything here follows from the rules of the career, assuming the result it names.
  */
 export function raceStakes(career: CareerState, stage: Pick<StageDefinition, 'id' | 'tier'>): string | null {
-  const calendar = getSeasonCalendar(career.seasonTier);
+  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
   if (career.seasonCompleted || calendar[career.calendarIndex]?.id !== stage.id) return null;
   const racesLeft = calendar.length - career.calendarIndex;
 
   const { nextTier, nextReq } = getNextTierProgress(career);
   const missing = nextReq - career.reputation;
-  if (nextTier && missing > 0 && placeReputation(stage.tier, 10) >= missing) {
+  if (nextTier && missing > 0 && Math.round(placeReputation(stage.tier, 10) * bigRaceMult(career, stage.id)) >= missing) {
     return `A top 10 here opens ${formatTierTeam(nextTier)} contracts for next season.`;
   }
 

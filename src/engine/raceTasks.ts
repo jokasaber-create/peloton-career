@@ -10,7 +10,7 @@ export type TaskKey =
   | 'finish' | 'gap' | 'sprint' | 'kom' | 'rival' | 'best_mate' | 'stay' | 'pull' | 'chase' | 'away' | 'join' | 'team' | 'place' | 'save';
 
 export type TaskCareer = Pick<CareerState, 'role' | 'teamId'> &
-  Partial<Pick<CareerState, 'distanceScale' | 'seasonNumber' | 'calibration' | 'abilities' | 'totals'>>;
+  Partial<Pick<CareerState, 'distanceScale' | 'seasonNumber' | 'calibration' | 'abilities' | 'totals' | 'calendarVariant'>>;
 
 type Weights = Partial<Record<TaskKey, number>>;
 type Ground = 'summit' | 'hills' | 'flat' | 'tt';
@@ -167,7 +167,7 @@ function pickTasks(stage: StageDefinition, career: TaskCareer, seed: string, rec
 function keysFor(stage: StageDefinition, career: TaskCareer): [TaskKey, TaskKey] {
   const seedOf = (id: string) => `${career.seasonNumber}|${career.role}|${career.teamId}|${id}`;
   const recent: TaskKey[][] = [];
-  for (const ev of getSeasonCalendar(stage.tier)) {
+  for (const ev of getSeasonCalendar(stage.tier, career.calendarVariant)) {
     if (ev.id === stage.id) break;
     recent.push(pickTasks(buildStageFromCalendarEvent(ev), career, seedOf(ev.id), recent));
     if (recent.length > 3) recent.shift();

@@ -17,7 +17,8 @@ import { challengeMoves, challengePay, ChallengeStep, getChallenge, payChallenge
 import { addNews, raceNews } from './news';
 import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
 import { rivalForSeason, updateRival } from './rival';
-import { generateSeasonGoals, getSeasonRank, isGoalMet } from './seasonGoals';
+import { fileRace, recordsFromHistory } from './raceMemory';
+import { generateSeasonGoals, getSeasonRank, isGoalMet, MAX_DEMAND } from './seasonGoals';
 
 export function withAchievements(career: CareerState): { career: CareerState; ids: string[]; steps: ChallengeStep[] } {
   const paid = payChallenges(career);
@@ -61,6 +62,7 @@ export function applyRaceDepth(
   let next: CareerState = {
     ...after,
     personalBests: bests,
+    raceRecords: fileRace(before.raceRecords, stage.name, record.position, 2025 + before.seasonNumber, results.find((r) => r.position === 1)?.name ?? null),
     rival,
     totals: {
       races: before.totals.races + 1,
@@ -77,7 +79,8 @@ export function applyRaceDepth(
       terrainTop10s: record.position <= 10 && !terrain.includes(kind) ? [...terrain, kind] : terrain,
     },
   };
-  const withRival: RaceResultRecord = { ...record, newBests: beaten, rivalMeeting: meeting };
+  const oldBest = before.raceRecords[stage.name]?.best;
+  const withRival: RaceResultRecord = { ...record, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting };
   const unlocked = withAchievements(next);
   const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids, challengeSteps: unlocked.steps, challengeMoves: challengeMoves(before, unlocked.career) };
   next = addNews(unlocked.career, raceNews(before, after.rival === rival ? after : { ...after, rival }, stage, results, fullRecord));
@@ -85,6 +88,14 @@ export function applyRaceDepth(
     record: fullRecord,
     career: { ...next, history: [fullRecord, ...next.history.slice(1)] },
   };
+}
+
+/** Every regular goal met raises the bar, fewer than half met lowers it. */
+function nextDemandLevel(level: number, met: boolean[]): number {
+  if (met.length === 0) return level;
+  const done = met.filter(Boolean).length;
+  const step = done === met.length ? 1 : done < met.length / 2 ? -1 : 0;
+  return Math.max(0, Math.min(MAX_DEMAND, level + step));
 }
 
 export interface SeasonReview {
@@ -96,6 +107,8 @@ export interface SeasonReview {
   trustDelta: number;
   nextTier: TeamTier;
   promoted: boolean;
+  /** What the team will ask of him next year at the same level of racing. */
+  nextDemand: number;
 }
 
 /** The season as it stands. Goal rewards are paid when the next season starts, so this can be shown any time. */
@@ -133,6 +146,7 @@ export function buildSeasonReview(career: CareerState): SeasonReview {
     trustDelta: judged.length > 0 ? Math.round((met.length / judged.length - 0.5) * 20) : 0,
     nextTier,
     promoted: nextTier !== career.seasonTier,
+    nextDemand: nextDemandLevel(career.demandLevel, goals.filter((g) => !g.goal.isExtra).map((g) => g.met)),
   };
 }
 
@@ -197,7 +211,8 @@ export function migrateCareerDepth(career: CareerState, saved: Partial<CareerSta
   const terrain = new Set<string>();
   for (const h of history) {
     if (h.position > 10) continue;
-    const ev = getSeasonCalendar(h.tier ?? 'continental')?.find((e) => e.id === h.stageId);
+    const editions = [0, 1].flatMap((v) => getSeasonCalendar(h.tier ?? 'continental', v) ?? []).filter((e) => e.id === h.stageId);
+    const ev = editions.find((e) => e.name === h.stageName) ?? editions[0];
     terrain.add(courseKind(ev ? { format: ev.format, biome: getStageById(ev.baseStageId).biome } : getStageById(h.stageId)));
   }
 
@@ -205,6 +220,7 @@ export function migrateCareerDepth(career: CareerState, saved: Partial<CareerSta
   const next: CareerState = {
     ...career,
     personalBests,
+    raceRecords: isObject(saved.raceRecords) ? career.raceRecords : recordsFromHistory(history),
     totals: isObject(saved.totals)
       ? { ...EMPTY_TOTALS, ...saved.totals, raceKm: saved.totals.raceKm ?? ridden }
       : {

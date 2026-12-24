@@ -23,14 +23,14 @@ import { DEFAULT_STYLE } from '../data/style';
 import { getTeamById, getTeamsByTier, TEAMS_2026 } from '../data/teamsAndRiders';
 import { ABILITY_META, getEquipmentById, MAX_ABILITY } from '../data/equipmentAndSkills';
 import { TDF_MINI_TOUR_STAGES } from '../data/stages';
-import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { buildStageFromCalendarEvent, CalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { buildCalibration, FORM_NEUTRAL } from './physiology';
 import { drawPlotKind } from './racePlot';
 import { applyRaceDepth, closeSeason, goalReputation, newSeasonGoals, withAchievements } from './careerDepth';
 import { addNews, previewNews } from './news';
 import { EMPTY_TOTALS } from './palmares';
 import { rivalForSeason } from './rival';
-import { leaderGoal } from './seasonGoals';
+import { demandFor, leaderGoal } from './seasonGoals';
 import { xpForNextLevel } from './upgrades';
 import { hasOwnJob } from './roles';
 import { formatRole, wholeGapSec } from '../utils/format';
@@ -89,6 +89,10 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     skillPoints: 0,
     cash: 600,
     fitness: 62,
+    calendarVariant: 0,
+    raceRecords: {},
+    bigRaceId: null,
+    demandLevel: 0,
     recon: null,
     daysOff: null,
     managerTrust: 55,
@@ -170,7 +174,10 @@ export function getSeasonYear(seasonNumber: number): number {
 export function generateContractOffers(career: CareerState): ContractOffer[] {
   const offers: ContractOffer[] = [];
   const standing = goalReputation(career);
-  const tiers = TIER_ORDER.slice(0, TIER_ORDER.indexOf(career.seasonTier) + 1).reverse();
+  const top = TIER_ORDER.indexOf(career.seasonTier);
+  // Teams two levels down are no real choice any more, unless nobody else wants the rider
+  const isWanted = getTeamsByTier(TIER_ORDER[Math.max(0, top - 1)]).some((t) => career.reputation >= t.minReputation);
+  const tiers = TIER_ORDER.slice(isWanted ? Math.max(0, top - 1) : 0, top + 1).reverse();
 
   for (const tier of tiers) {
     const teams = getTeamsByTier(tier);
@@ -312,7 +319,7 @@ export function applyContract(career: CareerState, offer: ContractOffer): Career
     seasonTier: isFreshSeason ? team.tier : career.seasonTier,
     seasonStartReputation: isFreshSeason ? career.reputation : career.seasonStartReputation,
   };
-  const withGoals = { ...signed, seasonGoals: newSeasonGoals(signed), rival: rivalForSeason(signed) };
+  const withGoals = { ...signed, seasonGoals: newSeasonGoals(signed), demandLevel: demandFor(career, signed.seasonTier), rival: rivalForSeason(signed) };
   return withAchievements(
     addNews(withGoals, [
       { kind: 'team', headline: `${career.riderName} signs with ${team.shortName} for ${getSeasonYear(career.seasonNumber)}` },
@@ -430,7 +437,7 @@ export function upgradeAbility(career: CareerState, key: AbilityKey): CareerStat
 }
 
 const nextEventOf = (career: CareerState) =>
-  career.seasonCompleted ? undefined : getSeasonCalendar(career.seasonTier)[career.calendarIndex];
+  career.seasonCompleted ? undefined : getSeasonCalendar(career.seasonTier, career.calendarVariant)[career.calendarIndex];
 
 /** Days off the bike already taken before the next race. */
 export function offDaysUsed(career: CareerState): OffDayKind[] {
@@ -616,6 +623,29 @@ export function placeReputation(tier: TeamTier, position: number): number {
   return Math.round(placePay(position).rep * TIER_PAY[tier].points);
 }
 
+/** The place in the race the rider picked as his big one is worth this much more. */
+const BIG_RACE_PAY = 1.5;
+const BIG_RACE_TRUST = 5;
+const PREP_DAYS = 2;
+
+export const bigRaceMult = (career: Pick<CareerState, 'bigRaceId'>, stageId: string) => (career.bigRaceId === stageId ? BIG_RACE_PAY : 1);
+
+/** Days to prepare for a race. */
+export const prepDaysFor = (career: Pick<CareerState, 'bigRaceId'>, eventId: string | undefined) =>
+  PREP_DAYS + (eventId !== undefined && career.bigRaceId === eventId ? 1 : 0);
+
+/** Races that can still be picked: the extra day has to come after the race before it. */
+export function bigRaceChoices(career: CareerState): CalendarEvent[] {
+  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+  const picked = calendar.findIndex((e) => e.id === career.bigRaceId);
+  if (career.seasonCompleted || (picked >= 0 && picked <= career.calendarIndex)) return [];
+  return calendar.slice(career.calendarIndex + 1);
+}
+
+export function pickBigRace(career: CareerState, eventId: string): CareerState {
+  return bigRaceChoices(career).some((e) => e.id === eventId) ? { ...career, bigRaceId: eventId } : career;
+}
+
 export function computeRaceRewards(
   stage: StageDefinition,
   position: number,
@@ -640,10 +670,11 @@ export function computeRaceRewards(
     }
   }
 
+  const big = bigRaceMult(career, stage.id);
   return {
-    sp: Math.round(baseSp * tierPay.points) + objSp,
-    cash: salary + Math.round(prize * tierPay.prize) + winBonus + objCash,
-    rep: placeReputation(stage.tier, position) + objRep,
+    sp: Math.round(baseSp * tierPay.points * big) + objSp,
+    cash: salary + Math.round((Math.round(prize * tierPay.prize) + winBonus) * big) + objCash,
+    rep: Math.round(placeReputation(stage.tier, position) * big) + objRep,
     objSp,
     objCash,
     objRep,
@@ -782,7 +813,8 @@ export function applyRaceCompletion(
 
   // Manager Trust & Mid-Season Leadership Promotion / Demotion
   const prevTrust = career.managerTrust ?? 55;
-  const rawTrustDelta = trustForRace(objectives, player.position, career.role);
+  const isBigRace = career.bigRaceId === stage.id;
+  const rawTrustDelta = trustForRace(objectives, player.position, career.role) + (isBigRace && player.position <= 3 ? BIG_RACE_TRUST : 0);
   const nextTrust = Math.max(0, Math.min(100, prevTrust + rawTrustDelta));
   const trustDelta = nextTrust - prevTrust;
 
@@ -790,7 +822,7 @@ export function applyRaceCompletion(
   let nextContract = career.contract;
   let promotedToLeader = false;
   let leaderOffer = career.leaderOffer;
-  const isLastRace = career.calendarIndex + 1 >= getSeasonCalendar(career.seasonTier).length;
+  const isLastRace = career.calendarIndex + 1 >= getSeasonCalendar(career.seasonTier, career.calendarVariant).length;
   if (nextTrust >= LEADER_TRUST && player.position <= 10 && hasOwnJob(career.role)) {
     // Someone who picked his job is asked first, and only once a season
     if (leaderOffer === 'none' && !isLastRace) leaderOffer = 'open';
@@ -849,6 +881,7 @@ export function applyRaceCompletion(
     seasonPointsEarned,
     fitnessDelta,
     promotedToLeader,
+    isBigRace,
     leaderOffered: leaderOffer === 'open' && career.leaderOffer === 'none',
     seasonNumber: career.seasonNumber,
     teamBest,
@@ -864,7 +897,7 @@ export function applyRaceCompletion(
       : {}),
   };
 
-  const cal = getSeasonCalendar(career.seasonTier ?? 'continental');
+  const cal = getSeasonCalendar(career.seasonTier, career.calendarVariant);
   const activeEv = cal[career.calendarIndex ?? 0];
   let nextCalIdx = career.calendarIndex ?? 0;
   let nextCalResults = { ...(career.calendarResults ?? {}) };
@@ -902,7 +935,7 @@ export function applyRaceCompletion(
     seasonPlaces,
     seasonDay: career.seasonDay + 1,
     calendarIndex: nextCalIdx,
-    trainingDaysLeft: 2,
+    trainingDaysLeft: prepDaysFor(career, nextSeasonDone ? undefined : cal[nextCalIdx].id),
     calendarResults: nextCalResults,
     seasonCompleted: nextSeasonDone,
     role: nextRole,
@@ -932,7 +965,7 @@ export function nextSeasonForm(career: Pick<CareerState, 'fitness'>): number {
 
 /** Pays the season goals, files the season and opens the next one unsigned. */
 export function startNextSeason(finished: CareerState): CareerState {
-  const { career } = closeSeason(finished);
+  const { career, review } = closeSeason(finished);
   return {
     ...career,
     seasonNumber: career.seasonNumber + 1,
@@ -947,6 +980,9 @@ export function startNextSeason(finished: CareerState): CareerState {
     seasonGoals: [],
     seasonStartReputation: career.reputation,
     miniTour: null,
+    calendarVariant: career.calendarVariant + 1,
+    bigRaceId: null,
+    demandLevel: review.nextDemand,
     fitness: nextSeasonForm(career),
     recon: null,
     daysOff: null,
