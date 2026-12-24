@@ -187,6 +187,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const virtualRef = useRef(new VirtualTrainerState());
   const audioRef = useRef<AudioEngine | null>(null);
+  const [tvShot, setTvShot] = useState<{ x: number; y: number; w: number; h: number; title: string } | null>(null);
+  const [isReplay, setIsReplay] = useState(false);
   const [soundLevel, setSoundLevel] = useState(getSoundLevel);
   const sceneRef = useRef<RaceSceneController | null>(null);
 
@@ -751,6 +753,32 @@ export const RaceView: React.FC<RaceViewProps> = ({
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
 
+    /** A television picture above the dock on the right, when there is room for it and the action is out of sight. */
+    let tvUntilSec = -1;
+    let tvNextSec = 0;
+    let tvAttackerId: string | null = null;
+    let hasShownWinnerTv = false;
+    let hasShownMove = false;
+    const endTv = () => {
+      if (!sceneCtrl.tv) return;
+      sceneCtrl.tv = null;
+      setTvShot(null);
+    };
+    const showTv = (riderId: string, title: string, isAtLine: boolean, sec: number) => {
+      const right = hudPanelElsRef.current[2]?.getBoundingClientRect();
+      const dock = hudPanelElsRef.current[3]?.getBoundingClientRect();
+      if (!right || !dock || !sceneCtrl.hasPowerToSpare || window.innerWidth < 1000) return;
+      const top = right.bottom + 12;
+      const h = Math.min(dock.top - 14 - top, right.width * 0.5625);
+      if (h < 110) return;
+      const w = h * (16 / 9);
+      const box = { x: Math.round(right.right - w), y: Math.round(top), w: Math.round(w), h: Math.round(h) };
+      sceneCtrl.tv = { riderId, isAtLine, ...box };
+      setTvShot({ ...box, title });
+      tvUntilSec = elapsedSec + sec;
+      tvNextSec = elapsedSec + 45;
+    };
+
     /** Once, when the first man is over the line. A time trial has no winner before everybody is in. */
     const nameWinner = () => {
       if (hasNamedWinner || mode !== 'race' || stage.format !== 'road') return;
@@ -763,6 +791,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const handleCompleteRace = () => {
       if (ended || !gapClock) return;
       ended = true;
+      endTv();
       for (let sector = duel?.takeSector(); sector; sector = duel?.takeSector()) story.sector(sector.sector, sector.place, sector.gapSec);
       const results = buildRaceResults({
         riders: activeRiders,
@@ -808,7 +837,18 @@ export const RaceView: React.FC<RaceViewProps> = ({
         shown = true;
         onFinishRace(results, finalObj, maxPlayerWatts, rideSummary, recorded);
       };
-      window.setTimeout(showResults, 4600);
+      const winnerGapSec = (results.find((r) => r.isPlayer)?.timeSec ?? 0) - (results[0]?.timeSec ?? 0);
+      window.setTimeout(() => {
+        if (shown || !alive) return;
+        // Worth seeing again when he was in the finish, not when he came in long after
+        const replayMs = stage.format === 'road' && (playerObj.position <= 10 || winnerGapSec < 4) ? sceneCtrl.startReplay() : 0;
+        if (replayMs === 0) {
+          showResults();
+          return;
+        }
+        setIsReplay(true);
+        window.setTimeout(showResults, replayMs);
+      }, 4600);
       window.setTimeout(() => {
         skipFinish = showResults;
       }, 900);
@@ -1445,6 +1485,36 @@ export const RaceView: React.FC<RaceViewProps> = ({
             : null;
         }
         sceneCtrl.activeAttackerId = lastAttackerId;
+        if (mode === 'race' && !ended && stage.format === 'road') {
+          if (sceneCtrl.tv && elapsedSec > tvUntilSec) endTv();
+          if (lastAttackerId && lastAttackerId !== tvAttackerId && elapsedSec > tvNextSec) {
+            const attacker = activeRiders.find((r) => r.id === lastAttackerId);
+            const aheadM = attacker ? attacker.distanceM - player.distanceM : 0;
+            // Right in front of him he sees it himself: wait until the man has a gap
+            if (attacker && aheadM > 40 && aheadM < 1500) {
+              tvAttackerId = lastAttackerId;
+              showTv(attacker.id, `${formatSurname(attacker.name)} attacks`, false, 6);
+            }
+          }
+          // The break, once for each move that gets away
+          if (stepMetrics.breakawayCount === 0) hasShownMove = false;
+          else if (!hasShownMove && !stepMetrics.isPlayerInBreak && elapsedSec > tvNextSec && stepMetrics.maxBreakDist - player.distanceM > 60) {
+            const first = activeRiders.find((r) => !r.isPlayer && r.distanceM >= stepMetrics.maxBreakDist - 0.5);
+            if (first) {
+              hasShownMove = true;
+              const n = stepMetrics.breakawayCount;
+              showTv(first.id, n > 1 ? `${n} riders in front` : `${formatSurname(first.name)} in front`, false, 6);
+            }
+          }
+          if (!hasShownWinnerTv && spline.totalLengthM - player.distanceM > 90) {
+            for (let i = 0; i < activeRiders.length; i++) {
+              if (spline.totalLengthM - activeRiders[i].distanceM > 70) continue;
+              hasShownWinnerTv = true;
+              showTv(activeRiders[i].id, 'At the finish', true, 7);
+              break;
+            }
+          }
+        }
         const { crowdIntensity, fps } = sceneCtrl.renderFrame(
           drawnRiders,
           frameDt,
@@ -2094,7 +2164,25 @@ export const RaceView: React.FC<RaceViewProps> = ({
         finishPlace !== null ? '[&>*:not(canvas):not([data-finish])]:invisible' : ''
       }`}
     >
-      {finishPlace !== null && (
+      {tvShot && finishPlace === null && (
+        <div
+          aria-hidden
+          className="absolute z-20 pointer-events-none rounded-md ring-2 ring-slate-950"
+          style={{ left: tvShot.x, top: tvShot.y, width: tvShot.w, height: tvShot.h }}
+        >
+          <div className="absolute left-0 bottom-0 flex items-stretch text-[15px] font-bold leading-none">
+            <span className="bg-red-600 text-white px-2 py-1.5">LIVE</span>
+            <span className="bg-slate-950 text-white px-2.5 py-1.5">{tvShot.title}</span>
+          </div>
+        </div>
+      )}
+      {finishPlace !== null && isReplay && (
+        <div data-finish className="absolute left-0 top-0 z-30 pl-[4vw] pt-[5vh] pointer-events-none">
+          <div className="inline-block bg-red-600 text-white font-display font-extrabold leading-none px-5 py-3 text-[clamp(1.5rem,2.6vw,2.75rem)]">Replay</div>
+          <div className="bg-slate-950 text-slate-100 text-lg px-5 py-2 w-fit">Press any key for the result</div>
+        </div>
+      )}
+      {finishPlace !== null && !isReplay && (
         <div data-finish className="absolute left-0 bottom-0 z-30 pl-[5vw] pb-[7vh] pointer-events-none">
           <div className="inline-block bg-yellow-400 text-slate-950 font-display font-extrabold leading-none px-[2vw] py-[1.6vh] text-[clamp(3rem,7.5vw,9rem)]">
             {finishPlace === 1 ? 'Winner' : formatOrdinal(finishPlace)}

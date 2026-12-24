@@ -24,6 +24,23 @@ import { isUnderHud } from '../utils/hudLayout';
 
 export const NAMEPLATE_POOL_SIZE = 6;
 
+const TAPE_STEP_SEC = 0.05;
+const TAPE_FRAMES = 115;
+const TAPE_RIDERS = 64;
+/** The replay slows down for the last moment before the line, and shows this much after it. */
+const REPLAY_SLOW_SEC = 1;
+const REPLAY_AFTER_SEC = 0.9;
+const REPLAY_SLOW = 0.4;
+
+export interface TvPicture {
+  riderId: string;
+  isAtLine: boolean;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export class RaceSceneController {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -102,6 +119,18 @@ export class RaceSceneController {
   private climbedM = 1;
 
   /** Slow-motion orbit around the player as they cross the line. */
+  /** A small television picture in a corner: who to show, and where it sits on the page in CSS pixels. */
+  tv: TvPicture | null = null;
+  private readonly tvCamera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 2500);
+  private tvDist = -1;
+  private tvSample: ReturnType<CourseSpline['sampleAtDistance']> | null = null;
+
+  /** The last seconds before the line, rider by rider, for the replay: distance, place across the road, crank angle, speed. */
+  private readonly tape = new Float32Array(TAPE_FRAMES * TAPE_RIDERS * 4);
+  private tapeCount = 0;
+  private tapeSec = 0;
+  private replaySec: number | null = null;
+
   private finish: { t: number; won: boolean; confetti: Confetti | null } | null = null;
 
   /** The first man over the line gets a moment with his arms in the air, when it is not the player. */
@@ -155,6 +184,71 @@ export class RaceSceneController {
 
   startFinishMoment(won: boolean) {
     this.finish = { t: 0, won, confetti: null };
+  }
+
+  /** Fast enough to draw a second picture. */
+  get hasPowerToSpare(): boolean {
+    return this.fixedQuality || this.currentFps >= 50;
+  }
+
+  /** Shows the last metres again from the finish line. Returns how long it takes in ms, or 0 when there is too little on tape. */
+  startReplay(): number {
+    if (this.tapeCount < 60) return 0;
+    this.finish?.confetti?.dispose();
+    this.finish = null;
+    this.replaySec = 0;
+    for (const rig of this.rigs.values()) rig.lowerArms();
+    return (Math.min(this.tapeCount, TAPE_FRAMES) * TAPE_STEP_SEC - REPLAY_SLOW_SEC + (REPLAY_SLOW_SEC + REPLAY_AFTER_SEC) / REPLAY_SLOW) * 1000;
+  }
+
+  /** One value from the tape at the replay's clock; past its end the riders roll on. */
+  private onTape(rider: number, what: number, sec: number): number {
+    const frames = Math.min(this.tapeCount, TAPE_FRAMES);
+    const first = this.tapeCount - frames;
+    const at = Math.min(frames - 1.001, sec / TAPE_STEP_SEC);
+    const k = Math.floor(at);
+    const a = this.tape[(((first + k) % TAPE_FRAMES) * TAPE_RIDERS + rider) * 4 + what];
+    const b = this.tape[(((first + k + 1) % TAPE_FRAMES) * TAPE_RIDERS + rider) * 4 + what];
+    if (what === 2) return a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * (at - k);
+    const endSpeed = this.tape[(((first + frames - 1) % TAPE_FRAMES) * TAPE_RIDERS + rider) * 4 + 3];
+    const rollOn = what === 0 ? Math.max(0, sec - (frames - 1) * TAPE_STEP_SEC) * endSpeed : 0;
+    return a + (b - a) * (at - k) + rollOn;
+  }
+
+  private writeTape(rider: number, dist: number, lat: number, crank: number, speed: number) {
+    const at = ((this.tapeCount % TAPE_FRAMES) * TAPE_RIDERS + rider) * 4;
+    this.tape[at] = dist;
+    this.tape[at + 1] = lat;
+    this.tape[at + 2] = crank;
+    this.tape[at + 3] = speed;
+  }
+
+  private renderTv(tv: TvPicture) {
+    const rig = this.rigs.get(tv.riderId);
+    if (!rig || !this.spline) return;
+    // From the motorbike just in front of him, or from the finish line
+    const camDist = tv.isAtLine ? this.spline.totalLengthM + 10 : this.tvDist + 7.5;
+    this.tvSample ??= this.spline.sampleAtDistance(0);
+    const s = this.spline.sampleAtDistanceInto(camDist, this.tvSample);
+    this.tvCamera.position.copy(s.position).addScaledVector(s.right, tv.isAtLine ? 3.5 : 2.6);
+    this.tvCamera.position.y += 1.6;
+    this.projScratch.copy(rig.root.position);
+    this.projScratch.y += 1;
+    const away = this.tvCamera.position.distanceTo(this.projScratch);
+    this.tvCamera.fov = Math.max(8, Math.min(34, (2 * Math.atan(2.6 / away) * 180) / Math.PI));
+    this.tvCamera.aspect = tv.w / Math.max(1, tv.h);
+    this.tvCamera.updateProjectionMatrix();
+    this.tvCamera.lookAt(this.projScratch);
+    const canvas = this.renderer.domElement;
+    const y = canvas.clientHeight - tv.y - tv.h;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.setScissorTest(true);
+    this.renderer.setScissor(tv.x, y, tv.w, tv.h);
+    this.renderer.setViewport(tv.x, y, tv.w, tv.h);
+    this.renderer.render(this.scene, this.tvCamera);
+    this.renderer.setScissorTest(false);
+    this.renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight);
+    this.renderer.shadowMap.autoUpdate = true;
   }
 
   /** Within six metres of the player, where every rider shows at least the middle level of detail. */
@@ -287,10 +381,26 @@ export class RaceSceneController {
     // Everything but the camera runs in slow motion on the line
     const safeDt = this.finish ? realDt * 0.07 : realDt;
     const player = riders.find((r) => r.isPlayer) ?? riders[0];
-    const playerDist = player
+    if (this.replaySec !== null) {
+      const left = Math.min(this.tapeCount, TAPE_FRAMES) * TAPE_STEP_SEC - this.replaySec;
+      this.replaySec += realDt * (left < REPLAY_SLOW_SEC ? REPLAY_SLOW : 1);
+    }
+    const replaySec = this.replaySec;
+    const playerIdx = player ? riders.indexOf(player) : 0;
+    let isTaping = false;
+    if (player && replaySec === null && !this.finish && !this.isTimeTrial && riders.length <= TAPE_RIDERS && this.spline.totalLengthM - player.distanceM < 260) {
+      this.tapeSec += realDt;
+      if (this.tapeSec >= TAPE_STEP_SEC) {
+        this.tapeSec %= TAPE_STEP_SEC;
+        isTaping = true;
+      }
+    }
+    const prevTvDist = this.tvDist;
+    this.tvDist = -1;
+    const playerDist = replaySec !== null ? this.onTape(playerIdx, 0, replaySec) : player
       ? (player.prevDistanceM ?? player.distanceM) + (player.distanceM - (player.prevDistanceM ?? player.distanceM)) * a
       : 0;
-    const playerLat = player
+    const playerLat = replaySec !== null ? this.onTape(playerIdx, 1, replaySec) : player
       ? (player.prevLateralOffsetM ?? player.lateralOffsetM) + (player.lateralOffsetM - (player.prevLateralOffsetM ?? player.lateralOffsetM)) * a
       : 0;
 
@@ -300,7 +410,7 @@ export class RaceSceneController {
       this.shadowCandidateDists[k] = Infinity;
     }
 
-    if (this.winnerRig) {
+    if (this.winnerRig && this.replaySec === null) {
       this.winnerSec += realDt;
       this.winnerRig.celebrating = this.winnerSec < 3;
     }
@@ -319,26 +429,32 @@ export class RaceSceneController {
         rig.coastM = Math.min(120, rig.coastM + r.speedMs * safeDt);
         rDist += rig.coastM;
       }
-      if (!r.isPlayer && this.cameraMode === 'chase' && this.modeBlend >= 1 && !this.finish && rDist < playerDist - 9.0) {
+      if (replaySec !== null) rDist = this.onTape(i, 0, replaySec);
+      const isOnTv = this.tv !== null && r.id === this.tv.riderId;
+      if (isOnTv) this.tvDist = rDist;
+      if (replaySec === null && !r.isPlayer && this.cameraMode === 'chase' && this.modeBlend >= 1 && !this.finish && rDist < playerDist - 9.0) {
         rig.root.visible = false;
+        if (isTaping) this.writeTape(i, rDist, r.lateralOffsetM, r.crankAngleRad, r.speedMs);
         continue;
       }
       rig.root.visible = true;
-      const rLat = (r.prevLateralOffsetM ?? r.lateralOffsetM) + (r.lateralOffsetM - (r.prevLateralOffsetM ?? r.lateralOffsetM)) * a;
+      const rLat = replaySec !== null ? this.onTape(i, 1, replaySec) : (r.prevLateralOffsetM ?? r.lateralOffsetM) + (r.lateralOffsetM - (r.prevLateralOffsetM ?? r.lateralOffsetM)) * a;
       const prevC = r.prevCrankAngleRad ?? r.crankAngleRad;
       let deltaC = (r.crankAngleRad - prevC + Math.PI * 2) % (Math.PI * 2);
       if (deltaC > Math.PI) deltaC -= Math.PI * 2;
-      const rCrank = prevC + deltaC * a;
+      const rCrank = replaySec !== null ? this.onTape(i, 2, replaySec) : prevC + deltaC * a;
+      if (isTaping) this.writeTape(i, rDist, rLat, rCrank, r.speedMs);
 
       const s = this.spline.sampleAtDistanceInto(rDist, this.sampleScratch);
 
       rig.root.position.copy(s.position).addScaledVector(s.right, rLat);
       rig.root.rotation.set(Math.atan(s.grade), s.headingRad, 0, 'YXZ');
-      rig.isOver = r.finished || (this.finish !== null && rDist >= this.spline.totalLengthM);
+      rig.isOver = replaySec !== null ? rDist >= this.spline.totalLengthM : r.finished || (this.finish !== null && rDist >= this.spline.totalLengthM);
       if (r.finished && r.position === 1 && !r.isPlayer && !this.winnerRig && !this.finish && !this.isTimeTrial) {
         this.winnerRig = rig;
         this.winnerSec = 0;
       }
+      if (replaySec !== null) rig.celebrating = r.position === 1 && rig.isOver;
       rig.gradePct = s.gradePct;
       rig.speedMs = r.speedMs;
       let effort = r.effortState;
@@ -349,7 +465,7 @@ export class RaceSceneController {
         effort = chooseEffort(effort, isAttacking, rig.attackSec, s.gradePct, r.bibNumber, this.elapsed);
       }
       // Skip 2-bone IK pose updates when non-player rider is behind camera or very far away
-      if (r.isPlayer || (rDist >= playerDist - (this.finish ? 20 : 12) && Math.abs(rDist - playerDist) <= 48)) {
+      if (r.isPlayer || isOnTv || (this.tv !== null && prevTvDist >= 0 && Math.abs(rDist - prevTvDist) < 12) || (rDist >= playerDist - (this.finish || replaySec !== null ? 30 : 12) && Math.abs(rDist - playerDist) <= 48)) {
         // Sitting up happens in real time, also while the finish runs in slow motion
         rig.updatePose(rCrank, r.speedMs, effort, rig.isOver ? realDt : safeDt, safeDt);
       }
@@ -361,7 +477,7 @@ export class RaceSceneController {
       } else {
         const distToPlayer = Math.hypot(rDist - playerDist, rLat - playerLat);
         // The very nearest get the full model further down
-        if (distToPlayer > 6) rig.setDetailLevel(distToPlayer <= 16 ? 'mid' : 'far');
+        if (distToPlayer > 6) rig.setDetailLevel(distToPlayer <= 16 || isOnTv || replaySec !== null ? 'mid' : 'far');
         if (distToPlayer <= 14 && distToPlayer < this.shadowCandidateDists[7]) {
           let ins = 7;
           while (ins > 0 && distToPlayer < this.shadowCandidateDists[ins - 1]) {
@@ -681,6 +797,20 @@ export class RaceSceneController {
       this.camera.lookAt(this.camLook);
     }
 
+    if (isTaping) this.tapeCount++;
+    if (replaySec !== null) {
+      // A long lens just past the line, following the rider in
+      const s = this.spline.sampleAtDistanceInto(this.spline.totalLengthM + 26, this.sampleScratch);
+      this.camera.position.copy(s.position).addScaledVector(s.right, 3.5);
+      this.camera.position.y += 1.55;
+      this.camLook.copy(this.pPos);
+      this.camLook.y += 1.05;
+      this.camera.lookAt(this.camLook);
+      const away = this.camera.position.distanceTo(this.camLook);
+      this.camera.fov = Math.max(4.5, Math.min(48, (2 * Math.atan(3.4 / away) * 180) / Math.PI));
+      this.camera.updateProjectionMatrix();
+    }
+
     this.vehicles?.update(leaderDist, playerDist, this.elapsed, safeDt);
     if (this.spray && playerRig) {
       this.spray.begin();
@@ -693,6 +823,7 @@ export class RaceSceneController {
     }
     this.world?.updateWeather(this.camera, this.elapsed, (this.pPos.y - this.lowestM) / this.climbedM);
     this.renderer.render(this.scene, this.camera);
+    if (this.tv && this.tvDist >= 0) this.renderTv(this.tv);
     return { crowdIntensity, fps: this.currentFps };
   }
 

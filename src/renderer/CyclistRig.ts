@@ -364,6 +364,12 @@ export class CyclistRig {
   coastM = 0;
   /** Hands off the bars, arms in the air. */
   celebrating = false;
+
+  /** Hands back on the bars at once, for a replay that starts before the line. */
+  lowerArms() {
+    this.celebrating = false;
+    this.armsUp = 0;
+  }
   /** Over the line: sits up and lets the legs hang still. */
   isOver = false;
   isTired = false;

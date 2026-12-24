@@ -356,6 +356,34 @@ async function createProceduralBoulderAsset(maxAniso: number): Promise<LoadedMod
   };
 }
 
+/** The red inflatable arch over the road where the last kilometre begins. */
+function createLastKmArch(position: THREE.Vector3, headingRad: number, track: { geos: Set<THREE.BufferGeometry>; mats: Set<THREE.Material>; texs: Set<THREE.Texture> }): THREE.Group {
+  const g = new THREE.Group();
+  g.position.copy(position);
+  g.rotation.y = headingRad;
+  const half = ROAD_HALF_WIDTH + 1.7;
+  const path = new THREE.CatmullRomCurve3(
+    [[-half - 0.25, -0.4], [-half, 3.2], [-half * 0.78, 5.6], [-half * 0.35, 6.7], [half * 0.35, 6.7], [half * 0.78, 5.6], [half, 3.2], [half + 0.25, -0.4]].map(([x, y]) => new THREE.Vector3(x, y, 0))
+  );
+  const tube = new THREE.TubeGeometry(path, 40, 0.72, 14);
+  const red = new THREE.MeshStandardMaterial({ color: '#d4202c', roughness: 0.42, envMapIntensity: 1.1 });
+  const arch = new THREE.Mesh(tube, red);
+  arch.castShadow = true;
+  const tex = createBannerTexture('FLAMME ROUGE', '1 KM TO GO', '#d4202c', '#ffffff');
+  const face = new THREE.PlaneGeometry(6.6, 1.15);
+  const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 });
+  const front = new THREE.Mesh(face, faceMat);
+  front.position.set(0, 6.7, 0.76);
+  const back = new THREE.Mesh(face, faceMat);
+  back.position.set(0, 6.7, -0.76);
+  back.rotation.y = Math.PI;
+  g.add(arch, front, back);
+  track.geos.add(tube).add(face);
+  track.mats.add(red).add(faceMat);
+  track.texs.add(tex);
+  return g;
+}
+
 function createArchGantry(
   label: string,
   sublabel: string,
@@ -927,13 +955,14 @@ export async function buildRaceWorld(
 
   const crowdLineDists: number[] = [0, spline.totalLengthM];
   for (const line of stage.lines) {
+    // Scaled with the course, it would not stand at the last kilometre: the red arch does
+    if (line.type === 'flamme') continue;
     const ld = line.distKm * 1000 * spline.scaleFactor;
     crowdLineDists.push(ld);
     const ls = spline.sampleAtDistance(ld);
     const isKom = line.type === 'kom';
-    const isFlamme = line.type === 'flamme';
-    const bg = isKom ? '#dc2626' : isFlamme ? '#b91c1c' : line.type === 'split' ? '#0284c7' : '#16a34a';
-    const sub = isKom ? 'KING OF THE MOUNTAINS' : isFlamme ? '1 KM TO GO' : line.type === 'split' ? 'INTERMEDIATE SPLIT' : 'INTERMEDIATE SPRINT';
+    const bg = isKom ? '#dc2626' : line.type === 'split' ? '#0284c7' : '#16a34a';
+    const sub = isKom ? 'KING OF THE MOUNTAINS' : line.type === 'split' ? 'INTERMEDIATE SPLIT' : 'INTERMEDIATE SPRINT';
     root.add(createArchGantry(line.label, sub, bg, '#f8fafc', ls.position, ls.headingRad, false, track));
   }
 
@@ -967,6 +996,10 @@ export async function buildRaceWorld(
     root.add(boardGroup);
     track.mats.add(kmFaceMat);
     track.texs.add(kmTex);
+    if (km === 1 && stage.format === 'road') {
+      crowdLineDists.push(distM);
+      root.add(createLastKmArch(ms.position, ms.headingRad, track));
+    }
   }
   if (anyKmBoard) {
     track.geos.add(kmPostGeo).add(kmSignGeo);
