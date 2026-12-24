@@ -201,7 +201,7 @@ const PLAYER_COMING_MAX_SEC = 28;
 const NEXT_CUE_SEC = 8;
 const SHORT_RACE_CHASE = 0.02;
 /** Bunch tempo behind a break with the player in it, with company and alone, and the share of the usual leash for one alone. */
-const HUNT_BREAK_LATE = 1.24;
+const HUNT_BREAK_LATE = 1.26;
 /** Several teams share that work, so tired legs in one of them slow it down no further than this. */
 const HUNT_MIN_LEGS = 0.9;
 /** The bunch starts to ride down a break with the player in it from this share of the race. */
@@ -209,9 +209,9 @@ const HUNT_FROM = 0.5;
 /** From here the bunch rides flat out for the catch, later on days when nobody takes charge. */
 const HUNT_CLOSE_FROM = 0.57;
 const HUNT_CLOSE_DELAY = 0.24;
-const HUNT_CLOSE = 1.32;
-const HUNT_SOLO = 1.15;
-const HUNT_SOLO_LATE = 1.3;
+const HUNT_CLOSE = 1.355;
+const HUNT_SOLO = 1.17;
+const HUNT_SOLO_LATE = 1.34;
 const SOLO_LEASH = 0.5;
 const PLAYER_LEASH = 0.62;
 const CLIMB_NO_TURNS_PCT = 4.5;

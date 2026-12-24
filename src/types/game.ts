@@ -1,3 +1,4 @@
+import type { PunchState } from '../engine/playerPunch';
 import type { RiderLook } from '../data/riderLook';
 import type { FanGearId, RiderStyle } from '../data/style';
 
@@ -566,6 +567,8 @@ export interface LiveRiderSimState {
   powerW: number;
   cadenceRpm: number;
   hrBpm: number;
+  /** Player only: the change of pace he is in the middle of. */
+  punch?: PunchState;
   wPrimeJ: number;
   wPrimeMaxJ: number;
   staminaPct: number; // 0..100 aerobic durability reserve

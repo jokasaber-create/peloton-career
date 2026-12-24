@@ -19,6 +19,8 @@ export interface PhysicsStepInput {
   draftFactor: number;      // 0..0.44 reduction in air drag
   windHeadwindMs: number;   // positive = headwind, negative = tailwind
   inTuck: boolean;
+  /** Quicker pick-up of speed in the first seconds of a jump, 1 = none. */
+  accelMult?: number;
   curvatureRadPerM: number;
   dtSec: number;
 }
@@ -151,7 +153,7 @@ export function stepRiderPhysics(input: PhysicsStepInput): PhysicsStepOutput {
   const fNet = fDrive - fGravity - fRolling - fAero - fBrake;
 
   // Effective inertial mass includes slight wheel rotational inertia
-  const accel = fNet / (totalMass + 0.45);
+  const accel = (fNet / (totalMass + 0.45)) * (fNet > 0 ? input.accelMult ?? 1 : 1);
   let nextSpeed = v + accel * input.dtSec;
 
   // Gentle corner speed clamp on sharp switchbacks (works for both left and right turns)

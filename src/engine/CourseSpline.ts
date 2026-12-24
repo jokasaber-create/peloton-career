@@ -9,7 +9,7 @@ export interface CourseSample {
   grade: number;      // decimal rise/run, e.g. 0.08 = 8%
   gradePct: number;   // percent, e.g. 8.0
   surface: SurfaceType;
-  curvature: number;  // unsigned rad/m
+  curvature: number;  // rad/m, + = right turn, - = left turn
   headingRad: number; // angle around Y
   distanceM: number;
 }

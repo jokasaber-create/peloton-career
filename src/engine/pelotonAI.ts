@@ -17,6 +17,7 @@ import { rankTourGc } from './career';
 import { GapClock } from './gapClock';
 import { planCoursePacing, sustainableFtpPct, terrainShiftPct } from './pacing';
 import { computeFieldDraft, stepRiderPhysics } from './physics';
+import { createPunch, punchAccel, punchShelter, stepPunch } from './playerPunch';
 import {
   AbilityMultipliers,
   applyEffectivePower,
@@ -64,6 +65,8 @@ let _breakSlots = new Int16Array(64);
 /** Positions of the field as flat arrays, kept in step with the riders through the tick. */
 let _distM = new Float64Array(64);
 let _latM = new Float64Array(64);
+/** Closer to the line than this a jump gives speed but no shelter. */
+const PUNCH_SHELTER_TO_GO_M = 900;
 let _passDir = 0;
 let _passBlockerId: string | null = null;
 
@@ -1752,6 +1755,17 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       ? 0.0033
       : 0.0037;
 
+    let punchDraft = 0;
+    let punchMult = 1;
+    if (r.isPlayer && !isTT) {
+      r.punch ??= createPunch();
+      stepPunch(r.punch, ctx.playerRawWatts, calibration.ftp, r.draftFactor, dtSec);
+      // Uphill the legs decide, not the slipstream
+      punchMult = sample.gradePct > 4 ? 1 + (punchAccel(r.punch) - 1) * 0.4 : punchAccel(r.punch);
+      // In the bunch sprint everybody jumps, so there the wind is the same for all
+      if (totalDist - r.distanceM > PUNCH_SHELTER_TO_GO_M) punchDraft = punchShelter(r.punch) * Math.max(0, Math.min(1, 1 - (sample.gradePct - 1.5) / 3));
+    }
+
     const phys = stepRiderPhysics({
       speedMs: r.speedMs,
       powerW: effectivePower,
@@ -1764,7 +1778,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       cdaMult: r.isPlayer ? abilitiesMult.cdaMult : 1.0,
       cdaDelta,
       crr,
-      draftFactor: r.draftFactor,
+      draftFactor: Math.max(r.draftFactor, punchDraft),
+      accelMult: punchMult,
       windHeadwindMs: headwindMs,
       inTuck,
       curvatureRadPerM: sample.curvature,
