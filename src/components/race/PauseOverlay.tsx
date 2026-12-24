@@ -1,10 +1,11 @@
 import React from 'react';
-import { Flag } from 'lucide-react';
 
-const CONTROLS: ReadonlyArray<readonly [string, string, string]> = [
+/** `only` keeps a key off the list where it does nothing. */
+const CONTROLS: ReadonlyArray<readonly [keys: string, what: string, cls: string, only?: 'orders' | 'race' | 'workout']> = [
   ['A / D · ◀ / ▶', 'Steer', 'text-yellow-300'],
-  ['1 / 2 / 3 / 4', 'Team Radio', 'text-sky-300'],
-  ['[ / ] · E', 'Workout Bias / ERG', 'text-emerald-300'],
+  ['1 / 2 / 3 / 4', 'Team Radio', 'text-sky-300', 'orders'],
+  ['[ / ] · E', 'Easier, harder / ERG', 'text-emerald-300', 'workout'],
+  ['H', 'More / less on screen', 'text-yellow-300', 'race'],
   ['C / F', 'Camera / Live FPS', 'text-slate-200'],
   ['V', 'Coach voice on / off', 'text-sky-300'],
   ['P / Esc', 'Pause', 'text-slate-200'],
@@ -19,37 +20,51 @@ const ORDER_HELP: ReadonlyArray<readonly [string, string]> = [
 ];
 
 export const PauseOverlay: React.FC<{
+  mode: 'race' | 'workout' | 'calibration';
   showOrders: boolean;
+  avgPowerW: number;
+  liveNpW: number | null;
   canSavePartial?: boolean;
   fpsRef: React.RefObject<HTMLDivElement | null>;
   onResume: () => void;
   onSaveAndExit?: () => void;
   onExit: () => void;
-}> = ({ showOrders, canSavePartial = false, fpsRef, onResume, onSaveAndExit, onExit }) => (
-  <div className="absolute inset-0 z-40 bg-black/70 pointer-events-auto flex items-center justify-center px-4">
-    <div className="rounded-2xl bg-[#0e1522] border border-slate-700 p-6 text-center space-y-4 w-[380px] shadow-2xl">
-      <Flag className="w-8 h-8 text-yellow-400 mx-auto" />
+}> = ({ mode, showOrders, avgPowerW, liveNpW, canSavePartial = false, fpsRef, onResume, onSaveAndExit, onExit }) => (
+  <div className="absolute inset-0 z-40 bg-black/70 pointer-events-auto flex items-center justify-center p-4">
+    <div className={`rounded-2xl bg-[#0e1522] border border-slate-700 p-6 text-center space-y-4 w-full ${showOrders ? 'max-w-[800px]' : 'max-w-[420px]'} max-h-full overflow-y-auto shadow-2xl`}>
       <h2 className="font-display text-3xl font-extrabold text-white">PAUSED</h2>
-      <div className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 text-left space-y-1.5 text-[13px]">
-        <div className="text-[12px] font-bold uppercase tracking-wider text-slate-400 pb-0.5">Controls</div>
-        {CONTROLS.map(([keys, what, cls]) => (
-          <div key={what} className="flex items-center justify-between gap-2">
-            <span className={`font-mono font-semibold whitespace-nowrap ${cls}`}>{keys}</span>
-            <span className="text-slate-300">{what}</span>
-          </div>
-        ))}
-      </div>
-      {showOrders && (
-        <div className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 text-left space-y-1.5 text-[13px]">
-          {ORDER_HELP.map(([name, what]) => (
-            <div key={name} className="flex gap-2">
-              <span className="w-20 shrink-0 font-semibold text-sky-300">{name}</span>
-              <span className="text-slate-300 leading-snug">{what}</span>
+      {avgPowerW > 0 && (
+        <div className="flex justify-center gap-6 text-lg text-slate-300 tabular-nums">
+          <span>Average <b className="text-white">{avgPowerW} W</b></span>
+          {liveNpW !== null && <span>NP <b className="text-white">{liveNpW} W</b></span>}
+        </div>
+      )}
+      <div className={showOrders ? 'grid sm:grid-cols-2 gap-3 items-start' : ''}>
+        <div className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 text-left space-y-1.5 text-[15px]">
+          <div className="text-[12px] font-bold uppercase tracking-wider text-slate-400 pb-0.5">Controls</div>
+          {CONTROLS.filter(([, , , only]) => !only || only === mode || (only === 'orders' && showOrders)).map(([keys, what, cls]) => (
+            <div key={what} className="flex items-center justify-between gap-2">
+              <span className={`font-mono font-semibold whitespace-nowrap ${cls}`}>{keys}</span>
+              <span className="text-slate-300">{what}</span>
             </div>
           ))}
         </div>
-      )}
-      <div className="space-y-2">
+        {showOrders && (
+          <div className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 text-left space-y-1.5 text-[15px]">
+            {ORDER_HELP.map(([name, what]) => (
+              <div key={name} className="flex gap-2">
+                <span className="w-[88px] shrink-0 font-semibold text-sky-300">{name}</span>
+                <span className="text-slate-300 leading-snug">{what}</span>
+              </div>
+            ))}
+            <div className="flex items-center gap-4 pt-1 text-slate-300">
+              <span className="flex items-center gap-1.5"><span className="w-5 h-[6px] rounded-full bg-emerald-400" />Engine: all day</span>
+              <span className="flex items-center gap-1.5"><span className="w-5 h-[6px] rounded-full bg-violet-400" />Punch: hard pulls</span>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="space-y-2 max-w-[372px] mx-auto">
         <button onClick={onResume} className="w-full py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-bold">
           Resume Riding
         </button>

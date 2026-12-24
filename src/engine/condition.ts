@@ -1,6 +1,8 @@
 import { CareerState, OffDayKind, StageDefinition, WorkoutDefinition } from '../types/game';
-import { getWorkoutById } from '../data/workouts';
+import { getDistanceScaleFactor } from '../data/stages';
+import { getWorkoutById, rehearsal, RehearsalMinutes, workoutForStage } from '../data/workouts';
 import { computeWorkoutRewards, getWorkoutPlannedSec, offDaysFor, offDaysUsed, SPONSOR_REPUTATION, sponsorPay } from './career';
+import { getCourse, getRaceKind } from './courseInsight';
 import { hasSmallChaseCrew } from './pelotonAI';
 import { formMultiplier } from './physiology';
 import { RECON_TEXT } from './racePlot';
@@ -40,23 +42,23 @@ export function offDayDoneText(career: CareerState, kind: OffDayKind): string {
   return kind === 'team' ? 'Your teammates are ready.' : 'Paid.';
 }
 
+export { workoutForStage };
+
 export type DayAdvice =
   | { kind: 'race'; title: string; reason: string }
   | { kind: 'off'; offDay: OffDayKind; title: string; reason: string }
   | { kind: 'workout'; workout: WorkoutDefinition; title: string; reason: string };
 
-/** The workout that trains what the coming course asks for. */
-export function workoutForStage(stage: Pick<StageDefinition, 'format' | 'biome'>): WorkoutDefinition {
-  if (stage.format === 'tt') return getWorkoutById('aero-tt-tempo');
-  if (stage.biome === 'alpine') return getWorkoutById('vo2max-4x4');
-  if (stage.biome === 'hills') return getWorkoutById('threshold-2x10');
-  return getWorkoutById('sprint-micro-bursts');
+/** The coming race as a workout, on its own road. */
+export function rehearsalFor(career: Pick<CareerState, 'distanceScale'>, stage: StageDefinition, minutes: RehearsalMinutes = 30): WorkoutDefinition {
+  return rehearsal(stage, getRaceKind(stage, getCourse(stage, getDistanceScaleFactor(career.distanceScale))), minutes);
 }
 
 /** One clear recommendation for today, picked from what is coming. How the rider feels is his own call. */
 export function recommendDay(
   career: CareerState,
-  stage: Pick<StageDefinition, 'format' | 'biome'>
+  stage: StageDefinition,
+  minutes: RehearsalMinutes = 30
 ): DayAdvice {
   if (career.trainingDaysLeft <= 0) {
     return { kind: 'race', title: 'Race day', reason: 'The preparation is done.' };
@@ -68,11 +70,15 @@ export function recommendDay(
       reason: career.workoutLogs.length > 0 ? 'Your training is done, so you can race.' : 'You can race right away. Training first is fine too.',
     };
   }
-  const suited = workoutForStage(stage);
   const [lastRide] = career.workoutLogs;
-  const isDone = lastRide?.workoutId === suited.id && lastRide.date >= (career.history[0]?.date ?? '');
+  // Any length of the rehearsal counts, and so does the workout that trains the same
+  const isDone =
+    lastRide !== undefined &&
+    (lastRide.workoutId === workoutForStage(stage).id || lastRide.workoutId.startsWith(`rehearsal-${stage.id}-`)) &&
+    lastRide.date >= (career.history[0]?.date ?? '');
   if (!isDone) {
-    return { kind: 'workout', workout: suited, title: `Train: ${suited.name}`, reason: 'It suits the next course.' };
+    const workout = rehearsalFor(career, stage, minutes);
+    return { kind: 'workout', workout, title: workout.name, reason: workout.description };
   }
   if (offDaysFor(stage).includes('recon') && !offDaysUsed(career).includes('recon')) {
     return { kind: 'off', offDay: 'recon', title: OFF_DAY_TITLE.recon, reason: offDayText(career, 'recon') };

@@ -287,7 +287,7 @@ function climbName(stage: StageDefinition, climb: Climb, scale: number): string 
 }
 
 /**
- * Three things to remember on the bike. Every power target comes from the same pacing plan the race display
+ * Three or four things to remember on the bike. Every power target comes from the same pacing plan the race display
  * follows. `sprintGoM` is where the sprint coach will call the sprint.
  */
 export function racePlan(stage: StageDefinition, course: Course, rider: PlanRider, sprintGoM: number | null): PlanStep[] {
@@ -379,6 +379,7 @@ export function racePlan(stage: StageDefinition, course: Course, rider: PlanRide
     }
   }
   return [
+    { when: 'From the start', what: 'Stay close behind a wheel. It should feel easy.' },
     { when: '1.5 km to go', what: 'Move up into the first 8 riders. Call Leadout (key 3) for a fast wheel.' },
     { when: 'Last kilometre', what: 'Hold the wheel in front and save your legs.' },
     sprint,

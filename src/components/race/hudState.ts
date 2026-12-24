@@ -93,7 +93,6 @@ export interface HudState {
     idx: number;
     count: number;
     compliancePct: number;
-    rewardText: string;
     inZone: boolean;
     progressPct: number;
     mode: 'erg' | 'free';
@@ -103,7 +102,7 @@ export interface HudState {
     nextLabel: string | null;
     nextWatts: number | null;
     nextMode: 'erg' | 'free' | null;
-    inGrace: boolean;
+    nextSec: number;
     intervals: Array<{
       label: string;
       durationSec: number;

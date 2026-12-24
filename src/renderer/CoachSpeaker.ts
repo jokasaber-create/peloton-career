@@ -62,11 +62,11 @@ export class CoachSpeaker {
     this.synth?.getVoices(); // starts loading them where they come late
   }
 
-  /** Priority 1 is small talk, 3 a race event, 5 now or never. */
-  say(text: string | null, priority = 2) {
+  /** Priority 1 is small talk, 3 a race event, 5 now or never. `canRepeat` is for lines that are news every time, such as the next block. */
+  say(text: string | null, priority = 2, canRepeat = false) {
     if (!text || !this.synth || !this.enabled || this.muted) return;
     const now = performance.now();
-    if (this.recent.includes(text) && priority < 4) return;
+    if (!canRepeat && priority < 4 && this.recent.includes(text)) return;
     const line = { text, priority, atMs: now };
     if (this.speaking) {
       if (priority >= 4 && priority > this.speaking.priority) {

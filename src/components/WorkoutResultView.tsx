@@ -2,6 +2,7 @@ import React from 'react';
 import { CareerState, WorkoutDefinition } from '../types/game';
 import { ABILITY_META, MAX_ABILITY } from '../data/equipmentAndSkills';
 import { WorkoutRewards } from '../engine/career';
+import { RiddenBlock } from '../engine/blockLog';
 import { skillCap, trainedSkill } from '../engine/riderType';
 import { xpForNextLevel } from '../engine/upgrades';
 import { recommendDay } from '../engine/condition';
@@ -12,7 +13,7 @@ import { ChallengeStone } from './ChallengeStone';
 import { ActivitySyncBar } from './ActivitySyncBar';
 import { RideTelemetryPanel } from './RideTelemetryPanel';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
-import { Change, Page, Panel, ProgressLine } from './ui';
+import { Change, DoneMark, Page, Panel, ProgressLine } from './ui';
 
 export interface WorkoutResult {
   workout: WorkoutDefinition;
@@ -22,6 +23,7 @@ export interface WorkoutResult {
   compliancePct: number;
   durationSec: number;
   inZoneSec?: number;
+  blocks?: RiddenBlock[];
   activityId?: string | null;
 }
 
@@ -35,7 +37,7 @@ export const WorkoutResultView: React.FC<{
   onNext: (to: 'hub' | 'briefing') => void;
   onOpenStrava: () => void;
 }> = ({ result, career, onNext, onOpenStrava }) => {
-  const { workout, before, rewards, compliancePct, durationSec, inZoneSec } = result;
+  const { workout, before, rewards, compliancePct, durationSec, inZoneSec, blocks = [] } = result;
   const key = trainedSkill(before, workout.targetSkill);
   const skill = ABILITY_META.find((a) => a.key === key)!;
   const level = career.abilities[key];
@@ -67,14 +69,29 @@ export const WorkoutResultView: React.FC<{
         </button>
       </section>
 
+      {blocks.length > 0 && (
+        <Panel title="Block by block" aside="A tick means on target at least 80% of the time">
+          <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2.5">
+            {blocks.map((b, i) => (
+              <li key={i} className="flex items-start gap-3 text-lead">
+                <DoneMark done={b.isOnTarget} />
+                <span>
+                  <b>{b.label}:</b> {b.avgW}&nbsp;W{b.targetW !== null && <span className="whitespace-nowrap">, target {b.targetW} W</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
         <Panel title="How you rode it">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="font-semibold">In the target zone</span>
+            <span className="font-semibold">On target</span>
             <span className="font-display text-title font-bold">{Math.round(compliancePct)}%</span>
           </div>
           <div className="my-1.5">
-            <ProgressLine pct={compliancePct} done={compliancePct >= 85} label={`${Math.round(compliancePct)}% in the target zone`} />
+            <ProgressLine pct={compliancePct} done={compliancePct >= 85} label={`${Math.round(compliancePct)}% on target`} />
           </div>
           <p className="text-meta text-mid">
             {formatTime(inZoneSec ?? (durationSec * compliancePct) / 100)} of {formatTime(durationSec)}. You averaged {Math.round(result.avgWatts)} W.

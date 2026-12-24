@@ -14,10 +14,11 @@ import {
   WorkoutDefinition,
 } from '../types/game';
 import { getDistanceScaleFactor } from '../data/stages';
-import { getIntervalTargetFtpPct } from '../data/workouts';
+import { getIntervalTargetFtpPct, isWorkBlock, lastRoundIdx } from '../data/workouts';
+import { BlockLog, RiddenBlock } from '../engine/blockLog';
 import { CourseSpline } from '../engine/CourseSpline';
 import { buildStartList, paveRaceSectors, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
-import { computeWorkoutRewards, getWorkoutPlannedSec, racePrep } from '../engine/career';
+import { getWorkoutPlannedSec, racePrep } from '../engine/career';
 import { GapClock } from '../engine/gapClock';
 import { GapTrend } from '../engine/gapTrend';
 import { isSoundMuted, setSoundMuted } from '../renderer/uiSound';
@@ -83,7 +84,7 @@ import { createReaderInput, isAttackOutOfReach, RaceReader, RoadFeature } from '
 import { hasTrain } from '../engine/rivalTrains';
 import { sectorText, TT_ORDER_FROM_SEC, TtDuel } from '../engine/ttDuel';
 import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../engine/activityRecorder';
-import { coachRead, isBunchNews, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
+import { coachRead, isBunchNews, SESSION_DONE, spokenBlock, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
 import { placeLine, welcomeLine, winnerLine } from '../engine/announcer';
 import { getStageWeather } from '../data/weather';
 import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
@@ -125,7 +126,8 @@ interface RaceViewProps {
     compliancePct: number,
     durationSec: number,
     recorded?: RecordedRidePayload,
-    inZoneSec?: number
+    inZoneSec?: number,
+    blocks?: RiddenBlock[]
   ) => void;
   onFinishCalibration: (result: PowerTestResult, recorded?: RecordedRidePayload) => void;
 }
@@ -135,6 +137,24 @@ const CROSSWIND_WARN_M = 400;
 const COBBLES_WARN_M = 250;
 /** Seconds between two spoken words about wheels before a sprint. */
 const WAIT_CUE_VOICE_SEC = 12;
+
+const FULL_VIEW_KEY = 'peloton-race-full-view';
+
+function isFullView(): boolean {
+  try {
+    return localStorage.getItem(FULL_VIEW_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setFullView(on: boolean) {
+  try {
+    localStorage.setItem(FULL_VIEW_KEY, on ? '1' : '0');
+  } catch {
+    // Not remembered then
+  }
+}
 
 /** Why the ride stands still although nobody paused it. */
 type TrainerHold = 'pedal' | 'lost' | null;
@@ -182,7 +202,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
   );
   const fpsElRef = useRef<HTMLDivElement>(null);
   const liveFpsElRef = useRef<HTMLDivElement>(null);
-  const [showLiveFps, setShowLiveFps] = useState(true);
+  const [showLiveFps, setShowLiveFps] = useState(false);
+  const [isFull, setIsFull] = useState(isFullView);
   const [hudLayout, setHudLayout] = useState(() => getHudLayout(window.innerWidth, window.innerHeight));
   // Panels the rider nameplates must keep clear of: left, centre, right, dock
   const hudPanelElsRef = useRef<Array<HTMLDivElement | null>>([null, null, null, null]);
@@ -529,9 +550,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let contactSec = 0;
     let movesLaunched = 0;
     let movesFollowed = 0;
-    const say = (text: string | null, priority = 2) => {
+    const say = (text: string | null, priority = 2, canRepeat = false) => {
       if (text) reader.noteMessage(elapsedSec);
-      speaker.say(text, priority);
+      speaker.say(text, priority, canRepeat);
     };
     const showToast = (text: string, tone: MessageTone = 'race', priority = 2, shelfSec = 8) => {
       reader.noteMessage(elapsedSec);
@@ -649,6 +670,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
         toggleCoachVoice();
       } else if (k === 'f') {
         setShowLiveFps((v) => !v);
+      } else if (mode === 'race' && k === 'h' && !e.repeat) {
+        setIsFull((v) => {
+          setFullView(!v);
+          return !v;
+        });
       } else if (mode === 'workout' && k === '[') {
         adjustWorkoutBias(-5);
       } else if (mode === 'workout' && k === ']') {
@@ -748,6 +774,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const bestAtCheck = new Map<string, { sec: number; name: string }>();
     const ledAtCheck = new Map<string, { sec: number; label: string }>();
     const onLineCrossed = (id: string, label: string, type: string, rider: LiveRiderSimState, rank: number) => {
+      if (mode !== 'race') return; // the lines of a race mean nothing in training on its road
       if (type === 'split') {
         const atSec = rider.splitsSec?.[id] ?? elapsedSec;
         const name = `${formatSurname(rider.name)} (${rider.teamCode})`;
@@ -816,7 +843,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let pacedClimb = -1;
     let paceTarget: PaceTarget | null = pacing && stage.format === 'tt' ? pacing.key : null;
     // The next crosswind sector in race metres, with one warning each
-    const crosswinds = (stage.format === 'road' ? stage.crosswindSectors ?? [] : []).map((c) => ({
+    const crosswinds = (mode === 'race' && stage.format === 'road' ? stage.crosswindSectors ?? [] : []).map((c) => ({
       label: c.label,
       startM: c.fromKm * 1000 * spline.scaleFactor,
       isAnnounced: false,
@@ -869,14 +896,19 @@ export const RaceView: React.FC<RaceViewProps> = ({
           mode: item.mode,
         }))
       : [];
+    const blockLog = new BlockLog(workout?.intervals ?? []);
+    const lastRoundAt = workout ? lastRoundIdx(workout.intervals) : -1;
+    let announcedBlockIdx = -1;
+    let hasSaidDone = false;
     const getCompliancePct = () => (wattSamples > 0 ? Math.round((inZoneSamples / wattSamples) * 100) : 100);
 
     const FIXED_DT = 1 / 60; // 60 Hz physics
     const handleCompleteWorkout = () => {
       if (ended) return;
       ended = true;
+      bleTrainer.sendSimGrade(0, 100, { immediate: true }); // never leave the rider against the last target
       const avg = wattSamples > 0 ? wattSum / wattSamples : career.calibration.ftp * 0.7;
-      onFinishWorkout(avg, getCompliancePct(), elapsedSec, buildRecordedPayload(), inZoneSamples * FIXED_DT);
+      onFinishWorkout(avg, getCompliancePct(), elapsedSec, buildRecordedPayload(), inZoneSamples * FIXED_DT, blockLog.ridden());
     };
 
     const handleCompleteCalibration = () => {
@@ -1013,13 +1045,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 lastWorkoutCountdown = null;
                 if (isFirst) audio.playBeep(820, 0.14, 0.18);
                 else audio.playCountdownTick(true);
-                showToast(
-                  activeIvMode === 'free'
-                    ? `${iv.label}: Free Ride`
-                    : `${iv.label}: ${targetErgWatts} W`
-                );
               }
               const leftBlockSec = tCursor + iv.durationSec - workoutCursorSec;
+              const nextIdx = idx + 1;
+              if (leftBlockSec <= 10 && nextIdx < workout.intervals.length && announcedBlockIdx !== nextIdx) {
+                announcedBlockIdx = nextIdx;
+                const nextIv = workout.intervals[nextIdx];
+                if (isWorkBlock(nextIv)) {
+                  const nextW = Math.round(career.calibration.ftp * nextIv.targetFtpPct * (workoutBiasRef.current / 100));
+                  say(spokenBlock(nextIv.durationSec, nextIv.mode === 'free' ? null : nextW, nextIdx === lastRoundAt), 3, true);
+                }
+              }
+              if (!hasSaidDone && nextIdx === workout.intervals.length && leftBlockSec <= 4) {
+                hasSaidDone = true;
+                say(SESSION_DONE, 3);
+              }
               if (idx < workout.intervals.length - 1 && leftBlockSec > 0 && leftBlockSec <= 3.0) {
                 const cd = Math.ceil(leftBlockSec);
                 if (cd !== lastWorkoutCountdown) {
@@ -1131,6 +1171,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   ? rawWatts >= targetErgWatts * 0.85
                   : Math.abs(rawWatts - targetErgWatts) <= Math.max(25, targetErgWatts * 0.12));
               if (hit) inZoneSamples += 1;
+              blockLog.tick(lastPhaseIdx, rawWatts, targetErgWatts, hit, FIXED_DT);
             }
             if (mode === 'calibration') powerTest.tick(rawWatts, testMoment.phase.kind, FIXED_DT);
 
@@ -1593,7 +1634,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
               ? Math.round(career.calibration.ftp * nextIv.targetFtpPct * (biasPct / 100))
               : null;
             const compliancePct = getCompliancePct();
-            const rewards = computeWorkoutRewards(career, workout, compliancePct, elapsedSec);
             woInfo = {
               label: iv.label,
               cue: iv.cue,
@@ -1603,7 +1643,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
               idx,
               count: workout.intervals.length,
               compliancePct,
-              rewardText: `+${rewards.skillXp} XP · +${rewards.skillPoints} SP · +${rewards.fitnessDelta} Form`,
               inZone:
                 inGrace ||
                 (ivMode === 'free'
@@ -1617,7 +1656,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               nextLabel: nextIv?.label ?? null,
               nextWatts,
               nextMode,
-              inGrace,
+              nextSec: nextIv?.durationSec ?? 0,
               intervals: workoutIntervalsSummary,
             };
           }
@@ -1922,6 +1961,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       window.removeEventListener('blur', onBlur);
       speaker.stop();
       speakerRef.current = null;
+      bleTrainer.sendSimGrade(0, 100, { immediate: true }); // back to a flat road, whatever was held or climbed
       audio.dispose();
       sceneCtrl.dispose();
     };
@@ -2031,7 +2071,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               hudPanelElsRef.current[1] = el;
             }}
             className={`absolute left-1/2 -translate-x-1/2 z-20 w-full flex flex-col items-center gap-1.5 px-4 ${
-              mode === 'race' ? 'top-4 max-w-[600px]' : `max-w-[560px] ${hudLayout.narrow ? 'top-24' : 'top-4'}`
+              mode === 'race' ? 'top-4 max-w-[600px]' : `max-w-[560px] ${hudLayout.narrow ? 'top-24 max-sm:top-40' : 'top-4'}`
             }`}
           >
             {centerColumn}
@@ -2051,6 +2091,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               mode={mode}
               title={mode === 'workout' ? workout?.name ?? '' : 'Power test'}
               isCompact={hudLayout.narrow}
+              isFull={isFull}
               teamOrder={teamOrder}
               onOrder={changeTeamOrder}
             />
@@ -2070,6 +2111,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               stage={stage}
               scaleFactor={getDistanceScaleFactor(career.distanceScale)}
               isRace={mode === 'race'}
+              isFull={isFull}
               showNearby={!(hudLayout.narrow && hudLayout.short)}
               cameraMode={cameraMode}
               muted={muted}
@@ -2113,6 +2155,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               hud={hud}
               stage={stage}
               isRace={mode === 'race'}
+              isFull={isFull && mode === 'race'}
               ftp={career.calibration.ftp}
               peakW={career.calibration.power6s}
               weightKg={career.calibration.weightKg}
@@ -2135,6 +2178,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
         {paused && !loading && (
           <PauseOverlay
+            mode={mode}
+            avgPowerW={hud?.avgPowerW ?? 0}
+            liveNpW={hud?.liveNpW ?? null}
             showOrders={mode === 'race' && stage.format === 'road'}
             canSavePartial={
               (mode === 'workout' && (hud?.elapsedSec ?? 0) >= 60) ||

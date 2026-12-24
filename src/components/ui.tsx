@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ArrowDown, ArrowUp, Check } from 'lucide-react';
 import { Team } from '../types/game';
 
@@ -147,3 +147,20 @@ export const Stakes: React.FC<{ text: string }> = ({ text }) => (
 export const Page: React.FC<{ children: React.ReactNode; narrow?: boolean }> = ({ children, narrow }) => (
   <div className={cx('mx-auto px-5 sm:px-8 py-7 space-y-7', narrow ? 'max-w-[1120px]' : 'max-w-[1480px]')}>{children}</div>
 );
+
+/** Enter presses the one main button of a page, unless something else has the focus or a dialog is open. */
+export function useEnterKey(onEnter: (() => void) | null) {
+  const latest = useRef(onEnter);
+  latest.current = onEnter;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !latest.current) return;
+      if ((e.target as HTMLElement | null)?.closest?.('button, a, input, select, textarea, summary')) return;
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+      e.preventDefault();
+      latest.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}

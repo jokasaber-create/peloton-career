@@ -148,43 +148,25 @@ const WorkoutCard: React.FC<{
 
   return (
     <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-emerald-500/40 p-3.5 shadow-2xl">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[12px] uppercase font-bold text-emerald-400">
-            <span>Block {wo.idx + 1} / {wo.count} · {wo.label}</span>
-            {wo.inGrace && (
-              <span className="px-1.5 py-0.2 rounded bg-sky-500/25 border border-sky-400/50 text-sky-200 text-[10px]">
-                5s GRACE
-              </span>
-            )}
-          </div>
-          <div className="text-sm text-slate-300 truncate">{wo.cue}</div>
-          {wo.nextLabel && (
-            <div className="mt-0.5 text-[11px] font-mono text-slate-400 truncate">
-              Up next: <span className="text-slate-200 font-semibold">{wo.nextLabel}</span>
-              {' · '}
-              {wo.nextMode === 'free' ? 'Free Ride' : `${wo.nextWatts ?? '–'} W`}
-            </div>
-          )}
-        </div>
-        <div className="text-right font-mono shrink-0 flex items-center gap-3">
-          {wo.countdown !== null && (
-            <div className="px-2.5 py-1 rounded-xl bg-yellow-400 text-slate-950 text-3xl leading-none font-extrabold animate-pulse tabular-nums">
-              {wo.countdown}
-            </div>
-          )}
-          <div>
-            <div className={`text-5xl leading-none font-extrabold tabular-nums ${isFree ? 'text-amber-300' : wo.inZone ? 'text-emerald-400' : 'text-amber-400'}`}>
-              {isFree ? 'FREE' : `${wo.targetWatts} W`}
-            </div>
-            <div className="mt-1 text-[13px] text-slate-300 tabular-nums">
-              {formatTime(wo.leftSec)} left ·{' '}
-              <span className={cadMatch ? 'text-emerald-400 font-bold' : ''}>
-                {wo.targetCadence} rpm
-              </span>
-            </div>
-          </div>
-        </div>
+      <div className="flex items-baseline justify-between gap-4">
+        <span className="text-xl font-bold text-emerald-300 truncate">{wo.label}</span>
+        <span className={`text-lg whitespace-nowrap tabular-nums ${cadMatch ? 'text-emerald-300 font-bold' : 'text-slate-300'}`}>{wo.targetCadence} rpm</span>
+      </div>
+      <div className="my-1.5 flex items-center justify-between gap-4 font-mono font-extrabold tabular-nums whitespace-nowrap text-[44px] sm:text-[60px] leading-none">
+        <span className={isFree ? 'text-amber-300' : wo.inZone ? 'text-emerald-400' : 'text-amber-400'}>
+          {isFree ? 'SPRINT' : `${wo.targetWatts} W`}
+        </span>
+        <span className={wo.countdown !== null ? 'px-3 rounded-xl bg-yellow-400 text-slate-950' : 'text-white'}>{formatTime(wo.leftSec)}</span>
+      </div>
+      <div className="text-xl text-slate-200 truncate">
+        {wo.nextLabel ? (
+          <>
+            Next: <b className="text-white">{wo.nextLabel}</b>, {formatTime(wo.nextSec)}
+            {wo.nextMode === 'free' ? ' all out' : ` at ${wo.nextWatts ?? '–'} W`}
+          </>
+        ) : (
+          wo.cue
+        )}
       </div>
 
       {/* Colored SVG interval profile + playhead */}
@@ -199,14 +181,14 @@ const WorkoutCard: React.FC<{
       </div>
 
       {/* Controls & Compliance */}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-base">
         <div className="flex items-center gap-1.5 font-mono tabular-nums">
           <button
             type="button"
             onClick={onToggleErg}
             disabled={isFree}
             title="Toggle ERG / Slope mode (E)"
-            className={`px-2 py-0.5 rounded border text-[11px] font-bold transition ${modeCls} disabled:cursor-default`}
+            className={`px-2 py-0.5 rounded border font-bold transition ${modeCls} disabled:cursor-default`}
           >
             {modeLabel}
           </button>
@@ -215,7 +197,7 @@ const WorkoutCard: React.FC<{
               type="button"
               onClick={() => onBias?.(-5)}
               disabled={wo.biasPct <= 85}
-              title="Decrease target bias 5% ([)"
+              title="5% easier ([)"
               className="px-1.5 py-0.5 text-slate-300 hover:bg-slate-700 disabled:opacity-40 font-bold"
             >
               -5%
@@ -227,7 +209,7 @@ const WorkoutCard: React.FC<{
               type="button"
               onClick={() => onBias?.(5)}
               disabled={wo.biasPct >= 115}
-              title="Increase target bias 5% (])"
+              title="5% harder (])"
               className="px-1.5 py-0.5 text-slate-300 hover:bg-slate-700 disabled:opacity-40 font-bold"
             >
               +5%
@@ -237,7 +219,7 @@ const WorkoutCard: React.FC<{
             <button
               type="button"
               onClick={onSkip}
-              title="Skip to next interval block"
+              title="Go to the next block"
               className="px-2 py-0.5 rounded border border-slate-700 bg-slate-900 hover:bg-slate-700 text-slate-200 font-semibold"
             >
               Skip →
@@ -245,7 +227,7 @@ const WorkoutCard: React.FC<{
           )}
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-slate-400 font-mono whitespace-nowrap">Compliance: {wo.compliancePct}%</span>
+          <span className="text-slate-300 whitespace-nowrap">On target: {wo.compliancePct}%</span>
           {confirmFinish ? (
             <span className="flex items-center gap-2 whitespace-nowrap">
               <button
@@ -256,7 +238,7 @@ const WorkoutCard: React.FC<{
                 }}
                 className="px-2 py-0.5 rounded bg-emerald-400 text-slate-950 font-bold"
               >
-                Confirm finish?
+                Stop now?
               </button>
               <button
                 type="button"
@@ -272,7 +254,7 @@ const WorkoutCard: React.FC<{
               onClick={() => setConfirmFinish(true)}
               className="text-emerald-300 hover:underline font-semibold text-right whitespace-nowrap"
             >
-              Finish now · <span className="font-mono tabular-nums">{wo.rewardText}</span>
+              Stop here
             </button>
           )}
         </div>

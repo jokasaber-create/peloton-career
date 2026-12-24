@@ -17,7 +17,7 @@ import { sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
 import { formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { getStageWeather, WEATHER_LABEL } from '../data/weather';
-import { cx, formatEuro, Page, Panel, Stakes, TeamBadge, Tip } from './ui';
+import { cx, formatEuro, Page, Panel, Stakes, TeamBadge, Tip, useEnterKey } from './ui';
 
 interface BriefingViewProps {
   stage: StageDefinition;
@@ -54,6 +54,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
   onBack,
   onStartRace,
 }) => {
+  useEnterKey(onStartRace);
   const scaleFactor = getDistanceScaleFactor(career.distanceScale);
   const { course, kind, plan } = useMemo(() => {
     const c = getCourse(stage, scaleFactor);

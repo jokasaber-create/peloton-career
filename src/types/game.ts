@@ -250,6 +250,7 @@ export interface WorkoutInterval {
   targetCadence: number;
   cue: string;
   mode?: 'erg' | 'free'; // 'free' uses slope resistance for short sprints on smart trainers
+  round?: number; // which repeat of the work a block belongs to
 }
 
 export interface WorkoutDefinition {
@@ -262,6 +263,7 @@ export interface WorkoutDefinition {
   estMinutes: number;
   description: string;
   intervals: WorkoutInterval[];
+  rehearsalStageId?: string; // a rehearsal is ridden on the road of this race
 }
 
 export interface RaceResultEntry {

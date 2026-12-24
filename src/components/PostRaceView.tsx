@@ -11,7 +11,7 @@ import { RewardScene } from './RewardScene';
 import { GoalList } from './GoalList';
 import { ActivitySyncBar } from './ActivitySyncBar';
 import { RideTelemetryPanel } from './RideTelemetryPanel';
-import { cx, DoneMark, formatEuro, Page, Panel } from './ui';
+import { cx, DoneMark, formatEuro, Page, Panel, useEnterKey } from './ui';
 
 interface PostRaceViewProps {
   stage: StageDefinition;
@@ -24,6 +24,8 @@ interface PostRaceViewProps {
   activityId?: string | null;
   nextLabel: string;
   onNext: () => void;
+  /** Straight to the next start, without a day of training. Missing once the season is over. */
+  onSkipToBriefing?: () => void;
   onOpenGarage: () => void;
   onOpenTeam: () => void;
   onOpenStrava: () => void;
@@ -44,13 +46,14 @@ const MARK_CLS: Record<RideMark, string> = {
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
-export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onOpenGarage, onOpenTeam, onOpenStrava, onApplyCalibration }) => {
+export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onSkipToBriefing, onOpenGarage, onOpenTeam, onOpenStrava, onApplyCalibration }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration, ride), [stage, results, record, career.calibration, ride]);
 
   const report = useMemo(() => buildRideReport(stage, player.position, career.calibration.power6s, ride), [stage, player.position, career.calibration.power6s, ride]);
 
   const [showsRewards, setShowsRewards] = useState(true);
+  useEnterKey(showsRewards ? null : onNext);
   const [activity, setActivity] = useState<RecordedActivity | null>(null);
   const [appliedPr, setAppliedPr] = useState(false);
 
@@ -135,9 +138,16 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
           <h1 className="font-display text-[clamp(3.5rem,8vw,6.5rem)] leading-[0.92] font-extrabold mt-1">{story.headline}</h1>
           <p className="text-lead mt-3 max-w-[60ch]">{story.summary}</p>
         </div>
-        <button type="button" onClick={onNext} className="btn btn-primary w-full !min-h-18 border-2 border-print">
-          {nextLabel}
-        </button>
+        <div className="space-y-3">
+          <button type="button" onClick={onNext} className="btn btn-primary w-full !min-h-18 border-2 border-print">
+            {nextLabel}
+          </button>
+          {onSkipToBriefing && (
+            <button type="button" onClick={onSkipToBriefing} className="w-full min-h-12 rounded border-2 border-print font-semibold hover:bg-paper-2">
+              Skip to the next briefing
+            </button>
+          )}
+        </div>
       </section>
 
       {highlights && (

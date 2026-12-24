@@ -57,6 +57,7 @@ import { PostRaceView } from './components/PostRaceView';
 import { RiderLookView } from './components/RiderLookView';
 import { RaceView, RecordedRidePayload } from './components/RaceView';
 import { PowerTestResult } from './engine/powerTest';
+import { RiddenBlock } from './engine/blockLog';
 import { PowerTestResultView, PowerTestSummary } from './components/PowerTestResultView';
 import { SeasonReviewView } from './components/SeasonReviewView';
 import { StravaModal } from './components/StravaModal';
@@ -212,9 +213,17 @@ export function App() {
       vo2: 'ardennes-vejle-hills',
     };
     setActiveWorkout(workout);
-    setSelectedStage(getStageById(stageByCategory[workout.category] ?? 'ardennes-vejle-hills'));
+    const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+    const nextStage = buildStageFromCalendarEvent(calendar[Math.min(calendar.length - 1, career.calendarIndex)]);
+    setSelectedStage(workout.rehearsalStageId === nextStage.id ? nextStage : getStageById(stageByCategory[workout.category] ?? 'ardennes-vejle-hills'));
     setRaceMode('workout');
     setView('race');
+  };
+
+  const openNextBriefing = () => {
+    const cal = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+    setSelectedStage(buildStageFromCalendarEvent(cal[Math.min(cal.length - 1, career.calendarIndex)]));
+    setView('briefing');
   };
 
   const handleStartGuidedTest = () => {
@@ -334,7 +343,8 @@ export function App() {
     compliancePct: number,
     durationSec: number,
     recorded?: RecordedRidePayload,
-    inZoneSec?: number
+    inZoneSec?: number,
+    blocks?: RiddenBlock[]
   ) => {
     if (!activeWorkout) {
       setView('hub');
@@ -347,7 +357,7 @@ export function App() {
       workout: activeWorkout,
       compliancePct,
     });
-    setWorkoutResult({ workout: activeWorkout, before: career, rewards, avgWatts, compliancePct, durationSec, inZoneSec, activityId });
+    setWorkoutResult({ workout: activeWorkout, before: career, rewards, avgWatts, compliancePct, durationSec, inZoneSec, blocks, activityId });
     setView('workoutresult');
   };
 
@@ -503,11 +513,8 @@ export function App() {
             result={workoutResult}
             career={career}
             onNext={(to) => {
-              if (to === 'briefing') {
-                const cal = getSeasonCalendar(career.seasonTier, career.calendarVariant);
-                setSelectedStage(buildStageFromCalendarEvent(cal[Math.min(cal.length - 1, career.calendarIndex)]));
-              }
-              setView(to);
+              if (to === 'briefing') openNextBriefing();
+              else setView(to);
             }}
             onOpenStrava={() => setStravaModalOpen(true)}
           />
@@ -538,6 +545,7 @@ export function App() {
                 career.seasonCompleted ? 'See the season review' : tour ? `Prepare for stage ${tour.currentStageIdx + 1}` : 'Plan the next race'
               }
               onNext={() => setView(career.seasonCompleted ? 'seasonreview' : 'hub')}
+              onSkipToBriefing={career.seasonCompleted ? undefined : openNextBriefing}
               onOpenGarage={() => setView('garage')}
               onOpenTeam={() => setView('contracts')}
               onOpenStrava={() => setStravaModalOpen(true)}

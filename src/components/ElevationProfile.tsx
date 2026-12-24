@@ -215,7 +215,7 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = React.memo(({
 
       {localZoom && (
         <div className="mt-1 pt-1 border-t border-slate-800/80">
-          <div className="flex justify-between text-[10px] font-mono text-slate-400 px-0.5 mb-0.5">
+          <div className="flex justify-between text-sm font-mono text-slate-400 px-0.5 mb-0.5">
             <span>Next 1.5 km</span>
             <span className={localZoom.maxGrade >= 6 ? 'text-rose-400 font-bold' : localZoom.maxGrade >= 3 ? 'text-amber-300 font-bold' : 'text-emerald-300'}>
               max {localZoom.maxGrade >= 0 ? '+' : ''}{localZoom.maxGrade.toFixed(1)}%

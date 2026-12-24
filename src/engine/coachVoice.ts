@@ -178,3 +178,24 @@ export function spokenTtPlace(place: number, isUp: boolean, roll = 0): string {
 }
 
 export const spokenWheel = (surname: string): string => `Take ${possessive(surname)} wheel.`;
+
+const NUMBER_WORDS: Record<number, string> = {
+  1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 11: 'eleven', 12: 'twelve',
+  15: 'fifteen', 20: 'twenty', 30: 'thirty', 40: 'forty', 50: 'fifty', 90: 'ninety',
+};
+
+/** "ninety seconds", "three minutes". */
+export function spokenLength(sec: number): string {
+  const s = Math.round(sec);
+  if (s >= 120 && s % 60 === 0) return `${NUMBER_WORDS[s / 60] ?? s / 60} minutes`;
+  if (s === 60) return 'one minute';
+  return `${NUMBER_WORDS[s] ?? s} seconds`;
+}
+
+/** Said ten seconds before a hard block. A sprint has no watts to hold. */
+export function spokenBlock(sec: number, targetWatts: number | null, isLastRound: boolean): string {
+  const what = targetWatts === null ? `sprint for ${spokenLength(sec)}` : `${spokenLength(sec)} at ${targetWatts} watts`;
+  return `${isLastRound ? 'Last one. ' : ''}Next: ${what}.`;
+}
+
+export const SESSION_DONE = 'Good work. That is the session.';

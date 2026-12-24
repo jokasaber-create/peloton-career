@@ -1,4 +1,5 @@
-import { WorkoutDefinition, WorkoutInterval } from '../types/game';
+import { StageDefinition, WorkoutDefinition, WorkoutInterval } from '../types/game';
+import type { RaceKind } from '../engine/courseInsight';
 
 /** Linearly interpolates a ramped interval's target %FTP (or returns flat targetFtpPct). */
 export function getIntervalTargetFtpPct(iv: WorkoutInterval, fracInBlock: number): number {
@@ -159,4 +160,122 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
 
 export function getWorkoutById(id: string): WorkoutDefinition {
   return WORKOUT_CATALOG.find((w) => w.id === id) ?? WORKOUT_CATALOG[0];
+}
+
+/** The catalogue workout that trains what the coming course asks for. A rehearsal trains the same skill and pays the same. */
+export function workoutForStage(stage: Pick<StageDefinition, 'format' | 'biome'>): WorkoutDefinition {
+  if (stage.format === 'tt') return getWorkoutById('aero-tt-tempo');
+  if (stage.biome === 'alpine') return getWorkoutById('vo2max-4x4');
+  if (stage.biome === 'hills') return getWorkoutById('threshold-2x10');
+  return getWorkoutById('sprint-micro-bursts');
+}
+
+export const REHEARSAL_MINUTES = [30, 45, 60] as const;
+export type RehearsalMinutes = (typeof REHEARSAL_MINUTES)[number];
+
+const ROUND_SEC = 600;
+/** Steady minutes after the warm-up, and rounds of work. */
+const REHEARSAL_SHAPE: Record<RehearsalMinutes, { steadySec: number; rounds: number }> = {
+  30: { steadySec: 0, rounds: 2 },
+  45: { steadySec: 300, rounds: 3 },
+  60: { steadySec: 600, rounds: 4 },
+};
+
+type Block = Pick<WorkoutInterval, 'label' | 'durationSec' | 'targetFtpPct' | 'targetCadence' | 'cue' | 'mode'>;
+
+const repeat = (times: number, blocks: Block[]): Block[] => Array.from({ length: times }, () => blocks).flat();
+
+const CLIMB: { text: string; work: Block[] } = {
+  text: 'The long climb: steady, then steeper, then an attack to answer.',
+  work: [
+    { label: 'Climb', durationSec: 180, targetFtpPct: 0.92, targetCadence: 82, cue: 'Your own pace. Stay seated.' },
+    { label: 'Steeper', durationSec: 120, targetFtpPct: 1, targetCadence: 78, cue: 'It gets steeper. Hold on.' },
+    { label: 'Attack', durationSec: 30, targetFtpPct: 1.2, targetCadence: 86, cue: 'Somebody attacks. Go with it.' },
+    { label: 'Settle', durationSec: 90, targetFtpPct: 0.95, targetCadence: 82, cue: 'Back to your own pace.' },
+  ],
+};
+const HILLS: { text: string; work: Block[] } = {
+  text: 'Short climbs in a row: just under your limit, then over it.',
+  work: repeat(3, [
+    { label: 'Under', durationSec: 90, targetFtpPct: 0.95, targetCadence: 86, cue: 'Hold it just under your limit.' },
+    { label: 'Over', durationSec: 30, targetFtpPct: 1.12, targetCadence: 90, cue: 'Over the top of the climb.' },
+  ]),
+};
+const BUNCH: { text: string; work: Block[] } = {
+  text: 'The final of a fast race: sit on the wheel, move up, sprint.',
+  work: [
+    { label: 'On the wheel', durationSec: 180, targetFtpPct: 0.85, targetCadence: 92, cue: 'Stay close to the wheel in front.' },
+    { label: 'Move up', durationSec: 60, targetFtpPct: 1.05, targetCadence: 96, cue: 'The pace goes up before the sprint.' },
+    { label: 'Sprint', durationSec: 15, targetFtpPct: 1.7, targetCadence: 112, cue: 'Sprint! The trainer lets you go.', mode: 'free' },
+  ],
+};
+const ROUGH: { text: string; work: Block[] } = {
+  text: 'Hard for forty seconds, ease a little, and hard again.',
+  work: repeat(4, [
+    { label: 'Hard', durationSec: 40, targetFtpPct: 1.15, targetCadence: 86, cue: 'Push on. Do not let a gap open.' },
+    { label: 'Ease', durationSec: 50, targetFtpPct: 0.75, targetCadence: 88, cue: 'Back on a wheel. Breathe.' },
+  ]),
+};
+const CLOCK: { text: string; work: Block[] } = {
+  text: 'Your race pace against the clock, one long effort at a time.',
+  work: [{ label: 'Race pace', durationSec: 360, targetFtpPct: 0.98, targetCadence: 92, cue: 'Even power. Hold your position.' }],
+};
+
+const REHEARSAL_WORK: Record<RaceKind, { text: string; work: Block[] }> = {
+  summit: CLIMB,
+  hills: HILLS,
+  late_climb: HILLS,
+  bunch_sprint: BUNCH,
+  flat: BUNCH,
+  crosswind: BUNCH,
+  pave: ROUGH,
+  rolling: ROUGH,
+  tt: CLOCK,
+};
+
+/** A workout shaped like the coming race. Every length trains the same skill and pays the same. */
+export function rehearsal(stage: StageDefinition, kind: RaceKind, minutes: RehearsalMinutes): WorkoutDefinition {
+  const base = workoutForStage(stage);
+  const { steadySec, rounds } = REHEARSAL_SHAPE[minutes];
+  const { text, work } = REHEARSAL_WORK[kind];
+  const workSec = work.reduce((sum, b) => sum + b.durationSec, 0);
+  const count = new Map<string, number>();
+  const intervals: WorkoutInterval[] = [
+    { id: 'warm', label: 'Warm-up', durationSec: 360, targetFtpPct: 0.5, targetFtpPctEnd: 0.72, targetCadence: 90, cue: 'Start easy. It builds by itself.' },
+  ];
+  if (steadySec > 0) intervals.push({ id: 'steady', label: 'Steady', durationSec: steadySec, targetFtpPct: 0.68, targetCadence: 90, cue: 'Easy kilometres before the race starts.' });
+  for (let round = 1; round <= rounds; round++) {
+    for (const b of work) {
+      const n = (count.get(b.label) ?? 0) + 1;
+      count.set(b.label, n);
+      intervals.push({ ...b, id: `${b.label.toLowerCase().replace(/ /g, '-')}-${n}`, label: `${b.label} ${n}`, round });
+    }
+    intervals.push({ id: `easy-${round}`, label: 'Easy', durationSec: ROUND_SEC - workSec, targetFtpPct: 0.55, targetCadence: 86, cue: 'Spin easy. Drink.', round });
+  }
+  intervals.push({ id: 'cool', label: 'Cool-down', durationSec: 240, targetFtpPct: 0.55, targetFtpPctEnd: 0.42, targetCadence: 84, cue: 'Let the legs come down.' });
+  return {
+    id: `rehearsal-${stage.id}-${minutes}`,
+    name: `Rehearsal: ${stage.name}`,
+    subtitle: 'The next race, in training',
+    category: base.category,
+    targetSkill: base.targetSkill,
+    skillXp: base.skillXp,
+    estMinutes: minutes,
+    description: text,
+    intervals,
+    rehearsalStageId: stage.id,
+  };
+}
+
+/** The hard blocks: those the coach announces and the result page lists. */
+export function isWorkBlock(iv: Pick<WorkoutInterval, 'mode' | 'targetFtpPct' | 'targetFtpPctEnd'>): boolean {
+  return iv.mode === 'free' || (iv.targetFtpPct + (iv.targetFtpPctEnd ?? iv.targetFtpPct)) / 2 >= 0.8;
+}
+
+/** The block that opens the last round of work, or the last hard block where there are no rounds. -1 without hard blocks. */
+export function lastRoundIdx(intervals: WorkoutInterval[]): number {
+  const work = intervals.map((iv, i) => ({ iv, i })).filter(({ iv }) => isWorkBlock(iv));
+  if (work.length === 0) return -1;
+  const lastRound = work[work.length - 1].iv.round;
+  return (lastRound === undefined ? work[work.length - 1] : work.find(({ iv }) => iv.round === lastRound)!).i;
 }
