@@ -11,14 +11,28 @@ const noCode = (name: string) => name.replace(/\s*\(\w+\)/g, '');
 
 export type TeamNames = (code: string) => string | undefined;
 
+const seconds = (n: string) => `${n} ${n === '1' ? 'second' : 'seconds'}`;
+
 /** News about the bunch and the break, of no use to a rider who has lost them. */
 export const isBunchNews = (text: string) =>
-  (/^(BREAK ESTABLISHED|The break is caught)/.test(text) && !text.includes('You are in it')) || /^\w+ (goes to the front|drives the chase|sets a hard pace|controls|lines up)/.test(text) || text.endsWith('It could stay away');
+  (/^(BREAK ESTABLISHED|The break is caught)/.test(text) && !text.includes('You are in it')) || /^(Our team|\w+) (closes it down|drives the chase|sets a hard pace|controls|lines up)/.test(text) || text.endsWith('It could stay away');
 
 /** Turns a radio text on the screen into something a person would say. Null when it is not worth interrupting for. */
 export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridging = false, wantsAway = false): string | null {
   const team = (code: string) => teamName(code) ?? 'another team';
   let m: RegExpMatchArray | null;
+  if ((m = text.match(/^(.+!) He (?:is (\d+) s (ahead of|behind)|has the same time as) you overall$/)))
+    return `${spokenRadio(m[1], teamName, roll)} ${m[2] ? `Overall, that is a rider ${seconds(m[2])} ${m[3]} you.` : 'You have the same time overall.'}`;
+  if ((m = text.match(/your rival (.+?) \(\w+\)/i))) {
+    if (text.includes('jumps after')) return `Your rival ${m[1]} jumps after them.`;
+    if (text.includes(' tries to ')) return `Your rival ${m[1]} is trying to get across.`;
+    return at([`Your rival attacks! ${m[1]} is going.`, `There goes ${m[1]}, your rival. Do you let that happen?`], roll);
+  }
+  if ((m = text.match(/^(?:You attack! )?(.+?) is on your wheel$/)))
+    return text.startsWith('You attack') ? `You are clear, but ${m[1]} is on your wheel.` : `Careful, ${m[1]} is on your wheel.`;
+  if ((m = text.match(/^You are (\d+\w\w) overall(?:\. Next is (.+?), (?:(\d+) s ahead|on the same time))?$/)))
+    return `You are ${m[1]} overall.${!m[2] ? '' : m[3] ? ` ${m[2]} is next, ${seconds(m[3])} ahead of you.` : ` ${m[2]} has the same time.`}`;
+  if ((m = text.match(/^You lead overall\. (.+?) is next, (\d+) s behind$/))) return `You lead the race overall. ${m[1]} is ${seconds(m[2])} behind. Watch that wheel.`;
   if ((m = text.match(/^(Counter-attack by )?(.+?) \((\w+)\)(?: attacks)?(?: on the climb)?(?: with (\d+) more on the wheel)?!$/))) {
     const [, counter, who, code, more] = m;
     const extra = more ? (more === '1' ? ', and one more goes with him' : `, and ${more} more go with him`) : '';
@@ -29,12 +43,12 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridg
   if ((m = text.match(/^(.+?) attacks, (\d+) m up the road!$/))) return `${noCode(m[1])} attacks up the road, ${m[2]} metres ahead.`;
   if ((m = text.match(/^(.+?) attacks!$/))) return at([`Attack! ${noCode(m[1])} goes.`, `${noCode(m[1])} is attacking. Stay awake.`], roll);
   if ((m = text.match(/^(.+?) \((\w+)\) (?:comes past and )?jumps after them!$/))) return `${m[1]} from ${team(m[2])} jumps after them.`;
-  if ((m = text.match(/^(\w+) goes to the front to close it down$/)))
-    return at([`${team(m[1])} are chasing. Let them do the work.`, `${team(m[1])} go to the front. Stay on the wheels.`], roll);
+  if ((m = text.match(/^(\w+) closes it down(?: for (.+))?$/)))
+    return at([`${team(m[1])} are chasing${m[2] ? ` for ${m[2]}` : ''}. Let them do the work.`, `${team(m[1])} go to the front. Stay on the wheels.`], roll);
   if ((m = text.match(/^(\w+) drives the chase!$/))) return `${team(m[1])} are driving the chase now. The pace goes up.`;
   if ((m = text.match(/^(\w+) sets a hard pace for (.+?) on the climb$/))) return `${team(m[1])} are making it hard for ${m[2]}. Stay near the front.`;
   if ((m = text.match(/^(\w+) lines up its train (.+)$/))) return `${team(m[1])} line up their train ${m[2]}.`;
-  if (/^\w+ controls the pace$/.test(text)) return null;
+  if (/^\w+ controls the pace(?: for .+)?$/.test(text)) return null;
   if ((m = text.match(/^You attack! (.+)$/))) return at(['Good attack! You have company. Work together.', 'You are clear, and you are not alone. Keep the speed up.'], roll);
   if (text.startsWith('You attack, and nobody')) return 'You are on your own. Commit to it, or sit up.';
   if (text.startsWith('BREAK ESTABLISHED'))

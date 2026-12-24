@@ -101,7 +101,7 @@ describe('race dynamics', () => {
 
   it('only asks for the break to be brought back when there is one', () => {
     const { stage, career, player, riders } = setUp(1);
-    const objs = planStageObjectives(stage, career);
+    const objs = Array.from({ length: 20 }, (_, k) => planStageObjectives(stage, { ...career, seasonNumber: k + 1 })).find((p) => p.some((o) => o.type === 'chase_breakaway'))!; // a season in which he asks for it
     const status = (finished: boolean, ctx: { formed: boolean; gap: number; ridden?: number }) =>
       evaluateObjectives(objs, player, riders, finished, null, null, {
         formed: ctx.formed, currentGapSec: ctx.gap, minGapAfterFormedSec: ctx.formed ? ctx.gap : 999, playerInBreakSec: ctx.ridden,

@@ -1,4 +1,5 @@
 import { LiveRiderSimState } from '../types/game';
+import { overallNote, TourPlay } from './tourPlay';
 
 /**
  * Racing on the climbs. A team with a good climber puts its helpers on the front and makes it hard until they are
@@ -27,6 +28,10 @@ export interface ClimbPlay {
   attackedTeams: Set<string>;
   /** How keen the climbers' teams are today, 1 = as usual. */
   fire: number;
+  /** Overall classification of the tour, null outside one. The leader does not let a climber go. */
+  tour: TourPlay | null;
+  /** The player's rival, -1 for none. */
+  rivalIdx: number;
   /** Totals, for the race report and tests. */
   attacks: number;
   pressSec: number;
@@ -50,11 +55,13 @@ const JUMP_PCT = 0.75;
 const HOLD_PCT = 0.11;
 const FOLLOW_SKILL = 4;
 const EASE_AFTER_SEC = 35;
+/** The men closest to a player who leads the tour attack more than others. */
+const THREAT_SCORE = 4;
 
 export const createClimbPlay = (seed: number, count: number): ClimbPlay => ({
   seed, climbIdx: -1, team: null, captain: -1, pullers: [], press: 0, hasTold: false, attacksLeft: 0, nextAttackAtM: Infinity,
   attacker: -1, attackStartSec: 0, attackEndSec: 0, reactAtSec: new Float64Array(count).fill(Infinity), easeUntilSec: new Float64Array(count),
-  attackedTeams: new Set(), fire: 1, attacks: 0, pressSec: 0,
+  attackedTeams: new Set(), fire: 1, tour: null, rivalIdx: -1, attacks: 0, pressSec: 0,
 });
 
 function random(p: ClimbPlay): number {
@@ -186,13 +193,16 @@ function canPull(r: LiveRiderSimState, captain: LiveRiderSimState, headM: number
 }
 
 function launch(p: ClimbPlay, riders: LiveRiderSimState[], headM: number, isMountain: boolean, nowSec: number, say: (text: string) => void) {
+  const isPlayerLeading = p.tour !== null && p.tour.leader >= 0 && p.tour.leader === p.tour.player;
   let best = -1;
   let bestScore = -Infinity;
   for (let i = 0; i < riders.length; i++) {
     const r = riders[i];
+    // Nobody attacks his own man in the lead
+    if (isPlayerLeading && r.isTeammate) continue;
     if (r.isPlayer || r.finished || r.isBreakawayRider || r.isSpent || r.isHelpingPlayer || p.pullers.includes(i)) continue;
     if (Math.abs(r.distanceM - headM) > REACH_M || short(r) < 0.4 || nowSec < p.easeUntilSec[i]) continue;
-    const score = climbSkill(r, isMountain) + (i === p.captain ? 4 : 0) - (p.attackedTeams.has(r.teamId) ? 5 : 0) + short(r) * 4 + random(p) * 5;
+    const score = climbSkill(r, isMountain) + (i === p.captain ? 4 : 0) + (p.tour?.threats.includes(i) ? THREAT_SCORE : 0) - (p.attackedTeams.has(r.teamId) ? 5 : 0) + short(r) * 4 + random(p) * 5;
     if (score > bestScore) {
       bestScore = score;
       best = i;
@@ -208,16 +218,17 @@ function launch(p: ClimbPlay, riders: LiveRiderSimState[], headM: number, isMoun
   p.attackEndSec = nowSec + 24 + random(p) * 22;
   p.reactAtSec.fill(Infinity);
   let followers = 0;
+  const leader = p.tour?.leader ?? -1;
   const skill = climbSkill(a, isMountain);
   for (let i = 0; i < riders.length && followers < 4; i++) {
     const r = riders[i];
     if (i === best || r.isPlayer || r.finished || r.isBreakawayRider || r.teamId === a.teamId || p.pullers.includes(i)) continue;
-    if (Math.abs(r.distanceM - a.distanceM) > REACH_M || climbSkill(r, isMountain) < skill - FOLLOW_SKILL || short(r) < 0.35) continue;
-    if (random(p) > 0.7) continue;
+    if (Math.abs(r.distanceM - a.distanceM) > REACH_M || (i !== leader && climbSkill(r, isMountain) < skill - FOLLOW_SKILL) || short(r) < 0.35) continue;
+    if (random(p) > 0.7 && i !== leader) continue;
     p.reactAtSec[i] = nowSec + 1.2 + random(p) * 3;
     followers++;
   }
-  say(`${surname(a.name)} (${a.teamCode}) attacks on the climb!`);
+  say(`${best === p.rivalIdx ? 'Your rival ' : ''}${surname(a.name)} (${a.teamCode}) attacks on the climb!${overallNote(p.tour, best)}`);
 }
 
 /** What the race on this climb does to a rider's own climbing pace, as a share of FTP to add. */

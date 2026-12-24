@@ -2,7 +2,7 @@ import { CoachObjective, LiveRiderSimState, RiderRole, StageDefinition, TeamTier
 import { getDistanceScaleFactor, getStageHazards } from '../data/stages';
 import { getRiderById } from '../data/teamsAndRiders';
 import { selectStartListEntries } from './pelotonAI';
-import { planVariedObjectives, TaskCareer } from './raceTasks';
+import { planVariedObjectives, SUMMIT_KOM, TaskCareer, TT_TOP } from './raceTasks';
 
 type ObjectiveRival = Pick<
   LiveRiderSimState,
@@ -37,7 +37,6 @@ function tierScaleRewards(tier: TeamTier): number {
 }
 
 /** What a good day looks like at each level: the fields get deeper, so the same ride brings a lower place. */
-const TT_TOP: Record<TeamTier, number> = { continental: 8, proteam: 12, worldtour: 15 };
 const FINISH_TOP: Record<TeamTier, { free: number; leader: number; leaderAlpine: number }> = {
   continental: { free: 10, leader: 6, leaderAlpine: 10 },
   proteam: { free: 12, leader: 8, leaderAlpine: 10 },
@@ -133,7 +132,7 @@ function jobObjectives(
   } else if (role === 'climber') {
     if (isSummit) {
       main = finish(tops.leaderAlpine, `This is your day. Ride your own pace on the last climb and finish in the first ${tops.leaderAlpine}.`);
-      extra = komTop(5) ?? stay(50) ?? pull();
+      extra = komTop(SUMMIT_KOM[stage.tier].best) ?? stay(50) ?? pull();
     } else if (isHilly) {
       main = komTop(5) ?? finish(tops.free, `Use the climbs to stay with the best and finish in the first ${tops.free}.`);
       extra = main.type === 'kom_top' ? finish(tops.free, 'Use the climbs to stay with the best to the finish.') : stay(75) ?? pull();
@@ -297,13 +296,14 @@ export function generateStageObjectives(
       currentDisplay: `Target Top ${sprintTarget}`,
     });
   } else if (komLine) {
+    const komTarget = stage.biome === 'alpine' ? SUMMIT_KOM[stage.tier].rest : 5;
     objectives.push({
       id: `obj-bonus-${stage.id}`,
       kind: 'bonus',
       type: 'kom_top',
-      title: `Top 5 at ${komLine.label}`,
-      description: `Score mountain points by cresting ${komLine.label} in the top 5.`,
-      targetValue: 5,
+      title: `Top ${komTarget} at ${komLine.label}`,
+      description: `Be among the first ${komTarget} over ${komLine.label}.`,
+      targetValue: komTarget,
       rewardSp: Math.round(9 * mult),
       rewardCash: Math.round(340 * mult),
       rewardRep: Math.round(22 * mult),

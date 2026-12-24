@@ -202,7 +202,7 @@ describe('race HUD texts', () => {
 
   it('says caught only when the break is really back', () => {
     const { stage, career, player, riders } = setUp(1, false);
-    const plan = planStageObjectives(stage, career);
+    const plan = Array.from({ length: 20 }, (_, k) => planStageObjectives(stage, { ...career, seasonNumber: k + 1 })).find((p) => p.some((o) => o.type === 'chase_breakaway'))!; // a season in which he asks for it
     const display = (objs: typeof plan, gap: number, isCaught: boolean) =>
       evaluateObjectives(objs, player, riders, false, null, null, {
         formed: true, currentGapSec: gap, minGapAfterFormedSec: gap, isCaught,

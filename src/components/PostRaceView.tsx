@@ -333,7 +333,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
 
       <div className={cx('grid grid-cols-1 gap-5 items-start', gcRows.length > 0 && 'lg:grid-cols-2')}>
         {gcRows.length > 0 && (
-          <Panel title="Overall standings" aside="Total time over the stages so far">
+          <Panel title="Overall standings" aside="Total time so far. A group gets one time, and the first three on a road stage gain 10, 6 and 4 s">
             <table className="w-full">
               <tbody>
                 {gcRows.map(({ s, idx }) => (

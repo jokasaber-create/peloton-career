@@ -43,9 +43,11 @@ import {
   offBackLimitM,
   RaceDirector,
   say,
+  surname,
 } from './raceDirector';
 import { hasTrain, isInTrain, stepRivalTrains, trainLane } from './rivalTrains';
 import { sprintGoDistanceM } from './sprintCoach';
+import { createTourPlay } from './tourPlay';
 import { CHASE_DUTY_COST, LEADOUT_DUTY_COST, kickLegs, leadoutLegs, riderEnergyPct, settleReserve, workingLegs } from './teamEnergy';
 
 export interface RaceFieldConfig {
@@ -379,7 +381,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
             : Math.max(0, (leadDist - ranked[i].distanceM) / Math.max(4.5, ranked[i].speedMs * 0.65 + leadSpeed * 0.35));
       }
     }
-    const director = attachRaceDirector(riders, stage, openingBreak, raceRng, cfg.spline.totalLengthM, cfg.plot);
+    const director = attachRaceDirector(riders, stage, openingBreak, raceRng, cfg.spline.totalLengthM, cfg.plot, stage.isTourStage && career.miniTour?.active ? createTourPlay(riders, rankTourGc(career.miniTour)) : null, career.rival?.riderId);
     director.extraChasers = (cfg.teamDay ? 1 : 0) + (joinsChase(career.protege) ? 1 : 0);
     for (const { climb, target } of coursePlan.climbs) {
       director.climbs.push({ startM: climb.startM, endM: climb.endM, effort: climb.isToFinish ? sustainableFtpPct(target.durationSec) : 1 + (sustainableFtpPct(target.durationSec) - 1) * EARLY_CLIMB_SHARE, isToFinish: climb.isToFinish });
@@ -422,7 +424,7 @@ function getTerrainRatingAverage(pr: ProRider, stage: StageDefinition): number {
  * takes. Specialists come out on top through
  * their rating; good and bad days do the rest.
  */
-const TT_PAR_PCT: Record<TeamTier, number> = { continental: 1.02, proteam: 1.045, worldtour: 1.045 };
+const TT_PAR_PCT: Record<TeamTier, number> = { continental: 1.02, proteam: 1.045, worldtour: 0.96 };
 const TT_DAY_FORM = 0.07;
 /** Uneven pacing: this much harder over the first part, and what that costs over the rest, so the finish time stays the same. */
 const TT_FAST_PCT = 0.025;
@@ -786,7 +788,7 @@ function bunchAnchorIndex(riders: LiveRiderSimState[], stage: StageDefinition): 
 }
 
 /** A team that has chased hard all day has nobody left to help its sprinter, and the bunch behind it suffers too. */
-const TEAM_WORK_MAX_LOSS = 0.08;
+const TEAM_WORK_MAX_LOSS = 0.04;
 const BUNCH_WORK_MAX_LOSS = 0.08;
 /** And it arrives fresher when the player's team has done the towing. */
 const FREE_RIDE_MAX_GAIN = 0.08;
@@ -841,12 +843,26 @@ const OFF_BACK_SIGHT_M = 180;
 const HELPER_LEAD_M = 3;
 
 /** Share of his FTP a man in a line needs to reach `wantMs` and hold it, within what his short reserve allows. */
-function linePct(r: LiveRiderSimState, wantMs: number, headwindMs: number, grade: number, ftpW: number): number {
+function linePct(r: LiveRiderSimState, wantMs: number, headwindMs: number, grade: number, ftpW: number, maxPct = 1.75): number {
   const kg = r.weightKg + 8;
   const airMs = wantMs + headwindMs;
   const holdN = 0.5 * 1.2 * 0.295 * (1 - r.draftFactor) * airMs * Math.abs(airMs) + kg * 9.81 * (0.004 + grade);
   const needW = ((holdN + kg * Math.max(-0.8, Math.min(0.7, (wantMs - r.speedMs) * 0.8))) * wantMs) / 0.97;
-  return Math.max(0.35, Math.min(r.wPrimeJ > r.wPrimeMaxJ * 0.2 ? 1.75 : 1.02, needW / Math.max(1, ftpW)));
+  return Math.max(0.35, Math.min(r.wPrimeJ > r.wPrimeMaxJ * 0.2 ? maxPct : 1.02, needW / Math.max(1, ftpW)));
+}
+
+/** Run-in to a flat finish: how near the line, and how close behind the player, the rival sits. */
+const RIVAL_WHEEL_FROM_M = 2000;
+const RIVAL_WHEEL_GAP_M = 2.4;
+const RIVAL_WHEEL_REACH_M = 25;
+/** What he can give to answer a jump, and the gap at which he lets the player go. */
+const RIVAL_JUMP_PCT = 2.8;
+const RIVAL_LOST_M = 30;
+
+/** He looks for the wheel in front of him, he does not wait for a player who is behind. */
+function canTakeWheel(rival: LiveRiderSimState, player: LiveRiderSimState, move: number): boolean {
+  const behindM = player.distanceM - rival.distanceM;
+  return !rival.finished && !rival.isSpent && !rival.isBreakawayRider && move === MOVE_NONE && behindM > -3 && behindM < RIVAL_WHEEL_REACH_M;
 }
 
 /** Still in the train: a mate without another job who has not done his pull yet. */
@@ -1160,6 +1176,22 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   if (trains && director && distToFinish < finaleM + 300) {
     const news = stepRivalTrains(trains, riders, director.move, totalDist - director.bunchFrontM, director.bunchFrontM, pelotonDist, ownTrainLaneM, director.rng);
     if (news !== null) say(director, elapsedSec, news);
+  }
+  // The rival picks the player's wheel for the run-in, unless he has a train of his own
+  const isRivalOnWheel =
+    director !== undefined && director.isFlat && director.rivalWantsWheel && playerRef !== null && !playerIsAway &&
+    distToFinish < RIVAL_WHEEL_FROM_M && totalDist - playerRef.distanceM > SPRINT_WINDUP_M &&
+    canTakeWheel(riders[director.rivalIdx], playerRef, director.move[director.rivalIdx]) && !(trains && hasTrain(trains, director.rivalIdx));
+  // Or he answers an attack, and then he goes as deep as it takes to hold on
+  const isRivalFollowing =
+    director !== undefined && playerRef !== null && elapsedSec < director.rivalFollowUntilSec &&
+    !riders[director.rivalIdx].isBreakawayRider && !riders[director.rivalIdx].finished && playerRef.distanceM - riders[director.rivalIdx].distanceM < RIVAL_LOST_M;
+  if (isRivalOnWheel && director && playerRef && !director.isRivalWheelTold) {
+    const behindM = playerRef.distanceM - riders[director.rivalIdx].distanceM;
+    if (behindM > 1 && behindM < 5) {
+      director.isRivalWheelTold = true;
+      say(director, elapsedSec, `${surname(riders[director.rivalIdx].name)} is on your wheel`, true);
+    }
   }
   const breakLead = director ? director.breakLead : -1;
   let nextLeadoutSlot = 0;
@@ -1834,6 +1866,11 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           intent = 'leadout';
         }
         if (r.leadoutPeelSide !== undefined) intent = 'recover';
+        if (playerRef && director && i === director.rivalIdx && (isRivalOnWheel || isRivalFollowing)) {
+          const slotM = playerRef.distanceM - RIVAL_WHEEL_GAP_M - r.distanceM;
+          targetPct = linePct(r, playerRef.speedMs + Math.max(-1.2, Math.min(isRivalFollowing ? 3 : 1.4, slotM * 0.3)), headwindMs, sample.grade, baseAiFtp, isRivalFollowing ? RIVAL_JUMP_PCT : undefined);
+          intent = isRivalFollowing ? 'attack' : 'chase';
+        }
 
         // Keep non-break peloton cohesive with realistic gentle elastic spacing
         if (!isBreakActive && r.groupLabel === 'Peloton' && intent === 'cruise') {
@@ -1998,7 +2035,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           desiredLat = trainLane(trains.trains[trains.trainOf[i]], ownTrainLaneM);
         } else if (isOffBack) {
           desiredLat = isInSideWind ? leewardDir * (1.8 + weave * 0.4) : 0.4 + weave * 0.5;
-        } else if (isLeadoutTrainRider && playerRef) {
+        } else if ((isLeadoutTrainRider || ((isRivalOnWheel || isRivalFollowing) && director && i === director.rivalIdx)) && playerRef) {
           desiredLat = playerRef.lateralOffsetM;
         } else if (isInSideWind) {
           // Geometric leeward diagonal echelon fanning: leader hugs windward curb, followers step leeward

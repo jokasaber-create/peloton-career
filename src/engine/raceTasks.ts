@@ -18,7 +18,12 @@ type Ground = 'summit' | 'hills' | 'flat' | 'tt';
 const FINISH: Record<TeamTier, number> = { continental: 10, proteam: 12, worldtour: 15 };
 const LEADER_FINISH: Record<TeamTier, number> = { continental: 6, proteam: 8, worldtour: 10 };
 const LEADER_SUMMIT: Record<TeamTier, number> = { continental: 10, proteam: 10, worldtour: 12 };
-const TT_TOP: Record<TeamTier, number> = { continental: 8, proteam: 12, worldtour: 15 };
+/** Against the clock: the place a rider who holds the target reaches about every other time. */
+export const TT_TOP: Record<TeamTier, number> = { continental: 8, proteam: 21, worldtour: 24 };
+/** The same for the mountain points on a summit finish: `best` for climbers, leaders and break riders, `rest` for everyone else. */
+export const SUMMIT_KOM: Record<TeamTier, { best: number; rest: number }> = {
+  continental: { best: 6, rest: 7 }, proteam: { best: 10, rest: 12 }, worldtour: { best: 22, rest: 23 },
+};
 const PAY: Record<TeamTier, number> = { continental: 1, proteam: 1.55, worldtour: 2.4 };
 const BUNCH_MS = 11;
 const PULL_SHARE: Record<TeamTier, number> = { continental: 0.14, proteam: 0.12, worldtour: 0.07 };
@@ -129,6 +134,8 @@ function weigh(stage: StageDefinition, career: TaskCareer, base: Weights, mult: 
   }
   // Holding a place in the echelon costs more than an easy start allows
   if (hazards.hasCrosswind || climbsEarly(stage)) delete w.save;
+  // On the flat his own sprinters are hard to beat in a small field
+  if (w.best_mate && stage.tier === 'continental' && groundOf(stage) === 'flat') w.best_mate *= 0.2;
   if (stage.profile === 'rolling') for (const k of ['chase', 'join', 'away'] as const) if (w[k]) w[k] = w[k]! * 1.6;
   // What the legs are good at counts too, whatever the contract says
   if (career.calibration && career.abilities && career.totals) {
@@ -234,7 +241,8 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
     }
     case 'kom': {
       const l = line('kom')!;
-      const n = career.role === 'climber' || career.role === 'breakaway' || isLeader ? 5 : 8;
+      const isBest = career.role === 'climber' || career.role === 'breakaway' || isLeader;
+      const n = ground === 'summit' ? SUMMIT_KOM[tier][isBest ? 'best' : 'rest'] : isBest ? 5 : 8;
       return top('kom_top', n, `Top ${n} at ${l.label}`, stage.lines.filter((x) => x.type === 'kom').length > 1 ? `Be among the first ${n} over ${l.label}. If it goes wrong there, the next KOM counts too.` : `Be among the first ${n} over ${l.label}.`);
     }
     case 'rival': {

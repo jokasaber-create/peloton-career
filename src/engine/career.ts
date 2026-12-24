@@ -688,11 +688,34 @@ export function computeRaceRewards(
   };
 }
 
+/** Seconds off the overall time for the first three of a road stage. */
+export const TOUR_BONUS_SEC = [10, 6, 4];
+
+/** Overall time of a road stage: everyone in one group gets the time of its first man, and the first three win bonus seconds. */
+export function stageGcTimes(
+  results: ReadonlyArray<Pick<RaceResultEntry, 'riderId' | 'timeSec' | 'position'>>,
+  stage: Pick<StageDefinition, 'biome'>
+): Map<string, number> {
+  const splitSec = stage.biome === 'alpine' || stage.biome === 'hills' ? 1 : 3;
+  const times = new Map<string, number>();
+  let groupSec = 0;
+  let lastSec = -Infinity;
+  [...results].sort((a, b) => a.position - b.position).forEach((r, i) => {
+    if (r.timeSec - lastSec >= splitSec) groupSec = r.timeSec;
+    lastSec = r.timeSec;
+    times.set(r.riderId, groupSec - (TOUR_BONUS_SEC[i] ?? 0));
+  });
+  return times;
+}
+
 /** Tour riders who have finished every stage so far, best time first. Anyone who missed a stage is out of the GC. */
 export function rankTourGc(tour: MiniTourState): TourStandingEntry[] {
   const all = Object.values(tour.standings);
   const stagesRaced = all.reduce((most, e) => Math.max(most, e.stagesDone), 0);
-  return all.filter((e) => e.stagesDone === stagesRaced).sort((a, b) => a.gcTimeSec - b.gcTimeSec);
+  // Whole groups share a time, so equal times are settled on points
+  return all
+    .filter((e) => e.stagesDone === stagesRaced)
+    .sort((a, b) => a.gcTimeSec - b.gcTimeSec || b.sprintPoints + b.komPoints - a.sprintPoints - a.komPoints);
 }
 
 const SEASON_POINTS_TABLE = [50, 38, 30, 24, 20, 16, 14, 12, 10, 8, 6, 5, 4, 3, 2];
@@ -766,6 +789,7 @@ export function applyRaceCompletion(
 
   if (nextMiniTour?.active && nextMiniTour.stageIds[nextMiniTour.currentStageIdx] === stage.id) {
     const standings = { ...nextMiniTour.standings };
+    const gcTimes = stage.format === 'tt' ? new Map<string, number>() : stageGcTimes(results, stage);
     for (const r of results) {
       const prev = standings[r.riderId];
       standings[r.riderId] = {
@@ -774,7 +798,7 @@ export function applyRaceCompletion(
         teamId: r.teamId,
         teamCode: r.teamCode,
         isPlayer: r.isPlayer,
-        gcTimeSec: (prev?.gcTimeSec ?? 0) + r.timeSec,
+        gcTimeSec: (prev?.gcTimeSec ?? 0) + (gcTimes.get(r.riderId) ?? r.timeSec),
         sprintPoints: (prev?.sprintPoints ?? 0) + r.sprintPoints,
         komPoints: (prev?.komPoints ?? 0) + r.komPoints,
         stagesDone: (prev?.stagesDone ?? 0) + 1,

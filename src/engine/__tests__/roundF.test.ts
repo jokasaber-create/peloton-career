@@ -49,7 +49,7 @@ describe('the coach in the ear', () => {
 
   it('does not talk to a dropped rider as if he were in the bunch', () => {
     expect(isBunchNews('The break is caught with 1.5 km to go')).toBe(true);
-    expect(isBunchNews('LTK goes to the front to close it down')).toBe(true);
+    expect(isBunchNews('LTK closes it down for Milan')).toBe(true);
     expect(isBunchNews('BREAK ESTABLISHED: 4 riders, 4 teams. You are in it')).toBe(false);
     expect(isBunchNews('Wellens drops back for you. Take the wheel!')).toBe(false);
     expect(spokenDistance(3, true, 'dropped')).not.toMatch(/sprint/);
