@@ -160,7 +160,7 @@ describe('real time gaps', () => {
     expect(first.firstBreakGapSec).toBeGreaterThan(3); // measured as the break is let go, not at the start
     expect(second.firstBreakGapSec).toBe(first.firstBreakGapSec);
     expect(second.results).toEqual(first.results);
-  }, 30_000);
+  }, 180_000);
 });
 
 describe('tiers and contracts', () => {

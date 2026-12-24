@@ -9,7 +9,19 @@ export class AudioEngine {
   private windFilter: BiquadFilterNode | null = null;
   private roadGain: GainNode | null = null;
   private roadFilter: BiquadFilterNode | null = null;
+  /** Cobbles beat on the tyres: the road's own noise, pulsed. */
+  private roadPulse: GainNode | null = null;
+  private pulseOsc: OscillatorNode | null = null;
+  private pulseDepth: GainNode | null = null;
   private crowdGain: GainNode | null = null;
+  private crowdLow: GainNode | null = null;
+  private crowdHigh: GainNode | null = null;
+  private swellLeftSec = 0;
+  private cheerLeftSec = 0;
+  private rainGain: GainNode | null = null;
+  private wetGain: GainNode | null = null;
+  /** Rain on the road and on the helmet. */
+  isRaining = false;
   private packGain: GainNode | null = null;
   private freehubAccum = 0;
   private enabled = false;
@@ -61,7 +73,17 @@ export class AudioEngine {
       roadFilter.frequency.value = 140;
       const roadGain = ctx.createGain();
       roadGain.gain.value = 0;
-      roadSrc.connect(roadFilter).connect(roadGain).connect(master);
+      const roadPulse = ctx.createGain();
+      const pulseOsc = ctx.createOscillator();
+      pulseOsc.frequency.value = 40;
+      const pulseDepth = ctx.createGain();
+      pulseDepth.gain.value = 0;
+      pulseOsc.connect(pulseDepth).connect(roadPulse.gain);
+      pulseOsc.start();
+      roadSrc.connect(roadFilter).connect(roadPulse).connect(roadGain).connect(master);
+      this.roadPulse = roadPulse;
+      this.pulseOsc = pulseOsc;
+      this.pulseDepth = pulseDepth;
       roadSrc.start();
       this.roadFilter = roadFilter;
       this.roadGain = roadGain;
@@ -70,14 +92,26 @@ export class AudioEngine {
       const crowdSrc = ctx.createBufferSource();
       crowdSrc.buffer = noiseBuf;
       crowdSrc.loop = true;
-      const crowdFilter = ctx.createBiquadFilter();
-      crowdFilter.type = 'bandpass';
-      crowdFilter.frequency.value = 720;
-      crowdFilter.Q.value = 1.6;
       const crowdGain = ctx.createGain();
       crowdGain.gain.value = 0;
-      crowdSrc.connect(crowdFilter).connect(crowdGain).connect(master);
-      crowdSrc.start();
+      // Low voices and high voices, each rising and falling on its own
+      const crowdBand = (hz: number, offsetSec: number) => {
+        const src = offsetSec === 0 ? crowdSrc : ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        src.loop = true;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = hz;
+        filter.Q.value = 1.6;
+        const swell = ctx.createGain();
+        swell.gain.value = 0.7;
+        src.connect(filter).connect(swell).connect(crowdGain);
+        src.start(0, offsetSec);
+        return swell;
+      };
+      this.crowdLow = crowdBand(500, 0);
+      this.crowdHigh = crowdBand(1100, 0.9);
+      crowdGain.connect(master);
       this.crowdGain = crowdGain;
 
       // Subtle peloton tire/wheel chorus when surrounded by the pack
@@ -93,6 +127,24 @@ export class AudioEngine {
       packSrc.connect(packFilter).connect(packGain).connect(master);
       packSrc.start();
       this.packGain = packGain;
+
+      if (this.isRaining) {
+        const wetBand = (type: BiquadFilterType, hz: number) => {
+          const src = ctx.createBufferSource();
+          src.buffer = noiseBuf;
+          src.loop = true;
+          const filter = ctx.createBiquadFilter();
+          filter.type = type;
+          filter.frequency.value = hz;
+          const gain = ctx.createGain();
+          gain.gain.value = 0;
+          src.connect(filter).connect(gain).connect(master);
+          src.start(0, type === 'highpass' ? 0.4 : 1.3);
+          return gain;
+        };
+        this.rainGain = wetBand('highpass', 2500);
+        this.wetGain = wetBand('bandpass', 1800);
+      }
 
       this.enabled = true;
     } catch {
@@ -135,7 +187,21 @@ export class AudioEngine {
     this.roadFilter?.frequency.setTargetAtTime(isCobbles ? 260 : 115, t, 0.06);
     this.roadGain?.gain.setTargetAtTime(spNorm * (isCobbles ? 0.34 : 0.07), t, 0.08);
 
-    this.crowdGain?.gain.setTargetAtTime(Math.max(0, Math.min(1, crowdIntensity)) * 0.22, t, 0.25);
+    this.pulseOsc?.frequency.setTargetAtTime(Math.max(25, Math.min(60, speedMs / 0.14)), t, 0.1);
+    this.roadPulse?.gain.setTargetAtTime(isCobbles ? 0.75 : 1, t, 0.06);
+    this.pulseDepth?.gain.setTargetAtTime(isCobbles ? 0.25 : 0, t, 0.06);
+
+    this.rainGain?.gain.setTargetAtTime(0.05, t, 0.4);
+    this.wetGain?.gain.setTargetAtTime(spNorm * 0.06, t, 0.12);
+
+    this.cheerLeftSec = Math.max(0, this.cheerLeftSec - dtSec);
+    this.crowdGain?.gain.setTargetAtTime(Math.max(0, Math.min(1, crowdIntensity)) * 0.22 * (this.cheerLeftSec > 0 ? 1.4 : 1), t, 0.25);
+    this.swellLeftSec -= dtSec;
+    if (this.swellLeftSec <= 0) {
+      this.swellLeftSec = 2 + Math.random() * 2;
+      this.crowdLow?.gain.setTargetAtTime(0.45 + Math.random() * 0.5, t, 0.9);
+      this.crowdHigh?.gain.setTargetAtTime(0.3 + Math.random() * 0.6, t, 0.9);
+    }
 
     const packNorm = Math.min(1, Math.max(0, nearbyRiders) / 14);
     this.packGain?.gain.setTargetAtTime(packNorm * spNorm * 0.085, t, 0.2);
@@ -151,6 +217,11 @@ export class AudioEngine {
     }
   }
 
+  /** The crowd shouts louder for a moment. */
+  cheer(sec = 3) {
+    this.cheerLeftSec = Math.max(this.cheerLeftSec, sec);
+  }
+
   /** Eases wind, road, pack and crowd to silence while paused or held; the next update() brings them back. */
   fadeAmbient() {
     if (!this.enabled || !this.ctx) return;
@@ -159,6 +230,8 @@ export class AudioEngine {
     this.roadGain?.gain.setTargetAtTime(0, t, 0.15);
     this.crowdGain?.gain.setTargetAtTime(0, t, 0.15);
     this.packGain?.gain.setTargetAtTime(0, t, 0.15);
+    this.rainGain?.gain.setTargetAtTime(0, t, 0.15);
+    this.wetGain?.gain.setTargetAtTime(0, t, 0.15);
   }
 
   playBeep(freq = 660, duration = 0.12, gainVal = 0.16) {

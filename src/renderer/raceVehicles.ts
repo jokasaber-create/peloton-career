@@ -103,7 +103,7 @@ export class RaceVehicles {
     const motoTarget = playerDistM + 27 + Math.sin(elapsed * 0.085) * 21;
     this.motoDist = this.motoDist < 0 || Math.abs(motoTarget - this.motoDist) > 90 ? motoTarget : this.motoDist + (motoTarget - this.motoDist) * ease;
     this.moto.visible = this.motoDist > 3 && this.motoDist < total - 260 && this.motoDist < this.carDist - 12;
-    if (this.moto.visible) this.place(this.moto, this.motoDist, 4.4);
+    if (this.moto.visible) this.place(this.moto, this.motoDist, 3.8);
   }
 
   dispose() {

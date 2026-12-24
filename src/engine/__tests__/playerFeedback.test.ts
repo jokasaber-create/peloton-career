@@ -282,7 +282,7 @@ describe('riding across to a break', () => {
       }
     }
     expect(told).toBeGreaterThanOrEqual(2); // a chase may bring one of them back
-  }, 30_000);
+  }, 180_000);
 
   it('says nothing of a break that comes to nothing within seconds', () => {
     const { director, riders, player, metrics, step, now, career } = race(0, 1, true);

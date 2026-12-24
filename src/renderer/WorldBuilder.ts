@@ -1177,6 +1177,7 @@ export async function buildRaceWorld(
     crowdLineDists,
     updateWeather: atmosphere.update,
     setLowDetail: () => {
+      atmosphere.setLowDetail();
       root.traverse((obj) => {
         if (obj.userData.decoration) obj.visible = false;
       });

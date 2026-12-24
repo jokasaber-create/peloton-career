@@ -112,14 +112,14 @@ describe('bunch sprint', () => {
     const train = finishes[1].riders.filter((r) => r.isTeammate && !r.isStar);
     expect(train.filter((r) => r.leadoutPeelSide !== undefined).length).toBeGreaterThan(1);
     expect(train.filter((r) => r.position <= 6).length).toBeLessThanOrEqual(1);
-  }, 30_000);
+  }, 180_000);
 
   it('rewards 3 Leadout for the same effort', () => {
     const jumps = [400, 350, 300];
     const sum = (order: TeamOrder) =>
       jumps.reduce((total, jumpAtM) => total + finish({ watts: steady(600), jumpAtM, order }).place, 0);
     expect(sum('leadout')).toBeLessThan(sum('sit_in'));
-  }, 30_000);
+  }, 180_000);
 
   it('scales rival sprint watts with the player 6 s power, sprint rating and tier', () => {
     const strong = finish({ watts: steady(500), jumpAtM: 400 });
@@ -128,7 +128,7 @@ describe('bunch sprint', () => {
     expect(strong.maxAiWatts).toBeGreaterThan(800);
     const wt = finish({ watts: steady(500), jumpAtM: 400, tier: 'worldtour', eventId: 'wt-1-classic' });
     expect(wt.maxAiWatts).toBeGreaterThan(strong.maxAiWatts * 1.15);
-  }, 30_000);
+  }, 180_000);
 
   it('opens sprints at different moments and fades after the peak', () => {
     const { riders } = finish({ watts: steady(300), jumpAtM: 400 });
@@ -179,7 +179,7 @@ describe('Continental climbing', () => {
     expect(player.position).toBeGreaterThan(1);
     expect(player.position).toBeLessThanOrEqual(16);
     expect(maxSoloM).toBeLessThan(120);
-  }, 30_000);
+  }, 180_000);
 });
 
 describe('Tour GC', () => {

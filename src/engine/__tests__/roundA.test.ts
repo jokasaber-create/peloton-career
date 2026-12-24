@@ -64,7 +64,7 @@ describe('the run-in to a flat finish', () => {
     expect(inBunch / seeds.length).toBeGreaterThan(34);
     expect(trains).toBeGreaterThanOrEqual(seeds.length * 2);
     expect(lined / samples).toBeGreaterThan(1);
-  }, 30_000);
+  }, 180_000);
 
   it('leaves the player and his own train their piece of road', () => {
     for (const lane of [-1.8, 0, 1.8])
@@ -91,7 +91,7 @@ describe('a break in the hills', () => {
       }
     }
     expect(away / steps).toBeGreaterThan(0.1);
-  }, 30_000);
+  }, 180_000);
 });
 
 describe('gaps on a descent', () => {

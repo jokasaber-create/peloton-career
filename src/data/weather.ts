@@ -13,7 +13,7 @@ const BY_BIOME: Record<StageBiome, StageWeather[]> = {
   coastal: ['sunny', 'overcast', 'golden', 'rain'],
   hills: ['overcast', 'sunny', 'rain', 'golden'],
   boulevard: ['golden', 'sunny', 'overcast', 'rain'],
-  alpine: ['sunny', 'golden', 'sunny', 'overcast'],
+  alpine: ['sunny', 'golden', 'overcast', 'rain'],
 };
 
 /** Weather for one race. Fixed per stage and season, so the briefing and the race always agree. It changes the look, not the speed. */

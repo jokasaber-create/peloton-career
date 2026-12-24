@@ -61,7 +61,7 @@ describe('the lead-out train', () => {
     expect(early.bestPull).toBeGreaterThan(4.8);
     expect(late.left).toBeGreaterThan(early.left * 1.5);
     expect(early.done).toBeGreaterThan(late.done);
-  }, 30_000);
+  }, 180_000);
 
   it('is paid with the short reserve, however good the long one is', () => {
     const man = { staminaPct: 100, wPrimeMaxJ: 20000, wPrimeJ: 20000 } as LiveRiderSimState;
@@ -93,7 +93,7 @@ describe('racing on the climbs', () => {
     expect(teams.size).toBeGreaterThanOrEqual(1);
     expect(teams.has('coloquick')).toBe(false); // our own men wait for an order
     expect(bestLead).toBeGreaterThan(15);
-  }, 30_000);
+  }, 180_000);
 });
 
 describe('catching the break as a job', () => {

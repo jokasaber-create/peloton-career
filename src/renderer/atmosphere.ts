@@ -87,7 +87,7 @@ export function getSunOffset(weather: StageWeather): THREE.Vector3 {
 }
 
 /** Tunes light, haze and road surface to the weather. Returns a per-frame updater for falling rain, if any. */
-export function applyWeather(weather: StageWeather, biome: StageBiome, t: AtmosphereTargets): { update: (camera: THREE.Camera, elapsed: number) => void; dispose: () => void } {
+export function applyWeather(weather: StageWeather, biome: StageBiome, t: AtmosphereTargets): { update: (camera: THREE.Camera, elapsed: number) => void; setLowDetail: () => void; dispose: () => void } {
   const L = LOOK[weather];
   t.sun.color.set(L.sun);
   t.sun.intensity *= L.sunI;
@@ -100,15 +100,16 @@ export function applyWeather(weather: StageWeather, biome: StageBiome, t: Atmosp
   }
   let sky: THREE.CanvasTexture | null = null;
   const closed = weather === 'overcast' || weather === 'rain';
-  // The hill and city photo skies carry blurred trees and haze on the horizon, so those biomes get a painted one
-  if (closed || biome === 'hills' || biome === 'boulevard') {
+  // The hill and city photo skies carry blurred trees and haze on the horizon, so those biomes get a painted one;
+  // so do the mountains in the evening, whose photo sky is blue
+  if (closed || biome === 'hills' || biome === 'boulevard' || (biome === 'alpine' && weather === 'golden')) {
     sky = createCloudSky(weather);
     t.scene.background = sky;
     t.scene.backgroundIntensity = closed ? L.sky : 1;
     if (closed || biome === 'boulevard') t.scene.environment = sky;
     if (!closed && biome === 'boulevard') t.scene.environmentIntensity = 1.5;
   }
-  if (weather !== 'rain') return { update: () => {}, dispose: () => sky?.dispose() };
+  if (weather !== 'rain') return { update: () => {}, setLowDetail: () => {}, dispose: () => sky?.dispose() };
 
   for (const m of t.roadMats) {
     // Wet asphalt: darker, and glossy enough to mirror the sky
@@ -158,6 +159,8 @@ export function applyWeather(weather: StageWeather, biome: StageBiome, t: Atmosp
       uniforms.uT.value = elapsed;
       uniforms.uCam.value.copy(camera.position);
     },
+    // Half the rain on slow graphics hardware
+    setLowDetail: () => geo.setDrawRange(0, COUNT),
     dispose: () => {
       sky?.dispose();
       t.scene.remove(rain);

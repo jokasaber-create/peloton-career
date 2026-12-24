@@ -84,6 +84,8 @@ import { hasTrain } from '../engine/rivalTrains';
 import { sectorText, TT_ORDER_FROM_SEC, TtDuel } from '../engine/ttDuel';
 import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../engine/activityRecorder';
 import { coachRead, isBunchNews, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
+import { placeLine, welcomeLine, winnerLine } from '../engine/announcer';
+import { getStageWeather } from '../data/weather';
 import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
 import { TEAMS_2026 } from '../data/teamsAndRiders';
 import { findClimbs } from '../engine/pacing';
@@ -476,6 +478,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
     const audio = new AudioEngine();
     audio.muted = isSoundMuted();
+    audio.isRaining = getStageWeather(stage, career.seasonNumber) === 'rain';
     audioRef.current = audio;
     const speaker = new CoachSpeaker((isTalking) => audio.duck(isTalking));
     speaker.muted = isSoundMuted();
@@ -489,6 +492,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const lastM = 500 * spline.scaleFactor;
     const isUphillFinish = ((spline.sampleAtDistance(spline.totalLengthM).position.y - spline.sampleAtDistance(spline.totalLengthM - lastM).position.y) / lastM) * 100 > 3;
     let hasReminded = false;
+    let hasNamedWinner = false;
+    let cheeredAttacker: string | null = null;
     let waitCueSaidSec = -Infinity;
 
     const sceneCtrl = new RaceSceneController(canvas);
@@ -676,6 +681,15 @@ export const RaceView: React.FC<RaceViewProps> = ({
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
 
+    /** Once, when the first man is over the line. A time trial has no winner before everybody is in. */
+    const nameWinner = () => {
+      if (hasNamedWinner || mode !== 'race' || stage.format !== 'road') return;
+      const first = activeRiders.find((r) => r.finished && r.position === 1);
+      if (!first || first.isPlayer) return;
+      hasNamedWinner = true;
+      speaker.announce(winnerLine(first.name, teamNames.get(first.teamCode)));
+    };
+
     const handleCompleteRace = () => {
       if (ended || !gapClock) return;
       ended = true;
@@ -713,6 +727,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
       // Hold the moment on the line before the results
       sceneCtrl.startFinishMoment(playerObj.position === 1);
       setFinishPlace(playerObj.position);
+      if (playerObj.position === 1) speaker.announce(winnerLine(playerObj.name, teamNames.get(playerObj.teamCode)));
+      else {
+        nameWinner();
+        speaker.announce(placeLine(playerObj.name, playerObj.position));
+      }
       let shown = false;
       const showResults = () => {
         if (shown || !alive) return;
@@ -895,6 +914,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
           sayRadio(`${initBreakRiders.length} riders are already away with ${gapTxt}. ${objectives.some((o) => o.type === 'breakaway_time' || o.type === 'join_attack') ? 'Look for the next attack' : 'Stay sheltered'}`);
         }
       }
+
+      if (mode === 'race') speaker.announce(welcomeLine(stage.name, activeRiders.length));
 
       let lastTime = performance.now();
       let accumulator = 0;
@@ -1344,6 +1365,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
             const r = activeRiders[i];
             if (!r.isPlayer && Math.abs(r.distanceM - player.distanceM) <= 12) nearbyPackCount++;
           }
+          if (mode === 'race' && !ended) {
+            // Loud when somebody attacks past them, and when he sprints for the win in front of them
+            if (lastAttackerName && lastAttackerName !== cheeredAttacker && crowdIntensity > 0.5) {
+              cheeredAttacker = lastAttackerName;
+              audio.cheer(3);
+            }
+            if (stage.format === 'road' && player.position <= 3 && spline.totalLengthM - player.distanceM < 300) audio.cheer(3);
+          }
           audio.update(
             player.speedMs,
             player.surface === 'cobbles',
@@ -1360,6 +1389,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         // Push HUD React snapshot at ~6 Hz (zero inner-loop sorts/filters!)
         if (now - lastUiPush > 160) {
           lastUiPush = now;
+          if (!ended) nameWinner();
           const nextLineObj = stage.lines.find(
             (l) => l.distKm * 1000 * spline.scaleFactor > player.distanceM
           );

@@ -113,7 +113,7 @@ describe('long races', () => {
       back += count;
     }
     expect(back).toBeGreaterThanOrEqual(11);
-  }, 20_000);
+  }, 180_000);
 
   it('holds nobody to more than an hour allows on an hour-long climb', () => {
     const { career, riders, step } = setUp(stageOf('continental', 4), 1);

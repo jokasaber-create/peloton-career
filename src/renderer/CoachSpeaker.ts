@@ -4,6 +4,7 @@ const KEY = 'peloton-coach-voice';
 const PREFERRED = [/natural/i, /ryan|thomas|william|guy/i, /google uk english male/i, /daniel|arthur|oliver|james/i, /google uk/i, /google us/i];
 const LOW_PRIORITY_SPACING_MS = 9000;
 const SHELF_MS = 5000;
+const ANNOUNCER_SHELF_MS = 3000;
 
 export function isCoachVoiceOn(): boolean {
   try {
@@ -29,10 +30,19 @@ export function pickVoice<T extends { name: string; lang: string }>(voices: read
   return voices.filter((v) => /^en/i.test(v.lang)).reduce<T | null>((best, v) => (!best || score(v) > score(best) ? v : best), null);
 }
 
+/** Voices that sound like a person too, for the speaker at the finish: devices also carry joke voices. */
+const ALSO_GOOD = /female|samantha|karen|moira|tessa|zira|hazel|susan|aria|jenny|sonia|libby/i;
+
+/** A second voice for the finish speaker, or null when the coach has the only good one. */
+export function pickSecondVoice<T extends { name: string; lang: string }>(voices: readonly T[], coach: T): T | null {
+  return pickVoice(voices.filter((v) => v.name !== coach.name && (ALSO_GOOD.test(v.name) || PREFERRED.some((re) => re.test(v.name)))));
+}
+
 interface Line {
   text: string;
   priority: number;
   atMs: number;
+  isAnnouncer?: boolean;
 }
 
 export class CoachSpeaker {
@@ -41,6 +51,7 @@ export class CoachSpeaker {
   private readonly synth: SpeechSynthesis | null = typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null;
   private speaking: Line | null = null;
   private waiting: Line | null = null;
+  private readonly announcements: Line[] = [];
   // Kept, or some browsers drop the utterance before it has ended
   private utterance: SpeechSynthesisUtterance | null = null;
   private lastEndMs = -Infinity;
@@ -70,8 +81,26 @@ export class CoachSpeaker {
     this.start(line);
   }
 
+  /** The speaker at the finish. The coach goes first; a line that comes too late is left out. */
+  announce(text: string) {
+    if (!this.synth || !this.enabled || this.muted) return;
+    const line = { text, priority: 2, atMs: performance.now(), isAnnouncer: true };
+    if (this.speaking) this.announcements.push(line);
+    else this.start(line);
+  }
+
+  private nextLine(now: number): Line | null {
+    const coach = this.waiting;
+    this.waiting = null;
+    if (coach && now - coach.atMs < SHELF_MS) return coach;
+    let line = this.announcements.shift();
+    while (line && now - line.atMs > ANNOUNCER_SHELF_MS) line = this.announcements.shift();
+    return line ?? null;
+  }
+
   stop() {
     window.clearTimeout(this.watchdog);
+    this.announcements.length = 0;
     this.waiting = null;
     this.utterance = null;
     if (this.speaking) {
@@ -82,30 +111,33 @@ export class CoachSpeaker {
   }
 
   private start(line: Line) {
-    const voice = pickVoice(this.synth!.getVoices());
-    if (!voice) return;
+    const voices = this.synth!.getVoices();
+    const coach = pickVoice(voices);
+    if (!coach) return;
+    const second = line.isAnnouncer ? pickSecondVoice(voices, coach) : null;
+    const voice = second ?? coach;
     const u = new SpeechSynthesisUtterance(line.text);
     u.voice = voice;
     u.lang = voice.lang;
-    u.rate = line.priority >= 4 ? 1.2 : 1.08;
-    u.pitch = line.priority >= 4 ? 1.05 : 0.95;
-    u.volume = 1;
+    u.rate = line.isAnnouncer ? 1 : line.priority >= 4 ? 1.2 : 1.08;
+    u.pitch = line.isAnnouncer ? (second ? 1 : 0.8) : line.priority >= 4 ? 1.05 : 0.95;
+    u.volume = line.isAnnouncer ? 0.7 : 1;
     const done = () => {
       if (this.utterance !== u) return;
       window.clearTimeout(this.watchdog);
       this.utterance = null;
       this.speaking = null;
-      this.lastEndMs = performance.now();
-      const next = this.waiting;
-      this.waiting = null;
-      if (next && this.lastEndMs - next.atMs < SHELF_MS) this.start(next);
+      const now = performance.now();
+      if (!line.isAnnouncer) this.lastEndMs = now;
+      const next = this.nextLine(now);
+      if (next) this.start(next);
       else this.onTalk(false);
     };
     u.onend = done;
     u.onerror = done;
     this.speaking = line;
     this.utterance = u;
-    this.recent.push(line.text);
+    if (!line.isAnnouncer) this.recent.push(line.text);
     if (this.recent.length > 6) this.recent.shift();
     this.onTalk(true);
     this.synth!.speak(u);
