@@ -63,7 +63,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     return { course: c, kind: k, plan: racePlan(stage, c, planRider(career), goM) };
   }, [stage, scaleFactor, career.calibration, career.equipped]);
   const objectives = useMemo(() => planStageObjectives(stage, career), [stage, career.role, career.teamId, career.distanceScale]);
-  const starters = useMemo(() => selectStartListEntries(stage, career.teamId), [stage, career.teamId]);
+  const starters = useMemo(() => selectStartListEntries(stage, career.teamId, career.protege), [stage, career.teamId, career.protege]);
   const setups = useMemo(() => compareSetups(stage, scaleFactor, career), [stage, scaleFactor, career]);
 
   const favourites = stage.featuredRivals

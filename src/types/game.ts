@@ -331,6 +331,7 @@ export interface RaceResultRecord {
   challengeSteps?: { id: ChallengeId; level: number }[]; // levels reached in this race
   challengeMoves?: { id: ChallengeId; from: number; to: number }[];
   newTrophies?: { id: TrophyId; grade: TrophyGrade; from?: TrophyGrade }[];
+  protege?: { name: string; position: number; isBest: boolean };
   leaderOffered?: boolean; // the team asked, the rider decides
   avgSpeedKmh?: number;
   workKj?: number;
@@ -504,8 +505,16 @@ export interface TourRecord {
 
 /** The one thing the player is saving for. */
 export interface SavingTarget {
-  kind: 'part' | 'paint';
+  kind: 'part' | 'paint' | 'teammate';
   id: string;
+}
+
+/** The young teammate the player brings up. */
+export interface Protege {
+  id: string;
+  level: number; // 1..5
+  races: number; // ridden together
+  best: number | null;
 }
 
 export interface CareerState {
@@ -533,6 +542,7 @@ export interface CareerState {
   raceRecords: Record<string, RaceRecord>; // by race name
   tourRecord: TourRecord | null; // null before the first finished Tour, and never guessed for old saves
   savingFor: SavingTarget | null;
+  protege: Protege | null;
   bigRaceId: string | null; // the race picked for an extra day and better pay
   demandLevel: number; // 0..3, how much more than usual the team asks for
   recon: { eventId: string; plot: PlotKind } | null; // the kind of day found by driving the course

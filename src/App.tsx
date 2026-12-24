@@ -46,6 +46,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { CalibrationView } from './components/CalibrationView';
 import { buyFanGear, wearStyle } from './engine/fans';
 import { chooseType, raiseSignature } from './engine/riderType';
+import { pickProtege, raiseProtege } from './engine/protege';
 import { buyPaint, saveFor } from './engine/upgrades';
 import { ContractView } from './components/ContractView';
 import { CareerHubView } from './components/CareerHubView';
@@ -444,7 +445,8 @@ export function App() {
         )}
 
         {shownView === 'contracts' && (
-          <ContractView career={career} onSignContract={handleSignContract} />
+          <ContractView career={career} onSignContract={handleSignContract}
+            protegeActions={{ onPick: (id) => updateCareer(pickProtege(career, id)), onRaise: () => updateCareer(raiseProtege(career)), onSaveFor: (target) => updateCareer(saveFor(career, target)) }} />
         )}
 
         {shownView === 'briefing' && (

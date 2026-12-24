@@ -4,6 +4,7 @@ import { FAN_GEAR, readStyle } from '../data/style';
 import { createInitialCareer, normalizeSeasonContract } from '../engine/career';
 import { migrateCareerDepth } from '../engine/careerDepth';
 import { readSpecialty } from '../engine/riderType';
+import { readProtege } from '../engine/protege';
 import { readSavingFor } from '../engine/upgrades';
 import { RECON_TEXT } from '../engine/racePlot';
 
@@ -55,6 +56,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     calendarVariant: Number.isInteger(partial.calendarVariant) ? partial.calendarVariant! : 0,
     raceRecords: partial.raceRecords && typeof partial.raceRecords === 'object' ? partial.raceRecords : {},
     tourRecord: partial.tourRecord && typeof partial.tourRecord.best === 'number' ? partial.tourRecord : null,
+    protege: readProtege(partial.protege),
     savingFor: readSavingFor(partial),
     bigRaceId: typeof partial.bigRaceId === 'string' ? partial.bigRaceId : null,
     demandLevel: typeof partial.demandLevel === 'number' ? Math.max(0, Math.min(3, partial.demandLevel)) : 0,

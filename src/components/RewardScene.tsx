@@ -8,6 +8,7 @@ import { earnings } from '../engine/rewardLines';
 import { moneyTarget, nextPointsBuy } from '../engine/upgrades';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { getTeamById } from '../data/teamsAndRiders';
+import { firstName } from '../engine/protege';
 import { BIG_FIVE } from '../engine/trophies';
 import { TrophySvg } from './Trophy';
 import { uiSound } from '../renderer/uiSound';
@@ -54,6 +55,7 @@ export const RewardScene: React.FC<{
     [steps]
   );
   const extras = [
+    ...(record.protege ? [`${firstName(record.protege.name)} was ${formatOrdinal(record.protege.position)}${record.protege.isBest ? ', his best yet' : ''}`] : []),
     ...(record.newBests ?? []).map((b) => `Personal best: ${b.value} W, ${PERSONAL_BEST_META.find((m) => m.key === b.key)!.label.toLowerCase()}`),
     ...newInShop(steps).map((i) => `New in the shop: ${i.name}, ${STYLE_SLOTS.find((s) => s.slot === i.slot)!.label.toLowerCase()}`),
     ...ACHIEVEMENTS.filter((a) => record.newAchievements?.includes(a.id)).map((a) => `Milestone: ${a.title}`),
@@ -73,7 +75,7 @@ export const RewardScene: React.FC<{
     if (part)
       out.push({
         kind: 'part',
-        label: part.isPicked ? `Saving for: ${part.name}` : part.name, done: `You can buy the ${part.name}`,
+        label: part.isPicked ? `Saving for: ${part.name}` : part.name, done: part.isPicked ? `You have saved enough: ${part.name}` : `You can buy the ${part.name}`,
         from: career.cash - total.cash, to: career.cash, target: part.price, format: (v) => (v >= part.price ? `It costs ${formatEuro(part.price)}, you have ${formatEuro(v)}` : `${formatEuro(v)} of ${formatEuro(part.price)}`),
       });
     const { nextTier, nextReq } = getNextTierProgress(career);

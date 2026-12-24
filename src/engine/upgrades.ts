@@ -1,6 +1,7 @@
 import { AbilityKey, CareerState, EquipmentItem, SavingTarget } from '../types/game';
 import { ABILITY_META, AbilityMeta, EQUIPMENT_CATALOG, ALL_PAINTS, FRAME_PAINTS } from '../data/equipmentAndSkills';
 import { signatureCost, skillCap, typeDef } from './riderType';
+import { firstName, nextProtegeStep, talentOf } from './protege';
 import { referenceTimes } from './courseInsight';
 
 /** Training that earns a free level. The higher the level, the longer it takes. */
@@ -80,7 +81,11 @@ export function buyPaint(career: CareerState, id: string | null): CareerState {
 /** What the money is being saved for: the player's own pick, or what makes the bike faster next. */
 export function moneyTarget(career: CareerState): { name: string; price: number; isPicked: boolean } | undefined {
   const s = career.savingFor;
-  const picked = s && (s.kind === 'part' ? EQUIPMENT_CATALOG : FRAME_PAINTS).find((x) => x.id === s.id);
+  const step = nextProtegeStep(career);
+  const picked =
+    s?.kind === 'teammate'
+      ? step && { name: `${firstName(talentOf(career.protege!).name)}, level ${step.level}`, price: step.price }
+      : s && (s.kind === 'part' ? EQUIPMENT_CATALOG : FRAME_PAINTS).find((x) => x.id === s.id);
   const item = picked || nextPart(career);
   return item && { name: item.name, price: item.price, isPicked: Boolean(picked) };
 }
@@ -94,6 +99,7 @@ export function saveFor(career: CareerState, target: SavingTarget): CareerState 
 export function readSavingFor(saved: Partial<CareerState>): SavingTarget | null {
   const s = saved.savingFor;
   if (!s) return null;
+  if (s.kind === 'teammate') return saved.protege ? { kind: 'teammate', id: 'protege' } : null;
   const [list, owned] = s.kind === 'part' ? [EQUIPMENT_CATALOG, saved.ownedEquipment] : [FRAME_PAINTS, saved.ownedPaints];
   return list.some((x) => x.id === s.id) && !owned?.includes(s.id) ? { kind: s.kind === 'part' ? 'part' : 'paint', id: s.id } : null;
 }

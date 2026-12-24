@@ -94,6 +94,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     raceRecords: {},
     tourRecord: null,
     savingFor: null,
+    protege: null,
     bigRaceId: null,
     demandLevel: 0,
     recon: null,

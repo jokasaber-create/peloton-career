@@ -1,9 +1,11 @@
 import { frameColor } from './upgrades';
+import { asRider, joinsChase, protegeReserve } from './protege';
 import { SignatureMoment, SignatureState, stepSignature } from './signature';
 import * as THREE from 'three';
 import {
   CareerState,
   LiveRiderSimState,
+  Protege,
   ProRider,
   RiderCalibration,
   RiderRole,
@@ -138,7 +140,7 @@ export interface StartListEntry {
 }
 
 /** Everyone the player will line up against. Shared by the race and by screens that preview it. */
-export function selectStartListEntries(stage: StageDefinition, playerTeamId: string | null): StartListEntry[] {
+export function selectStartListEntries(stage: StageDefinition, playerTeamId: string | null, protege: Protege | null = null): StartListEntry[] {
   const playerTeam = getTeamById(playerTeamId ?? 'coloquick');
   const tierTeams = getTeamsByTier(stage.tier);
   const targetTeamCount = stage.tier === 'proteam' ? 6 : 7;
@@ -156,9 +158,9 @@ export function selectStartListEntries(stage: StageDefinition, playerTeamId: str
   const entries: StartListEntry[] = [];
   for (const team of teams) {
     const isTeammate = team.id === playerTeam.id && stage.format === 'road';
-    for (const rider of getRidersByTeam(team.id).slice(0, isTeammate ? 5 : 6)) {
-      entries.push({ team, rider, isTeammate });
-    }
+    const squad = getRidersByTeam(team.id).slice(0, isTeammate ? 5 : 6);
+    if (isTeammate && protege && squad.length > 0) squad[squad.length - 1] = asRider(protege, squad[squad.length - 1]);
+    for (const rider of squad) entries.push({ team, rider, isTeammate });
   }
   return entries;
 }
@@ -243,10 +245,10 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
     splitsSec: {},
   });
 
-  for (const { team, rider: pr, isTeammate } of selectStartListEntries(stage, playerTeam.id)) {
+  for (const { team, rider: pr, isTeammate } of selectStartListEntries(stage, playerTeam.id, career.protege)) {
     const ratingFactor = getTerrainRatingAverage(pr, stage);
     const riderScale = baseScale + (ratingFactor - 71) * 0.0085 + (rng() - 0.5) * 0.03;
-    const aiWPrimeMax = (15000 + (pr.ratings.accel - 55) * 420) * (cfg.teamDay && isTeammate ? TEAM_DAY_RESERVE : 1);
+    const aiWPrimeMax = (15000 + (pr.ratings.accel - 55) * 420) * (cfg.teamDay && isTeammate ? TEAM_DAY_RESERVE : 1) * (career.protege?.id === pr.id ? protegeReserve(career.protege) : 1);
     const startSlot = riders.length;
     const rowIdx = Math.floor(startSlot / 6); // 0..7
     const colIdx = (startSlot % 6) - 2.5;
@@ -377,7 +379,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
       }
     }
     const director = attachRaceDirector(riders, stage, openingBreak, raceRng, cfg.spline.totalLengthM, cfg.plot);
-    if (cfg.teamDay) director.extraChasers = 1;
+    director.extraChasers = (cfg.teamDay ? 1 : 0) + (joinsChase(career.protege) ? 1 : 0);
     for (const { climb, target } of coursePlan.climbs) {
       director.climbs.push({ startM: climb.startM, endM: climb.endM, effort: climb.isToFinish ? sustainableFtpPct(target.durationSec) : 1 + (sustainableFtpPct(target.durationSec) - 1) * EARLY_CLIMB_SHARE, isToFinish: climb.isToFinish });
     }

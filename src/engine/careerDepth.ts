@@ -17,6 +17,7 @@ import { challengeMoves, challengePay, ChallengeStep, getChallenge, payChallenge
 import { addNews, raceNews } from './news';
 import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
 import { rivalForSeason, updateRival } from './rival';
+import { rideTogether } from './protege';
 import { fileTour, newTrophies, trophyPaints } from './trophies';
 import { fileRace, recordsFromHistory } from './raceMemory';
 import { generateSeasonGoals, getSeasonRank, isGoalMet, MAX_DEMAND } from './seasonGoals';
@@ -60,8 +61,12 @@ export function applyRaceDepth(
   const scale = getDistanceScaleFactor(before.distanceScale);
   const player = results.find((r) => r.isPlayer);
 
+  const mate = before.protege && results.find((r) => r.riderId === before.protege!.id);
+  const together = mate ? rideTogether(before.protege!, mate.position) : null;
+
   let next: CareerState = {
     ...after,
+    protege: together?.protege ?? after.protege,
     personalBests: bests,
     raceRecords: fileRace(before.raceRecords, stage.name, record.position, 2025 + before.seasonNumber, results.find((r) => r.position === 1)?.name ?? null),
     tourRecord: tourFinished ? fileTour(before.tourRecord, after.miniTour, 2025 + before.seasonNumber) : before.tourRecord,
@@ -84,7 +89,7 @@ export function applyRaceDepth(
   next = trophyPaints(next);
   const trophies = newTrophies(before, next);
   const oldBest = before.raceRecords[stage.name]?.best;
-  const withRival: RaceResultRecord = { ...record, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting, newTrophies: trophies };
+  const withRival: RaceResultRecord = { ...record, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting, newTrophies: trophies, protege: mate && together ? { name: mate.name, position: mate.position, isBest: together.isBest } : undefined };
   const unlocked = withAchievements(next);
   const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids, challengeSteps: unlocked.steps, challengeMoves: challengeMoves(before, unlocked.career) };
   next = addNews(unlocked.career, raceNews(before, after.rival === rival ? after : { ...after, rival }, stage, results, fullRecord));

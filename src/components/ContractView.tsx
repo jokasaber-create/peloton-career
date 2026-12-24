@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CareerState, ContractOffer, RiderRole } from '../types/game';
+import { CareerState, ContractOffer, Protege, RiderRole } from '../types/game';
 import { generateContractOffers, getSeasonYear, negotiateContractOffer } from '../engine/career';
 import { goalReputation } from '../engine/careerDepth';
 import { demandFor, generateSeasonGoals } from '../engine/seasonGoals';
@@ -8,21 +8,24 @@ import { planStageObjectives } from '../engine/objectives';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getRidersByTeam, getTeamById } from '../data/teamsAndRiders';
 import { formatRole, formatTierLabel } from '../utils/format';
+import { asRider } from '../engine/protege';
+import { ProtegeActions, ProtegeCard } from './ProtegeCard';
 import { GoalList, goalRewardText } from './GoalList';
 import { SetupSteps } from './SetupSteps';
 import { cx, formatEuro, Page, Panel, TeamBadge } from './ui';
 
 interface ContractViewProps {
+  protegeActions: ProtegeActions;
   career: CareerState;
   onSignContract: (offer: ContractOffer) => void;
 }
 
-export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContract }) =>
-  career.contract ? <SignedContract career={career} contract={career.contract} /> : <Offers career={career} onSignContract={onSignContract} />;
+export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContract, protegeActions }) =>
+  career.contract ? <SignedContract protegeActions={protegeActions} career={career} contract={career.contract} /> : <Offers career={career} onSignContract={onSignContract} />;
 
-const Squad: React.FC<{ teamId: string }> = ({ teamId }) => (
+const Squad: React.FC<{ teamId: string; protege?: Protege | null }> = ({ teamId, protege }) => (
   <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
-    {getRidersByTeam(teamId).slice(0, 6).map((r) => (
+    {getRidersByTeam(teamId).slice(0, 6).map((r, i) => (i === 4 && protege ? asRider(protege, r) : r)).map((r) => (
       <li key={r.id}>
         <span className={r.isStar ? 'font-semibold' : ''}>{r.name}</span>
         <span className="text-meta text-mid">, {formatRole(r.role).toLowerCase()}</span>
@@ -46,7 +49,7 @@ const Terms: React.FC<{ role: string; fee: number; bonus: number }> = ({ role, f
   </dl>
 );
 
-const SignedContract: React.FC<{ career: CareerState; contract: ContractOffer }> = ({ career, contract }) => {
+const SignedContract: React.FC<{ career: CareerState; contract: ContractOffer; protegeActions: ProtegeActions }> = ({ career, contract, protegeActions }) => {
   const team = getTeamById(contract.teamId);
   return (
     <Page narrow>
@@ -63,12 +66,13 @@ const SignedContract: React.FC<{ career: CareerState; contract: ContractOffer }>
         <Terms role={career.role} fee={contract.salaryPerRace} bonus={contract.winBonusPct} />
         <p className="text-mid mt-3">{ROLE_TEXT[career.role]}</p>
       </Panel>
+      <ProtegeCard career={career} {...protegeActions} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <Panel title="Goals for the season" aside="Set by the manager when you signed">
           {career.seasonGoals.length > 0 ? <GoalList career={career} showRewards /> : <p className="text-mid">No goals were set for this season.</p>}
         </Panel>
         <Panel title="Teammates">
-          <Squad teamId={team.id} />
+          <Squad teamId={team.id} protege={career.protege} />
         </Panel>
       </div>
     </Page>
