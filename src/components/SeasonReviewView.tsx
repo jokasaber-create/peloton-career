@@ -3,6 +3,7 @@ import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview, goalReputation } from '../engine/careerDepth';
 import { getNextTierProgress, nextSeasonForm } from '../engine/career';
+import { canChooseType } from '../engine/riderType';
 import { MAX_DEMAND, sortStandings } from '../engine/seasonGoals';
 import { formatOrdinal, formatTierLabel, formatTierTeam } from '../utils/format';
 import { goalRewardText } from './GoalList';
@@ -16,7 +17,7 @@ const STEPS = [
   { place: 3, height: 'h-16', order: 'order-3' },
 ];
 
-export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason: () => void }> = ({ career, onStartNextSeason }) => {
+export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason: () => void; onChooseType: () => void }> = ({ career, onStartNextSeason, onChooseType }) => {
   const review = buildSeasonReview(career);
   const { entry } = review;
   const standings = sortStandings(career);
@@ -44,9 +45,14 @@ export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason
             {entry.races} races, {entry.wins} {entry.wins === 1 ? 'win' : 'wins'}, {entry.podiums} on the podium, {entry.top10s} in the top 10.
             Your reputation grew by {entry.reputationGained}.
           </p>
-          <button type="button" className="btn btn-primary !px-8 border-2 border-print mt-6 self-start" onClick={onStartNextSeason}>
-            Go to the {entry.year + 1} contract offers
-          </button>
+          <div className="flex flex-wrap gap-3 mt-6">
+            <button type="button" className="btn btn-primary !px-8 border-2 border-print" onClick={onStartNextSeason}>
+              Go to the {entry.year + 1} contract offers
+            </button>
+            {canChooseType(career) && (
+              <button type="button" className="btn border-2 border-print hover:bg-paper-2" onClick={onChooseType}>Choose your type</button>
+            )}
+          </div>
         </div>
         {standings.length >= 3 && (
           <ol className="flex items-end gap-2" aria-label="Final top three">

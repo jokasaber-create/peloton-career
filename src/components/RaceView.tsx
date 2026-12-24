@@ -1,3 +1,5 @@
+import { createSignature } from '../engine/signature';
+import { typeDef } from '../engine/riderType';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CameraMode,
@@ -304,6 +306,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         : [];
 
     const abilitiesMult = computeAbilityMultipliers(career.abilities);
+    const signature = mode === 'race' ? createSignature(career, stage, spline) : undefined;
     const equipmentStats = computeEquipmentStats(career.equipped);
     const linesCrossed = new Set<string>();
     const lineCrossCounts: Record<string, number> = {};
@@ -748,6 +751,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       calibration: career.calibration,
       abilitiesMult,
       equipmentStats,
+      signature,
       fitness: career.fitness ?? 62,
       elapsedSec: 0,
       dtSec: 1 / 60,
@@ -1791,6 +1795,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             distanceTotalM: spline.totalLengthM,
             player: { ...player },
             isWaiting: holdRef.current !== null,
+            signature: signature?.isActive ? `${typeDef(signature.type).name.toUpperCase()} +${Math.round(signature.bonus * 100)}%` : null,
             power3sW,
             rawPowerW: Math.round(lastRawWatts),
             rawPower3sW,
@@ -1965,7 +1970,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             ref={(el) => {
               hudPanelElsRef.current[0] = el;
             }}
-            className="absolute top-4 left-4 z-20 flex flex-col gap-2.5 w-max max-w-[340px] pointer-events-auto"
+            className="absolute top-4 max-sm:top-16 left-4 z-20 flex flex-col gap-2.5 w-max max-w-[340px] pointer-events-auto"
           >
             <RaceLeftColumn
               hud={hud}

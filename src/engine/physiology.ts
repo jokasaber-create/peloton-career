@@ -139,10 +139,11 @@ export function applyEffectivePower(
   ftp: number,
   gradePct: number,
   mults: AbilityMultipliers,
-  form = FORM_NEUTRAL
+  form = FORM_NEUTRAL,
+  signatureMult = 1
 ): number {
   let effective = rawWatts;
-  effective *= formMultiplier(form);
+  effective *= formMultiplier(form) * signatureMult;
 
   if (rawWatts > ftp * 1.35) {
     effective *= mults.sprintPowerMult;

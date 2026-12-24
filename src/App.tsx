@@ -45,6 +45,7 @@ import { bleTrainer } from './hardware/bleTrainer';
 import { HeaderBar } from './components/HeaderBar';
 import { CalibrationView } from './components/CalibrationView';
 import { buyFanGear, wearStyle } from './engine/fans';
+import { chooseType, raiseSignature } from './engine/riderType';
 import { buyPaint } from './engine/upgrades';
 import { ContractView } from './components/ContractView';
 import { CareerHubView } from './components/CareerHubView';
@@ -466,6 +467,8 @@ export function App() {
             onFit={handleFit}
             onUpgradeAbility={handleUpgradeAbility}
             onPaint={(id) => updateCareer(buyPaint(career, id))}
+            onChooseType={(type) => updateCareer(chooseType(career, type))}
+            onRaiseSignature={() => updateCareer(raiseSignature(career))}
             onSwitchPreset={handleSwitchPreset}
           />
         )}
@@ -474,7 +477,7 @@ export function App() {
 
         {view === 'look' && <RiderLookView career={career} onChange={(look) => updateCareer({ ...career, look })} onStyle={(i) => updateCareer(wearStyle(career, i.slot, i.id))} onFanGear={(id) => updateCareer(buyFanGear(career, id))} />}
 
-        {shownView === 'seasonreview' && <SeasonReviewView career={career} onStartNextSeason={handleStartNextSeason} />}
+        {shownView === 'seasonreview' && <SeasonReviewView career={career} onChooseType={() => setView('garage')} onStartNextSeason={handleStartNextSeason} />}
 
         {view === 'race' && (
           <RaceView

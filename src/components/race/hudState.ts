@@ -48,6 +48,8 @@ export interface HudState {
   player: LiveRiderSimState;
   /** The ride stands still until power comes in, so there are no numbers for the legs yet. */
   isWaiting: boolean;
+  /** Said while the player's signature counts, such as "CLIMBER +3%". */
+  signature: string | null;
   power3sW: number;
   rawPowerW: number;
   rawPower3sW: number;

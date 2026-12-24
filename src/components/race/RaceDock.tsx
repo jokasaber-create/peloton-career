@@ -68,6 +68,9 @@ export const RaceDock: React.FC<RaceDockProps> = ({
   return (
     <>
       {hud.pace && !hud.isWaiting && <PaceStrip pace={hud.pace} />}
+      {hud.signature && !hud.isWaiting && (
+        <div className="px-3.5 py-0.5 rounded-full bg-yellow-400 text-slate-950 text-base font-extrabold tracking-wide shadow-md whitespace-nowrap">{hud.signature}</div>
+      )}
       {/* Dynamic Draft / Aero Tuck / Surface Cue Pill */}
       {isRace && !hud.isWaiting &&
         (stage.format === 'road' ||

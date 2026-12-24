@@ -3,6 +3,7 @@ import { readLook } from '../data/riderLook';
 import { FAN_GEAR, readStyle } from '../data/style';
 import { createInitialCareer, normalizeSeasonContract } from '../engine/career';
 import { migrateCareerDepth } from '../engine/careerDepth';
+import { readSpecialty } from '../engine/riderType';
 import { RECON_TEXT } from '../engine/racePlot';
 
 const STORAGE_KEY = 'peloton-career-save-v1';
@@ -61,6 +62,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
       : base.seasonGoals,
     managerTrust: typeof partial.managerTrust === 'number' ? Math.max(0, Math.min(100, partial.managerTrust)) : 55,
     challenges: partial.challenges && typeof partial.challenges === 'object' ? partial.challenges : {},
+    specialty: readSpecialty(partial.specialty),
     look: readLook(partial.look),
     style: readStyle(partial.style, Array.isArray(partial.ownedStyle) ? partial.ownedStyle : []),
     ownedStyle: Array.isArray(partial.ownedStyle) ? partial.ownedStyle : [],

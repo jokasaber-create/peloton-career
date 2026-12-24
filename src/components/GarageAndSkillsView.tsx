@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AbilityKey, CareerState, EquipmentItem } from '../types/game';
+import { AbilityKey, CareerState, EquipmentItem, RiderTypeId } from '../types/game';
 import { ABILITY_META, FRAME_PAINTS, MAX_ABILITY, EQUIPMENT_CATALOG, EQUIPMENT_SLOTS, getEquipmentById } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { BikeSetup, presetOf } from '../engine/career';
@@ -11,6 +11,8 @@ import { computeEquipmentStats } from '../engine/physiology';
 import { RiderStudio } from '../renderer/RiderStudio';
 import { formatTime } from '../utils/format';
 import { Check } from 'lucide-react';
+import { RiderTypePanel } from './RiderTypePanel';
+import { OPEN_CAP, skillCap } from '../engine/riderType';
 import { cx, formatEuro, Page, Panel } from './ui';
 
 interface GarageAndSkillsViewProps {
@@ -20,6 +22,8 @@ interface GarageAndSkillsViewProps {
   onUpgradeAbility: (key: AbilityKey) => void;
   onSwitchPreset: (preset: 'aero' | 'climbing') => void;
   onPaint: (id: string | null) => void;
+  onChooseType: (type: RiderTypeId) => void;
+  onRaiseSignature: () => void;
 }
 
 /** Seconds won or lost, in words that do not depend on the colour. */
@@ -35,7 +39,7 @@ const Seconds: React.FC<{ label: string; delta: number }> = ({ label, delta }) =
   );
 };
 
-export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, onBuy, onFit, onUpgradeAbility, onSwitchPreset, onPaint }) => {
+export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, onBuy, onFit, onUpgradeAbility, onSwitchPreset, onPaint, onChooseType, onRaiseSignature }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctrlRef = useRef<RiderStudio | null>(null);
   const team = getTeamById(career.teamId);
@@ -194,11 +198,17 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
         </section>
 
         <Panel title="Skills" aside={<><b className="text-hi">{career.skillPoints}</b> skill points to spend</>}>
+          <RiderTypePanel
+            career={career}
+            onChoose={(type) => { onChooseType(type); uiSound.unlock(); }}
+            onRaiseSignature={() => { onRaiseSignature(); uiSound.unlock(); }}
+          />
           <ul className="divide-y-2 divide-raised -mt-1">
             {ABILITY_META.map((ab) => {
               const lvl = career.abilities[ab.key];
               const xp = career.skillXp[ab.key] ?? 0;
-              const isMax = lvl >= MAX_ABILITY;
+              const cap = skillCap(career, ab.key);
+              const isMax = lvl >= cap;
               const isFresh = upgrade?.skill === ab.key;
               const cost = isMax ? 0 : ab.costs[lvl - 1];
               const short = cost - career.skillPoints;
@@ -209,9 +219,9 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                       <div className="font-semibold">
                         {ab.name} <span className="text-mid font-normal whitespace-nowrap">level {lvl}</span>
                       </div>
-                      <div key={isFresh ? upgrade!.seq : 'still'} className="flex gap-1 my-1.5" role="img" aria-label={`Level ${lvl} of ${MAX_ABILITY}`}>
+                      <div key={isFresh ? upgrade!.seq : 'still'} className="flex gap-1 my-1.5" role="img" aria-label={`Level ${lvl} of ${Math.max(cap, lvl)}`}>
                         {Array.from({ length: MAX_ABILITY }, (_, i) => (
-                          <span key={i} className={cx('h-3 w-6 sm:w-8 rounded-sm -skew-x-12', i < lvl ? 'bg-maillot' : 'bg-road', isFresh && i === lvl - 1 && 'pip-new')} />
+                          <span key={i} className={cx('h-3 w-3.5 sm:w-8 rounded-sm -skew-x-12', i < lvl ? 'bg-maillot' : i < cap ? 'bg-road' : 'border-2 border-dashed border-raised', isFresh && i === lvl - 1 && 'pip-new')} />
                         ))}
                       </div>
                       {lvl > 1 && <p className="text-meta text-mid">Now: {skillEffectText(ab.key, lvl, career.calibration.ftp)}.</p>}
@@ -222,9 +232,9 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                       type="button"
                       onClick={() => raise(ab.key)}
                       disabled={isMax || short > 0}
-                      className={cx('btn shrink-0 min-w-32', isMax || short > 0 ? 'btn-secondary' : 'bg-hi text-print hover:bg-maillot')}
+                      className={cx('btn shrink-0 min-w-28 sm:min-w-32', isMax || short > 0 ? 'btn-secondary' : 'bg-hi text-print hover:bg-maillot')}
                     >
-                      {isMax ? 'Complete' : short > 0 ? `${short} short` : `Raise for ${cost}`}
+                      {isMax ? (lvl >= MAX_ABILITY ? 'Complete' : career.specialty ? `Full at ${OPEN_CAP}` : 'Needs a type') : short > 0 ? `${short} short` : `Raise for ${cost}`}
                     </button>
                   </div>
                 </li>

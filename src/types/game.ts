@@ -482,6 +482,15 @@ export type PlotKind = 'classic' | 'early_break' | 'nervous' | 'big_break' | 'co
 /** What to do on a day without riding. */
 export type OffDayKind = 'recon' | 'team' | 'sponsor';
 
+/** What kind of rider the player has chosen to be. */
+export type RiderTypeId = 'sprinter' | 'climber' | 'puncheur' | 'rouleur';
+
+export interface Specialty {
+  type: RiderTypeId;
+  signature: number; // 1..3
+  changedFor: number | null; // the season before which the type was last changed; one change per winter
+}
+
 export interface CareerState {
   version: number;
   riderName: string;
@@ -513,6 +522,7 @@ export interface CareerState {
   seasonStandings: Record<string, SeasonStandingEntry>;
   seasonPlaces: Record<string, Record<string, number>>; // this season's finishing places, by rider and then by event
   abilities: RiderAbilities;
+  specialty: Specialty | null; // null until chosen
   skillXp: Record<AbilityKey, number>; // 0..100 bonus XP towards free level or SP bonus
   ownedEquipment: string[];
   equipped: EquippedLoadout;

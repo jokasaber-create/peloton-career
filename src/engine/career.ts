@@ -21,7 +21,7 @@ import {
 import { DEFAULT_LOOK } from '../data/riderLook';
 import { DEFAULT_STYLE } from '../data/style';
 import { getTeamById, getTeamsByTier, TEAMS_2026 } from '../data/teamsAndRiders';
-import { ABILITY_META, getEquipmentById, MAX_ABILITY } from '../data/equipmentAndSkills';
+import { ABILITY_META, getEquipmentById } from '../data/equipmentAndSkills';
 import { TDF_MINI_TOUR_STAGES } from '../data/stages';
 import { buildStageFromCalendarEvent, CalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { buildCalibration, FORM_NEUTRAL } from './physiology';
@@ -32,6 +32,7 @@ import { EMPTY_TOTALS } from './palmares';
 import { rivalForSeason } from './rival';
 import { demandFor, leaderGoal } from './seasonGoals';
 import { xpForNextLevel } from './upgrades';
+import { skillCap, trainedSkill } from './riderType';
 import { hasOwnJob } from './roles';
 import { formatRole, wholeGapSec } from '../utils/format';
 
@@ -112,6 +113,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
       pelotonDrafting: 0,
       aeroDescending: 0,
     },
+    specialty: null,
     ownedEquipment: [
       'frame-alu-starter',
       'wheels-alloy-25',
@@ -426,7 +428,7 @@ export function upgradeAbility(career: CareerState, key: AbilityKey): CareerStat
   const meta = ABILITY_META.find((a) => a.key === key);
   if (!meta) return career;
   const lvl = career.abilities[key];
-  if (lvl >= MAX_ABILITY) return career;
+  if (lvl >= skillCap(career, key)) return career;
   const cost = meta.costs[lvl - 1];
   if (career.skillPoints < cost) return career;
   return withAchievements({
@@ -510,9 +512,9 @@ export function computeWorkoutRewards(
   const share = Math.max(0, Math.min(1, durationSec / Math.max(1, getWorkoutPlannedSec(workout))));
   const fitness = career.fitness ?? 62;
   const skillXp = Math.round(Math.max(8, workout.skillXp * Math.max(0.4, compliancePct / 100)) * share);
+  const skill = trainedSkill(career, workout.targetSkill);
   const leveledUp =
-    career.skillXp[workout.targetSkill] + skillXp >= xpForNextLevel(career.abilities[workout.targetSkill]) &&
-    career.abilities[workout.targetSkill] < MAX_ABILITY;
+    career.skillXp[skill] + skillXp >= xpForNextLevel(career.abilities[skill]) && career.abilities[skill] < skillCap(career, skill);
   const room = Math.min(1, Math.max(0, FORM_CEILING - fitness) / FULL_GAIN_ROOM);
   const fullGain = Math.max(LEAST_WORKOUT_FORM, (workout.category === 'recovery' ? EASY_RIDE_FORM : WORKOUT_FORM) * room);
   return {
@@ -551,8 +553,9 @@ export function applyWorkoutCompletion(
 
   const rewards = computeWorkoutRewards(career, workout, compliancePct, durationSec);
   const { leveledUp } = rewards;
-  const nextLevel = career.abilities[workout.targetSkill] + (leveledUp ? 1 : 0);
-  const remXp = career.skillXp[workout.targetSkill] + rewards.skillXp - (leveledUp ? xpForNextLevel(career.abilities[workout.targetSkill]) : 0);
+  const skill = trainedSkill(career, workout.targetSkill);
+  const nextLevel = career.abilities[skill] + (leveledUp ? 1 : 0);
+  const remXp = career.skillXp[skill] + rewards.skillXp - (leveledUp ? xpForNextLevel(career.abilities[skill]) : 0);
 
   const log: WorkoutLogRecord = {
     id: `wo-${Date.now()}`,
@@ -575,8 +578,8 @@ export function applyWorkoutCompletion(
       trainingDaysLeft: Math.max(0, (career.trainingDaysLeft ?? 0) - 1),
       fitness: (career.fitness ?? 62) + rewards.fitnessDelta,
       skillPoints: career.skillPoints + rewards.skillPoints,
-      abilities: { ...career.abilities, [workout.targetSkill]: nextLevel },
-      skillXp: { ...career.skillXp, [workout.targetSkill]: remXp },
+      abilities: { ...career.abilities, [skill]: nextLevel },
+      skillXp: { ...career.skillXp, [skill]: remXp },
       workoutLogs: [log, ...career.workoutLogs].slice(0, 40),
       totals: { ...career.totals, workouts: career.totals.workouts + 1 },
     })).career,

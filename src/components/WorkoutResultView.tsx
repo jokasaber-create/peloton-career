@@ -2,6 +2,7 @@ import React from 'react';
 import { CareerState, WorkoutDefinition } from '../types/game';
 import { ABILITY_META, MAX_ABILITY } from '../data/equipmentAndSkills';
 import { WorkoutRewards } from '../engine/career';
+import { skillCap, trainedSkill } from '../engine/riderType';
 import { xpForNextLevel } from '../engine/upgrades';
 import { recommendDay } from '../engine/condition';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
@@ -35,9 +36,11 @@ export const WorkoutResultView: React.FC<{
   onOpenStrava: () => void;
 }> = ({ result, career, onNext, onOpenStrava }) => {
   const { workout, before, rewards, compliancePct, durationSec, inZoneSec } = result;
-  const skill = ABILITY_META.find((a) => a.key === workout.targetSkill)!;
-  const level = career.abilities[workout.targetSkill];
-  const xp = career.skillXp[workout.targetSkill];
+  const key = trainedSkill(before, workout.targetSkill);
+  const skill = ABILITY_META.find((a) => a.key === key)!;
+  const level = career.abilities[key];
+  const cap = skillCap(career, key);
+  const xp = career.skillXp[key];
   const need = xpForNextLevel(level);
   const isDone = rewards.completedPct >= 99;
   const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
@@ -87,9 +90,9 @@ export const WorkoutResultView: React.FC<{
 
         <Panel title={`${skill.shortName} skill`}>
           {rewards.leveledUp ? (
-            <p className="text-good font-semibold">Free level earned. You are now at level {level} of {MAX_ABILITY}.</p>
-          ) : level >= MAX_ABILITY ? (
-            <p className="text-mid">Already at the highest level.</p>
+            <p className="text-good font-semibold">Free level earned. You are now at level {level} of {cap}.</p>
+          ) : level >= cap ? (
+            <p className="text-mid">{cap < MAX_ABILITY && !career.specialty ? `Level ${cap} is as far as this goes until you choose your rider type.` : 'Already at the highest level.'}</p>
           ) : (
             <>
               <div className="flex items-baseline justify-between gap-3">

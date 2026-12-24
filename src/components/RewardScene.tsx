@@ -5,7 +5,7 @@ import { getNextTierProgress } from '../engine/career';
 import { newInShop } from '../engine/fans';
 import { STYLE_SLOTS } from '../data/style';
 import { earnings } from '../engine/rewardLines';
-import { nextPart, nextSkill } from '../engine/upgrades';
+import { nextPart, nextPointsBuy } from '../engine/upgrades';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { getTeamById } from '../data/teamsAndRiders';
 import { uiSound } from '../renderer/uiSound';
@@ -58,11 +58,11 @@ export const RewardScene: React.FC<{
   const total = lines.reduce((s, l) => ({ cash: s.cash + l.cash, sp: s.sp + l.sp, rep: s.rep + l.rep }), { cash: 0, sp: 0, rep: 0 });
   const bars = useMemo(() => {
     const out: Bar[] = [];
-    const skill = nextSkill(career);
+    const skill = nextPointsBuy(career);
     if (skill)
       out.push({
         kind: 'skill',
-        label: `${skill.meta.shortName} level ${skill.level}`, done: `You can raise ${skill.meta.shortName} to level ${skill.level}`,
+        label: `${skill.name} level ${skill.level}`, done: `You can raise ${skill.name} to level ${skill.level}`,
         from: career.skillPoints - total.sp, to: career.skillPoints, target: skill.cost, format: (v) => (v >= skill.cost ? `It costs ${skill.cost}, you have ${Math.floor(v)}` : `${Math.floor(v)} of ${skill.cost} skill points`),
       });
     const part = nextPart(career);

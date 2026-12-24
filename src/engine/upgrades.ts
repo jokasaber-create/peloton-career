@@ -1,5 +1,6 @@
 import { AbilityKey, CareerState, EquipmentItem } from '../types/game';
-import { ABILITY_META, AbilityMeta, EQUIPMENT_CATALOG, FRAME_PAINTS, MAX_ABILITY } from '../data/equipmentAndSkills';
+import { ABILITY_META, AbilityMeta, EQUIPMENT_CATALOG, FRAME_PAINTS } from '../data/equipmentAndSkills';
+import { signatureCost, skillCap, typeDef } from './riderType';
 import { referenceTimes } from './courseInsight';
 
 /** Training that earns a free level. The higher the level, the longer it takes. */
@@ -43,15 +44,23 @@ export function nextPart(career: CareerState): EquipmentItem | undefined {
 }
 
 /** The cheapest skill level still to buy. */
-export function nextSkill(career: Pick<CareerState, 'abilities'>): { meta: AbilityMeta; level: number; cost: number } | undefined {
-  return ABILITY_META.filter((m) => career.abilities[m.key] < MAX_ABILITY)
+export function nextSkill(career: Pick<CareerState, 'abilities' | 'specialty'>): { meta: AbilityMeta; level: number; cost: number } | undefined {
+  return ABILITY_META.filter((m) => career.abilities[m.key] < skillCap(career, m.key))
     .map((meta) => ({ meta, level: career.abilities[meta.key] + 1, cost: meta.costs[career.abilities[meta.key] - 1] }))
     .sort((a, b) => a.cost - b.cost)[0];
 }
 
-export function canRaiseSkill(career: Pick<CareerState, 'abilities' | 'skillPoints'>, key: AbilityKey): boolean {
+/** What the points go to next: the cheapest skill level or signature level still to buy. */
+export function nextPointsBuy(career: Pick<CareerState, 'abilities' | 'specialty'>): { name: string; level: number; cost: number } | undefined {
+  const skill = nextSkill(career);
+  const cost = signatureCost(career);
+  if (cost !== null && (!skill || cost < skill.cost)) return { name: `${typeDef(career.specialty!.type).name} signature`, level: career.specialty!.signature + 1, cost };
+  return skill && { name: skill.meta.shortName, level: skill.level, cost: skill.cost };
+}
+
+export function canRaiseSkill(career: Pick<CareerState, 'abilities' | 'skillPoints' | 'specialty'>, key: AbilityKey): boolean {
   const lvl = career.abilities[key];
-  return lvl < MAX_ABILITY && career.skillPoints >= ABILITY_META.find((m) => m.key === key)!.costs[lvl - 1];
+  return lvl < skillCap(career, key) && career.skillPoints >= ABILITY_META.find((m) => m.key === key)!.costs[lvl - 1];
 }
 
 /** Colour of the player's frame: the paint he chose, or the one the frame comes in. */

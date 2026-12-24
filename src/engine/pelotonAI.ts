@@ -1,4 +1,5 @@
 import { frameColor } from './upgrades';
+import { SignatureMoment, SignatureState, stepSignature } from './signature';
 import * as THREE from 'three';
 import {
   CareerState,
@@ -661,6 +662,8 @@ export interface PelotonStepMetrics {
   isPlayerInGutter?: boolean;
 }
 
+const _signatureMoment: SignatureMoment = { distanceM: 0, toGoM: 0, watts: 0, ftp: 1, isTimeTrial: false, isInBreak: false, leadM: 0 };
+
 export interface PelotonStepContext {
   riders: LiveRiderSimState[];
   spline: CourseSpline;
@@ -681,6 +684,8 @@ export interface PelotonStepContext {
   onLineCrossed?: (lineId: string, label: string, type: string, rider: LiveRiderSimState, rankAtLine: number) => void;
   lineCrossCounts: Record<string, number>;
   outMetrics?: PelotonStepMetrics;
+  /** What the player is best at, one per race and owned by the caller. */
+  signature?: SignatureState;
   /** Owned by the caller, one per race. Without it gaps fall back to distance over current speed. */
   gapClock?: GapClock;
 }
@@ -1370,12 +1375,27 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       const rawW = Math.max(0, ctx.playerRawWatts);
       r.powerCapped = false;
 
+      let signatureMult = 1;
+      if (ctx.signature) {
+        let leadM = Infinity;
+        if (ctx.signature.type === 'rouleur') for (let j = 0; j < riders.length; j++) if (riders[j] !== r) leadM = Math.min(leadM, r.distanceM - riders[j].distanceM);
+        _signatureMoment.distanceM = r.distanceM;
+        _signatureMoment.toGoM = totalDist - r.distanceM;
+        _signatureMoment.watts = rawW;
+        _signatureMoment.ftp = calibration.ftp;
+        _signatureMoment.isTimeTrial = isTT;
+        _signatureMoment.isInBreak = director?.playerInBreak ?? false;
+        _signatureMoment.leadM = leadM;
+        signatureMult = stepSignature(ctx.signature, _signatureMoment, dtSec);
+      }
+
       effectivePower = applyEffectivePower(
         rawW,
         calibration.ftp,
         sample.gradePct,
         abilitiesMult,
-            ctx.fitness ?? 62
+        ctx.fitness ?? 62,
+        signatureMult
       );
       r.powerW = Math.round(rawW);
       r.cadenceRpm =
