@@ -15,7 +15,7 @@ import { getDistanceScaleFactor } from '../data/stages';
 import { getIntervalTargetFtpPct } from '../data/workouts';
 import { CourseSpline } from '../engine/CourseSpline';
 import { buildStartList, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
-import { computeWorkoutRewards, getWorkoutPlannedSec } from '../engine/career';
+import { computeWorkoutRewards, getWorkoutPlannedSec, racePrep } from '../engine/career';
 import { GapClock } from '../engine/gapClock';
 import { GapTrend } from '../engine/gapTrend';
 import { isSoundMuted, setSoundMuted } from '../renderer/uiSound';
@@ -277,7 +277,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const scaleFactor = mode === 'race' ? getDistanceScaleFactor(career.distanceScale) : 1.0;
     const spline = new CourseSpline(stage, scaleFactor);
     // A new seed for every start, so no two races are ridden the same way
-    const riders = buildStartList({ stage, career, spline, seed: 1 + Math.floor(Math.random() * 1_000_000) });
+    const riders = buildStartList({ stage, career, spline, seed: 1 + Math.floor(Math.random() * 1_000_000), ...racePrep(career, stage.id) });
     // In workout / calibration mode, keep just player + a couple pacers for immersive 3D feel
     const activeRiders =
       mode === 'race'
@@ -695,7 +695,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
       calibration: career.calibration,
       abilitiesMult,
       equipmentStats,
-      freshness: career.freshness,
       fitness: career.fitness ?? 62,
       elapsedSec: 0,
       dtSec: 1 / 60,
@@ -1469,9 +1468,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               idx,
               count: workout.intervals.length,
               compliancePct,
-              rewardText: `+${rewards.skillXp} XP · +${rewards.skillPoints} SP · +${rewards.fitnessDelta} Fit · ${
-                rewards.freshnessDelta > 0 ? '+' : ''
-              }${rewards.freshnessDelta}% Fresh`,
+              rewardText: `+${rewards.skillXp} XP · +${rewards.skillPoints} SP · +${rewards.fitnessDelta} Form`,
               inZone:
                 inGrace ||
                 (ivMode === 'free'

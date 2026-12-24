@@ -117,7 +117,7 @@ function besideBreak(offsetM: number, eventIdx = 0) {
   const step = (watts: number) => {
     t += 1 / 60;
     stepPelotonSimulation({
-      riders, spline, stage, calibration: career.calibration, dtSec: 1 / 60, freshness: 95, elapsedSec: t, playerRawWatts: watts,
+      riders, spline, stage, calibration: career.calibration, dtSec: 1 / 60, elapsedSec: t, playerRawWatts: watts,
       abilitiesMult: computeAbilityMultipliers(career.abilities), equipmentStats: computeEquipmentStats(career.equipped),
       playerCadenceRpm: 90, playerHrBpm: 140, playerLateralSteer: 0, linesCrossed: new Set(), lineCrossCounts: {}, outMetrics: metrics,
     });

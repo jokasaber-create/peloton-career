@@ -191,7 +191,7 @@ describe('riding across to a break', () => {
     const step = (watts: number) => {
       t += DT;
       stepPelotonSimulation({
-        riders, spline, stage, calibration: career.calibration, dtSec: DT, freshness: 95, elapsedSec: t, playerRawWatts: watts,
+        riders, spline, stage, calibration: career.calibration, dtSec: DT, elapsedSec: t, playerRawWatts: watts,
         abilitiesMult: computeAbilityMultipliers(career.abilities), equipmentStats: computeEquipmentStats(career.equipped),
         playerCadenceRpm: 90, playerHrBpm: 140, playerLateralSteer: 0, linesCrossed: new Set(), lineCrossCounts: {}, outMetrics: metrics,
       });

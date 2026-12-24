@@ -26,7 +26,7 @@ function race(event: number, seed: number, scale = 0.5) {
     t += DT;
     const watts = ftp * Math.max(0.4, Math.min(1.3, 0.66 + Math.max(0, player.gradePct) * 0.07 - (player.distanceM - metrics.pelotonDist) * 0.03));
     stepPelotonSimulation({
-      riders, spline, stage, calibration: career.calibration, dtSec: DT, freshness: 92, elapsedSec: t, abilitiesMult, equipmentStats,
+      riders, spline, stage, calibration: career.calibration, dtSec: DT, elapsedSec: t, abilitiesMult, equipmentStats,
       playerCadenceRpm: 90, playerHrBpm: 140, playerLateralSteer: 0, playerRawWatts: watts, linesCrossed, lineCrossCounts: {}, outMetrics: metrics,
     });
   };

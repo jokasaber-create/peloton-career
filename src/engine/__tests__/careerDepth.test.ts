@@ -7,17 +7,23 @@ import { CareerState, CoachObjective, RaceResultEntry, SeasonHistoryEntry } from
 import {
   applyContract,
   applyRaceCompletion,
-  applyRestDay,
+  applyOffDay,
+  applyWorkoutCompletion,
   createInitialCareer,
   generateContractOffers,
+  racePrep,
+  sponsorPay,
   startNextSeason,
 } from '../career';
 import { buildSeasonReview, goalReputation } from '../careerDepth';
-import { afterRestDay, formEffectPct, recommendDay } from '../condition';
+import { formAfterWorkout, formEffectPct, recommendDay, workoutForStage } from '../condition';
 import { compareSetups, estimateMinutes, referenceTimes } from '../courseInsight';
 import { planStageObjectives } from '../objectives';
 import { ACHIEVEMENTS, updatePersonalBests } from '../palmares';
-import { selectStartListEntries } from '../pelotonAI';
+import { CourseSpline } from '../CourseSpline';
+import { buildStartList, selectStartListEntries } from '../pelotonAI';
+import { getRaceDirector } from '../raceDirector';
+import { WORKOUT_CATALOG } from '../../data/workouts';
 import { buildRaceStory } from '../raceStory';
 import { generateSeasonGoals, goalValue, isGoalMet } from '../seasonGoals';
 
@@ -134,7 +140,7 @@ describe('palmares, rival and news', () => {
   it('writes headlines from results, without quotes, and keeps the list short', () => {
     let c = race(signed(), 1).career;
     expect(c.news.some((n) => n.headline === 'Rider wins Skagen Coastal GP')).toBe(true);
-    c = applyRestDay(applyRestDay(c));
+    c = applyOffDay(applyOffDay(c, 'recon'), 'team');
     expect(c.news[0].kind).toBe('preview');
     for (let s = 0; s < 4; s++) c = signed(startNextSeason(season({ ...c, calendarIndex: 0, calendarResults: {} }, 3)));
     expect(c.news.length).toBeLessThanOrEqual(30);
@@ -147,19 +153,92 @@ describe('condition advice', () => {
   const stage = buildStageFromCalendarEvent(getSeasonCalendar('continental')[1]);
   const raced = { ...signed(), totals: { ...createInitialCareer().totals, races: 1 } };
 
-  it('rests a tired rider, trains a fresh one and races when the days are used', () => {
-    expect(recommendDay({ ...raced, freshness: 45 }, stage).kind).toBe('rest');
-    expect(recommendDay({ ...raced, freshness: 92 }, stage)).toMatchObject({ kind: 'workout', workout: { category: 'threshold' } });
-    expect(recommendDay({ ...raced, freshness: 75, trainingDaysLeft: 1 }, stage).kind).toBe('rest');
+  it('trains for the course, then goes to see it, and races when the days are used', () => {
+    expect(recommendDay(raced, stage)).toMatchObject({ kind: 'workout', workout: { category: 'threshold' } });
+    const trained = applyWorkoutCompletion(raced, workoutForStage(stage), 200, 100, 3600).career;
+    expect(recommendDay(trained, stage)).toMatchObject({ kind: 'off', offDay: 'recon' });
     expect(recommendDay({ ...raced, trainingDaysLeft: 0 }, stage).kind).toBe('race');
     expect(recommendDay(signed(), stage).kind).toBe('race'); // first race of the career
   });
 
-  it('previews exactly what a rest day does', () => {
-    const c = { ...raced, freshness: 60 };
-    expect(afterRestDay(c)).toEqual({ freshness: applyRestDay(c).freshness, fitness: applyRestDay(c).fitness });
-    expect(formEffectPct(100, 100)).toBeCloseTo(2.5, 5);
-    expect(formEffectPct(30, 60)).toBeLessThan(-1);
+  it('never makes form cost anything', () => {
+    for (let form = 0; form <= 100; form++) expect(formEffectPct(form)).toBeGreaterThanOrEqual(0);
+    expect(formEffectPct(60)).toBe(0);
+    expect(formEffectPct(80)).toBeCloseTo(1.5, 5);
+    expect(formEffectPct(100)).toBeCloseTo(3, 5);
+    for (const fitness of [40, 62, 95, 100]) {
+      for (const w of WORKOUT_CATALOG) {
+        const gain = formAfterWorkout({ ...raced, fitness }, w) - fitness;
+        expect(gain).toBeLessThanOrEqual(6);
+        expect(gain).toBeGreaterThanOrEqual(Math.min(3, 100 - fitness));
+      }
+    }
+  });
+});
+
+describe('days off the bike', () => {
+  it('load an older save with the value that is gone and a goal under its old name', () => {
+    const c = signed();
+    const old = { ...c, freshness: 31, recon: undefined, daysOff: undefined, seasonGoals: c.seasonGoals.map((g) => (g.kind === 'fitness' ? { ...g, title: 'Reach fitness 75' } : g)) };
+    const loaded = careerStorage.importJson(JSON.stringify(old));
+    expect(loaded.seasonGoals.map((g) => g.title)).toContain('Reach form 75');
+    expect([loaded.recon, loaded.daysOff, 'freshness' in loaded]).toEqual([null, null, false]);
+  });
+
+  it('lose nothing in five races in a row, and meet the rider halfway in the new season', () => {
+    let c = signed();
+    for (let i = 0; i < 5; i++) {
+      const next = race(c, 20).career;
+      expect(next.fitness).toBe(c.fitness + 2);
+      c = next;
+    }
+    expect(startNextSeason({ ...c, fitness: 90 }).fitness).toBe(75);
+    expect(startNextSeason({ ...c, fitness: 50 }).fitness).toBe(55);
+  });
+
+  it('give each kind once before a race and take no form', () => {
+    const c = signed();
+    const once = applyOffDay(c, 'sponsor');
+    expect(once.fitness).toBe(c.fitness);
+    expect(once.reputation).toBe(c.reputation + 4);
+    expect(once.cash).toBe(c.cash + sponsorPay(c));
+    expect(applyOffDay(once, 'sponsor')).toBe(once);
+    const both = applyOffDay(once, 'team');
+    expect(both.trainingDaysLeft).toBe(0);
+    expect(applyOffDay(both, 'recon')).toBe(both);
+    const after = race(both, 9).career;
+    expect([after.recon, after.daysOff]).toEqual([null, null]);
+    expect(applyOffDay(after, 'sponsor')).not.toBe(after);
+  });
+
+  it('keep recon and team day out of a time trial', () => {
+    const tt = { ...signed(), calendarIndex: 2 };
+    expect(applyOffDay(tt, 'recon')).toBe(tt);
+    expect(applyOffDay(tt, 'team')).toBe(tt);
+    expect(applyOffDay(tt, 'sponsor')).not.toBe(tt);
+  });
+
+  it('bring the kind of day found on recon to the race, every time it is started', () => {
+    const base = signed();
+    const event = getSeasonCalendar('continental')[0];
+    const stage = buildStageFromCalendarEvent(event);
+    const spline = new CourseSpline(stage, 0.25);
+    for (const roll of [0.05, 0.4, 0.6, 0.95]) {
+      const scouted = applyOffDay(base, 'recon', () => roll);
+      const c = careerStorage.importJson(careerStorage.exportJson(scouted));
+      expect(c.recon).toEqual(scouted.recon);
+      for (const seed of [3, 71]) {
+        const riders = buildStartList({ stage, career: c, spline, seed, ...racePrep(c, stage.id) });
+        expect(getRaceDirector(riders)!.plot.kind).toBe(c.recon!.plot);
+      }
+      expect(racePrep(c, 'conti-2-ardennes')).toEqual({ plot: undefined, teamDay: false });
+    }
+    const team = applyOffDay(base, 'team');
+    const field = (c: CareerState) => buildStartList({ stage, career: c, spline, seed: 3, ...racePrep(c, stage.id) });
+    const [plain, ready] = [field(base), field(team)];
+    expect(getRaceDirector(plain)!.extraChasers).toBe(0);
+    expect(getRaceDirector(ready)!.extraChasers).toBe(1);
+    plain.forEach((r, i) => expect(ready[i].wPrimeMaxJ / r.wPrimeMaxJ).toBeCloseTo(r.isTeammate ? 1.12 : 1, 5));
   });
 });
 

@@ -54,7 +54,7 @@ export const ConditionBar: React.FC<{ label: string; value: number; after?: numb
   const now = Math.round(value);
   const then = after === undefined ? now : Math.round(after);
   const low = Math.min(now, then);
-  const tone = low < 50 ? 'bg-warn' : 'bg-good';
+  const tone = label !== 'Form' && low < 50 ? 'bg-warn' : 'bg-good';
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">

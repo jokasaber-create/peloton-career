@@ -5,6 +5,8 @@ import {
   ContractOffer,
   EquippedLoadout,
   MiniTourState,
+  OffDayKind,
+  PlotKind,
   RaceResultEntry,
   RaceResultRecord,
   RiderCalibration,
@@ -21,8 +23,9 @@ import { DEFAULT_STYLE } from '../data/style';
 import { getTeamById, getTeamsByTier, TEAMS_2026 } from '../data/teamsAndRiders';
 import { ABILITY_META, getEquipmentById, MAX_ABILITY } from '../data/equipmentAndSkills';
 import { TDF_MINI_TOUR_STAGES } from '../data/stages';
-import { getSeasonCalendar } from '../data/seasonCalendar';
-import { buildCalibration } from './physiology';
+import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { buildCalibration, FORM_NEUTRAL } from './physiology';
+import { drawPlotKind } from './racePlot';
 import { applyRaceDepth, closeSeason, goalReputation, newSeasonGoals, withAchievements } from './careerDepth';
 import { addNews, previewNews } from './news';
 import { EMPTY_TOTALS } from './palmares';
@@ -32,13 +35,16 @@ import { xpForNextLevel } from './upgrades';
 import { hasOwnJob } from './roles';
 import { formatRole, wholeGapSec } from '../utils/format';
 
-export const REST_DAY_FRESHNESS = 22;
-export const REST_DAY_FITNESS = -1;
-/** Races hold fitness, training builds it. */
-const RACE_FITNESS = 1;
-const FITNESS_CEILING = 100;
-/** With this much room left a workout gives its full fitness; closer to the ceiling it gives less. */
+/** Riding only ever adds form, and days off the bike take none away. */
+const RACE_FORM = 2;
+const WORKOUT_FORM = 6;
+const EASY_RIDE_FORM = 4;
+const LEAST_WORKOUT_FORM = 3;
+const FORM_CEILING = 100;
+/** With this much room left a workout gives its full form; closer to the ceiling it gives less. */
 const FULL_GAIN_ROOM = 40;
+const SPONSOR_FEE_SHARE = 0.25;
+export const SPONSOR_REPUTATION = 4;
 
 /** From here on, a top-10 finish makes the rider protected leader. */
 export const LEADER_TRUST = 75;
@@ -82,8 +88,9 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     reputation: 0,
     skillPoints: 0,
     cash: 600,
-    freshness: 92,
     fitness: 62,
+    recon: null,
+    daysOff: null,
     managerTrust: 55,
     seasonStandings: {},
     seasonPlaces: {},
@@ -422,15 +429,51 @@ export function upgradeAbility(career: CareerState, key: AbilityKey): CareerStat
   }).career;
 }
 
-export function applyRestDay(career: CareerState): CareerState {
-  if ((career.trainingDaysLeft ?? 0) <= 0) return career;
-  return endPrepDay({
-    ...career,
-    seasonDay: career.seasonDay + 1,
-    trainingDaysLeft: Math.max(0, (career.trainingDaysLeft ?? 0) - 1),
-    freshness: Math.min(100, career.freshness + REST_DAY_FRESHNESS),
-    fitness: Math.max(40, (career.fitness ?? 62) + REST_DAY_FITNESS),
-  });
+const nextEventOf = (career: CareerState) =>
+  career.seasonCompleted ? undefined : getSeasonCalendar(career.seasonTier)[career.calendarIndex];
+
+/** Days off the bike already taken before the next race. */
+export function offDaysUsed(career: CareerState): OffDayKind[] {
+  const event = nextEventOf(career);
+  return event && career.daysOff?.eventId === event.id ? career.daysOff.used : [];
+}
+
+/** What can be done off the bike before the next race. Teams and tactics play no part in a time trial. */
+export function offDaysFor(stage: Pick<StageDefinition, 'format'>): OffDayKind[] {
+  return stage.format === 'tt' ? ['sponsor'] : ['recon', 'team', 'sponsor'];
+}
+
+export function sponsorPay(career: CareerState): number {
+  const fee = career.contract?.salaryPerRace ?? getTeamById(career.teamId).baseSalary;
+  return Math.round((fee * SPONSOR_FEE_SHARE) / 10) * 10;
+}
+
+/** A day off the bike. Each kind can be used once before every race. */
+export function applyOffDay(career: CareerState, kind: OffDayKind, rng: () => number = Math.random): CareerState {
+  const event = nextEventOf(career);
+  if (!event || (career.trainingDaysLeft ?? 0) <= 0) return career;
+  const used = offDaysUsed(career);
+  const stage = buildStageFromCalendarEvent(event);
+  if (used.includes(kind) || !offDaysFor(stage).includes(kind)) return career;
+  return withAchievements(
+    endPrepDay({
+      ...career,
+      seasonDay: career.seasonDay + 1,
+      trainingDaysLeft: career.trainingDaysLeft - 1,
+      daysOff: { eventId: event.id, used: [...used, kind] },
+      recon: kind === 'recon' ? { eventId: event.id, plot: drawPlotKind(stage, rng) } : career.recon,
+      cash: career.cash + (kind === 'sponsor' ? sponsorPay(career) : 0),
+      reputation: career.reputation + (kind === 'sponsor' ? SPONSOR_REPUTATION : 0),
+    })
+  ).career;
+}
+
+/** What the preparation changes in this race. Kept until the race is finished, so a restart rides the same kind of day. */
+export function racePrep(career: CareerState, stageId: string): { plot?: PlotKind; teamDay: boolean } {
+  return {
+    plot: career.recon?.eventId === stageId ? career.recon.plot : undefined,
+    teamDay: career.daysOff?.eventId === stageId && career.daysOff.used.includes('team'),
+  };
 }
 
 function endPrepDay(career: CareerState): CareerState {
@@ -447,7 +490,6 @@ export interface WorkoutRewards {
   skillXp: number;
   skillPoints: number;
   fitnessDelta: number;
-  freshnessDelta: number;
   leveledUp: boolean;
 }
 
@@ -464,15 +506,13 @@ export function computeWorkoutRewards(
   const leveledUp =
     career.skillXp[workout.targetSkill] + skillXp >= xpForNextLevel(career.abilities[workout.targetSkill]) &&
     career.abilities[workout.targetSkill] < MAX_ABILITY;
-  const room = Math.min(1, Math.max(0, FITNESS_CEILING - fitness) / FULL_GAIN_ROOM);
-  const fullGain = Math.max(1, (workout.category === 'recovery' ? 2 : 5) * room);
+  const room = Math.min(1, Math.max(0, FORM_CEILING - fitness) / FULL_GAIN_ROOM);
+  const fullGain = Math.max(LEAST_WORKOUT_FORM, (workout.category === 'recovery' ? EASY_RIDE_FORM : WORKOUT_FORM) * room);
   return {
     completedPct: Math.floor(share * 100),
     skillXp,
     skillPoints: Math.round(Math.max(1, (compliancePct / 100) * 3) * share),
-    fitnessDelta: Math.min(FITNESS_CEILING, fitness + Math.round(fullGain * share)) - fitness,
-    freshnessDelta:
-      Math.max(25, Math.min(100, career.freshness + Math.round(workout.freshnessDelta * share))) - career.freshness,
+    fitnessDelta: Math.min(FORM_CEILING, fitness + Math.round(fullGain * share)) - fitness,
     leveledUp,
   };
 }
@@ -497,7 +537,6 @@ export function applyWorkoutCompletion(
         avgWatts: Math.round(avgWatts),
         compliancePct: Math.round(compliancePct),
         skillXpGained: 0,
-        freshnessDelta: 0,
         durationSec: Math.round(durationSec),
       },
     };
@@ -517,7 +556,6 @@ export function applyWorkoutCompletion(
     avgWatts: Math.round(avgWatts),
     compliancePct: Math.round(compliancePct),
     skillXpGained: rewards.skillXp,
-    freshnessDelta: rewards.freshnessDelta,
     durationSec: Math.round(durationSec),
   };
 
@@ -528,7 +566,6 @@ export function applyWorkoutCompletion(
       ...career,
       seasonDay: career.seasonDay + 1,
       trainingDaysLeft: Math.max(0, (career.trainingDaysLeft ?? 0) - 1),
-      freshness: career.freshness + rewards.freshnessDelta,
       fitness: (career.fitness ?? 62) + rewards.fitnessDelta,
       skillPoints: career.skillPoints + rewards.skillPoints,
       abilities: { ...career.abilities, [workout.targetSkill]: nextLevel },
@@ -779,12 +816,8 @@ export function applyRaceCompletion(
     }
   }
 
-  // Race fitness gain & freshness cost
-  const freshnessCost = stage.biome === 'alpine' ? 18 : 13;
-  const nextFreshness = Math.max(30, career.freshness - freshnessCost);
-  const freshnessDelta = nextFreshness - career.freshness;
   const prevFitness = career.fitness ?? 62;
-  const nextFitness = Math.min(FITNESS_CEILING, prevFitness + RACE_FITNESS);
+  const nextFitness = Math.min(FORM_CEILING, prevFitness + RACE_FORM);
   const fitnessDelta = nextFitness - prevFitness;
 
   const teamBest = results
@@ -814,7 +847,6 @@ export function applyRaceCompletion(
     objRep: rewards.objRep,
     trustDelta,
     seasonPointsEarned,
-    freshnessDelta,
     fitnessDelta,
     promotedToLeader,
     leaderOffered: leaderOffer === 'open' && career.leaderOffer === 'none',
@@ -876,8 +908,9 @@ export function applyRaceCompletion(
     role: nextRole,
     contract: nextContract,
     leaderOffer: nextSeasonDone ? 'none' : leaderOffer,
-    freshness: nextFreshness,
     fitness: nextFitness,
+    recon: null,
+    daysOff: null,
     managerTrust: nextTrust,
     seasonStandings: nextStandings,
     reputation: career.reputation + rewards.rep,
@@ -890,6 +923,11 @@ export function applyRaceCompletion(
     history: [record, ...career.history].slice(0, 50),
   };
   return applyRaceDepth(career, next, stage, results, objectives, record);
+}
+
+/** Everyone starts the season fresh: form moves halfway back to neutral. */
+export function nextSeasonForm(career: Pick<CareerState, 'fitness'>): number {
+  return Math.round((career.fitness + FORM_NEUTRAL) / 2);
 }
 
 /** Pays the season goals, files the season and opens the next one unsigned. */
@@ -909,8 +947,9 @@ export function startNextSeason(finished: CareerState): CareerState {
     seasonGoals: [],
     seasonStartReputation: career.reputation,
     miniTour: null,
-    freshness: 96,
-    fitness: career.fitness ?? 62,
+    fitness: nextSeasonForm(career),
+    recon: null,
+    daysOff: null,
     managerTrust: Math.round((career.managerTrust ?? 55) * 0.5 + 55 * 0.5),
     age: career.age + 1,
   };

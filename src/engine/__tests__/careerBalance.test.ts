@@ -75,8 +75,8 @@ function model(level: keyof typeof LEVELS) {
         const advice = recommendDay(c, nextStage(c));
         if (advice.kind === 'race') break;
         c =
-          advice.kind === 'rest'
-            ? Career.applyRestDay(c)
+          advice.kind === 'off'
+            ? Career.applyOffDay(c, advice.offDay)
             : Career.applyWorkoutCompletion(c, advice.workout, 200, 92, Career.getWorkoutPlannedSec(advice.workout)).career;
       }
       const r = race(c, place, s * 100 + i);
@@ -126,12 +126,13 @@ describe('three seasons, four riders', () => {
     expect(table.dominant[0].cash).toBeGreaterThan(table.decent[0].cash * 1.5);
     expect(table.dominant[0].cash).toBeLessThan(11000);
     expect(table.decent[0].sp).toBeGreaterThan(35);
-    expect(table.dominant[0].sp).toBeLessThan(110);
+    // Nobody has to rest any more, so there is a workout before every race
+    expect(table.dominant[0].sp).toBeLessThan(115);
     const all = EQUIPMENT_CATALOG.reduce((s, e) => s + e.price, 0);
     expect(table.dominant.reduce((s, r) => s + r.cash, 0)).toBeLessThan(all);
   });
 
-  it('asks for training to reach the fitness goal', () => {
+  it('asks for training to reach the form goal', () => {
     let lazy = sign();
     for (let i = 0; i < 5; i++) lazy = race(lazy, 10, i).career;
     const goal = lazy.seasonGoals.find((g) => g.kind === 'fitness')!;

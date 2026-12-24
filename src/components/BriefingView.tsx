@@ -7,7 +7,8 @@ import { getRiderById, getTeamById } from '../data/teamsAndRiders';
 import { selectStartListEntries } from '../engine/pelotonAI';
 import { formatFormEffect, formEffectPct } from '../engine/condition';
 import { compareSetups, estimateMinutes, getCourse, getRaceKind, planRider, RACE_KIND_TEXT, racePlan } from '../engine/courseInsight';
-import { objectiveReward } from '../engine/career';
+import { objectiveReward, racePrep } from '../engine/career';
+import { RECON_TEXT } from '../engine/racePlot';
 import { planStageObjectives } from '../engine/objectives';
 import { raceStakes } from '../engine/stakes';
 import { sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
@@ -69,6 +70,8 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     .filter((r) => r.teamId !== career.teamId);
   const rivalStarts = career.rival && starters.some((s) => s.rider.id === career.rival!.riderId) ? career.rival : null;
   const stakes = raceStakes(career, stage);
+  const plot = racePrep(career, stage.id).plot;
+  const reconText = plot && RECON_TEXT[plot];
   const kindText = RACE_KIND_TEXT[kind];
   const wrongSetup = setups.faster !== 'same' && setups.faster !== career.activePreset;
 
@@ -84,6 +87,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
             <p className="font-semibold text-print-mid">{formatTierLabel(stage.tier)}, {stage.region}. {WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)]}.</p>
             <h1 className="font-display text-hero font-extrabold mt-1">{stage.name}</h1>
             <p className="text-lead mt-2 max-w-[70ch]"><b>{kindText.label}.</b> {kindText.summary}</p>
+            {reconText && <p className="mt-2 max-w-[70ch]"><b>We drove the course.</b> {reconText}</p>}
             {stakes && <Stakes text={stakes} />}
           </div>
           <div className="w-full sm:w-72">
@@ -219,7 +223,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
             })}
           </div>
           <p className="text-meta text-mid mt-3">
-            Freshness {Math.round(career.freshness)}, fitness {Math.round(career.fitness)}. {formatFormEffect(formEffectPct(career.freshness, career.fitness))}.
+            Form {Math.round(career.fitness)}. {formatFormEffect(formEffectPct(career.fitness))}.
           </p>
         </Panel>
       </div>

@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { CareerState, StageDefinition, WorkoutDefinition } from '../types/game';
+import { CareerState, OffDayKind, StageDefinition, WorkoutDefinition } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getDistanceScaleFactor } from '../data/stages';
 import { ABILITY_META } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { WORKOUT_CATALOG } from '../data/workouts';
-import { getNextTierProgress, getSeasonYear, LEADER_TRUST } from '../engine/career';
-import { afterRestDay, afterWorkout, formatFormEffect, formEffectPct, recommendDay } from '../engine/condition';
+import { getNextTierProgress, getSeasonYear, LEADER_TRUST, offDaysFor, offDaysUsed } from '../engine/career';
+import { formAfterWorkout, formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayText, recommendDay, workoutForStage } from '../engine/condition';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { planStageObjectives } from '../engine/objectives';
 import { CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
@@ -27,7 +27,7 @@ interface CareerHubViewProps {
   onSelectStage: (stage: StageDefinition) => void;
   onOpenSeasonReview: () => void;
   onStartWorkout: (workout: WorkoutDefinition) => void;
-  onRestDay: () => void;
+  onOffDay: (kind: OffDayKind) => void;
   onOpenGarage: () => void;
   onAnswerLeaderOffer: (accept: boolean) => void;
   onSeenTip: (id: string) => void;
@@ -38,7 +38,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   onSelectStage,
   onOpenSeasonReview,
   onStartWorkout,
-  onRestDay,
+  onOffDay,
   onOpenGarage,
   onAnswerLeaderOffer,
   onSeenTip,
@@ -52,8 +52,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const objectives = planStageObjectives(stage, career);
   const advice = recommendDay(career, stage);
   const canTrain = career.trainingDaysLeft > 0 && !career.seasonCompleted;
-  const after =
-    advice.kind === 'rest' ? afterRestDay(career) : advice.kind === 'workout' ? afterWorkout(career, advice.workout) : undefined;
+  const formAfter = advice.kind === 'workout' ? formAfterWorkout(career, advice.workout) : undefined;
   const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
   const progress = getNextTierProgress(career);
   const stakes = raceStakes(career, stage);
@@ -66,13 +65,12 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   return (
     <Page>
       {firstRace && <SetupSteps current={2} />}
-      {!firstRace && canTrain && !career.seenTips.includes('condition') && (
-        <Tip title="Between races you decide how to prepare" onClose={() => onSeenTip('condition')}>
+      {!firstRace && canTrain && !career.seenTips.includes('form') && (
+        <Tip title="Between races you decide how to prepare" onClose={() => onSeenTip('form')}>
           <p>
-            <b className="text-hi">Freshness</b> is how rested you are. Races and hard workouts use it up, rest brings it back.{' '}
-            <b className="text-hi">Fitness</b> is your base. Workouts build it, races hold it, and each step is harder than the last.
+            <b className="text-hi">Form</b> grows with every workout and race, and days off never lower it. Above 60 it makes your watts count a little more.
           </p>
-          <p>You have two days before each race. Train on the first if you are fresh, and rest on the last.</p>
+          <p>A day off the bike helps in other ways: see the course, ride with the team or visit a sponsor.</p>
         </Tip>
       )}
 
@@ -144,10 +142,9 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               <p className="text-mid mt-1.5">{advice.reason}</p>
             </div>
             <div className="space-y-3">
-              <ConditionBar label="Freshness" value={career.freshness} after={after?.freshness} />
-              <ConditionBar label="Fitness" value={career.fitness} after={after?.fitness} />
+              <ConditionBar label="Form" value={career.fitness} after={formAfter} />
               <p className="text-meta text-mid">
-                {formatFormEffect(formEffectPct(career.freshness, career.fitness))} if you race today.
+                {formatFormEffect(formEffectPct(career.fitness))}.
               </p>
             </div>
             <div className="space-y-2.5">
@@ -160,9 +157,9 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                   <button
                     type="button"
                     className="btn btn-primary w-full"
-                    onClick={advice.kind === 'rest' ? onRestDay : () => onStartWorkout(advice.workout)}
+                    onClick={() => (advice.kind === 'off' ? onOffDay(advice.offDay) : onStartWorkout(advice.workout))}
                   >
-                    {advice.kind === 'rest' ? 'Take a rest day' : `Start workout, ${advice.workout.estMinutes} min`}
+                    {advice.kind === 'off' ? 'Drive the course' : `Start workout, ${advice.workout.estMinutes} min`}
                   </button>
                   <button type="button" className="btn btn-secondary w-full" onClick={() => onSelectStage(stage)}>
                     Skip to race briefing
@@ -188,7 +185,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         <SeasonRoad career={career} />
       </section>
 
-      {canTrain && <DayChoices career={career} advised={advice} onStartWorkout={onStartWorkout} onRestDay={onRestDay} />}
+      {canTrain && <DayChoices career={career} stage={stage} advised={advice} onStartWorkout={onStartWorkout} onOffDay={onOffDay} />}
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
         <Panel title={`What ${getTeamById(career.teamId).shortName} expects`} aside="Judged after the last race">
@@ -252,60 +249,77 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
 
 const DayChoices: React.FC<{
   career: CareerState;
+  stage: StageDefinition;
   advised: ReturnType<typeof recommendDay>;
   onStartWorkout: (w: WorkoutDefinition) => void;
-  onRestDay: () => void;
-}> = ({ career, advised, onStartWorkout, onRestDay }) => {
+  onOffDay: (kind: OffDayKind) => void;
+}> = ({ career, stage, advised, onStartWorkout, onOffDay }) => {
+  const [all, setAll] = useState(false);
   const skillName = (w: WorkoutDefinition) => ABILITY_META.find((a) => a.key === w.targetSkill)!.shortName.toLowerCase();
-  const rest = afterRestDay(career);
-  const row = 'grid grid-cols-1 md:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_10rem] xl:grid-cols-[minmax(0,1.5fr)_25rem_11rem] gap-x-6 gap-y-2 items-center py-3.5';
+  const suggested = advised.kind === 'workout' ? advised.workout.id : workoutForStage(stage).id;
+  const shown = WORKOUT_CATALOG.filter((w) => all || w.id === suggested || w.category === 'recovery');
+  const offDays = offDaysFor(stage);
+  const used = offDaysUsed(career);
   const badge = <span className="ml-3 text-meta font-semibold rounded bg-hi text-print px-2 py-0.5 whitespace-nowrap">Suggested</span>;
   return (
     <Panel title="Choose what to do today" aside="Each choice uses one day">
       <ul className="divide-y-2 divide-raised">
-        <li className={row}>
-          <div>
-            <div className="font-semibold">Rest day{advised.kind === 'rest' && badge}</div>
-            <div className="text-meta text-mid">No riding. The fastest way back to fresh legs.</div>
-          </div>
-          <div className="flex flex-wrap gap-x-6">
-            <Change label="Freshness" from={career.freshness} to={rest.freshness} />
-            <Change label="Fitness" from={career.fitness} to={rest.fitness} />
-          </div>
-          <button type="button" className="btn btn-secondary" onClick={onRestDay}>Rest</button>
-        </li>
-        {WORKOUT_CATALOG.map((w) => {
-          const a = afterWorkout(career, w);
-          return (
-            <li key={w.id} className={row}>
-              <div>
-                <div className="font-semibold">
-                  {w.name}
-                  {advised.kind === 'workout' && advised.workout.id === w.id && badge}
-                </div>
-                <div className="text-meta text-mid"><b className="text-hi">Trains {skillName(w)}.</b> {w.description}</div>
-                <WorkoutProfileSvg
-                  intervals={w.intervals.map((iv) => ({
-                    durationSec: iv.durationSec,
-                    pct: iv.targetFtpPct,
-                    pctEnd: iv.targetFtpPctEnd,
-                    mode: iv.mode,
-                  }))}
-                  height={34}
-                  className="mt-1.5 rounded bg-raised/60 px-1 py-0.5"
-                />
+        {shown.map((w) => (
+          <li key={w.id} className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_auto_10rem] gap-x-6 gap-y-2 items-center py-3">
+            <div>
+              <div className="font-semibold">
+                {w.name}
+                {advised.kind === 'workout' && advised.workout.id === w.id && badge}
               </div>
-              <div className="flex flex-wrap gap-x-6">
-                <Change label="Freshness" from={career.freshness} to={a.freshness} />
-                <Change label="Fitness" from={career.fitness} to={a.fitness} />
-              </div>
-              <button type="button" className="btn btn-secondary" onClick={() => onStartWorkout(w)}>
-                Ride {w.estMinutes} min
-              </button>
-            </li>
-          );
-        })}
+              <div className="text-meta text-mid">Trains {skillName(w)}.</div>
+            </div>
+            <WorkoutProfileSvg
+              intervals={w.intervals.map((iv) => ({
+                durationSec: iv.durationSec,
+                pct: iv.targetFtpPct,
+                pctEnd: iv.targetFtpPctEnd,
+                mode: iv.mode,
+              }))}
+              height={34}
+              className="rounded bg-raised/60 px-1 py-0.5"
+            />
+            <Change label="Form" from={career.fitness} to={formAfterWorkout(career, w)} />
+            <button type="button" className="btn btn-secondary" onClick={() => onStartWorkout(w)}>
+              Ride {w.estMinutes} min
+            </button>
+          </li>
+        ))}
       </ul>
+      <button type="button" className="py-2 font-semibold underline underline-offset-4 decoration-2" onClick={() => setAll((v) => !v)}>
+        {all ? 'Show fewer workouts' : 'Show all workouts'}
+      </button>
+      <div className="mt-2 pt-4 border-t-2 border-raised">
+        <p className="mb-3">
+          <b>Tired legs?</b> <span className="text-mid">Take a day off the bike. It counts too.</span>
+        </p>
+        <ul className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {offDays.map((kind) => {
+            const isUsed = used.includes(kind);
+            return (
+              <li key={kind}>
+                <button
+                  type="button"
+                  disabled={isUsed}
+                  onClick={() => onOffDay(kind)}
+                  className={cx('w-full h-full rounded border-2 px-3.5 py-2.5 text-left', isUsed ? 'border-raised' : 'border-rule hover:border-mid')}
+                >
+                  <span className="font-semibold block">
+                    {OFF_DAY_TITLE[kind]}
+                    {isUsed && <span className="text-good">, done</span>}
+                    {advised.kind === 'off' && advised.offDay === kind && badge}
+                  </span>
+                  <span className="text-meta text-mid block">{isUsed ? offDayDoneText(career, kind) : offDayText(career, kind)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </Panel>
   );
 };

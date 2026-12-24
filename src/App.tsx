@@ -11,8 +11,10 @@ import {
   RiderCalibration,
   ScreenView,
   StageDefinition,
+  OffDayKind,
   WorkoutDefinition,
 } from './types/game';
+import { OFF_DAY_TITLE, offDayDoneText } from './engine/condition';
 import { STAGES, getStageById } from './data/stages';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from './data/seasonCalendar';
 import {
@@ -20,7 +22,7 @@ import {
   answerLeaderOffer,
   applyContract,
   applyRaceCompletion,
-  applyRestDay,
+  applyOffDay,
   applyWorkoutCompletion,
   BikeSetup,
   computeWorkoutRewards,
@@ -177,14 +179,15 @@ export function App() {
     updateCareer(switchLoadoutPreset(career, preset));
   };
 
-  const handleRestDay = () => {
+  const handleOffDay = (kind: OffDayKind) => {
     if ((career.trainingDaysLeft ?? 0) <= 0) {
       notify('No days left. It is race day.');
       return;
     }
-    const next = applyRestDay(career);
+    const next = applyOffDay(career, kind);
+    if (next === career) return;
     updateCareer(next);
-    notify(`Rest day taken. Freshness ${Math.round(career.freshness)} to ${Math.round(next.freshness)}.`);
+    notify(kind === 'recon' ? `We drove the course. ${offDayDoneText(next, kind)}` : `${OFF_DAY_TITLE[kind]} done. ${offDayDoneText(next, kind)}`);
   };
 
   const handleStartNextSeason = () => {
@@ -422,7 +425,7 @@ export function App() {
             }}
             onOpenSeasonReview={() => setView('seasonreview')}
             onStartWorkout={handleStartWorkout}
-            onRestDay={handleRestDay}
+            onOffDay={handleOffDay}
             onOpenGarage={() => setView('garage')}
             onAnswerLeaderOffer={(accept) => updateCareer(answerLeaderOffer(career, accept))}
             onSeenTip={(id) => updateCareer({ ...career, seenTips: [...career.seenTips, id] })}

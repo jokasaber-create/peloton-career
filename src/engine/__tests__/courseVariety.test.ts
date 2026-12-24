@@ -85,7 +85,7 @@ describe('long races', () => {
     const step = (watts: number) => {
       t += dtSec;
       stepPelotonSimulation({
-        riders, spline, stage, calibration: career.calibration, dtSec, freshness: 92, elapsedSec: t,
+        riders, spline, stage, calibration: career.calibration, dtSec, elapsedSec: t,
         abilitiesMult: computeAbilityMultipliers(career.abilities), equipmentStats: computeEquipmentStats(career.equipped),
         playerCadenceRpm: 90, playerHrBpm: 140, playerLateralSteer: 0, playerRawWatts: watts,
         linesCrossed: new Set(), lineCrossCounts: {}, outMetrics: metrics,

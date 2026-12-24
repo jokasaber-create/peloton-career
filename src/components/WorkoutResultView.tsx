@@ -45,7 +45,7 @@ export const WorkoutResultView: React.FC<{
   const advice = recommendDay(career, buildStageFromCalendarEvent(event));
   const steps = CHALLENGES.map((d) => ({ id: d.id, level: career.challenges[d.id] ?? 0 })).filter((s) => s.level > (before.challenges[s.id] ?? 0));
   const isRaceNext = career.trainingDaysLeft <= 0;
-  const next = isRaceNext ? event.name : advice.kind === 'workout' ? advice.workout.name : advice.kind === 'rest' ? 'a rest day' : event.name;
+  const next = isRaceNext ? event.name : advice.kind === 'workout' ? advice.workout.name : advice.kind === 'off' ? advice.title.toLowerCase() : event.name;
 
   return (
     <Page narrow>
@@ -80,8 +80,7 @@ export const WorkoutResultView: React.FC<{
 
         <Panel title="What it changed">
           <div className="space-y-1.5">
-            <div><Change label="Fitness" from={before.fitness} to={career.fitness} /></div>
-            <div><Change label="Freshness" from={before.freshness} to={career.freshness} /></div>
+            <div><Change label="Form" from={before.fitness} to={career.fitness} /></div>
             <div><Change label="Skill points" from={before.skillPoints} to={career.skillPoints} /></div>
           </div>
         </Panel>

@@ -57,7 +57,6 @@ function rideRace(tier: TeamTier, eventId: string, teamId: string, ftpPct: numbe
       calibration: career.calibration,
       abilitiesMult,
       equipmentStats,
-      freshness: 92,
       elapsedSec,
       dtSec: DT,
       playerRawWatts: career.calibration.ftp * ftpPct,
@@ -265,21 +264,21 @@ describe('one source for objectives', () => {
 });
 
 describe('unfinished workouts', () => {
-  const career = { ...createInitialCareer(), freshness: 70, fitness: 60 };
+  const career = { ...createInitialCareer(), fitness: 60 };
   const workout = getWorkoutById('threshold-2x10');
   const planned = getWorkoutPlannedSec(workout);
 
   it('pays in proportion to the time ridden and still uses the training day', () => {
     const full = applyWorkoutCompletion(career, workout, 220, 100, planned);
-    expect(full.log).toMatchObject({ skillXpGained: 46, freshnessDelta: -14 });
-    expect(full.career).toMatchObject({ skillPoints: 3, fitness: 65, freshness: 56, trainingDaysLeft: 1 });
+    expect(full.log).toMatchObject({ skillXpGained: 46 });
+    expect(full.career).toMatchObject({ skillPoints: 3, fitness: 66, trainingDaysLeft: 1 });
 
     const half = applyWorkoutCompletion(career, workout, 220, 100, planned / 2);
-    expect(half.log).toMatchObject({ skillXpGained: 23, freshnessDelta: -7 });
-    expect(half.career).toMatchObject({ skillPoints: 2, fitness: 63, freshness: 63, trainingDaysLeft: 1 });
+    expect(half.log).toMatchObject({ skillXpGained: 23 });
+    expect(half.career).toMatchObject({ skillPoints: 2, fitness: 63, trainingDaysLeft: 1 });
 
     const none = applyWorkoutCompletion(career, workout, 220, 100, 1);
-    expect(none.career).toMatchObject({ skillPoints: 0, fitness: 60, freshness: 70, trainingDaysLeft: 1 });
+    expect(none.career).toMatchObject({ skillPoints: 0, fitness: 60, trainingDaysLeft: 1 });
     expect(none.log.skillXpGained).toBe(0);
   });
 
@@ -292,6 +291,5 @@ describe('unfinished workouts', () => {
     expect(next.skillXp.enduranceTank).toBe(90 + promised.skillXp - 100);
     expect(next.skillPoints - close.skillPoints).toBe(promised.skillPoints);
     expect(next.fitness - close.fitness).toBe(promised.fitnessDelta);
-    expect(next.freshness - close.freshness).toBe(promised.freshnessDelta);
   });
 });

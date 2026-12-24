@@ -22,7 +22,7 @@ function race(event: number, seed: number, scale: number) {
   const step = (watts: number, teamOrder: TeamOrder = 'sit_in') => {
     t += DT;
     stepPelotonSimulation({
-      riders, spline, stage, calibration: career.calibration, dtSec: DT, freshness: 92, elapsedSec: t, teamOrder,
+      riders, spline, stage, calibration: career.calibration, dtSec: DT, elapsedSec: t, teamOrder,
       abilitiesMult: computeAbilityMultipliers(career.abilities), equipmentStats: computeEquipmentStats(career.equipped),
       playerCadenceRpm: 90, playerHrBpm: 140, playerLateralSteer: 0, playerRawWatts: watts, linesCrossed: new Set(), lineCrossCounts: {}, outMetrics: metrics,
     });

@@ -22,7 +22,7 @@ function setUp(seed: number, openingBreak = false) {
     breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 0, pelotonSpeedMs: 10, maxBreakDist: 0,
   };
   const base = {
-    riders, spline, stage, calibration: career.calibration, dtSec: DT, freshness: 95,
+    riders, spline, stage, calibration: career.calibration, dtSec: DT,
     abilitiesMult: computeAbilityMultipliers(career.abilities),
     equipmentStats: computeEquipmentStats(career.equipped),
     playerCadenceRpm: 90, playerHrBpm: 140, playerLateralSteer: 0,

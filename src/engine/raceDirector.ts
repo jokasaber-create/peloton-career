@@ -124,6 +124,8 @@ export interface RaceDirector {
   lateAttacksDone: number;
   /** The mates sent to chase when the player asked for it. */
   chaseCrew: number[];
+  /** More men than usual for 2 Chase. */
+  extraChasers: number;
   /** Front man of the player's lead-out train. */
   trainLead: number;
   /** Rival teams that line up for the sprint. */
@@ -328,6 +330,7 @@ export function attachRaceDirector(
     plot: null as unknown as RacePlot,
     lateAttacksDone: 0,
     chaseCrew: [],
+    extraChasers: 0,
     trainLead: -1,
     rivalTrains: createRivalTrains(riders.length),
     breakCompany: 0,

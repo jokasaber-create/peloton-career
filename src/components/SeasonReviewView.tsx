@@ -2,7 +2,7 @@ import React from 'react';
 import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview, goalReputation } from '../engine/careerDepth';
-import { getNextTierProgress } from '../engine/career';
+import { getNextTierProgress, nextSeasonForm } from '../engine/career';
 import { sortStandings } from '../engine/seasonGoals';
 import { formatOrdinal, formatTierLabel, formatTierTeam } from '../utils/format';
 import { goalRewardText } from './GoalList';
@@ -106,6 +106,9 @@ export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason
               : 'You are already at the top level.'}
           </p>
           {outlook.text && <p className="mt-3">{outlook.text.replace('last season', 'this season')}</p>}
+          <p className="mt-3 text-mid">
+            Everyone starts the season fresh: your form goes from {Math.round(career.fitness)} to {nextSeasonForm(career)}.
+          </p>
           {review.trustDelta !== 0 && (
             <p className="mt-3 text-mid">The manager’s trust {review.trustDelta > 0 ? 'goes up' : 'goes down'} by {Math.abs(review.trustDelta)}.</p>
           )}

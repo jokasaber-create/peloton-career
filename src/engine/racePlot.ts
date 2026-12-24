@@ -1,10 +1,11 @@
-import { StageDefinition } from '../types/game';
+import { PlotKind, StageDefinition } from '../types/game';
+
+export type { PlotKind };
 
 /**
- * What kind of day it is. Nobody is told: the plot only shifts how willing the teams are, and the riders, the road
- * and the player do the rest.
+ * What kind of day it is. Nobody is told, unless the team drove the course first: the plot only shifts how willing
+ * the teams are, and the riders, the road and the player do the rest.
  */
-export type PlotKind = 'classic' | 'early_break' | 'nervous' | 'big_break' | 'controlled' | 'nobody_chases' | 'late_raid' | 'war';
 
 export interface RacePlot {
   kind: PlotKind;
@@ -40,20 +41,32 @@ export function groundOfStage(stage: StageDefinition): 'flat' | 'hills' | 'summi
   return stage.biome === 'hills' || stage.profile !== undefined ? 'hills' : 'flat';
 }
 
-export function drawPlot(stage: StageDefinition, rng: () => number, forced?: PlotKind): RacePlot {
-  const ground = groundOfStage(stage);
-  const weights = WEIGHTS[ground];
+/** The day in one plain sentence, for a rider who has seen the course. */
+export const RECON_TEXT: Record<PlotKind, string> = {
+  classic: 'Expect a small break and a steady chase behind it.',
+  early_break: 'Expect a break in the first kilometres.',
+  nervous: 'Expect a nervous bunch and many attacks.',
+  big_break: 'Expect a big group to get away.',
+  controlled: 'Expect a controlled race where no break gets far.',
+  nobody_chases: 'Expect teams that do not want to chase, so a break can win.',
+  late_raid: 'Expect attacks late in the race.',
+  war: 'Expect hard attacks on the climbs.',
+};
+
+export function drawPlotKind(stage: StageDefinition, rng: () => number): PlotKind {
+  const weights = WEIGHTS[groundOfStage(stage)];
   const kinds = Object.keys(weights) as PlotKind[];
   let x = rng() * kinds.reduce((s, k) => s + weights[k], 0);
-  let kind: PlotKind = 'classic';
   for (const k of kinds) {
     x -= weights[k];
-    if (x < 0) {
-      kind = k;
-      break;
-    }
+    if (x < 0) return k;
   }
-  if (forced) kind = forced;
+  return 'classic';
+}
+
+export function drawPlot(stage: StageDefinition, rng: () => number, forced?: PlotKind): RacePlot {
+  const drawn = drawPlotKind(stage, rng);
+  const kind = forced ?? drawn;
   const span = (a: number, b: number) => a + rng() * (b - a);
   const base: RacePlot = {
     kind, settleAt: span(0.13, 0.23), breakMin: 2, breakMax: 6, leash: span(0.85, 1.15), chaseWill: null, hunt: span(-0.035, 0.005),

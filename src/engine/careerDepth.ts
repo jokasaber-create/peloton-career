@@ -227,7 +227,7 @@ export function migrateCareerDepth(career: CareerState, saved: Partial<CareerSta
     news: Array.isArray(saved.news) ? saved.news : [],
     // Someone who has raced before does not need the introduction
     seenTips: Array.isArray(saved.seenTips) ? saved.seenTips : history.length > 0 ? ['condition', 'radio'] : [],
-    seasonGoals: Array.isArray(saved.seasonGoals) ? saved.seasonGoals : [],
+    seasonGoals: Array.isArray(saved.seasonGoals) ? career.seasonGoals : [],
   };
   // A season under way before goals existed gets them now, unless it is already over
   if (!Array.isArray(saved.seasonGoals) && next.contract && !next.seasonCompleted) {

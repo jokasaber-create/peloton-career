@@ -51,6 +51,8 @@ export interface RaceFieldConfig {
   seed?: number;
   /** Settles the kind of day, for tests. */
   plot?: PlotKind;
+  /** The team rode together before this race: one more man answers 2 Chase, and all have a bigger punch reserve. */
+  teamDay?: boolean;
 }
 
 const _aiSample: CourseSample = {
@@ -243,7 +245,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
   for (const { team, rider: pr, isTeammate } of selectStartListEntries(stage, playerTeam.id)) {
     const ratingFactor = getTerrainRatingAverage(pr, stage);
     const riderScale = baseScale + (ratingFactor - 71) * 0.0085 + (rng() - 0.5) * 0.03;
-    const aiWPrimeMax = 15000 + (pr.ratings.accel - 55) * 420;
+    const aiWPrimeMax = (15000 + (pr.ratings.accel - 55) * 420) * (cfg.teamDay && isTeammate ? TEAM_DAY_RESERVE : 1);
     const startSlot = riders.length;
     const rowIdx = Math.floor(startSlot / 6); // 0..7
     const colIdx = (startSlot % 6) - 2.5;
@@ -371,6 +373,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
       }
     }
     const director = attachRaceDirector(riders, stage, openingBreak, raceRng, cfg.spline.totalLengthM, cfg.plot);
+    if (cfg.teamDay) director.extraChasers = 1;
     for (const { climb, target } of coursePlan.climbs) {
       director.climbs.push({ startM: climb.startM, endM: climb.endM, effort: climb.isToFinish ? sustainableFtpPct(target.durationSec) : 1 + (sustainableFtpPct(target.durationSec) - 1) * EARLY_CLIMB_SHARE, isToFinish: climb.isToFinish });
     }
@@ -554,6 +557,11 @@ const TRAIN_BUNCH_TEMPO = 1.18;
 /** Mates who answer a call to chase: a leader gets the whole team, a helper has to do most of it himself. */
 const CHASE_CREW: Partial<Record<RiderRole, number>> = { sprinter: 3, climber: 3, free_role: 3, domestique: 2, breakaway: 2 };
 const CHASE_CREW_ALL = 9;
+/** Punch reserve of the teammates after a day with the team. */
+const TEAM_DAY_RESERVE = 1.12;
+
+/** Whether the coach holds men back from 2 Chase for this job. */
+export const hasSmallChaseCrew = (role: RiderRole) => CHASE_CREW[role] !== undefined;
 /** Share of his own peak sprint a lead-out man reaches, fresh and empty. */
 const LEADOUT_FRESH_SHARE = 1.02;
 const LEADOUT_EMPTY_SHARE = 0.66;
@@ -642,7 +650,6 @@ export interface PelotonStepContext {
   calibration: RiderCalibration;
   abilitiesMult: AbilityMultipliers;
   equipmentStats: ReturnType<typeof computeEquipmentStats>;
-  freshness: number;
   fitness?: number;
   elapsedSec: number;
   dtSec: number;
@@ -824,7 +831,6 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     calibration,
     abilitiesMult,
     equipmentStats,
-    freshness,
     elapsedSec,
     dtSec,
     gapClock,
@@ -1068,7 +1074,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     );
     if (!isPlayerOrderedChase) director.chaseCrew.length = 0;
     else if (director.chaseCrew.length === 0) {
-      const crew = (ctx.playerRole && CHASE_CREW[ctx.playerRole]) || CHASE_CREW_ALL;
+      const crew = ((ctx.playerRole && CHASE_CREW[ctx.playerRole]) || CHASE_CREW_ALL) + director.extraChasers;
       const able: number[] = [];
       for (let i = 0; i < riders.length; i++) {
         const m = riders[i];
@@ -1351,8 +1357,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         calibration.ftp,
         sample.gradePct,
         abilitiesMult,
-        freshness,
-        ctx.fitness ?? 62
+            ctx.fitness ?? 62
       );
       r.powerW = Math.round(rawW);
       r.cadenceRpm =
@@ -1849,8 +1854,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         baseAiFtp,
         r.draftFactor,
         dtSec,
-        0.92 + (r.ratings.stamina - 65) * 0.015,
-        95
+        0.92 + (r.ratings.stamina - 65) * 0.015
       );
       if (!isTT) settleReserve(r, reserveBefore, !onDuty ? 1 : intent === 'chase' ? CHASE_DUTY_COST : r.isHelpingPlayer ? HELPER_DUTY_COST : LEADOUT_DUTY_COST);
       // A planned effort lasts as long as it was planned for: only what goes beyond it eats into the reserve

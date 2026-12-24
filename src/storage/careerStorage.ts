@@ -3,6 +3,7 @@ import { readLook } from '../data/riderLook';
 import { FAN_GEAR, readStyle } from '../data/style';
 import { createInitialCareer, normalizeSeasonContract } from '../engine/career';
 import { migrateCareerDepth } from '../engine/careerDepth';
+import { RECON_TEXT } from '../engine/racePlot';
 
 const STORAGE_KEY = 'peloton-career-save-v1';
 const DB_NAME = 'peloton_career_idb';
@@ -38,6 +39,8 @@ function openDb(): Promise<IDBDatabase | null> {
 
 function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
   const base = createInitialCareer(partial.riderName, partial.nationality);
+  // Older saves carry a value that no longer exists
+  delete (partial as Record<string, unknown>).freshness;
   const merged = normalizeSeasonContract({
     ...base,
     ...partial,
@@ -47,6 +50,11 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     calendarResults: partial.calendarResults && typeof partial.calendarResults === 'object' ? partial.calendarResults : {},
     seasonCompleted: Boolean(partial.seasonCompleted),
     fitness: typeof partial.fitness === 'number' ? Math.max(0, Math.min(100, partial.fitness)) : 62,
+    recon: partial.recon?.eventId && partial.recon.plot in RECON_TEXT ? partial.recon : null,
+    daysOff: partial.daysOff?.eventId && Array.isArray(partial.daysOff.used) ? partial.daysOff : null,
+    seasonGoals: Array.isArray(partial.seasonGoals)
+      ? partial.seasonGoals.map((g) => (g.kind === 'fitness' ? { ...g, title: `Reach form ${g.target}` } : g))
+      : base.seasonGoals,
     managerTrust: typeof partial.managerTrust === 'number' ? Math.max(0, Math.min(100, partial.managerTrust)) : 55,
     challenges: partial.challenges && typeof partial.challenges === 'object' ? partial.challenges : {},
     look: readLook(partial.look),

@@ -15,7 +15,6 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     category: 'sprint',
     targetSkill: 'sprintExplosiveness',
     skillXp: 42,
-    freshnessDelta: -10,
     estMinutes: 17,
     description: 'Explosive 15-second free-ride surges stacked inside Z2 float recoveries to sharpen final-kilometer acceleration.',
     intervals: [
@@ -40,7 +39,6 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     category: 'vo2',
     targetSkill: 'climbingEfficiency',
     skillXp: 48,
-    freshnessDelta: -16,
     estMinutes: 30,
     description: 'Four classic 4-minute climbing intervals stepping from 110% to 116% FTP modeled on steep alpine selections.',
     intervals: [
@@ -62,7 +60,6 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     category: 'vo2',
     targetSkill: 'climbingEfficiency',
     skillXp: 47,
-    freshnessDelta: -15,
     estMinutes: 30,
     description: 'Three 6-minute sets alternating 90 seconds just under FTP with 30-second surges above threshold to simulate surging climbs.',
     intervals: [
@@ -97,7 +94,6 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     category: 'threshold',
     targetSkill: 'enduranceTank',
     skillXp: 46,
-    freshnessDelta: -14,
     estMinutes: 30,
     description: 'Two crisp 10-minute blocks right at FTP to sharpen sustained tempo efficiency and breakaway speed.',
     intervals: [
@@ -115,9 +111,8 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     category: 'threshold',
     targetSkill: 'enduranceTank',
     skillXp: 45,
-    freshnessDelta: -12,
     estMinutes: 34,
-    description: 'Two steady 12-minute sweet-spot efforts at 90–92% FTP for maximum aerobic adaptation with manageable fatigue.',
+    description: 'Two steady 12-minute sweet-spot efforts at 90–92% FTP that build a strong base.',
     intervals: [
       { id: 'w1', label: 'Ramp Warmup', durationSec: 240, targetFtpPct: 0.5, targetFtpPctEnd: 0.68, targetCadence: 90, cue: 'Open the legs gradually.' },
       { id: 's1', label: 'Sweet Spot 1', durationSec: 720, targetFtpPct: 0.9, targetCadence: 92, cue: 'Firm, rhythmic tempo.' },
@@ -133,7 +128,6 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
     category: 'tt',
     targetSkill: 'aeroDescending',
     skillXp: 44,
-    freshnessDelta: -12,
     estMinutes: 25,
     description: 'Alternating sweet-spot and above-threshold aero holds to train a quiet, fast TT position.',
     intervals: [
@@ -148,17 +142,16 @@ export const WORKOUT_CATALOG: WorkoutDefinition[] = [
   },
   {
     id: 'z2-recovery-spin',
-    name: 'Z2 Active Recovery',
-    subtitle: 'Freshness & Draft Craft',
+    name: 'Easy Ride',
+    subtitle: 'Easy Spin & Draft Craft',
     category: 'recovery',
     targetSkill: 'pelotonDrafting',
     skillXp: 30,
-    freshnessDelta: +12,
     estMinutes: 20,
-    description: 'Light aerobic coffee ride that flushes fatigue and restores race freshness while sharpening pack awareness.',
+    description: 'An easy coffee ride that sharpens how you sit on a wheel.',
     intervals: [
       { id: 'z1', label: 'Easy Spin', durationSec: 300, targetFtpPct: 0.48, targetFtpPctEnd: 0.56, targetCadence: 90, cue: 'Keep it conversational.' },
-      { id: 'z2', label: 'Steady Zone 2', durationSec: 600, targetFtpPct: 0.64, targetCadence: 92, cue: 'Smooth circles, restore freshness.' },
+      { id: 'z2', label: 'Steady Zone 2', durationSec: 600, targetFtpPct: 0.64, targetCadence: 92, cue: 'Smooth circles, nice and easy.' },
       { id: 'z3', label: 'Taper Home', durationSec: 300, targetFtpPct: 0.54, targetFtpPctEnd: 0.44, targetCadence: 85, cue: 'Legs ready for race day.' },
     ],
   },

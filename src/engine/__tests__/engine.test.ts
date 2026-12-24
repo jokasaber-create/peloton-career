@@ -15,7 +15,7 @@ import { getStageById } from '../../data/stages';
 import { buildStartList, PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
 import {
   applyRaceCompletion,
-  applyRestDay,
+  applyOffDay,
   applyWorkoutCompletion,
   createInitialCareer,
   generateContractOffers,
@@ -69,9 +69,9 @@ describe('physiology calibration (20m + 6s)', () => {
       pelotonDrafting: 2,
       aeroDescending: 1,
     });
-    const sprintEff = applyEffectivePower(480, 250, 0, mults, 100);
+    const sprintEff = applyEffectivePower(480, 250, 0, mults);
     expect(sprintEff).toBeGreaterThan(480);
-    const climbEff = applyEffectivePower(250, 250, 7.5, mults, 100);
+    const climbEff = applyEffectivePower(250, 250, 7.5, mults);
     expect(climbEff).toBeGreaterThan(250);
   });
 });
@@ -200,7 +200,6 @@ describe('smooth spline sampling and 60 Hz crank snapshots', () => {
       calibration: career.calibration,
       abilitiesMult: mults,
       equipmentStats: eq,
-      freshness: 95,
       elapsedSec: dt,
       dtSec: dt,
       playerRawWatts: 250,
@@ -267,7 +266,6 @@ describe('peloton AI, international 2026 rosters & Season 1 calendar', () => {
         calibration: wtCareer.calibration,
         abilitiesMult: mults,
         equipmentStats: eq,
-        freshness: 95,
         elapsedSec: t * 0.05,
         dtSec: 0.05,
         playerRawWatts: 280,
@@ -439,16 +437,16 @@ describe('iteration 2 realism fixes & tactical mechanics', () => {
 
   it('drains stamina above 85% FTP and gently recovers in draft below 78% FTP', () => {
     const ftp = 280;
-    const afterHard = stepStamina(100, ftp * 1.15, ftp, 0, 10, 1.0, 95);
+    const afterHard = stepStamina(100, ftp * 1.15, ftp, 0, 10, 1.0);
     expect(afterHard).toBeLessThan(100);
 
-    const afterEasyDraft = stepStamina(60, ftp * 0.55, ftp, 0.4, 10, 1.0, 95);
+    const afterEasyDraft = stepStamina(60, ftp * 0.55, ftp, 0.4, 10, 1.0);
     expect(afterEasyDraft).toBeGreaterThan(60);
     // Gentle recovery cap (~<= 0.25%/s)
     expect(afterEasyDraft - 60).toBeLessThanOrEqual(2.51);
 
     // No recovery in wind even at low effort
-    const afterEasyWind = stepStamina(60, ftp * 0.55, ftp, 0.0, 10, 1.0, 95);
+    const afterEasyWind = stepStamina(60, ftp * 0.55, ftp, 0.0, 10, 1.0);
     expect(afterEasyWind).toBe(60);
   });
 
@@ -489,7 +487,6 @@ describe('iteration 2 realism fixes & tactical mechanics', () => {
         calibration: career.calibration,
         abilitiesMult: mults,
         equipmentStats: eq,
-        freshness: 95,
         elapsedSec: i * (1 / 60),
         dtSec: 1 / 60,
         playerRawWatts: career.calibration.ftp * 1.45,
@@ -528,7 +525,6 @@ describe('iteration 2 realism fixes & tactical mechanics', () => {
         calibration: career.calibration,
         abilitiesMult: mults,
         equipmentStats: eq,
-        freshness: 95,
         elapsedSec: 20,
         dtSec: 1 / 60,
         playerRawWatts: career.calibration.ftp * 0.85,
@@ -558,14 +554,14 @@ describe('iteration 3 progression, balance & legacy save migration', () => {
     let stamina = 100;
     const dt = 1 / 60;
     for (let i = 0; i < 360; i++) {
-      stamina = stepStamina(stamina, 883, 252, 0, dt, 1.0, 95);
+      stamina = stepStamina(stamina, 883, 252, 0, dt, 1.0);
     }
     const drained = 100 - stamina;
     expect(drained).toBeGreaterThanOrEqual(0.8);
     expect(drained).toBeLessThanOrEqual(4.5);
 
     // Sustained 1.05 * FTP drains steadily (~0.09–0.14%/s)
-    const after10sThreshold = stepStamina(100, 252 * 1.05, 252, 0, 10, 1.0, 95);
+    const after10sThreshold = stepStamina(100, 252 * 1.05, 252, 0, 10, 1.0);
     const ratePerSec = (100 - after10sThreshold) / 10;
     expect(ratePerSec).toBeGreaterThanOrEqual(0.085);
     expect(ratePerSec).toBeLessThanOrEqual(0.145);
@@ -582,24 +578,21 @@ describe('iteration 3 progression, balance & legacy save migration', () => {
     expect(mults.enduranceDrainMult).toBeGreaterThan(mults.wPrimeMaxMult);
   });
 
-  it('hard-gates applyRestDay and applyWorkoutCompletion when trainingDaysLeft === 0', () => {
+  it('hard-gates applyOffDay and applyWorkoutCompletion when trainingDaysLeft === 0', () => {
     const base = {
       ...createInitialCareer('Gated Rider', 'DEN'),
       trainingDaysLeft: 0,
-      freshness: 70,
       fitness: 64,
       skillPoints: 5,
     };
 
-    const afterRest = applyRestDay(base);
-    expect(afterRest.freshness).toBe(70);
+    const afterRest = applyOffDay(base, 'sponsor');
     expect(afterRest.fitness).toBe(64);
     expect(afterRest.trainingDaysLeft).toBe(0);
     expect(afterRest.seasonDay).toBe(base.seasonDay);
 
     const wo = getWorkoutById('vo2max-4x4');
     const woRes = applyWorkoutCompletion(base, wo, 250, 95, 1800);
-    expect(woRes.career.freshness).toBe(70);
     expect(woRes.career.fitness).toBe(64);
     expect(woRes.career.skillPoints).toBe(5);
     expect(woRes.career.skillXp.climbingEfficiency).toBe(0);
@@ -667,10 +660,10 @@ describe('iteration 3 progression, balance & legacy save migration', () => {
     expect(next.contract?.role).toBe('leader');
     expect(next.contract!.salaryPerRace).toBeGreaterThan(400);
 
-    // Reset standings on next season while preserving fitness and blending trust
+    // Reset standings on next season with form halfway back to 60 and blending trust
     const s2 = startNextSeason(next);
     expect(Object.keys(s2.seasonStandings).length).toBe(0);
-    expect(s2.fitness).toBe(next.fitness);
+    expect(s2.fitness).toBe(Math.round((next.fitness + 60) / 2));
     expect(s2.managerTrust).toBe(Math.round(next.managerTrust * 0.5 + 55 * 0.5));
   });
 
@@ -690,7 +683,7 @@ describe('iteration 3 progression, balance & legacy save migration', () => {
     expect(migrated.managerTrust).toBe(55);
     expect(migrated.fitness).toBe(62);
     expect(migrated.seasonStandings).toEqual({});
-    expect(migrated.freshness).toBe(88);
+    expect('freshness' in migrated).toBe(false);
   });
 });
 
@@ -721,7 +714,6 @@ describe('iteration 4 uncapped player power, threshold efficiency & polish', () 
         calibration: career.calibration,
         abilitiesMult: mults,
         equipmentStats: eq,
-        freshness: 95,
         fitness: 62,
         elapsedSec: i * (1 / 60),
         dtSec: 1 / 60,
@@ -761,41 +753,27 @@ describe('iteration 4 uncapped player power, threshold efficiency & polish', () 
     expect(thrMults.thresholdPowerMult).toBeCloseTo(1 + 3 * 0.018, 5);
 
     const ftp = 260;
-    const baseTempo = applyEffectivePower(ftp * 1.0, ftp, 0, baseMults, 95, 70);
-    const boostedTempo = applyEffectivePower(ftp * 1.0, ftp, 0, thrMults, 95, 70);
+    const baseTempo = applyEffectivePower(ftp * 1.0, ftp, 0, baseMults, 70);
+    const boostedTempo = applyEffectivePower(ftp * 1.0, ftp, 0, thrMults, 70);
     expect(boostedTempo / baseTempo).toBeCloseTo(thrMults.thresholdPowerMult, 5);
 
     // Lower and upper bounds included (85% and 118%)
-    expect(applyEffectivePower(ftp * 0.85, ftp, 0, thrMults, 95, 70)).toBeGreaterThan(
-      applyEffectivePower(ftp * 0.85, ftp, 0, baseMults, 95, 70)
+    expect(applyEffectivePower(ftp * 0.85, ftp, 0, thrMults, 70)).toBeGreaterThan(
+      applyEffectivePower(ftp * 0.85, ftp, 0, baseMults, 70)
     );
-    expect(applyEffectivePower(ftp * 1.18, ftp, 0, thrMults, 95, 70)).toBeGreaterThan(
-      applyEffectivePower(ftp * 1.18, ftp, 0, baseMults, 95, 70)
+    expect(applyEffectivePower(ftp * 1.18, ftp, 0, thrMults, 70)).toBeGreaterThan(
+      applyEffectivePower(ftp * 1.18, ftp, 0, baseMults, 70)
     );
 
     // Outside 85-118% zone: no thresholdPowerMult boost
-    expect(applyEffectivePower(ftp * 0.65, ftp, 0, thrMults, 95, 70)).toBeCloseTo(
-      applyEffectivePower(ftp * 0.65, ftp, 0, baseMults, 95, 70),
+    expect(applyEffectivePower(ftp * 0.65, ftp, 0, thrMults, 70)).toBeCloseTo(
+      applyEffectivePower(ftp * 0.65, ftp, 0, baseMults, 70),
       5
     );
-    expect(applyEffectivePower(ftp * 1.3, ftp, 0, thrMults, 95, 70)).toBeCloseTo(
-      applyEffectivePower(ftp * 1.3, ftp, 0, baseMults, 95, 70),
+    expect(applyEffectivePower(ftp * 1.3, ftp, 0, thrMults, 70)).toBeCloseTo(
+      applyEffectivePower(ftp * 1.3, ftp, 0, baseMults, 70),
       5
     );
-  });
-
-  it('has a smooth continuous form curve across freshness 39 vs 40 with zero step jump', () => {
-    const mults = computeAbilityMultipliers({
-      sprintExplosiveness: 1,
-      enduranceTank: 1,
-      climbingEfficiency: 1,
-      pelotonDrafting: 1,
-      aeroDescending: 1,
-    });
-    const p39 = applyEffectivePower(250, 260, 0, mults, 39, 62);
-    const p40 = applyEffectivePower(250, 260, 0, mults, 40, 62);
-    expect(Math.abs(p40 - p39) / p40).toBeLessThan(0.005);
-    expect(p40).toBeGreaterThan(p39);
   });
 
   it('records actual capped fitnessDelta (0 at 100%) and promotes/demotes puncheur & leader without salary inflation', () => {
@@ -867,8 +845,8 @@ describe('iteration 4 uncapped player power, threshold efficiency & polish', () 
       completed: false,
     }));
     const demoted = applyRaceCompletion(lowTrustLeader, st, r2.results, objsFail, 620);
-    expect(demoted.record.fitnessDelta).toBe(1);
-    expect(demoted.career.fitness).toBe(99);
+    expect(demoted.record.fitnessDelta).toBe(2);
+    expect(demoted.career.fitness).toBe(100);
     expect(demoted.career.managerTrust).toBeLessThan(35);
     expect(demoted.career.role).toBe('free_role');
     expect(demoted.career.contract?.role).toBe('free_role');
@@ -903,7 +881,6 @@ describe('iteration 5 live race drama, leadout train & sprint sync', () => {
       calibration: career.calibration,
       abilitiesMult: mults,
       equipmentStats: eq,
-      freshness: 95,
       fitness: 62,
       elapsedSec: 10,
       dtSec: 1 / 60,
@@ -961,7 +938,6 @@ describe('iteration 5 live race drama, leadout train & sprint sync', () => {
       calibration: career.calibration,
       abilitiesMult: mults,
       equipmentStats: eq,
-      freshness: 95,
       elapsedSec: 5,
       dtSec: 1 / 60,
       playerRawWatts: career.calibration.ftp * 0.85,
@@ -989,7 +965,6 @@ describe('iteration 5 live race drama, leadout train & sprint sync', () => {
         calibration: career.calibration,
         abilitiesMult: mults,
         equipmentStats: eq,
-        freshness: 95,
         elapsedSec: 5 + i * (1 / 60),
         dtSec: 1 / 60,
         playerRawWatts: career.calibration.ftp * 0.85,
@@ -1014,7 +989,6 @@ describe('iteration 5 live race drama, leadout train & sprint sync', () => {
       calibration: career.calibration,
       abilitiesMult: mults,
       equipmentStats: eq,
-      freshness: 95,
       elapsedSec: 5,
       dtSec: 1 / 60,
       playerRawWatts: career.calibration.ftp * 0.85,
@@ -1055,7 +1029,6 @@ describe('iteration 5 live race drama, leadout train & sprint sync', () => {
         calibration: career.calibration,
         abilitiesMult: mults,
         equipmentStats: eq,
-        freshness: 95,
         elapsedSec: 12,
         dtSec: 1 / 60,
         playerRawWatts: career.calibration.ftp * 0.8,
@@ -1125,7 +1098,6 @@ describe('iteration 5.1 surgical fixes', () => {
       calibration: career.calibration,
       abilitiesMult: mults,
       equipmentStats: eq,
-      freshness: 95,
       elapsedSec: 12,
       dtSec: 1 / 60,
       playerRawWatts: career.calibration.ftp * 0.9,
@@ -1163,7 +1135,6 @@ describe('iteration 5.1 surgical fixes', () => {
       calibration: career.calibration,
       abilitiesMult: mults,
       equipmentStats: eq,
-      freshness: 95,
       elapsedSec: 12,
       dtSec: 1 / 60,
       playerRawWatts: career.calibration.ftp * 0.9,
@@ -1188,7 +1159,6 @@ describe('iteration 5.1 surgical fixes', () => {
       calibration: career.calibration,
       abilitiesMult: mults,
       equipmentStats: eq,
-      freshness: 95,
       elapsedSec: 12,
       dtSec: 1 / 60,
       playerRawWatts: career.calibration.ftp * 1.4,
@@ -1231,7 +1201,6 @@ describe('iteration 5.1 surgical fixes', () => {
       calibration: career.calibration,
       abilitiesMult: computeAbilityMultipliers(career.abilities),
       equipmentStats: computeEquipmentStats(career.equipped),
-      freshness: 95,
       elapsedSec: 25,
       dtSec: 1 / 60,
       playerRawWatts: career.calibration.ftp * 1.1,
@@ -1294,7 +1263,6 @@ describe('iteration 5.1 surgical fixes', () => {
         calibration: career.calibration,
         abilitiesMult: mults,
         equipmentStats: eq,
-        freshness: 95,
         elapsedSec: 12,
         dtSec: 1 / 60,
         playerRawWatts: career.calibration.ftp * 0.8,
@@ -1345,7 +1313,6 @@ describe('iteration 6 easy flat drafting, dynamic tempo & pre-established breaka
         calibration: career.calibration,
         abilitiesMult: mults,
         equipmentStats: eq,
-        freshness: 95,
         elapsedSec: i * dt,
         dtSec: dt,
         playerRawWatts: career.calibration.ftp * 0.65,
@@ -1405,7 +1372,6 @@ describe('iteration 6 easy flat drafting, dynamic tempo & pre-established breaka
         calibration: career.calibration,
         abilitiesMult: mults,
         equipmentStats: eq,
-        freshness: 95,
         elapsedSec: i * dt,
         dtSec: dt,
         playerRawWatts: career.calibration.ftp * 1.05,
@@ -1471,7 +1437,6 @@ describe('iteration 6 easy flat drafting, dynamic tempo & pre-established breaka
           calibration: career.calibration,
           abilitiesMult: mults,
           equipmentStats: eq,
-          freshness: 95,
           elapsedSec: 10 + i * dt,
           dtSec: dt,
           playerRawWatts: career.calibration.ftp * wattsPct,
@@ -1532,7 +1497,6 @@ describe('iteration 7 teammate-led chase, steady speed curve, line scaling & rid
       calibration: career.calibration,
       abilitiesMult: mults,
       equipmentStats: eq,
-      freshness: 95,
       elapsedSec: 12,
       dtSec: 1 / 60,
       playerRawWatts: career.calibration.ftp * 0.9,
@@ -1594,7 +1558,6 @@ describe('iteration 7 teammate-led chase, steady speed curve, line scaling & rid
         calibration: career.calibration,
         abilitiesMult: mults,
         equipmentStats: eq,
-        freshness: 95,
         elapsedSec: 10 + i * dt,
         dtSec: dt,
         playerRawWatts: career.calibration.ftp * 0.65,
@@ -1747,7 +1710,6 @@ describe('iteration 8 BLE steering, rotating 2-rider chase train & live star att
         calibration: career.calibration,
         abilitiesMult: mults,
         equipmentStats: eq,
-        freshness: 95,
         elapsedSec,
         dtSec: 1 / 60,
         playerRawWatts: career.calibration.ftp * 0.85,
@@ -1839,7 +1801,6 @@ describe('iteration 8 BLE steering, rotating 2-rider chase train & live star att
       calibration: career.calibration,
       abilitiesMult: computeAbilityMultipliers(career.abilities),
       equipmentStats: computeEquipmentStats(career.equipped),
-      freshness: 95,
       elapsedSec: 120,
       dtSec: 1 / 60,
       playerRawWatts: career.calibration.ftp * 0.9,
@@ -1900,7 +1861,6 @@ describe('iteration 9 breakaway closing rate, bridging distance & chase pull mar
       calibration: career.calibration,
       abilitiesMult: computeAbilityMultipliers(career.abilities),
       equipmentStats: computeEquipmentStats(career.equipped),
-      freshness: 95,
       elapsedSec: opts.elapsedSec ?? 0,
       dtSec: 1 / 60,
       playerRawWatts: career.calibration.ftp,
@@ -1971,7 +1931,6 @@ describe('iteration 10 2 Chase tows the bunch instead of riding away from it', (
         calibration: career.calibration,
         abilitiesMult,
         equipmentStats,
-        freshness: 95,
         elapsedSec: ticks / 60,
         dtSec: 1 / 60,
         playerRawWatts: career.calibration.ftp * pct,

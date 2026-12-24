@@ -27,7 +27,7 @@ function setUp(seed: number, openingBreak: boolean) {
     breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 12, pelotonSpeedMs: 10, maxBreakDist: 0,
   };
   const base = {
-    riders, spline, stage, calibration: career.calibration, dtSec: DT, freshness: 95,
+    riders, spline, stage, calibration: career.calibration, dtSec: DT,
     abilitiesMult: computeAbilityMultipliers(career.abilities),
     equipmentStats: computeEquipmentStats(career.equipped),
     playerCadenceRpm: 90, playerHrBpm: 140, playerLateralSteer: 0,
@@ -266,7 +266,7 @@ describe('new stage profiles', () => {
     for (const r of riders) r.distanceM += stage.crosswindSectors![0].fromKm * 1000 * 0.25;
     for (let i = 1; i < 60; i++) {
       stepPelotonSimulation({
-        riders, spline, stage, calibration: career.calibration, dtSec: DT, freshness: 95, elapsedSec: i * DT,
+        riders, spline, stage, calibration: career.calibration, dtSec: DT, elapsedSec: i * DT,
         abilitiesMult: computeAbilityMultipliers(career.abilities), equipmentStats: computeEquipmentStats(career.equipped),
         playerCadenceRpm: 90, playerHrBpm: 140, playerLateralSteer: 0, playerRawWatts: 170,
         linesCrossed: new Set(), lineCrossCounts: {}, outMetrics: metrics,

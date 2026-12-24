@@ -123,6 +123,14 @@ export function computeAbilityMultipliers(abilities: RiderAbilities): AbilityMul
   };
 }
 
+/** Form up to here changes nothing; above it every watt counts a little more. It never costs anything. */
+export const FORM_NEUTRAL = 60;
+const FORM_BEST_BONUS = 0.03;
+
+export function formMultiplier(form: number): number {
+  return 1 + (Math.max(0, Math.min(100, form) - FORM_NEUTRAL) / (100 - FORM_NEUTRAL)) * FORM_BEST_BONUS;
+}
+
 /**
  * Applies Rider Ability upgrades onto real hometrainer watts without mutating telemetry display.
  */
@@ -131,21 +139,10 @@ export function applyEffectivePower(
   ftp: number,
   gradePct: number,
   mults: AbilityMultipliers,
-  freshness: number,
-  fitness = 62
+  form = FORM_NEUTRAL
 ): number {
   let effective = rawWatts;
-  const safeFresh = Math.max(0, Math.min(100, freshness));
-  const safeFit = Math.max(0, Math.min(100, fitness));
-  const form = safeFresh * 0.6 + safeFit * 0.4;
-  // Continuous form curve with smooth overcooked penalty below freshness 40 (zero step jump)
-  const baseFormMult =
-    form >= 80
-      ? 1.0 + Math.min(0.025, ((form - 80) / 20) * 0.025)
-      : 0.96 + (form / 80) * 0.04;
-  const overcookedPenalty = safeFresh < 40 ? ((40 - safeFresh) / 40) * 0.035 : 0;
-  const freshnessMult = Math.max(0.93, baseFormMult - overcookedPenalty);
-  effective *= freshnessMult;
+  effective *= formMultiplier(form);
 
   if (rawWatts > ftp * 1.35) {
     effective *= mults.sprintPowerMult;
@@ -183,7 +180,7 @@ export function stepWPrime(
 
 /**
  * Aerobic stamina reserve (0..100) for dual energy pacing.
- * Riding above 85% FTP slowly drains stamina (faster above threshold, eased by enduranceMult & freshness);
+ * Riding above 85% FTP slowly drains stamina (faster above threshold, eased by enduranceMult);
  * spinning easily below 78% FTP inside the draft gently recovers up to ~0.25%/s.
  */
 export function stepStamina(
@@ -192,13 +189,11 @@ export function stepStamina(
   ftp: number,
   draftFactor: number,
   dtSec: number,
-  enduranceMult = 1.0,
-  freshness = 95
+  enduranceMult = 1.0
 ): number {
   const safeFtp = Math.max(1, ftp);
   const ratio = Math.max(0, rawPowerW) / safeFtp;
-  const safeFresh = Math.max(0, Math.min(100, freshness));
-  const drainResist = Math.max(0.75, enduranceMult) * (0.9 + safeFresh * 0.002);
+  const drainResist = Math.max(0.75, enduranceMult) * 1.09;
 
   let delta = 0;
   if (ratio > 0.85) {

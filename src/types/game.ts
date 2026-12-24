@@ -259,7 +259,6 @@ export interface WorkoutDefinition {
   category: 'sprint' | 'vo2' | 'threshold' | 'tt' | 'recovery';
   targetSkill: AbilityKey;
   skillXp: number;
-  freshnessDelta: number; // negative = fatigue, positive = recovery
   estMinutes: number;
   description: string;
   intervals: WorkoutInterval[];
@@ -324,7 +323,6 @@ export interface RaceResultRecord {
   objRep?: number;
   trustDelta?: number;
   seasonPointsEarned?: number;
-  freshnessDelta?: number;
   fitnessDelta?: number;
   promotedToLeader?: boolean;
   frontKm?: number; // ridden clear in front of the bunch
@@ -463,9 +461,14 @@ export interface WorkoutLogRecord {
   avgWatts: number;
   compliancePct: number;
   skillXpGained: number;
-  freshnessDelta: number;
   durationSec: number;
 }
+
+/** What kind of day a race turns into. */
+export type PlotKind = 'classic' | 'early_break' | 'nervous' | 'big_break' | 'controlled' | 'nobody_chases' | 'late_raid' | 'war';
+
+/** What to do on a day without riding. */
+export type OffDayKind = 'recon' | 'team' | 'sponsor';
 
 export interface CareerState {
   version: number;
@@ -487,8 +490,9 @@ export interface CareerState {
   reputation: number;     // 0..1000+
   skillPoints: number;    // SP currency
   cash: number;           // €
-  freshness: number;      // 0..100
-  fitness: number;        // 0..100
+  fitness: number;        // 0..100, shown as Form
+  recon: { eventId: string; plot: PlotKind } | null; // the kind of day found by driving the course
+  daysOff: { eventId: string; used: OffDayKind[] } | null; // days off the bike before the next race
   managerTrust: number;   // 0..100
   seasonStandings: Record<string, SeasonStandingEntry>;
   seasonPlaces: Record<string, Record<string, number>>; // this season's finishing places, by rider and then by event

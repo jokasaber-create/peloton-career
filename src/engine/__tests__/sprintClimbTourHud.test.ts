@@ -35,7 +35,6 @@ function setUpRace(tier: TeamTier, eventId: string, power6s = 920) {
     calibration: career.calibration,
     abilitiesMult: computeAbilityMultipliers(career.abilities),
     equipmentStats: computeEquipmentStats(career.equipped),
-    freshness: 92,
     dtSec: DT,
     playerCadenceRpm: 90,
     playerHrBpm: 150,

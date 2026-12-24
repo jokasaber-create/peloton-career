@@ -88,7 +88,7 @@ export function generateSeasonGoals(
   if (career.seasonNumber === 1 && fitnessTarget <= 90) {
     return [
       top10s(3),
-      make('fitness', fitnessTarget, `Reach fitness ${fitnessTarget}`, 'Races alone will not get you there, so use the training days. Judged after the last race.', 0.8),
+      make('fitness', fitnessTarget, `Reach form ${fitnessTarget}`, 'Races alone will not get you there, so use the training days. Judged after the last race.', 0.8),
       rank(10),
     ];
   }
@@ -123,7 +123,7 @@ export function isGoalMet(goal: SeasonGoal, career: GoalState): boolean {
   return goal.kind === 'season_rank' ? value > 0 && value <= goal.target : value >= goal.target;
 }
 
-/** A count that has been reached can not be lost again; a rank or fitness level can. */
+/** A count that has been reached can not be lost again; a rank can. */
 export function isGoalSecure(goal: SeasonGoal, career: GoalState): boolean {
   return goal.kind !== 'season_rank' && goal.kind !== 'fitness' && isGoalMet(goal, career);
 }

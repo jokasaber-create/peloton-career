@@ -140,7 +140,7 @@ function cdaOf(setup: RideSetup, tt: boolean): { cda: number; crr: number; massK
 export function rideCourseSec(
   course: Course,
   setup: RideSetup,
-  ride: { flatWatts: number; climbWatts: number; draft: number; tt: boolean; ftp: number; freshness: number; fitness: number }
+  ride: { flatWatts: number; climbWatts: number; draft: number; tt: boolean; ftp: number; fitness: number }
 ): number {
   const { cda, crr, massKg } = cdaOf(setup, ride.tt);
   let sec = 0;
@@ -151,7 +151,7 @@ export function rideCourseSec(
     const gradePct = ((b.elevM - a.elevM) / Math.max(1, len)) * 100;
     const climbing = gradePct >= 3;
     const raw = climbing ? ride.climbWatts : gradePct < -2 ? ride.flatWatts * 0.7 : ride.flatWatts;
-    const watts = applyEffectivePower(raw, ride.ftp, gradePct, setup.mults, ride.freshness, ride.fitness);
+    const watts = applyEffectivePower(raw, ride.ftp, gradePct, setup.mults, ride.fitness);
     const v = steadySpeedMs({
       watts,
       gradePct,
@@ -166,7 +166,7 @@ export function rideCourseSec(
   return sec;
 }
 
-type RiderState = Pick<CareerState, 'calibration' | 'abilities' | 'freshness' | 'fitness'>;
+type RiderState = Pick<CareerState, 'calibration' | 'abilities' | 'fitness'>;
 
 /** Range of minutes to expect: the quick end with the front of the race, the slow end on a hard day. */
 export function estimateMinutes(
@@ -186,7 +186,6 @@ export function estimateMinutes(
       draft: tt ? 0 : 0.3,
       tt,
       ftp,
-      freshness: career.freshness,
       fitness: career.fitness,
     }
   );
@@ -210,7 +209,6 @@ export function compareSetups(
       draft: tt ? 0 : 0.3,
       tt,
       ftp,
-      freshness: career.freshness,
       fitness: career.fitness,
     });
   const diff = time(career.climbingPreset) - time(career.aeroPreset);
@@ -233,7 +231,7 @@ export function referenceTimes(
 ): ReferenceTimes {
   const mults = computeAbilityMultipliers(abilities);
   const { cda, crr, massKg } = cdaOf({ weightKg: calibration.weightKg, equipped, mults }, false);
-  const watts = (gradePct: number) => applyEffectivePower(calibration.ftp, calibration.ftp, gradePct, mults, 80, 80);
+  const watts = (gradePct: number) => applyEffectivePower(calibration.ftp, calibration.ftp, gradePct, mults);
   return {
     flatSec: 10000 / steadySpeedMs({ watts: watts(0), gradePct: 0, massKg, cda, crr }),
     climbSec: 5000 / steadySpeedMs({ watts: watts(8), gradePct: 8, massKg, cda, crr }),

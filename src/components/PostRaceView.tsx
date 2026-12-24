@@ -226,8 +226,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
                   ['Reputation', signed(record.earnedRep)],
                   ['Season points', signed(record.seasonPointsEarned ?? 0)],
                   ['Manager’s trust', `${signed(record.trustDelta ?? 0)}, now ${career.managerTrust}`],
-                  ['Freshness', `${signed(record.freshnessDelta ?? 0)}, now ${Math.round(career.freshness)}`],
-                  ['Fitness', `${signed(record.fitnessDelta ?? 0)}, now ${Math.round(career.fitness)}`],
+                  ['Form', `${signed(record.fitnessDelta ?? 0)}, now ${Math.round(career.fitness)}`],
                 ] as const
               ).map(([k, v]) => (
                 <React.Fragment key={k}>
