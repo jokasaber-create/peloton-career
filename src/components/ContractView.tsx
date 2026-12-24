@@ -95,9 +95,9 @@ const RoleTalks: React.FC<{
       getSeasonCalendar(team.tier).map((ev) => ({
         id: ev.id,
         name: ev.name,
-        task: planStageObjectives(buildStageFromCalendarEvent(ev), { role: viewed, teamId: team.id, distanceScale: career.distanceScale })[0].title,
+        task: planStageObjectives(buildStageFromCalendarEvent(ev), { ...career, role: viewed, teamId: team.id })[0].title,
       })),
-    [team, viewed, career.distanceScale]
+    [team, viewed, career]
   );
   const isCurrent = viewed === offer.role;
   const isFree = isRoleSettled(offer, viewed) || (!offer.agreedRoles && isCurrent);

@@ -1,0 +1,289 @@
+import { CareerState, CoachObjective, LiveRiderSimState, RiderRole, StageDefinition, TeamTier } from '../types/game';
+import { getStageHazards } from '../data/stages';
+import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { suitsRole } from './roles';
+
+export type TaskRival = Pick<LiveRiderSimState, 'id' | 'name' | 'teamId' | 'teamCode' | 'isPlayer' | 'isTeammate' | 'isStar' | 'ratings'>;
+
+/** Every job a coach can hand out. Which ones he picks depends on the road, the role and the rider. */
+export type TaskKey =
+  | 'finish' | 'gap' | 'sprint' | 'kom' | 'rival' | 'best_mate' | 'stay' | 'pull' | 'chase' | 'away' | 'join' | 'team' | 'place' | 'save';
+
+export type TaskCareer = Pick<CareerState, 'role' | 'teamId'> &
+  Partial<Pick<CareerState, 'distanceScale' | 'seasonNumber' | 'calibration' | 'abilities' | 'totals'>>;
+
+type Weights = Partial<Record<TaskKey, number>>;
+type Ground = 'summit' | 'hills' | 'flat' | 'tt';
+
+const FINISH: Record<TeamTier, number> = { continental: 10, proteam: 12, worldtour: 15 };
+const LEADER_FINISH: Record<TeamTier, number> = { continental: 6, proteam: 8, worldtour: 10 };
+const LEADER_SUMMIT: Record<TeamTier, number> = { continental: 10, proteam: 10, worldtour: 12 };
+const TT_TOP: Record<TeamTier, number> = { continental: 8, proteam: 12, worldtour: 15 };
+const PAY: Record<TeamTier, number> = { continental: 1, proteam: 1.55, worldtour: 2.4 };
+const BUNCH_MS = 11;
+const PULL_SHARE: Record<TeamTier, number> = { continental: 0.14, proteam: 0.12, worldtour: 0.07 };
+const AWAY_SHARE = 0.12;
+const SAVE_PCT = 78;
+const SAVE_UNTIL_PCT = 40;
+
+/** The first task: what the rider is there for. The role shows most here, but never decides alone. */
+const MAIN: Record<'helper' | 'sprinter' | 'climber' | 'breakaway' | 'free' | 'leader', Record<Exclude<Ground, 'tt'>, Weights>> = {
+  helper: {
+    flat: { pull: 5, chase: 4, stay: 2, team: 1.5, join: 1 },
+    hills: { stay: 4, pull: 3, chase: 3, join: 1.5 },
+    summit: { stay: 5, pull: 3, save: 1 },
+  },
+  sprinter: {
+    flat: { finish: 5, sprint: 4, place: 2, rival: 1.5 },
+    hills: { sprint: 4, gap: 3, finish: 2, best_mate: 1 },
+    summit: { sprint: 4, stay: 3, pull: 1.5 },
+  },
+  climber: {
+    flat: { stay: 3, pull: 2, join: 2, gap: 1.5 },
+    hills: { kom: 5, finish: 3, gap: 2, join: 1.5 },
+    summit: { finish: 5, kom: 3, gap: 2, rival: 2 },
+  },
+  breakaway: {
+    flat: { away: 6, join: 3, sprint: 1 },
+    hills: { away: 6, join: 3, kom: 2 },
+    summit: { away: 5, join: 3, kom: 3 },
+  },
+  free: {
+    flat: { finish: 3, sprint: 3, away: 1.5, best_mate: 2, rival: 1.5, chase: 1.5 },
+    hills: { finish: 3, kom: 2, best_mate: 2, away: 1.5, rival: 1.5, chase: 1.5 },
+    summit: { finish: 4, best_mate: 2, rival: 1.5, kom: 1.5 },
+  },
+  leader: {
+    flat: { finish: 5, gap: 2, sprint: 2, rival: 1.5 },
+    hills: { finish: 5, gap: 2.5, rival: 2 },
+    summit: { finish: 5, gap: 2, rival: 2.5 },
+  },
+};
+
+/** The second task widens the day: a sprinter may be asked to pull, a climber to take an intermediate sprint. */
+const EXTRA: Record<Exclude<Ground, 'tt'>, Weights> = {
+  flat: { sprint: 2, chase: 2, pull: 1.5, join: 1.5, place: 2, save: 1.5, team: 1.2, best_mate: 1.2, stay: 1, gap: 1 },
+  hills: { kom: 2, chase: 1.5, join: 1.5, save: 1.5, gap: 1.5, sprint: 1, best_mate: 1.2, team: 1.2, stay: 1.2, pull: 1 },
+  summit: { kom: 2, stay: 1.5, save: 2, sprint: 1, team: 1.2, best_mate: 1.2, pull: 1, gap: 1 },
+};
+const EXTRA_ROLE: Record<keyof typeof MAIN, Weights> = {
+  helper: { team: 2, pull: 1.5, stay: 1.5, best_mate: 0 },
+  sprinter: { sprint: 2, place: 1.8, save: 1.5 },
+  climber: { kom: 2, save: 1.5, join: 1.3 },
+  breakaway: { join: 2, kom: 1.5, sprint: 1.5, save: 0.3, stay: 0.3, chase: 0 },
+  free: {},
+  leader: { pull: 0, stay: 0, team: 0, chase: 0.5, save: 1.5, place: 1.5 },
+};
+/** Asking for both at once would be the same job twice, or two jobs that rule each other out. */
+const CLASH: ReadonlyArray<readonly [TaskKey, TaskKey]> = [
+  ['finish', 'gap'], ['away', 'join'], ['away', 'chase'], ['away', 'stay'], ['away', 'save'], ['away', 'pull'], ['pull', 'save'],
+  ['join', 'save'], ['join', 'stay'], ['finish', 'best_mate'], ['rival', 'gap'], ['away', 'place'],
+];
+const clashes = (a: TaskKey, b: TaskKey) => a === b || CLASH.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+
+function hash(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function kindOf(role: RiderRole): keyof typeof MAIN {
+  if (role === 'domestique') return 'helper';
+  if (role === 'sprinter' || role === 'climber' || role === 'breakaway' || role === 'leader') return role;
+  return 'free';
+}
+
+function groundOf(stage: StageDefinition): Ground {
+  if (stage.format === 'tt') return 'tt';
+  if (stage.biome === 'alpine') return 'summit';
+  return stage.biome === 'hills' || stage.profile !== undefined ? 'hills' : 'flat';
+}
+
+function weigh(stage: StageDefinition, career: TaskCareer, base: Weights, mult: Weights = {}): Weights {
+  const w: Weights = {};
+  for (const k of Object.keys(base) as TaskKey[]) w[k] = base[k]! * (mult[k] ?? 1);
+  if (!stage.lines.some((l) => l.type === 'sprint')) delete w.sprint;
+  if (!stage.lines.some((l) => l.type === 'kom')) delete w.kom;
+  const hazards = getStageHazards(stage);
+  // Where the wind or the stones split the race, being in front matters more than anything
+  if (hazards.hasCrosswind || hazards.hasPave) {
+    if (w.place) w.place *= 1.8;
+    if (w.gap) w.gap *= 1.6;
+  }
+  if (stage.profile === 'rolling') for (const k of ['chase', 'join', 'away'] as const) if (w[k]) w[k] = w[k]! * 1.6;
+  // What the legs are good at counts too, whatever the contract says
+  if (career.calibration && career.abilities && career.totals) {
+    const rider = career as Pick<CareerState, 'calibration' | 'abilities' | 'totals'>;
+    if (suitsRole(rider, 'sprinter')) {
+      if (w.sprint) w.sprint *= 1.4;
+      if (w.place) w.place *= 1.3;
+    }
+    if (suitsRole(rider, 'climber')) {
+      if (w.kom) w.kom *= 1.4;
+      if (w.gap) w.gap *= 1.2;
+    }
+  }
+  return w;
+}
+
+function draw(weights: Weights, roll: number): TaskKey | null {
+  const keys = Object.keys(weights) as TaskKey[];
+  const sum = keys.reduce((s, k) => s + weights[k]!, 0);
+  if (sum <= 0) return null;
+  let x = roll * sum;
+  for (const k of keys) {
+    x -= weights[k]!;
+    if (x < 0) return k;
+  }
+  return keys[keys.length - 1];
+}
+
+function pickTasks(stage: StageDefinition, career: TaskCareer, seed: string, recent: TaskKey[][]): [TaskKey, TaskKey] {
+  const ground = groundOf(stage);
+  // On a team with the big names nobody has to beat them all
+  const isSmallTeam = stage.tier === 'continental' || career.role === 'leader';
+  if (ground === 'tt') {
+    const jobs: TaskKey[] = isSmallTeam ? ['rival', 'gap', 'best_mate'] : ['rival', 'gap'];
+    return ['finish', jobs[((career.seasonNumber ?? 1) - 1 + Math.floor(hash(`${career.role}${stage.id}`) * jobs.length)) % jobs.length]];
+  }
+  const kind = kindOf(career.role);
+  const tire = (w: Weights, slot: 0 | 1) => {
+    if (!isSmallTeam) delete w.best_mate;
+    recent.forEach((tasks, i) => {
+      const age = recent.length - i;
+      for (const k of tasks) if (w[k]) w[k] = w[k]! * (tasks[slot] === k ? (age === 1 ? 0.12 : age === 2 ? 0.4 : 0.7) : age === 1 ? 0.5 : 0.85);
+    });
+    return w;
+  };
+  const main = draw(tire(weigh(stage, career, MAIN[kind][ground]), 0), hash(`${seed}main`)) ?? 'finish';
+  const extras = tire(weigh(stage, career, EXTRA[ground], EXTRA_ROLE[kind]), 1);
+  for (const k of Object.keys(extras) as TaskKey[]) if (clashes(main, k)) delete extras[k];
+  return [main, draw(extras, hash(`${seed}extra`)) ?? 'save'];
+}
+
+/** The coach remembers what he asked for in the last races of the season, so he does not say the same thing every week. */
+function keysFor(stage: StageDefinition, career: TaskCareer): [TaskKey, TaskKey] {
+  const seedOf = (id: string) => `${career.seasonNumber}|${career.role}|${career.teamId}|${id}`;
+  const recent: TaskKey[][] = [];
+  for (const ev of getSeasonCalendar(stage.tier)) {
+    if (ev.id === stage.id) break;
+    recent.push(pickTasks(buildStageFromCalendarEvent(ev), career, seedOf(ev.id), recent));
+    if (recent.length > 3) recent.shift();
+  }
+  return pickTasks(stage, career, seedOf(stage.id), recent);
+}
+
+const round10 = (sec: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(sec / 10) * 10));
+
+type Task = Pick<CoachObjective, 'type' | 'title' | 'description' | 'targetValue' | 'currentDisplay'> &
+  Partial<Pick<CoachObjective, 'rivalId' | 'rivalName' | 'atPct'>>;
+
+function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, starters: TaskRival[], distanceFactor: number, seed: string, isMain: boolean): Task {
+  const ground = groundOf(stage);
+  const { tier } = stage;
+  const isLeader = career.role === 'leader';
+  const isSprinter = career.role === 'sprinter';
+  const totalM = stage.baseDistanceKm * 1000 * distanceFactor;
+  const raceSec = totalM / BUNCH_MS;
+  const line = (type: 'sprint' | 'kom') => stage.lines.find((l) => l.type === type);
+  const terrain = ground === 'tt' ? 'tt' : ground === 'summit' ? 'mountain' : ground;
+  const top = (type: Task['type'], n: number, title: string, description: string): Task => ({ type, title, description, targetValue: n, currentDisplay: `Target Top ${n}` });
+
+  switch (key) {
+    case 'finish': {
+      if (ground === 'tt') return top('finish_top', TT_TOP[tier], `Finish Top ${TT_TOP[tier]}`, `Pace evenly and lock into the top ${TT_TOP[tier]} at the timing arch.`);
+      const isDay = isLeader || (isSprinter && ground === 'flat') || (career.role === 'climber' && ground === 'summit');
+      const n = !isDay ? FINISH[tier] : ground === 'summit' ? LEADER_SUMMIT[tier] : LEADER_FINISH[tier];
+      const how =
+        ground === 'summit' ? 'Ride your own pace on the last climb'
+          : ground === 'hills' ? 'Get over the climbs with the best'
+          : isSprinter ? 'This is your kind of finish. Save your legs in the draft'
+          : 'Stay sheltered and be in place for the sprint';
+      return top('finish_top', n, `Finish Top ${n}`, `${how} and finish in the first ${n}.`);
+    }
+    case 'gap': {
+      const sec = ground === 'summit' ? 60 : ground === 'tt' ? 60 : ground === 'hills' ? 20 : 10;
+      return {
+        type: 'finish_gap', title: `Finish within ${sec} s of the winner`, targetValue: sec, currentDisplay: `Target ${sec} s`,
+        description: ground === 'tt' ? `Lose no more than ${sec} seconds to the fastest rider.` : 'The place does not matter today. Be there when the race is decided and lose no time.',
+      };
+    }
+    case 'sprint': {
+      const l = line('sprint')!;
+      const n = isSprinter || isLeader ? 6 : career.role === 'breakaway' ? 5 : 10;
+      return top('sprint_top', n, `Top ${n} at ${l.label}`, `Move up in time and cross ${l.label} in the first ${n}.`);
+    }
+    case 'kom': {
+      const l = line('kom')!;
+      const n = career.role === 'climber' || career.role === 'breakaway' || isLeader ? 5 : 8;
+      return top('kom_top', n, `Top ${n} at ${l.label}`, `Be among the first ${n} over ${l.label}.`);
+    }
+    case 'rival': {
+      const others = starters.filter((r) => !r.isTeammate && !r.isPlayer).sort((a, b) => b.ratings[terrain] - a.ratings[terrain]);
+      const featured = others.filter((r) => stage.featuredRivals.includes(r.id));
+      // Against the clock the strongest name, on the road somebody he can really beat
+      const r = ground === 'tt' ? (featured[0] ?? others[0]) : others[Math.min(others.length - 1, (isLeader ? 1 : 5) + Math.floor(hash(`${seed}rival`) * (isLeader ? 4 : 8)))];
+      return {
+        type: 'beat_rival', title: `Beat ${r.name}`, targetValue: 1, rivalId: r.id, rivalName: r.name, currentDisplay: 'Upcoming',
+        description: ground === 'tt' ? `Out-pace ${r.name} (${r.teamCode}) across the time trial.` : `Keep an eye on ${r.name} (${r.teamCode}) all day and cross the line in front.`,
+      };
+    }
+    case 'best_mate':
+      return { type: 'best_teammate', title: 'Be the best of our team', description: 'Finish ahead of all your teammates and show who we should ride for.', targetValue: 1, currentDisplay: 'Upcoming' };
+    case 'stay': {
+      const mates = starters.filter((r) => r.isTeammate);
+      const cap = mates.reduce((best, r) => (r.ratings[terrain] > best.ratings[terrain] ? r : best), mates[0]);
+      const pct = ground === 'summit' ? 50 : isMain ? 75 : 60;
+      return {
+        type: 'protect_captain', title: `Stay with ${cap.name}`, targetValue: pct, rivalId: cap.id, rivalName: cap.name, currentDisplay: 'Stay close',
+        description: `Be within 18 m of your captain with ${pct}% of the race done, or at any point after that.`,
+      };
+    }
+    case 'pull': {
+      const sec = round10(raceSec * PULL_SHARE[tier] * (isMain ? 1 : 0.6), 20, 180);
+      return { type: 'pull_front', title: `Pull on the front for ${sec} s`, description: `Take the wind at the head of the bunch for ${sec} seconds in all. It does not have to be in one go.`, targetValue: sec, currentDisplay: `0 of ${sec} s` };
+    }
+    case 'away': {
+      const sec = round10(raceSec * AWAY_SHARE * (career.role === 'breakaway' ? 1 : 0.7), 30, 180);
+      return { type: 'breakaway_time', title: `Ride ${sec} s in front of the bunch`, description: `Go with an attack or make your own, and stay clear of the bunch for ${sec} seconds in all.`, targetValue: sec, currentDisplay: `0 of ${sec} s` };
+    }
+    case 'join':
+      return { type: 'join_attack', title: 'Get into an attack', description: 'Follow a move or start one yourself, and get clear of the bunch. It need not last.', targetValue: 1, currentDisplay: 'Not yet' };
+    case 'chase':
+      return { type: 'chase_breakaway', title: 'Catch the break or ride in it', description: 'Once a break is let go, help bring it back under 10 seconds, or ride in it yourself for a minute.', targetValue: 10, currentDisplay: 'Waiting for break' };
+    case 'team': {
+      const n = LEADER_FINISH[tier] + (ground === 'flat' ? 0 : 3);
+      return top('team_top', n, `Get a teammate in the Top ${n}`, `Any of your teammates finishing in the first ${n} counts.`);
+    }
+    case 'place': {
+      const toGoM = Math.min(2000, Math.round((totalM * 0.2) / 500) * 500 || 500);
+      const n = 12;
+      return {
+        type: 'place_at', title: `Be Top ${n} with ${toGoM / 1000} km to go`, targetValue: n, atPct: (1 - toGoM / totalM) * 100, currentDisplay: `Target Top ${n}`,
+        description: `The fight for position starts early. Be in the first ${n} when there are ${toGoM / 1000} km left.`,
+      };
+    }
+    case 'save':
+      return {
+        type: 'save_legs', title: 'Save your legs early', targetValue: SAVE_PCT, atPct: SAVE_UNTIL_PCT, currentDisplay: `Target under ${SAVE_PCT}%`,
+        description: `Keep your average under ${SAVE_PCT}% of FTP for the first ${SAVE_UNTIL_PCT}% of the race, and still be with the bunch.`,
+      };
+  }
+}
+
+export function planVariedObjectives(stage: StageDefinition, career: TaskCareer, starters: TaskRival[], distanceFactor: number): CoachObjective[] {
+  const pay = PAY[stage.tier];
+  const seed = `${career.seasonNumber}|${stage.id}`;
+  return keysFor(stage, career).map((key, i) => {
+    const isMain = i === 0;
+    const [sp, cash, rep] = isMain ? [12, 520, 31] : [9, 340, 18];
+    return {
+      id: `obj-${isMain ? 'primary' : 'bonus'}-${stage.id}`,
+      kind: isMain ? 'primary' : 'bonus',
+      ...buildTask(key, stage, career, starters, distanceFactor, seed, isMain),
+      rewardSp: Math.round(sp * pay), rewardCash: Math.round(cash * pay), rewardRep: Math.round(rep * pay), progress: 0, completed: false,
+    };
+  });
+}

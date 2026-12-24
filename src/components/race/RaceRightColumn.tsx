@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUp, Camera, Pause, Play, Sliders, Volume2, VolumeX, Wind, X } from 'lucide-react';
+import { ArrowUp, Camera, Pause, Play, Radio, Sliders, Volume2, VolumeX, Wind, X } from 'lucide-react';
 import { CameraMode, StageDefinition } from '../../types/game';
 import { formatClockGap, formatWindKmh } from '../../utils/format';
 import { ElevationProfile } from '../ElevationProfile';
@@ -13,19 +13,21 @@ interface RaceRightColumnProps {
   showNearby: boolean;
   cameraMode: CameraMode;
   muted: boolean;
+  coachVoice: boolean;
   paused: boolean;
   showLiveFps: boolean;
   liveFpsRef: React.RefObject<HTMLDivElement | null>;
   onCamera: () => void;
   onMute: () => void;
+  onCoachVoice: () => void;
   onOpenTrainer: () => void;
   onPause: () => void;
   onExit: () => void;
 }
 
 export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
-  hud, stage, scaleFactor, isRace, showNearby, cameraMode, muted, paused, showLiveFps, liveFpsRef,
-  onCamera, onMute, onOpenTrainer, onPause, onExit,
+  hud, stage, scaleFactor, isRace, showNearby, cameraMode, muted, coachVoice, paused, showLiveFps, liveFpsRef,
+  onCamera, onMute, onCoachVoice, onOpenTrainer, onPause, onExit,
 }) => (
   <>
     <div className="flex items-center gap-1.5">
@@ -52,6 +54,14 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
         title="Mute / Unmute"
       >
         {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+      </button>
+      <button
+        onClick={onCoachVoice}
+        aria-pressed={coachVoice}
+        className={`p-2 rounded-lg bg-slate-950/80 border ${coachVoice ? 'border-sky-400/70 text-sky-300' : 'border-slate-700 text-slate-500'} hover:border-sky-400`}
+        title={`Coach voice ${coachVoice ? 'on' : 'off'} (V)`}
+      >
+        <Radio className="w-3.5 h-3.5" />
       </button>
       <button
         onClick={onOpenTrainer}

@@ -245,7 +245,8 @@ describe('one source for objectives', () => {
           const career = { ...createInitialCareer(), teamId, role };
           const stage = buildStageFromCalendarEvent(ev);
           const list = buildStartList({ stage, career, spline: new CourseSpline(stage, 0.25) });
-          expect(planStageObjectives(stage, career)).toEqual(generateStageObjectives(stage, role, teamId, list));
+          expect(planStageObjectives(stage, { role, teamId })).toEqual(generateStageObjectives(stage, role, teamId, list));
+          for (const o of planStageObjectives(stage, career)) if (o.rivalId) expect(list.some((r) => r.id === o.rivalId)).toBe(true);
         }
       }
     }

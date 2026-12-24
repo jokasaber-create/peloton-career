@@ -45,10 +45,12 @@ function race(c: CareerState, position: number, seed = 1, timeOf = (i: number) =
     ...r, nationality: 'X', avgWatts: 210, sprintPoints: 0, komPoints: 0, position: i + 1, timeSec: timeOf(i), gapSec: timeOf(i) - timeOf(0),
   }));
   // A rider this far up usually gets this much of what the coach asks for
-  const bonusWithin = { beat_rival: 3, kom_top: 5, chase_breakaway: 15 } as Record<string, number>;
+  const bonusWithin = { kom_top: 5, chase_breakaway: 15 } as Record<string, number>;
   const objectives: CoachObjective[] = planStageObjectives(stage, c).map((o) => ({
     ...o,
-    completed: position <= (o.kind === 'primary' ? o.targetValue : bonusWithin[o.type] ?? 20),
+    completed: o.type === 'beat_rival' && o.kind === 'primary' ? position < results.find((r) => r.riderId === o.rivalId)!.position
+      : o.type === 'best_teammate' ? position < Math.min(...results.filter((r) => r.isTeammate).map((r) => r.position))
+      : position <= (o.kind === 'primary' && (o.type.endsWith('_top') || o.type === 'place_at') ? o.targetValue : bonusWithin[o.type] ?? (o.kind === 'primary' ? 10 : 20)),
   }));
   return { stage, results, ...Career.applyRaceCompletion(c, stage, results, objectives, 800) };
 }

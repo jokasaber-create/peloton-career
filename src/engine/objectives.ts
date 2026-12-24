@@ -1,7 +1,8 @@
-import { CareerState, CoachObjective, LiveRiderSimState, RiderRole, StageDefinition, TeamTier } from '../types/game';
+import { CoachObjective, LiveRiderSimState, RiderRole, StageDefinition, TeamTier } from '../types/game';
 import { getDistanceScaleFactor, getStageHazards } from '../data/stages';
 import { getRiderById } from '../data/teamsAndRiders';
 import { selectStartListEntries } from './pelotonAI';
+import { planVariedObjectives, TaskCareer } from './raceTasks';
 
 type ObjectiveRival = Pick<
   LiveRiderSimState,
@@ -11,7 +12,7 @@ type ObjectiveRival = Pick<
 /** The objectives the rider will race for. Every screen that shows them must get them from here. */
 export function planStageObjectives(
   stage: StageDefinition,
-  career: Pick<CareerState, 'role' | 'teamId'> & Partial<Pick<CareerState, 'distanceScale'>>
+  career: TaskCareer
 ): CoachObjective[] {
   const rivals = selectStartListEntries(stage, career.teamId).map(({ team, rider, isTeammate }) => ({
     id: rider.id,
@@ -23,7 +24,10 @@ export function planStageObjectives(
     isStar: Boolean(rider.isStar),
     ratings: rider.ratings,
   }));
-  return generateStageObjectives(stage, career.role, career.teamId, rivals, getDistanceScaleFactor(career.distanceScale ?? 'standard'));
+  const factor = getDistanceScaleFactor(career.distanceScale ?? 'standard');
+  // Inside a season the coach varies the jobs from race to race; without one there is only the standard plan
+  if (career.seasonNumber !== undefined) return planVariedObjectives(stage, career, rivals, factor);
+  return generateStageObjectives(stage, career.role, career.teamId, rivals, factor);
 }
 
 function tierScaleRewards(tier: TeamTier): number {
@@ -350,6 +354,12 @@ export function evaluateObjectives(
     playerInBreakSec?: number;
     /** The break is back in the bunch, as opposed to close to it. */
     isCaught?: boolean;
+    /** Attacks the player has been part of, his own and others'. */
+    movesJoined?: number;
+    /** The player's average so far, in % of FTP. */
+    avgPowerPct?: number;
+    /** Metres behind the bunch, negative in front of it. */
+    behindBunchM?: number;
   },
   progressPct = 0
 ): CoachObjective[] {
@@ -442,6 +452,46 @@ export function evaluateObjectives(
         next.progress = best <= obj.targetValue ? 1 : Math.max(0, 1 - (best - obj.targetValue) / 25);
         next.completed = finished && best <= obj.targetValue;
         next.currentDisplay = `Best P${best}`;
+      }
+    } else if (obj.type === 'finish_gap') {
+      const gap = Math.max(0, player.gapToLeaderSec);
+      next.progress = gap <= obj.targetValue ? 1 : Math.max(0, 1 - (gap - obj.targetValue) / 60);
+      next.completed = finished && gap <= obj.targetValue;
+      next.currentDisplay = `${Math.round(gap)} s / ${obj.targetValue} s`;
+    } else if (obj.type === 'best_teammate') {
+      let best = Infinity;
+      for (const r of allRiders) if (r.isTeammate && r.position < best) best = r.position;
+      const isBest = player.position < best;
+      next.progress = isBest ? 1 : Math.max(0, 1 - (player.position - best) / 25);
+      next.completed = finished && isBest;
+      next.currentDisplay = isBest ? 'You are' : `Best is P${best}`;
+    } else if (obj.type === 'join_attack') {
+      const joined = Math.max(breakawayContext?.movesJoined ?? 0, (breakawayContext?.playerInBreakSec ?? 0) > 5 ? 1 : 0);
+      next.completed = obj.completed || joined >= obj.targetValue;
+      next.progress = next.completed ? 1 : 0;
+      next.currentDisplay = next.completed ? 'Done!' : 'Not yet';
+    } else if (obj.type === 'place_at') {
+      if (!obj.isSettled) {
+        const isIn = player.position <= obj.targetValue;
+        next.progress = isIn ? 1 : Math.max(0, 1 - (player.position - obj.targetValue) / 25);
+        next.currentDisplay = `Now P${player.position}`;
+        if (progressPct >= (obj.atPct ?? 80)) {
+          next.isSettled = true;
+          next.completed = isIn;
+          next.currentDisplay = isIn ? `Done, P${player.position}` : `Missed, P${player.position}`;
+        }
+      }
+    } else if (obj.type === 'save_legs') {
+      if (!obj.isSettled) {
+        const avg = Math.round(breakawayContext?.avgPowerPct ?? 0);
+        const isIn = avg <= obj.targetValue && (breakawayContext?.behindBunchM ?? 0) < 60;
+        next.progress = isIn ? Math.min(1, progressPct / (obj.atPct ?? 40)) : 0.3;
+        next.currentDisplay = `${avg}% / ${obj.targetValue}%`;
+        if (progressPct >= (obj.atPct ?? 40)) {
+          next.isSettled = true;
+          next.completed = isIn;
+          next.currentDisplay = isIn ? `Done, ${avg}%` : `Missed, ${avg}%`;
+        }
       }
     }
     return next;

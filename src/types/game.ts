@@ -187,11 +187,20 @@ export interface CoachObjective {
     | 'protect_captain'
     | 'pull_front'
     | 'team_top'
+    | 'finish_gap'
+    | 'best_teammate'
+    | 'join_attack'
+    | 'place_at'
+    | 'save_legs'
     | 'avg_watt_ratio'
     | 'tt_target';
   title: string;
   description: string;
   targetValue: number;
+  /** Judged once, when this share of the race is done. */
+  atPct?: number;
+  /** It has been judged, for better or worse. */
+  isSettled?: boolean;
   rivalId?: string;
   rivalName?: string;
   rewardSp: number;

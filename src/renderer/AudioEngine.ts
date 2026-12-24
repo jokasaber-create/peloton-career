@@ -100,6 +100,11 @@ export class AudioEngine {
     }
   }
 
+  /** Lowers the road and the crowd while the coach talks. */
+  duck(on: boolean) {
+    if (this.masterGain && this.ctx && !this.muted) this.masterGain.gain.setTargetAtTime(on ? 0.13 : 0.35, this.ctx.currentTime, on ? 0.08 : 0.3);
+  }
+
   setMuted(m: boolean) {
     this.muted = m;
     if (this.masterGain && this.ctx) {

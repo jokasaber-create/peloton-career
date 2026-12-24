@@ -74,6 +74,10 @@ import {
 } from '../engine/powerTest';
 import { RaceStoryRecorder } from '../engine/raceTracker';
 import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../engine/activityRecorder';
+import { spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue } from '../engine/coachVoice';
+import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
+import { TEAMS_2026 } from '../data/teamsAndRiders';
+import { findClimbs } from '../engine/pacing';
 import { getHudLayout } from '../utils/hudLayout';
 import { attackText, getRaceDirector, MOVE_ATTACK } from '../engine/raceDirector';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
@@ -145,6 +149,18 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const [paused, setPaused] = useState(false);
   const [finishPlace, setFinishPlace] = useState<number | null>(null);
   const [muted, setMuted] = useState(isSoundMuted);
+  const [coachVoice, setCoachVoice] = useState(isCoachVoiceOn);
+  const speakerRef = useRef<CoachSpeaker | null>(null);
+  const toggleCoachVoice = () => {
+    const on = !isCoachVoiceOn();
+    setCoachVoiceOn(on);
+    setCoachVoice(on);
+    const speaker = speakerRef.current;
+    if (!speaker) return;
+    speaker.enabled = on;
+    if (on) speaker.say('Radio check. I am back in your ear.', 3);
+    else speaker.stop();
+  };
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
   const [teamOrder, setTeamOrder] = useState<TeamOrder>('sit_in');
   const nameplateElsRef = useRef<Array<HTMLDivElement | null>>(
@@ -246,7 +262,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
   }, [paused, loading, controlsDisabled]);
 
   useEffect(() => {
-    if (paused) audioRef.current?.fadeAmbient();
+    if (paused) {
+      audioRef.current?.fadeAmbient();
+      speakerRef.current?.stop();
+    }
   }, [paused]);
 
   useEffect(() => {
@@ -333,7 +352,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let announcedLeadoutGo = false;
     let wasBridging = false;
 
-    const getBreakawayContext = () => {
+    const readBreakaway = () => {
       const isCaught = breakawayFormed && !stepMetrics.isBreakEstablished;
       if (stepMetrics.breakawayCount === 0) {
         return {
@@ -358,6 +377,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
         isCaught,
       };
     };
+    const getBreakawayContext = () => ({
+      ...readBreakaway(),
+      movesJoined: (director?.attacksFollowed ?? 0) + (director?.attacksLaunched ?? 0),
+      avgPowerPct: wattSamples > 0 ? (wattSum / wattSamples / career.calibration.ftp) * 100 : 0,
+      behindBunchM: stepMetrics.pelotonDist - (activeRiders.find((r) => r.isPlayer)?.distanceM ?? 0),
+    });
 
     let elapsedSec = 0;
     let workoutCursorSec = 0;
@@ -424,6 +449,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const audio = new AudioEngine();
     audio.muted = isSoundMuted();
     audioRef.current = audio;
+    const speaker = new CoachSpeaker((isTalking) => audio.duck(isTalking));
+    speaker.muted = isSoundMuted();
+    speakerRef.current = speaker;
+    const teamNames = new Map(TEAMS_2026.map((t) => [t.code, t.shortName]));
+    const climbCalls = mode === 'race' && stage.format === 'road' ? findClimbs(spline).map((c) => ({ ...c, isCalled: false })) : [];
+    let hasBriefed = false;
+    let calledThreeKm = false;
+    let hasReminded = false;
 
     const sceneCtrl = new RaceSceneController(canvas);
     sceneCtrl.rivalRiderId = career.rival?.riderId ?? null;
@@ -436,6 +469,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const sayRadio = (text: string, kind: 'info' | 'good' | 'alert' = 'info', priority = 1) => {
       messages.push(text, 'radio', elapsedSec, priority, 7);
       audio.playRadio(kind);
+      speaker.say(spokenRadio(text, (code) => teamNames.get(code), Math.random()), kind === 'info' ? 2 : priority >= 5 ? 5 : 3);
     };
     const resetOrder = () => {
       if (teamOrderRef.current === 'sit_in') return;
@@ -524,6 +558,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
       if (k === 'c') {
         const next = sceneCtrl.cycleCameraMode();
         setCameraMode(next);
+      } else if (k === 'v') {
+        toggleCoachVoice();
       } else if (k === 'f') {
         setShowLiveFps((v) => !v);
       } else if (mode === 'workout' && k === '[') {
@@ -1064,6 +1100,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   announcedObjectives.add(o.id);
                   audio.playObjectiveChime();
                   showToast(`OBJECTIVE DONE: ${o.title}`, 'good', 2, 14);
+                  speaker.say(['Perfect. That is your job done.', 'Exactly what I asked for. Well done.', 'Job done. Everything from here is a bonus.'][oi % 3], 3);
                 }
               }
               if (stage.format === 'road') {
@@ -1093,10 +1130,30 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   sayRadio(attackText(stepMetrics.activeAttackerName, star ? star.distanceM - player.distanceM : 0), 'alert', 3);
                 }
               }
+              const toGoM = spline.totalLengthM - player.distanceM;
+              if (!hasBriefed && elapsedSec > 1.5) {
+                hasBriefed = true;
+                speaker.say(spokenBriefing(objectives, career.riderName.split(' ')[0], Math.random()), 3);
+              }
+              if (!calledThreeKm && spline.totalLengthM > 4500 && toGoM <= 3000 && stage.format === 'road') {
+                calledThreeKm = true;
+                speaker.say(spokenDistance(3, stage.biome !== 'alpine' && stage.biome !== 'hills'), 3);
+              }
+              if (!hasReminded && player.distanceM > spline.totalLengthM * 0.55) {
+                hasReminded = true;
+                speaker.say(objectives.map(spokenReminder).find((x) => x !== null) ?? null, 3);
+              }
+              for (let ci = 0; ci < climbCalls.length; ci++) {
+                const c = climbCalls[ci];
+                if (c.isCalled || c.startM - player.distanceM > 350) continue;
+                c.isCalled = true;
+                if (c.startM - player.distanceM > 60) speaker.say(spokenClimb(c.endM - c.startM, c.avgGradePct), 3);
+              }
               if (!announcedFlamme && spline.totalLengthM > 1000 && spline.totalLengthM - player.distanceM <= 1000) {
                 announcedFlamme = true;
                 showToast('LAST KILOMETRE', 'race', 4);
                 audio.playBell();
+                speaker.say(spokenDistance(1, false), 4);
               }
               story.tick(rawWatts, player.distanceM, player.position, !!stepMetrics.isPlayerInBreak, FIXED_DT);
             }
@@ -1261,6 +1318,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
             coachInput.hasWheelAhead = nearestAheadM !== null;
             coachInput.isDropped = isDropped;
             sprintCue = updateSprintCoach(sprintCoach, coachInput);
+            if (sprintCue !== null && sprintCue !== prevCue) {
+              speaker.say(spokenSprintCue(sprintCue, sprintCoach.target === 'finish', Math.random()), sprintCue === 'go' ? 5 : 3);
+            }
             if (sprintCue === 'go' && prevCue !== 'go') {
               audio.playBeep(980, 0.3, 0.24);
               if (
@@ -1625,6 +1685,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      speaker.stop();
+      speakerRef.current = null;
       audio.dispose();
       sceneCtrl.dispose();
     };
@@ -1776,6 +1838,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
               showNearby={!(hudLayout.narrow && hudLayout.short)}
               cameraMode={cameraMode}
               muted={muted}
+              coachVoice={coachVoice}
+              onCoachVoice={toggleCoachVoice}
               paused={paused}
               showLiveFps={showLiveFps}
               liveFpsRef={liveFpsElRef}
@@ -1786,6 +1850,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 setMuted(!muted);
                 setSoundMuted(!muted);
                 audioRef.current?.setMuted(!muted);
+                if (speakerRef.current) {
+                  speakerRef.current.muted = !muted;
+                  if (!muted) speakerRef.current.stop();
+                }
               }}
               onOpenTrainer={onOpenTrainer}
               onPause={() => setPaused((p) => !p)}

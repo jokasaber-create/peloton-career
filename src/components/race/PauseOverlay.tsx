@@ -6,6 +6,7 @@ const CONTROLS: ReadonlyArray<readonly [string, string, string]> = [
   ['1 / 2 / 3 / 4', 'Team Radio', 'text-sky-300'],
   ['[ / ] · E', 'Workout Bias / ERG', 'text-emerald-300'],
   ['C / F', 'Camera / Live FPS', 'text-slate-200'],
+  ['V', 'Coach voice on / off', 'text-sky-300'],
   ['P / Esc', 'Pause', 'text-slate-200'],
   ['W / S / Space', 'Sim Power & Sprint', 'text-emerald-300'],
 ];
