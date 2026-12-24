@@ -7,6 +7,9 @@ import { assetManager, LoadedModelAsset } from './AssetManager';
 import { assetUrl } from '../utils/assetUrl';
 import { StageWeather } from '../data/weather';
 import { applyWeather, Weather } from './atmosphere';
+import { planLandscape, stretchAt } from '../engine/landscape';
+import { addTrees } from './trees';
+import { addHouses } from './houses';
 import {
   addBarriers,
   crowdInZones,
@@ -520,7 +523,7 @@ export async function buildRaceWorld(
   const terrainIdx: number[] = [];
 
   const cGrass = new THREE.Color(
-    { boulevard: '#a3b26c', coastal: '#b3ba7c', hills: '#93b35c', alpine: '#94b266' }[stage.biome]
+    { boulevard: '#9dba66', coastal: '#b3ba7c', hills: '#93b35c', alpine: '#94b266' }[stage.biome]
   );
   const cSand = new THREE.Color('#d8c698');
   const cTmp = new THREE.Color();
@@ -751,39 +754,21 @@ export async function buildRaceWorld(
   });
   addVerge(detail);
   addRoadFurniture(detail);
-  addFarmLife(detail);
+  const plan = planLandscape(stage.biome, spline.totalLengthM, stage.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0));
+  addFarmLife(detail, plan);
+  const updateTrees = addTrees(detail, plan);
+  spectatorAnimators.push((_t, playerDistM) => updateTrees(playerDistM));
+  addHouses(detail, plan);
 
   // --- 2. LOAD & SCATTER CC0 GLB/GLTF MODELS ON EXACT TERRAIN HEIGHT ---
   onProgress?.(55, 'Loading 3D trees, villages & buildings...');
   const modelSpecs = [
-    { key: 'pine1', url: 'assets/models/PineTree_1.glb', baseH: 9.5 },
-    { key: 'pine2', url: 'assets/models/PineTree_2.glb', baseH: 10.5 },
-    { key: 'pineSnow', url: 'assets/models/PineTree_Snow_1.glb', baseH: 9.5 },
-    { key: 'oak1', url: 'assets/models/CommonTree_1.glb', baseH: 9.0 },
-    { key: 'oak2', url: 'assets/models/CommonTree_2.glb', baseH: 8.5 },
-    { key: 'birch1', url: 'assets/models/BirchTree_1.glb', baseH: 8.2 },
-    { key: 'bush', url: 'assets/models/Bush_1.glb', baseH: 1.8 },
-    { key: 'house1', url: 'assets/models/House_1.glb', baseH: 7.2 },
-    { key: 'house2', url: 'assets/models/House_2.glb', baseH: 7.6 },
-    { key: 'house3', url: 'assets/models/House_3.glb', baseH: 6.8 },
-    { key: 'inn', url: 'assets/models/Inn.glb', baseH: 9.2 },
-    { key: 'bell', url: 'assets/models/Bell_Tower.glb', baseH: 15.0 },
     { key: 'bldg2', url: 'assets/models/Building2_Large.glb', baseH: 14.5 },
     { key: 'bldg3', url: 'assets/models/Building3_Big.glb', baseH: 18.0 },
     { key: 'fence', url: 'assets/models/Fence.glb', baseH: 1.3 },
   ];
 
-  const neededKeys = new Set<string>(['bush', 'fence']);
-  if (stage.biome === 'alpine') {
-    ['pine1', 'pine2', 'pineSnow', 'house1', 'house2', 'inn'].forEach((k) => neededKeys.add(k));
-  } else if (stage.biome === 'boulevard') {
-    ['oak1', 'oak2', 'birch1', 'bldg2', 'bldg3', 'house3'].forEach((k) => neededKeys.add(k));
-  } else if (stage.biome === 'hills') {
-    ['oak1', 'oak2', 'pine1', 'birch1', 'house1', 'house2', 'inn', 'bell'].forEach((k) => neededKeys.add(k));
-  } else {
-    ['pine1', 'birch1', 'house1', 'house3'].forEach((k) => neededKeys.add(k));
-  }
-
+  const neededKeys = new Set<string>(['fence', ...(stage.biome === 'boulevard' ? ['bldg2', 'bldg3'] : [])]);
   const [assets, proceduralBoulder] = await Promise.all([
     assetManager.preloadBiomeModels(
       modelSpecs.filter((m) => neededKeys.has(m.key)),
@@ -860,15 +845,10 @@ export async function buildRaceWorld(
         continue;
       }
 
-      if (r1 > 0.82 && !(stage.biome === 'coastal' && side > 0)) {
-        const hKey = stage.biome === 'hills' && r3 > 0.88 ? 'bell' : r3 > 0.62 ? 'inn' : r2 > 0.5 ? 'house1' : 'house2';
-        if (assets.has(hKey)) {
-          addInstance(hKey, side * (17 + r2 * 14), d, s, s.headingRad + (r3 - 0.5) * 0.6, 0.92 + r2 * 0.25);
-        }
-      }
+      const here = stretchAt(plan, d);
 
       // Occasional wooden roadside fence on coastal farmland / hills
-      if (r2 > 0.55 && r2 < 0.8 && !(stage.biome === 'alpine')) {
+      if (here.kind === 'open' && r2 > 0.4 && r2 < 0.8 && !(stage.biome === 'alpine')) {
         addInstance('fence', side * (ROAD_HALF_WIDTH + 3.2), d, s, s.headingRad + Math.PI / 2, 1.0);
       }
 
@@ -910,31 +890,6 @@ export async function buildRaceWorld(
         windmillRotors.push(rotor);
         root.add(turbineGroup);
       }
-
-      // Trees seated flush on exact terrain offset
-      if (!(stage.biome === 'coastal' && side > 0)) {
-        const treeCount = stage.biome === 'coastal' ? 2 : 3;
-        for (let k = 0; k < treeCount; k++) {
-          const lat = side * (10.5 + k * 10 + hashSeed(seedIdx * 13 + k) * 14);
-          const tRand = hashSeed(seedIdx * 31 + k);
-          let tKey = 'oak1';
-          if (stage.biome === 'alpine') {
-            tKey = prog > 0.78 ? 'pineSnow' : tRand > 0.5 ? 'pine1' : 'pine2';
-          } else if (stage.biome === 'hills') {
-            tKey = tRand > 0.65 ? 'pine1' : tRand > 0.35 ? 'oak1' : 'birch1';
-          } else if (stage.biome === 'boulevard') {
-            tKey = tRand > 0.5 ? 'oak1' : 'oak2';
-          } else {
-            tKey = tRand > 0.45 ? 'pine1' : 'birch1';
-          }
-          addInstance(tKey, lat, d, s, tRand * Math.PI * 2, 0.8 + hashSeed(seedIdx + k * 7) * 0.45);
-        }
-      }
-
-      // Shrubs along road verge
-      if (r3 > 0.42 && !(stage.biome === 'coastal' && side > 0 && r1 > 0.5)) {
-        addInstance('bush', side * (ROAD_HALF_WIDTH + 2.2 + r1 * 2.5), d, s, r2 * Math.PI * 2, 0.75 + r3 * 0.55);
-      }
     }
   }
 
@@ -946,61 +901,12 @@ export async function buildRaceWorld(
     });
   }
 
-  // Fallback trees if GLB blocked by strict proxy
-  const makeFallbackTree = (isPine: boolean): LoadedModelAsset => {
-    const trunkGeo = new THREE.CylinderGeometry(0.16, 0.26, 2.2, 6);
-    trunkGeo.translate(0, 1.1, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: '#5c4033', roughness: 0.92 });
-    if (isPine) {
-      const c1 = new THREE.ConeGeometry(1.75, 2.6, 8);
-      c1.translate(0, 2.5, 0);
-      const c2 = new THREE.ConeGeometry(1.35, 2.4, 8);
-      c2.translate(0, 3.9, 0);
-      const c3 = new THREE.ConeGeometry(0.9, 2.0, 8);
-      c3.translate(0, 5.2, 0);
-      return {
-        key: 'fb-pine',
-        baseOffsetY: 0,
-        size: new THREE.Vector3(3.5, 6.2, 3.5),
-        parts: [
-          { geometry: trunkGeo, material: trunkMat, localMatrix: new THREE.Matrix4() },
-          { geometry: c1, material: new THREE.MeshStandardMaterial({ color: '#1b4332', roughness: 0.88 }), localMatrix: new THREE.Matrix4() },
-          { geometry: c2, material: new THREE.MeshStandardMaterial({ color: '#24523d', roughness: 0.86 }), localMatrix: new THREE.Matrix4() },
-          { geometry: c3, material: new THREE.MeshStandardMaterial({ color: '#2d6a4f', roughness: 0.84 }), localMatrix: new THREE.Matrix4() },
-        ],
-      };
-    }
-    const crownGeo = new THREE.DodecahedronGeometry(1.9, 1);
-    crownGeo.translate(0, 3.6, 0);
-    return {
-      key: 'fb-oak',
-      baseOffsetY: 0,
-      size: new THREE.Vector3(3.5, 5.5, 3.5),
-      parts: [
-        { geometry: trunkGeo, material: trunkMat, localMatrix: new THREE.Matrix4() },
-        { geometry: crownGeo, material: new THREE.MeshStandardMaterial({ color: '#3d6e35', roughness: 0.85 }), localMatrix: new THREE.Matrix4() },
-      ],
-    };
-  };
-  const fallbackPine = makeFallbackTree(true);
-  const fallbackOak = makeFallbackTree(false);
-
   for (const [k, list] of Object.entries(buckets)) {
     const spec = modelSpecs.find((m) => m.key === k);
     const baseH = k === 'boulder' ? BOULDER_BASE_H : k === 'lamp1' ? 6.4 : spec?.baseH ?? 5.0;
     const loaded = assets.get(k);
     if (loaded) {
       scatterInstancedAsset(loaded, list, root, baseH, false);
-    } else if (k.startsWith('pine')) {
-      scatterInstancedAsset(fallbackPine, list, root, baseH, false);
-    } else if (k.startsWith('oak') || k.startsWith('birch')) {
-      scatterInstancedAsset(fallbackOak, list, root, baseH, false);
-    }
-  }
-  for (const fb of [fallbackPine, fallbackOak]) {
-    for (const part of fb.parts) {
-      track.geos.add(part.geometry);
-      track.mats.add(part.material);
     }
   }
 

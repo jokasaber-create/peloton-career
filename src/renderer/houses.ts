@@ -1,0 +1,225 @@
+import * as THREE from 'three';
+import { StageBiome } from '../types/game';
+import { landRand as rand, Stretch } from '../engine/landscape';
+import { DetailContext, merge, NOISE_GLSL, Placed, placeChunked, standAt, tinted } from './worldDetails';
+
+interface Look {
+  walls: string[];
+  roofs: string[];
+  trim: string;
+  shutters: string[];
+  /** Roof height as a share of the depth, and how far the eaves reach out */
+  pitch: number;
+  eaves: number;
+  storeys: [number, number];
+  chalet?: boolean;
+}
+
+const LOOKS: Record<StageBiome, Look> = {
+  coastal: { walls: ['#f3efe4', '#e9c98a', '#f6f3ec', '#c9705a'], roofs: ['#a94f38', '#b65d40', '#8f4533'], trim: '#ffffff', shutters: ['#3f6f8c', '#5d7f5a'], pitch: 0.52, eaves: 0.35, storeys: [1, 1] },
+  boulevard: { walls: ['#a85f48', '#b9735a', '#e6dcc6', '#96543f'], roofs: ['#4a505a', '#8c4a38', '#5a5f68'], trim: '#ece7da', shutters: ['#4f6b57', '#7d3a34', '#e6e0d0'], pitch: 0.5, eaves: 0.25, storeys: [1, 2] },
+  hills: { walls: ['#9b978d', '#b3aca0', '#e4ddce', '#8c877d'], roofs: ['#454b55', '#535963', '#3d434c'], trim: '#e9e4d8', shutters: ['#7a3b32', '#3f5b6b', '#5b6b45'], pitch: 0.5, eaves: 0.25, storeys: [1, 2] },
+  alpine: { walls: ['#efe9dc', '#e6dfd0'], roofs: ['#6a5445', '#5a4a3f', '#75665a'], trim: '#f3eee2', shutters: ['#8a3a2e', '#46603f'], pitch: 0.3, eaves: 1.1, storeys: [2, 2], chalet: true },
+};
+const GLASS = '#2a3947';
+/** Walls carry on this far below the door, so nothing floats on a slope. */
+const FOOT = 2.6;
+
+const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: string) => tinted(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
+
+function shade(hex: string, k: number): string {
+  return `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
+}
+
+/** Pitched roof laid in courses of slightly different tiles; the ridge runs along X. */
+function roof(w: number, d: number, h: number, y: number, eaves: number, color: string, wall: string, seed: number): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  const run = d / 2 + eaves;
+  const drop = (h * eaves) / (d / 2);
+  const slope = Math.atan2(h + drop, run);
+  const len = Math.hypot(h + drop, run);
+  const rows = 6;
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < rows; i++) {
+      const t = (i + 0.5) / rows;
+      out.push(
+        tinted(
+          new THREE.BoxGeometry(w + eaves * 2, 0.14, len / rows + 0.05).rotateX(s * (slope + 0.03)).translate(0, y + h - (h + drop) * t + 0.08, s * run * t),
+          shade(color, 0.86 + rand(seed + i * 3 + s) * 0.24)
+        )
+      );
+    }
+  }
+  const gable = new THREE.BufferGeometry();
+  const x = w / 2;
+  gable.setAttribute('position', new THREE.Float32BufferAttribute([x, y, d / 2, x, y, -d / 2, x, y + h, 0, -x, y, -d / 2, -x, y, d / 2, -x, y + h, 0], 3));
+  gable.computeVertexNormals();
+  out.push(tinted(gable, wall));
+  return out;
+}
+
+function windowAt(x: number, y: number, z: number, look: Look, shutter: string, w = 0.95, h = 1.2): THREE.BufferGeometry[] {
+  return [
+    box(w + 0.2, h + 0.2, 0.08, x, y, z, look.trim),
+    box(w, h, 0.1, x, y, z + 0.015, GLASS),
+    box(0.06, h, 0.12, x, y, z + 0.02, look.trim),
+    box(w + 0.3, 0.09, 0.2, x, y - h / 2 - 0.1, z + 0.05, look.trim),
+    ...[-1, 1].map((s) => box(0.42, h + 0.1, 0.07, x + s * (w / 2 + 0.32), y, z + 0.02, shutter)),
+  ];
+}
+
+/** One house with its front towards +Z and its doorstep at the origin. */
+function buildHouse(look: Look, v: number): { geo: THREE.BufferGeometry; width: number } {
+  const wall = look.walls[v % look.walls.length];
+  const roofC = look.roofs[(v * 2 + 1) % look.roofs.length];
+  const shutter = look.shutters[v % look.shutters.length];
+  const storeys = look.storeys[0] + (v % (look.storeys[1] - look.storeys[0] + 1));
+  const w = 8.4 + rand(v + 4) * 4.2;
+  const d = 6.8 + rand(v + 8) * 1.4;
+  const wallH = 0.35 + storeys * 2.75;
+  const rh = d * look.pitch;
+  const parts: THREE.BufferGeometry[] = [
+    box(w, wallH + FOOT, d, 0, (wallH - FOOT) / 2, -d / 2, wall),
+    box(w + 0.1, 0.45 + FOOT, d + 0.1, 0, (0.45 - FOOT) / 2, -d / 2, shade(wall, 0.62)),
+    ...roof(w, d, rh, wallH, look.eaves, roofC, look.chalet ? '#8a6444' : wall, v).map((g) => g.translate(0, 0, -d / 2)),
+    box(0.75, 1.7, 0.75, w * 0.3, wallH + rh * 0.95, -d * 0.45, look.chalet ? '#d8d0c0' : shade(wall, 0.8)),
+    box(0.9, 0.14, 0.9, w * 0.3, wallH + rh * 0.95 + 0.9, -d * 0.45, '#5a5550'),
+  ];
+  if (look.chalet) {
+    parts.push(box(w + 0.16, 2.75, d + 0.16, 0, wallH - 1.37, -d / 2, '#8a6444'));
+    // Balcony with flower boxes
+    parts.push(box(w * 0.92, 0.12, 1.15, 0, 3.0, 0.55, '#6d4e35'), box(w * 0.92, 0.1, 0.08, 0, 3.95, 1.08, '#6d4e35'));
+    for (let x = -w * 0.44; x <= w * 0.44; x += 0.32) parts.push(box(0.1, 0.85, 0.05, x, 3.5, 1.08, '#7a583c'));
+    parts.push(box(w * 0.8, 0.2, 0.24, 0, 4.08, 1.12, '#5b7d3a'), box(w * 0.78, 0.12, 0.26, 0, 4.2, 1.12, '#c4312f'));
+  }
+  const cols = w > 10.4 ? 4 : 3;
+  const door = v % cols;
+  for (let s = 0; s < storeys; s++) {
+    for (let i = 0; i < cols; i++) {
+      const x = ((i + 0.5) / cols - 0.5) * (w - 0.8);
+      if (s === 0 && i === door) {
+        parts.push(box(1.35, 2.3, 0.08, x, 1.15, 0.02, look.trim), box(1.08, 2.12, 0.1, x, 1.06, 0.04, shutter), box(1.7, 0.2, 0.7, x, 0.05, 0.35, '#a5a096'));
+      } else parts.push(...windowAt(x, 1.75 + s * 2.75, look.chalet && s > 0 ? 0.1 : 0.02, look, shutter));
+    }
+  }
+  // Windows in the gables, seen as the road approaches
+  for (const side of [-1, 1]) {
+    for (let s = 0; s < storeys; s++) {
+      for (const z of [-0.28, -0.72]) {
+        parts.push(box(0.1, 1.35, 1.1, side * (w / 2 + (look.chalet && s > 0 ? 0.08 : 0)), 1.75 + s * 2.75, d * z, look.trim), box(0.13, 1.15, 0.9, side * (w / 2 + (look.chalet && s > 0 ? 0.08 : 0)), 1.75 + s * 2.75, d * z, GLASS));
+      }
+    }
+    if (rh > 2.6) parts.push(box(0.1, 1.1, 0.95, (side * w) / 2, wallH + rh * 0.34, -d / 2, look.trim), box(0.13, 0.9, 0.75, (side * w) / 2, wallH + rh * 0.34, -d / 2, GLASS));
+  }
+  // Dormers on the taller roofs
+  if (!look.chalet && v % 3 !== 1) {
+    for (const x of [-w * 0.24, w * 0.12]) {
+      parts.push(box(1.3, 1.25, 1.7, x, wallH + rh * 0.42, -d * 0.16 - 0.5, wall), box(0.8, 0.8, 0.1, x, wallH + rh * 0.45, -d * 0.16 + 0.36, GLASS), box(1.6, 0.12, 2.1, x, wallH + rh * 0.42 + 0.68, -d * 0.16 - 0.45, shade(roofC, 0.9)));
+    }
+  }
+  return { geo: merge(parts), width: w };
+}
+
+function buildChurch(look: Look): THREE.BufferGeometry {
+  const wall = look.chalet ? '#f1ece0' : look.walls[look.walls.length > 2 ? 2 : 0];
+  const top = look.roofs[0];
+  const parts: THREE.BufferGeometry[] = [
+    // Nave behind, tower in front
+    box(7, 6 + FOOT, 15, 0, (6 - FOOT) / 2, -11.5, wall),
+    ...roof(15, 7, 4.2, 6, 0.3, top, wall, 5).map((g) => g.rotateY(Math.PI / 2).translate(0, 0, -11.5)),
+    box(4.4, 14 + FOOT, 4.4, 0, (14 - FOOT) / 2, -2.2, wall),
+    box(4.8, 0.3, 4.8, 0, 14.1, -2.2, look.trim),
+    tinted(new THREE.ConeGeometry(3.3, 8.5, 4).rotateY(Math.PI / 4).translate(0, 18.4, -2.2), top),
+    box(0.1, 1.5, 0.1, 0, 23.2, -2.2, '#d6b24a'),
+    box(0.75, 0.1, 0.1, 0, 23.4, -2.2, '#d6b24a'),
+    box(1.9, 3, 0.1, 0, 1.5, 0.02, look.trim),
+    box(1.5, 2.7, 0.14, 0, 1.35, 0.03, '#5c4030'),
+  ];
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) parts.push(box(0.12, 2.8, 1.1, s * 3.5, 3.4, -6.4 - i * 3.3, GLASS));
+    parts.push(box(0.12, 1.9, 1.1, s * 2.2, 11.8, -2.2, '#39332d'));
+  }
+  parts.push(box(1.1, 1.9, 0.12, 0, 11.8, 0, '#39332d'), tinted(new THREE.CylinderGeometry(0.85, 0.85, 0.12, 20).rotateX(Math.PI / 2).translate(0, 8.9, 0.02), '#f4f0e4'));
+  return merge(parts);
+}
+
+function buildBarn(look: Look): THREE.BufferGeometry {
+  const wall = look.chalet ? '#7a5a40' : shade(look.walls[0], 0.86);
+  return merge([
+    box(15, 3.6 + FOOT, 8, 0, (3.6 - FOOT) / 2, -4, wall),
+    ...roof(15, 8, 3.2, 3.6, 0.4, look.roofs[1], wall, 9).map((g) => g.translate(0, 0, -4)),
+    box(3.4, 3, 0.1, -2, 1.5, 0.03, '#5b4433'),
+    box(0.12, 3, 0.14, -2, 1.5, 0.05, '#3b2c21'),
+    ...[3, 5.4].map((x) => box(1, 0.7, 0.1, x, 2.3, 0.02, GLASS)),
+  ]);
+}
+
+/** Villages with a church, and the odd farm out in the fields, built in the style of the region. */
+export function addHouses(ctx: DetailContext, plan: Stretch[]) {
+  const { biome, spline } = ctx;
+  const L = spline.totalLengthM;
+  const look = LOOKS[biome];
+  const VARIANTS = 6;
+  const houses = Array.from({ length: VARIANTS }, (_, v) => buildHouse(look, v));
+  const homes: Placed[][] = houses.map(() => []);
+  const churches: Placed[] = [];
+  const barns: Placed[] = [];
+  const walls: Placed[] = [];
+  const place = (list: Placed[], d: number, side: number, lat: number, turn = 0, room = 14) => {
+    if (d < 25 || d > L - 300 || d > ctx.cityFromM - 25 || lat + room > ctx.reach(d, side)) return false;
+    list.push({ distM: d, matrix: standAt(ctx, d, side * lat, (side > 0 ? -Math.PI / 2 : Math.PI / 2) + turn) });
+    return true;
+  };
+  plan.forEach((s, si) => {
+    for (const side of [-1, 1]) {
+      if (biome === 'coastal' && side > 0) continue;
+      const key = si * 13 + side * 5;
+      if (s.kind === 'village') {
+        const mid = (s.fromM + s.toM) / 2;
+        let i = 0;
+        for (let d = s.fromM + 8 + rand(key) * 8; d < s.toM - 6; i++) {
+          if (side < 0 && !churches.some((c) => c.distM > s.fromM && c.distM < s.toM) && d > mid - 12) {
+            if (place(churches, d + 7, side, 13, 0, 22)) {
+              d += 20;
+              continue;
+            }
+          }
+          const v = Math.floor(rand(key + i * 2.3) * VARIANTS);
+          const w = houses[v].width;
+          // Some stand at the pavement, others behind a small front garden
+          const lat = rand(key + i * 3.1) > 0.45 ? 9.6 : 12.4 + rand(key + i) * 2.5;
+          place(homes[v], d + w / 2, side, lat, (rand(key + i * 7) - 0.5) * 0.06);
+          if (lat > 12) for (let x = 1; x < w; x += 2) place(walls, d + x, side, 9.4, 0, 2);
+          if (rand(key + i * 5) > 0.55) place(homes[(v + 2) % VARIANTS], d + w / 2, side, 31 + rand(key + i * 9) * 9, rand(key + i) * 3);
+          d += w + 1.5 + Math.pow(rand(key + i * 11), 2) * 11;
+        }
+      } else if (s.kind !== 'wood' && rand(key + 3) > 0.45) {
+        const d = s.fromM + (s.toM - s.fromM) * (0.3 + rand(key + 6) * 0.4);
+        const lat = 27 + rand(key + 9) * 16;
+        const v = Math.floor(rand(key + 12) * VARIANTS);
+        if (place(homes[v], d, side, lat, 0.2)) place(barns, d + 17, side, lat + 5, -0.9);
+      }
+    }
+  });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide });
+  // Weathering: stained, slightly uneven masonry, darker towards the ground
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 wdObj;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdObj = position;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 wdObj;\n${NOISE_GLSL}`).replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      vec2 wdW = vec2(wdObj.x + wdObj.z, wdObj.y);
+      vec2 wdB = vec2(wdW.x / 0.5 + step(0.5, fract(wdW.y / 0.44)) * 0.5, wdW.y / 0.22);
+      float wdNear = 1.0 - smoothstep(18.0, 45.0, vViewPosition.z);
+      float wdStoneV = (wdHash(floor(wdB)) - 0.5) * 0.13 * wdNear;
+      diffuseColor.rgb *= 0.86 + wdNoise(wdW * vec2(0.9, 0.35)) * 0.16 + wdNoise(wdW * 5.0) * 0.07 + wdStoneV - 0.14 * (1.0 - smoothstep(0.0, 1.6, wdObj.y));`
+    );
+  };
+  mat.customProgramCacheKey = () => 'house';
+  houses.forEach((h, v) => placeChunked(ctx, h.geo, mat, homes[v], false, false));
+  placeChunked(ctx, buildChurch(look), mat, churches);
+  placeChunked(ctx, buildBarn(look), mat, barns);
+  placeChunked(ctx, merge([box(2.05, 0.8 + FOOT, 0.3, 0, (0.8 - FOOT) / 2, 0, shade(look.walls[0], 0.8)), box(2.05, 0.1, 0.4, 0, 0.84, 0, '#b5afa3')]), mat, walls);
+}

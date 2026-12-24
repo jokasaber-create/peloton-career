@@ -1,0 +1,64 @@
+import { StageBiome } from '../types/game';
+
+export type StretchKind = 'open' | 'avenue' | 'wood' | 'hedges' | 'village';
+
+export interface Stretch {
+  kind: StretchKind;
+  fromM: number;
+  toM: number;
+  /** 0..1, picks species and small variations so two avenues do not look alike */
+  seed: number;
+}
+
+/** How often each kind of country comes by, per landscape. */
+const MIX: Record<StageBiome, Array<[StretchKind, number]>> = {
+  boulevard: [['avenue', 0.32], ['open', 0.28], ['hedges', 0.16], ['wood', 0.1], ['village', 0.14]],
+  hills: [['wood', 0.36], ['hedges', 0.26], ['open', 0.18], ['village', 0.13], ['avenue', 0.07]],
+  coastal: [['open', 0.46], ['wood', 0.24], ['hedges', 0.14], ['village', 0.16]],
+  alpine: [['wood', 0.52], ['open', 0.36], ['village', 0.12]],
+};
+const LENGTH: Record<StretchKind, [number, number]> = {
+  open: [260, 520],
+  avenue: [280, 560],
+  wood: [240, 520],
+  hedges: [220, 420],
+  village: [150, 240],
+};
+
+export function landRand(n: number): number {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+  return x - Math.floor(x);
+}
+
+/** Splits a course into woods, open country, avenues and villages. The same course always looks the same. */
+export function planLandscape(biome: StageBiome, totalM: number, courseSeed: number): Stretch[] {
+  const out: Stretch[] = [];
+  let d = 0;
+  let last: StretchKind | null = null;
+  for (let i = 0; d < totalM; i++) {
+    const roll = landRand(courseSeed + i * 3.7 + 1);
+    // Never the same twice in a row, so there is always something new coming
+    const options = MIX[biome].filter(([k]) => k !== last);
+    const sum = options.reduce((a, [, w]) => a + w, 0);
+    let pick = options[options.length - 1][0];
+    let acc = 0;
+    for (const [k, w] of options) {
+      acc += w / sum;
+      if (roll < acc) {
+        pick = k;
+        break;
+      }
+    }
+    const [lo, hi] = LENGTH[pick];
+    const len = lo + (hi - lo) * landRand(courseSeed + i * 5.3 + 2);
+    out.push({ kind: pick, fromM: d, toM: Math.min(totalM, d + len), seed: landRand(courseSeed + i * 7.9 + 3) });
+    d += len;
+    last = pick;
+  }
+  return out;
+}
+
+export function stretchAt(plan: Stretch[], distM: number): Stretch {
+  for (const s of plan) if (distM < s.toM) return s;
+  return plan[plan.length - 1];
+}

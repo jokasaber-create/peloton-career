@@ -4,6 +4,7 @@ import { StageBiome } from '../types/game';
 import { CourseSpline } from '../engine/CourseSpline';
 import { LoadedModelAsset } from './AssetManager';
 import type { Spectator } from './crowd';
+import { Stretch, stretchAt } from '../engine/landscape';
 
 export interface DisposeTrack {
   geos: Set<THREE.BufferGeometry>;
@@ -41,7 +42,7 @@ function rand(n: number): number {
   return x - Math.floor(x);
 }
 
-function tinted(geo: THREE.BufferGeometry, color: string | ((x: number, y: number, z: number) => THREE.Color)): THREE.BufferGeometry {
+export function tinted(geo: THREE.BufferGeometry, color: string | ((x: number, y: number, z: number) => THREE.Color)): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;
   g.deleteAttribute('uv');
   const p = g.getAttribute('position');
@@ -52,17 +53,18 @@ function tinted(geo: THREE.BufferGeometry, color: string | ((x: number, y: numbe
   return g;
 }
 
-const merge = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts, false)!;
+export const merge = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts, false)!;
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
-interface Placed {
+export interface Placed {
   distM: number;
   matrix: THREE.Matrix4;
   color?: THREE.Color;
 }
 
 /** Instanced in chunks along the road, so whatever is behind or far ahead is culled. */
-function placeChunked(ctx: DetailContext, geo: THREE.BufferGeometry, mat: THREE.Material, items: Placed[], decoration = false) {
+export function placeChunked(ctx: DetailContext, geo: THREE.BufferGeometry, mat: THREE.Material, items: Placed[], decoration = false, castShadow = false): THREE.InstancedMesh[] {
+  const made: THREE.InstancedMesh[] = [];
   ctx.track.geos.add(geo);
   ctx.track.mats.add(mat);
   const chunks = new Map<number, Placed[]>();
@@ -72,23 +74,27 @@ function placeChunked(ctx: DetailContext, geo: THREE.BufferGeometry, mat: THREE.
     if (list) list.push(it);
     else chunks.set(id, [it]);
   }
-  for (const list of chunks.values()) {
+  for (const [id, list] of chunks) {
     const inst = new THREE.InstancedMesh(geo, mat, list.length);
+    inst.userData.midM = (id + 0.5) * CHUNK_M;
     list.forEach((it, i) => {
       inst.setMatrixAt(i, it.matrix);
       if (it.color) inst.setColorAt(i, it.color);
     });
     inst.userData.decoration = decoration;
-    inst.receiveShadow = true;
+    inst.castShadow = castShadow;
+    inst.receiveShadow = !castShadow;
     inst.computeBoundingSphere();
     ctx.root.add(inst);
+    made.push(inst);
   }
+  return made;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Transform standing on the ground at (distance, lateral offset), facing along the road plus `yaw`. */
-function standAt(ctx: DetailContext, distM: number, lat: number, yaw: number, scale: number | THREE.Vector3 = 1, lift = 0): THREE.Matrix4 {
+export function standAt(ctx: DetailContext, distM: number, lat: number, yaw: number, scale: number | THREE.Vector3 = 1, lift = 0): THREE.Matrix4 {
   const s = ctx.spline.sampleAtDistance(distM);
   const pos = s.position.clone().addScaledVector(s.right, lat);
   pos.y += ctx.offsetY(lat, distM, s.position.y) + lift;
@@ -97,7 +103,7 @@ function standAt(ctx: DetailContext, distM: number, lat: number, yaw: number, sc
 }
 
 /** Makes instances sway or hop on the GPU. `body` may use `wdPhase` (0..1 per instance), `wdTime` and `transformed`. */
-function animate(mat: THREE.Material, time: { value: number }, body: string, key: string) {
+export function animate(mat: THREE.Material, time: { value: number }, body: string, key: string) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.wdTime = time;
     shader.vertexShader = shader.vertexShader
@@ -310,8 +316,8 @@ export function addVerge(ctx: DetailContext) {
     const r = rand(i + 40) * 0.5;
     blades.push(blade(Math.cos(a) * r, Math.sin(a) * r, 0.13 + rand(i + 9) * 0.24, rand(i + 70) * Math.PI, (rand(i + 5) - 0.5) * 0.24));
   }
-  const root = new THREE.Color('#6b7d42');
-  const tip = new THREE.Color('#dbe3a6');
+  const root = new THREE.Color('#8a9a55');
+  const tip = new THREE.Color('#f0f4c4');
   const clump = tinted(merge(blades), (_x, y) => root.clone().lerp(tip, Math.min(1, y / 0.34)));
   const heads: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 9; i++) {
@@ -321,7 +327,7 @@ export function addVerge(ctx: DetailContext) {
   }
   const flower = tinted(merge(heads.map((h) => (h.index ? h.toNonIndexed() : h))), '#ffffff');
 
-  const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.95 });
   const flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const sway = 'float wdSway = sin(wdTime * 2.1 + wdPhase * 25.0) * transformed.y * 0.22; transformed.x += wdSway; transformed.z += wdSway * 0.6;';
   animate(grassMat, ctx.time, sway, 'verge');
@@ -339,7 +345,7 @@ export function addVerge(ctx: DetailContext) {
   const tints = {
     coastal: ['#c9c98a', '#aebb74', '#d8cf9a'],
     hills: ['#8db35a', '#a5c267', '#7da04e'],
-    boulevard: ['#94ad5e', '#a9b86a', '#83a055'],
+    boulevard: ['#93b85c', '#adc46a', '#86aa52'],
     alpine: ['#94b765', '#7ea254', '#b0c47a'],
   }[biome].map((h) => new THREE.Color(h));
   const petals = (biome === 'boulevard' ? ['#dc2626', '#f8fafc', '#facc15'] : biome === 'alpine' ? ['#a78bfa', '#f8fafc', '#facc15'] : ['#f8fafc', '#facc15', '#f472b6']).map((h) => new THREE.Color(h));
@@ -582,7 +588,7 @@ export function addRoadFurniture(ctx: DetailContext) {
 }
 
 /** Livestock and round bales in the fields, for life beyond the road. */
-export function addFarmLife(ctx: DetailContext) {
+export function addFarmLife(ctx: DetailContext, plan: Stretch[]) {
   const { spline, biome } = ctx;
   const animal = (body: string, patch: string, legs: string, s: number) =>
     merge([
@@ -599,6 +605,8 @@ export function addFarmLife(ctx: DetailContext) {
   let k = 0;
   for (let d = 160; d < spline.totalLengthM - 500; d += 260) {
     k++;
+    const here = stretchAt(plan, d + 30).kind;
+    if (here === 'wood' || here === 'village') continue;
     const side = biome === 'coastal' || biome === 'alpine' ? -1 : rand(k) > 0.5 ? 1 : -1;
     const max = ctx.reach(d, side) - 6;
     const useBales = biome !== 'alpine' && rand(k + 11) > 0.55;
