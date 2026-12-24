@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STAGES } from '../../data/stages';
+import { buildFitFilename } from '../../storage/activityStorage';
 import { ActivityRecorder, projectStageCoords } from '../activityRecorder';
 import { encodeFitActivity, FIT_EPOCH_UNIX_SEC, fitCrc16 } from '../fitEncoder';
 import { shouldAutoSyncActivity } from '../../integrations/strava';
@@ -147,7 +148,7 @@ describe('ActivityRecorder and Garmin .FIT 2.0 encoder', () => {
     const anchor = STAGES[0].geo!;
     const initMs = Date.UTC(2026, 11, 24, 9, 59, 30); // e.g., asset load / clip-in wait 30s before moving
     const startMs = Date.UTC(2026, 11, 24, 10, 0, 0);
-    const rec = new ActivityRecorder(anchor, initMs);
+    const rec = new ActivityRecorder(anchor, initMs, 250);
     const dt = 1 / 60;
     let nowMs = startMs;
 
@@ -159,13 +160,19 @@ describe('ActivityRecorder and Garmin .FIT 2.0 encoder', () => {
         rec.setPaused(false, nowMs);
       }
       if (sec === 25) {
-        rec.markLap('Interval 1', nowMs);
+        rec.markLap('Interval 1', nowMs, 310);
+      }
+      if (sec === 30) {
+        rec.markWrap();
       }
       const rawWatts = sec < 30 ? 220 : 310;
+      const cad = sec >= 40 ? 0 : 90; // Coasting after seeing cadence must record 0, NOT 255
       const hr = sec < 15 ? 0 : 155; // First 15s without HR to verify 0xFF invalid sentinel
       const z = sec < 30 ? -sec * 10 : -(sec - 30) * 10; // simulated loop reset
+      const alt = sec < 30 ? 10 + sec * 0.4 : 2 + (sec - 30) * 0.4; // altitude jump on loop reset
+      const targetW = sec < 25 ? 220 : 310;
       for (let tick = 0; tick < 60; tick++) {
-        rec.tick(rawWatts, 90, hr, 10, sec * 0.5, 10 + sec * 0.4, z, 2.5, dt, nowMs);
+        rec.tick(rawWatts, cad, hr, 10, sec * 0.5, alt, z, 2.5, dt, nowMs, targetW);
         nowMs += dt * 1000;
       }
     }
@@ -179,16 +186,25 @@ describe('ActivityRecorder and Garmin .FIT 2.0 encoder', () => {
     expect(data.normalizedPowerW).not.toBeNull();
     expect(data.normalizedPowerW!).toBeGreaterThan(220);
     expect(data.normalizedPowerW!).toBeLessThanOrEqual(310);
+    expect(data.ftpW).toBe(250);
+    expect(data.intensityFactor).toBeDefined();
+    expect(data.trainingStressScore).toBeDefined();
+    expect(data.zoneSeconds.reduce((s, v) => s + v, 0)).toBe(data.sampleCount);
+    expect(data.chartSeries.length).toBeGreaterThan(0);
+    expect(data.chartSeries.length).toBeLessThanOrEqual(180);
     expect(data.laps.length).toBe(2);
+    expect(data.laps[1].targetWatts).toBe(310);
 
-    // Distance series strictly increases
+    // Distance series strictly increases and markWrap keeps GPS + altitude continuous (< 30m step)
     for (let i = 1; i < data.sampleCount; i++) {
       expect(data.distanceSeriesM[i]).toBeGreaterThan(data.distanceSeriesM[i - 1]);
       expect(data.timestampsSec[i]).toBeGreaterThan(data.timestampsSec[i - 1]);
+      expect(haversineM(data.lat[i - 1], data.lng[i - 1], data.lat[i], data.lng[i])).toBeLessThan(30);
+      expect(Math.abs(data.altitudeM[i] - data.altitudeM[i - 1])).toBeLessThan(5);
     }
 
     // Encode and strictly decode binary .FIT
-    const fitBytes = encodeFitActivity(data, { softwareVersion: 123 });
+    const fitBytes = encodeFitActivity(data, { softwareVersion: 123, ftpW: 250 });
     const parsed = parseFit(fitBytes);
 
     expect(parsed.headerSize).toBe(14);
@@ -217,7 +233,7 @@ describe('ActivityRecorder and Garmin .FIT 2.0 encoder', () => {
     expect(records[0].fields[4]).toBe(90);   // cadence
     expect(records[0].fields[7]).toBe(220);  // raw watts
     expect(records[44].fields[3]).toBe(155); // HR present
-    expect(records[44].fields[4]).toBe(90);  // cadence
+    expect(records[44].fields[4]).toBe(0);   // coasting writes 0, not 0xFF
     expect(records[44].fields[7]).toBe(310); // raw watts
 
     // Check lat/lng semicircles round-trip within 1e-4 deg
@@ -238,11 +254,38 @@ describe('ActivityRecorder and Garmin .FIT 2.0 encoder', () => {
     expect(sessions[0].fields[5]).toBe(2);  // cycling
     expect(sessions[0].fields[6]).toBe(58); // virtual_activity
     expect(sessions[0].fields[34]).toBe(data.normalizedPowerW);
+    expect(sessions[0].fields[35]).toBe(Math.round(data.trainingStressScore! * 10));
+    expect(sessions[0].fields[36]).toBe(Math.round(data.intensityFactor! * 1000));
+    expect(sessions[0].fields[45]).toBe(250); // threshold_power
     expect(sessions[0].fields[48]).toBe(Math.round(data.workKj * 1000));
 
     const activities = parsed.messages.filter((m) => m.globalNum === 34);
     expect(activities.length).toBe(1);
     expect(activities[0].fields[1]).toBe(1); // num_sessions
+  });
+
+  it('writes 0xFF cadence sentinel when no cadence sensor ever reported', () => {
+    const rec = new ActivityRecorder(STAGES[0].geo!, Date.UTC(2026, 11, 24, 10, 0, 0));
+    for (let i = 0; i < 60 * 3; i++) {
+      rec.tick(180, 0, 0, 9, 0, 10, -i * 0.15, 0, 1 / 60, Date.UTC(2026, 11, 24, 10, 0, 0) + i * 16.67);
+    }
+    const data = rec.finish(Date.UTC(2026, 11, 24, 10, 0, 3));
+    const parsed = parseFit(encodeFitActivity(data));
+    const records = parsed.messages.filter((m) => m.globalNum === 20);
+    expect(records[0].fields[4]).toBe(0xff);
+  });
+
+  it('builds descriptive .FIT filenames for workouts, power tests, and races', () => {
+    const ts = Date.UTC(2026, 11, 24, 10, 0, 0);
+    expect(buildFitFilename({ stageName: 'Vejle Hills', workoutName: 'Over-Unders 3x6', kind: 'workout', startedAtMs: ts })).toBe(
+      'peloton-career-2026-12-24-over-unders-3x6.fit'
+    );
+    expect(buildFitFilename({ stageName: 'Nordic Coast', kind: 'calibration', startedAtMs: ts })).toBe(
+      'peloton-career-2026-12-24-power-test.fit'
+    );
+    expect(buildFitFilename({ stageName: 'Col du Galibier', kind: 'race', startedAtMs: ts })).toBe(
+      'peloton-career-2026-12-24-col-du-galibier.fit'
+    );
   });
 });
 

@@ -225,7 +225,9 @@ export class BleTrainerManager {
   private ergRecoveryStartMs: number | null = null;
   private writing = false;
   private pending: { payload: Uint8Array; summary: string } | null = null;
+  private loggingEnabled = false;
   private readonly listeners = new Set<() => void>();
+  private readonly linkListeners = new Set<() => void>();
 
   /** Watts right now. Falls to zero when the trainer goes quiet, so nobody rides on an old number. */
   get powerW(): number {
@@ -241,13 +243,28 @@ export class BleTrainerManager {
     return now - this.trainerHrAtMs < STALE_HR_MS ? this.trainerHrBpm : 0;
   }
 
+  /** Enables high-frequency RX packet hex logging only while the log drawer is open. */
+  setLoggingEnabled(enabled: boolean): void {
+    this.loggingEnabled = enabled;
+  }
+
   subscribe(cb: () => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
   }
 
+  /** Fires only on connection link/device name changes (zero per-packet overhead). */
+  subscribeLink(cb: () => void): () => void {
+    this.linkListeners.add(cb);
+    return () => this.linkListeners.delete(cb);
+  }
+
   private notify() {
     for (const cb of this.listeners) cb();
+  }
+
+  private notifyLink() {
+    for (const cb of this.linkListeners) cb();
   }
 
   isSupported(): boolean {
@@ -299,12 +316,14 @@ export class BleTrainerManager {
     this.sentGradePct = null;
     this.rawPowerW = 0;
     this.rawCadenceRpm = 0;
+    this.lastCrank = undefined;
     this.trainerHrBpm = 0;
     this.trainerHrAtMs = -Infinity;
     this.lowCadenceSinceMs = null;
     this.ergRecoveryStartMs = null;
     if (link === 'none') this.connectedTrainerName = null;
     this.notify();
+    this.notifyLink();
   }
 
   private onTrainerDropped(device: BleDevice) {
@@ -343,6 +362,7 @@ export class BleTrainerManager {
     }
     this.link = 'connected';
     this.connectedTrainerName = device.name ?? 'Smart Trainer';
+    this.notifyLink();
     this.pushLog('SYS', 'BLE', '-', `Connected to ${this.connectedTrainerName}`);
   }
 
@@ -396,7 +416,7 @@ export class BleTrainerManager {
         this.cadenceAtMs = now;
       }
       this.lastCrank = parsed.crank;
-      if (this.listeners.size > 0) {
+      if (this.loggingEnabled) {
         this.pushLog('RX', 'CPS 2A63', toHex(dv), `P=${parsed.powerW}W C=${parsed.cadenceRpm ?? '-'}rpm`);
       }
     });
@@ -418,7 +438,7 @@ export class BleTrainerManager {
       this.trainerHrBpm = parsed.hrBpm;
       this.trainerHrAtMs = now;
     }
-    if (this.listeners.size > 0) {
+    if (this.loggingEnabled) {
       this.pushLog('RX', 'FTMS 2AD2', toHex(dv), `P=${parsed.powerW ?? '-'}W C=${parsed.cadenceRpm ?? '-'}rpm`);
     }
   }
@@ -435,7 +455,9 @@ export class BleTrainerManager {
 
   async connectHeartRate(): Promise<string> {
     const device = await this.request([BLE_UUIDS.HRS_SERVICE]);
+    const previous = this.hrDevice;
     this.hrDevice = device;
+    if (previous && previous !== device) previous.gatt?.disconnect();
     if (!this.wired.has(device)) {
       this.wired.add(device);
       device.addEventListener('gattserverdisconnected', () => void this.reconnectHeartRate(device));
@@ -451,12 +473,13 @@ export class BleTrainerManager {
     this.listen(ch, (dv) => {
       this.strapHrBpm = parseHeartRateMeasurement(dv);
       this.strapAtMs = performance.now();
-      if (this.listeners.size > 0) {
+      if (this.loggingEnabled) {
         this.pushLog('RX', 'HRS 2A37', toHex(dv), `HR=${this.strapHrBpm} bpm`);
       }
     });
     await ch.startNotifications();
     this.connectedHrName = device.name ?? 'HR Monitor';
+    this.notifyLink();
     this.pushLog('SYS', 'HRS', '-', `Connected to ${this.connectedHrName}`);
   }
 

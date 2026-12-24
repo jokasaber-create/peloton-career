@@ -1,3 +1,5 @@
+import { ActivityChartPoint, ActivityLap } from '../engine/activityRecorder';
+
 export type ActivityKind = 'race' | 'workout' | 'calibration';
 export type StravaSyncStatus = 'unsynced' | 'uploading' | 'synced' | 'failed';
 
@@ -8,6 +10,7 @@ export interface RecordedActivity {
   description: string;
   stageId: string;
   stageName: string;
+  workoutName?: string;
   startedAtMs: number;
   elapsedSec: number;
   movingSec: number;
@@ -16,9 +19,17 @@ export interface RecordedActivity {
   avgWatts: number; // raw trainer watts
   maxWatts: number; // raw trainer watts
   normalizedPowerW?: number;
+  ftpW?: number;
+  intensityFactor?: number;
+  trainingStressScore?: number;
   workKj: number;
   avgHrBpm?: number;
+  maxHrBpm?: number;
   avgCadenceRpm?: number;
+  maxCadenceRpm?: number;
+  zoneSeconds?: [number, number, number, number, number, number];
+  laps?: ActivityLap[];
+  chartSeries?: ActivityChartPoint[];
   source: 'ble' | 'virtual';
   trainerName?: string;
   fitBytes: Uint8Array;
@@ -176,9 +187,18 @@ export async function deleteActivity(id: string): Promise<void> {
   notify();
 }
 
-export function buildFitFilename(activity: Pick<RecordedActivity, 'stageName' | 'startedAtMs'>): string {
+export function buildFitFilename(
+  activity: Pick<RecordedActivity, 'stageName' | 'startedAtMs'> &
+    Partial<Pick<RecordedActivity, 'kind' | 'workoutName'>>
+): string {
   const dateStr = new Date(activity.startedAtMs).toISOString().slice(0, 10);
-  const slug = activity.stageName
+  const label =
+    activity.kind === 'workout'
+      ? activity.workoutName || activity.stageName
+      : activity.kind === 'calibration'
+      ? 'power-test'
+      : activity.stageName;
+  const slug = label
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

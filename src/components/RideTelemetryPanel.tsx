@@ -1,0 +1,263 @@
+import React, { useEffect, useState } from 'react';
+import { getActivity, RecordedActivity, subscribeActivities } from '../storage/activityStorage';
+import { formatTime } from '../utils/format';
+
+const ZONE_META = [
+  { label: 'Z1', name: 'Recovery', color: '#94a3b8' },
+  { label: 'Z2', name: 'Endurance', color: '#38bdf8' },
+  { label: 'Z3', name: 'Tempo', color: '#34d399' },
+  { label: 'Z4', name: 'Threshold', color: '#facc15' },
+  { label: 'Z5', name: 'VO2 Max', color: '#fb923c' },
+  { label: 'Z6', name: 'Anaerobic', color: '#f43f5e' },
+] as const;
+
+interface RideTelemetryPanelProps {
+  activityId: string | null;
+  ftp: number;
+  isWorkout?: boolean;
+}
+
+export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
+  activityId,
+  ftp,
+  isWorkout = false,
+}) => {
+  const [activity, setActivity] = useState<RecordedActivity | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      if (!activityId) {
+        setActivity(null);
+        return;
+      }
+      getActivity(activityId).then((rec) => {
+        if (alive) setActivity(rec);
+      });
+    };
+    load();
+    const unsub = subscribeActivities(load);
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, [activityId]);
+
+  if (!activity) return null;
+
+  const np = activity.normalizedPowerW;
+  const effFtp = activity.ftpW ?? ftp;
+  const ifVal = activity.intensityFactor ?? (np && effFtp > 0 ? np / effFtp : undefined);
+  const tssVal =
+    activity.trainingStressScore ??
+    (np && ifVal !== undefined && effFtp > 0 && activity.movingSec > 0
+      ? ((activity.movingSec * np * ifVal) / (effFtp * 3600)) * 100
+      : undefined);
+  const vi = np && activity.avgWatts > 0 ? np / activity.avgWatts : undefined;
+
+  const metrics: Array<[string, string]> = [
+    ['Normalized Power', np ? `${np} W` : '–'],
+    ['Intensity Factor', ifVal !== undefined ? ifVal.toFixed(2) : '–'],
+    ['TSS', tssVal !== undefined ? `${Math.round(tssVal)}` : '–'],
+    ['Variability (VI)', vi !== undefined ? vi.toFixed(2) : '–'],
+    ['Work', `${Math.round(activity.workKj)} kJ`],
+    ...(activity.avgHrBpm
+      ? ([['Avg / Max HR', `${activity.avgHrBpm}${activity.maxHrBpm ? ` / ${activity.maxHrBpm}` : ''} bpm`]] as Array<[string, string]>)
+      : []),
+    ...(activity.avgCadenceRpm ? ([['Avg Cadence', `${activity.avgCadenceRpm} rpm`]] as Array<[string, string]>) : []),
+  ];
+
+  const zones = activity.zoneSeconds;
+  const zoneTotal = zones ? zones.reduce((s, v) => s + v, 0) : 0;
+
+  const series = activity.chartSeries ?? [];
+  const hasChart = series.length >= 2;
+  const chartW = 600;
+  const chartH = 132;
+  const padT = 8;
+  const padB = 14;
+  const innerH = chartH - padT - padB;
+  const maxW = hasChart
+    ? Math.max(effFtp * 1.25, 220, ...series.map((p) => Math.max(p.watts, p.targetW ?? 0)))
+    : 300;
+  const minAlt = hasChart ? Math.min(...series.map((p) => p.altM)) : 0;
+  const maxAlt = hasChart ? Math.max(...series.map((p) => p.altM)) : 10;
+  const altRange = Math.max(10, maxAlt - minAlt);
+  const hasTarget = hasChart && series.some((p) => (p.targetW ?? 0) > 0);
+
+  const px = (i: number) => (series.length <= 1 ? 0 : (i / (series.length - 1)) * chartW);
+  const pyW = (w: number) => padT + innerH - Math.max(0, Math.min(1, w / maxW)) * innerH;
+  const pyAlt = (a: number) => padT + innerH - ((a - minAlt) / altRange) * (innerH * 0.55);
+
+  const elevAreaPath = hasChart
+    ? `M0,${padT + innerH} ` +
+      series.map((p, i) => `L${px(i).toFixed(1)},${pyAlt(p.altM).toFixed(1)}`).join(' ') +
+      ` L${chartW},${padT + innerH} Z`
+    : '';
+  const powerLinePath = hasChart
+    ? series.map((p, i) => `${i === 0 ? 'M' : 'L'}${px(i).toFixed(1)},${pyW(p.watts).toFixed(1)}`).join(' ')
+    : '';
+  const targetLinePath = hasTarget
+    ? series
+        .map((p, i) => `${i === 0 ? 'M' : 'L'}${px(i).toFixed(1)},${pyW(p.targetW ?? 0).toFixed(1)}`)
+        .join(' ')
+    : '';
+  const ftpLineY = pyW(effFtp);
+
+  const laps = activity.laps ?? [];
+  const showLaps = isWorkout ? laps.length >= 1 : laps.length > 1;
+  const hasLapTarget = laps.some((l) => (l.targetWatts ?? 0) > 0);
+  const hasLapHr = laps.some((l) => l.avgHrBpm > 0);
+  const hasLapCad = laps.some((l) => l.avgCadenceRpm > 0);
+
+  return (
+    <div className="space-y-5 mt-5 pt-4 border-t-2 border-raised tabular-nums">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-6 gap-y-3">
+        {metrics.map(([k, v]) => (
+          <div key={k}>
+            <dt className="text-meta text-mid">{k}</dt>
+            <dd className="font-display text-lead font-bold">{v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {hasChart && (
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-meta text-mid mb-1.5">
+            <span className="font-semibold text-ink">Power &amp; elevation</span>
+            <span className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-0.5 bg-[#facc15] inline-block" /> Power (W)
+              </span>
+              {hasTarget && (
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-0.5 border-t border-dashed border-[#34d399] inline-block" /> Target
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-0.5 border-t border-dashed border-slate-400 inline-block" /> FTP {effFtp} W
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2 bg-slate-600/50 inline-block rounded-xs" /> Elevation
+              </span>
+            </span>
+          </div>
+          <div className="rounded bg-raised/70 border border-rule/40 p-2">
+            <svg viewBox={`0 0 ${chartW} ${chartH}`} preserveAspectRatio="none" className="w-full h-32 block" role="img" aria-label="Power and elevation profile">
+              <path d={elevAreaPath} fill="#475569" fillOpacity={0.35} />
+              <line
+                x1={0}
+                y1={ftpLineY}
+                x2={chartW}
+                y2={ftpLineY}
+                stroke="#cbd5e1"
+                strokeWidth={0.9}
+                strokeDasharray="4 4"
+                opacity={0.6}
+              />
+              {hasTarget && (
+                <path
+                  d={targetLinePath}
+                  fill="none"
+                  stroke="#34d399"
+                  strokeWidth={1.5}
+                  strokeDasharray="4 3"
+                  opacity={0.9}
+                />
+              )}
+              <path d={powerLinePath} fill="none" stroke="#facc15" strokeWidth={1.8} />
+              <text x={2} y={chartH - 2} fill="#94a3b8" fontSize={10} fontFamily="monospace">
+                0:00
+              </text>
+              <text x={chartW - 2} y={chartH - 2} textAnchor="end" fill="#94a3b8" fontSize={10} fontFamily="monospace">
+                {formatTime(activity.movingSec)} · {(activity.distanceM / 1000).toFixed(1)} km
+              </text>
+              <text x={2} y={10} fill="#cbd5e1" fontSize={10} fontFamily="monospace">
+                {Math.round(maxW)} W
+              </text>
+            </svg>
+          </div>
+        </div>
+      )}
+
+      {zones && zoneTotal > 0 && (
+        <div>
+          <div className="text-meta font-semibold mb-2">Time in power zones (FTP {effFtp} W)</div>
+          <div className="space-y-1.5">
+            {ZONE_META.map((z, i) => {
+              const sec = zones[i];
+              const pct = (sec / zoneTotal) * 100;
+              return (
+                <div key={z.label} className="grid grid-cols-[5.5rem_1fr_6rem] gap-3 items-center text-meta">
+                  <span className="font-semibold whitespace-nowrap">
+                    <span className="inline-block w-6" style={{ color: z.color }}>
+                      {z.label}
+                    </span>{' '}
+                    <span className="text-mid font-normal">{z.name}</span>
+                  </span>
+                  <div className="h-3 rounded-sm bg-raised overflow-hidden">
+                    <div
+                      className="h-full rounded-sm transition-all"
+                      style={{ width: `${pct.toFixed(1)}%`, backgroundColor: z.color }}
+                    />
+                  </div>
+                  <span className="text-right font-mono whitespace-nowrap text-mid">
+                    {formatTime(sec)} · {Math.round(pct)}%
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {showLaps && (
+        <div>
+          <div className="text-meta font-semibold mb-2">
+            {isWorkout ? 'Interval splits' : 'Lap splits'}
+          </div>
+          <div className="max-h-60 overflow-y-auto border border-rule/40 rounded">
+            <table className="w-full text-left text-meta">
+              <thead className="sticky top-0 bg-panel text-mid border-b border-raised">
+                <tr>
+                  <th className="py-1.5 px-2.5 font-semibold">Split</th>
+                  <th className="py-1.5 px-2 font-semibold text-right">Time</th>
+                  <th className="py-1.5 px-2 font-semibold text-right">Avg W</th>
+                  <th className="py-1.5 px-2 font-semibold text-right">Max W</th>
+                  {hasLapTarget && <th className="py-1.5 px-2 font-semibold text-right">Target</th>}
+                  {hasLapHr && <th className="py-1.5 px-2 font-semibold text-right">HR</th>}
+                  {hasLapCad && <th className="py-1.5 px-2 font-semibold text-right">Cad</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-raised font-mono">
+                {laps.map((l, i) => (
+                  <tr key={`${l.label}-${i}`}>
+                    <td className="py-1.5 px-2.5 font-sans font-semibold">{l.label}</td>
+                    <td className="py-1.5 px-2 text-right">{formatTime(l.timerSec)}</td>
+                    <td className="py-1.5 px-2 text-right">{l.avgWatts} W</td>
+                    <td className="py-1.5 px-2 text-right text-mid">{l.maxWatts} W</td>
+                    {hasLapTarget && (
+                      <td className="py-1.5 px-2 text-right text-mid">
+                        {l.targetWatts ? `${l.targetWatts} W` : '–'}
+                      </td>
+                    )}
+                    {hasLapHr && (
+                      <td className="py-1.5 px-2 text-right text-mid">
+                        {l.avgHrBpm > 0 ? `${l.avgHrBpm}` : '–'}
+                      </td>
+                    )}
+                    {hasLapCad && (
+                      <td className="py-1.5 px-2 text-right text-mid">
+                        {l.avgCadenceRpm > 0 ? `${l.avgCadenceRpm}` : '–'}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

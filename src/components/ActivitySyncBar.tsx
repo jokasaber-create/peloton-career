@@ -11,9 +11,10 @@ import { stravaClient } from '../integrations/strava';
 interface ActivitySyncBarProps {
   activityId: string | null;
   onOpenStrava: () => void;
+  embedded?: boolean;
 }
 
-export const ActivitySyncBar: React.FC<ActivitySyncBarProps> = ({ activityId, onOpenStrava }) => {
+export const ActivitySyncBar: React.FC<ActivitySyncBarProps> = ({ activityId, onOpenStrava, embedded = false }) => {
   const [activity, setActivity] = useState<RecordedActivity | null>(null);
   const [stravaConnected, setStravaConnected] = useState(() => stravaClient.isConnected());
   const [busy, setBusy] = useState(false);
@@ -54,7 +55,13 @@ export const ActivitySyncBar: React.FC<ActivitySyncBarProps> = ({ activityId, on
   const stravaUrl = activity.stravaActivityId ? `https://www.strava.com/activities/${activity.stravaActivityId}` : null;
 
   return (
-    <div className="mt-5 pt-4 border-t-2 border-raised flex flex-wrap items-center justify-between gap-4">
+    <div
+      className={
+        embedded
+          ? 'flex flex-wrap items-center justify-between gap-4'
+          : 'mt-5 pt-4 border-t-2 border-raised flex flex-wrap items-center justify-between gap-4'
+      }
+    >
       <div className="space-y-0.5 min-w-0">
         {activity.stravaStatus === 'synced' && (
           <p className="font-semibold text-good">Synced to Strava</p>

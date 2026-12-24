@@ -68,6 +68,7 @@ import {
   POWER_TEST_PHASES,
   POWER_TEST_SEC,
   PowerTestRecorder,
+  PowerTestResult,
   powerTestResult,
   readPowerTest,
 } from '../engine/powerTest';
@@ -108,9 +109,10 @@ interface RaceViewProps {
     avgWatts: number,
     compliancePct: number,
     durationSec: number,
-    recorded?: RecordedRidePayload
+    recorded?: RecordedRidePayload,
+    inZoneSec?: number
   ) => void;
-  onFinishCalibration: (cal: RiderCalibration, recorded?: RecordedRidePayload) => void;
+  onFinishCalibration: (result: PowerTestResult, recorded?: RecordedRidePayload) => void;
 }
 
 /** The bunch starts to fight for position this far before an open sector. */
@@ -198,7 +200,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
   useEffect(() => {
     let lastLink = bleTrainer.link;
-    return bleTrainer.subscribe(() => {
+    return bleTrainer.subscribeLink(() => {
       if (bleTrainer.link !== lastLink) {
         lastLink = bleTrainer.link;
         setBleLinkTick((n) => n + 1);
@@ -375,6 +377,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let skipWorkoutPending = false;
     let lastTargetErgWatts = 0;
     let lastActiveIvMode: 'erg' | 'free' = 'erg';
+    let lastSelfPaced = false;
     let justResumedBle = false;
     let lastAttackerName: string | undefined;
     let lastAttackerId: string | null = null;
@@ -440,7 +443,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       setTeamOrder('sit_in');
     };
     const story = new RaceStoryRecorder(career.calibration.ftp, spline.totalLengthM);
-    const activityRecorder = new ActivityRecorder(stage.geo ?? DEFAULT_GEO_ANCHOR, Date.now());
+    const activityRecorder = new ActivityRecorder(stage.geo ?? DEFAULT_GEO_ANCHOR, Date.now(), career.calibration.ftp);
     const recSampleScratch = spline.sampleAtDistance(0);
     let bleSampleTicks = 0;
     let virtualSampleTicks = 0;
@@ -727,19 +730,19 @@ export const RaceView: React.FC<RaceViewProps> = ({
       : [];
     const getCompliancePct = () => (wattSamples > 0 ? Math.round((inZoneSamples / wattSamples) * 100) : 100);
 
+    const FIXED_DT = 1 / 60; // 60 Hz physics
     const handleCompleteWorkout = () => {
       if (ended) return;
       ended = true;
       const avg = wattSamples > 0 ? wattSum / wattSamples : career.calibration.ftp * 0.7;
-      onFinishWorkout(avg, getCompliancePct(), elapsedSec, buildRecordedPayload());
+      onFinishWorkout(avg, getCompliancePct(), elapsedSec, buildRecordedPayload(), inZoneSamples * FIXED_DT);
     };
 
     const handleCompleteCalibration = () => {
       if (ended) return;
       ended = true;
-      const { calibration } = powerTestResult(powerTest, career.calibration);
-      if (calibration) onFinishCalibration(calibration, buildRecordedPayload());
-      else onExit();
+      const res = powerTestResult(powerTest, career.calibration);
+      onFinishCalibration(res, buildRecordedPayload());
     };
 
     finishWorkoutNowRef.current = handleCompleteWorkout;
@@ -773,7 +776,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
       let lastTime = performance.now();
       let accumulator = 0;
-      const FIXED_DT = 1 / 60; // 60 Hz physics
 
       const loop = (now: number) => {
         if (!alive) return;
@@ -792,7 +794,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
             setHold(next);
           }
           if (next !== null || pausedRef.current) {
-            if (mode === 'workout' && ergFollowRef.current && lastActiveIvMode !== 'free' && lastTargetErgWatts > 0) {
+            if (
+              (mode === 'workout' && ergFollowRef.current && lastActiveIvMode !== 'free' && lastTargetErgWatts > 0) ||
+              (mode === 'calibration' && !lastSelfPaced && lastTargetErgWatts > 0)
+            ) {
               bleTrainer.sendErgTarget(Math.min(90, lastTargetErgWatts));
             } else {
               bleTrainer.sendSimGrade(0, 100);
@@ -859,7 +864,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
               if (idx !== lastPhaseIdx) {
                 const isFirst = lastPhaseIdx < 0;
-                if (!isFirst) activityRecorder.markLap(iv.label, simWallMs);
+                if (!isFirst) activityRecorder.markLap(iv.label, simWallMs, activeIvMode === 'free' ? 0 : targetErgWatts);
                 lastPhaseIdx = idx;
                 blockStartSec = elapsedSec;
                 lastWorkoutCountdown = null;
@@ -889,8 +894,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
               readPowerTest(elapsedSec, testMoment);
               targetErgWatts = Math.round(career.calibration.ftp * testMoment.phase.targetPct);
               selfPaced = testMoment.selfPaced;
+              lastTargetErgWatts = targetErgWatts;
+              lastSelfPaced = selfPaced;
               if (testMoment.idx !== lastPhaseIdx) {
-                if (lastPhaseIdx >= 0) activityRecorder.markLap(testMoment.phase.label, simWallMs);
+                if (lastPhaseIdx >= 0) activityRecorder.markLap(testMoment.phase.label, simWallMs, selfPaced ? 0 : targetErgWatts);
                 lastPhaseIdx = testMoment.idx;
                 const isHard = testMoment.phase.kind !== 'easy';
                 audio.playBeep(isHard ? 1180 : 740, isHard ? 0.5 : 0.16, isHard ? 0.3 : 0.2);
@@ -946,7 +953,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
             traceAccumSec += FIXED_DT;
             traceBinSum += rawWatts * FIXED_DT;
-            if (traceAccumSec >= 1.0) {
+            if (traceAccumSec >= 0.9999) {
               const avg1s = Math.round(traceBinSum / traceAccumSec);
               powerTraceBuf[traceIdx] = avg1s;
               traceIdx = (traceIdx + 1) % 60;
@@ -1005,7 +1012,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
               rs.position.z,
               rs.gradePct,
               FIXED_DT,
-              simWallMs
+              simWallMs,
+              mode === 'workout' && activeIvMode !== 'free' ? targetErgWatts : 0
             );
 
             speedSumMs += player.speedMs;
@@ -1026,10 +1034,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
             // Loop scenic road smoothly during Workouts / Calibration
             if (mode !== 'race' && player.distanceM >= spline.totalLengthM - 250) {
+              const wrapDelta = spline.totalLengthM - 600;
               for (const r of activeRiders) {
-                r.distanceM = Math.max(0, r.distanceM - (spline.totalLengthM - 600));
+                r.distanceM = Math.max(0, r.distanceM - wrapDelta);
+                if (r.prevDistanceM !== undefined) r.prevDistanceM = Math.max(0, r.prevDistanceM - wrapDelta);
                 r.finished = false;
               }
+              activityRecorder.markWrap();
             }
 
             if (mode === 'race') {
@@ -1344,6 +1355,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
           }
 
+          const rawPower3sW = rawBufCount > 0 ? Math.round(rawBufSum / rawBufCount) : Math.round(lastRawWatts);
+
           let woInfo: HudState['woInfo'];
           if (mode === 'workout' && workout) {
             let tCursor = 0;
@@ -1361,7 +1374,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
             const biasPct = workoutBiasRef.current;
             const tw = Math.round(career.calibration.ftp * getIntervalTargetFtpPct(iv, frac) * (biasPct / 100));
             const leftSec = Math.max(0, tCursor + iv.durationSec - workoutCursorSec);
-            const rawPower3sW = rawBufCount > 0 ? Math.round(rawBufSum / rawBufCount) : lastRawWatts;
             const inGrace = elapsedSec - blockStartSec < 5.0;
             const nextIv = idx < workout.intervals.length - 1 ? workout.intervals[idx + 1] : null;
             const nextMode: 'erg' | 'free' | null = nextIv ? nextIv.mode ?? 'erg' : null;
@@ -1403,6 +1415,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           let calInfo;
           if (mode === 'calibration') {
             const { idx, phase, leftSec, countdown } = readPowerTest(elapsedSec, hudTestMoment);
+            const ptRes = powerTestResult(powerTest, career.calibration);
             calInfo = {
               label: phase.label,
               kind: phase.kind,
@@ -1416,7 +1429,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
               blockAvgW: Math.round(powerTest.blockAvgW),
               blockSec: powerTest.blockSec,
               targetWatts: Math.round(career.calibration.ftp * phase.targetPct),
-              finishText: elapsedSec >= 45 ? powerTestResult(powerTest, career.calibration).buttonText : null,
+              finishText: elapsedSec >= 45 ? ptRes.buttonText : null,
+              canSave: ptRes.calibration !== null,
             };
           }
 
@@ -1563,6 +1577,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             isWaiting: holdRef.current !== null,
             power3sW,
             rawPowerW: Math.round(lastRawWatts),
+            rawPower3sW,
             avgPowerW: Math.round(wattSum / Math.max(1, wattSamples)),
             liveNpW: computeLiveNp(npFourthSum, npWindowCount),
             powerTrace: traceSnapshot,
@@ -1774,7 +1789,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
               }}
               onOpenTrainer={onOpenTrainer}
               onPause={() => setPaused((p) => !p)}
-              onExit={onExit}
+              onExit={() => {
+                if ((hud?.elapsedSec ?? 0) >= 15 && finishPlace === null) setPaused(true);
+                else onExit();
+              }}
             />
           </div>
         )}
@@ -1817,7 +1835,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             showOrders={mode === 'race' && stage.format === 'road'}
             canSavePartial={
               (mode === 'workout' && (hud?.elapsedSec ?? 0) >= 60) ||
-              (mode === 'calibration' && hud?.calInfo?.finishText !== null && hud?.calInfo?.finishText !== undefined)
+              (mode === 'calibration' && (hud?.elapsedSec ?? 0) >= 60)
             }
             fpsRef={fpsElRef}
             onResume={() => setPaused(false)}

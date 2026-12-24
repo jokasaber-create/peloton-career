@@ -51,13 +51,15 @@ import { PalmaresView } from './components/PalmaresView';
 import { PostRaceView } from './components/PostRaceView';
 import { RiderLookView } from './components/RiderLookView';
 import { RaceView, RecordedRidePayload } from './components/RaceView';
+import { PowerTestResult } from './engine/powerTest';
+import { PowerTestResultView, PowerTestSummary } from './components/PowerTestResultView';
 import { SeasonReviewView } from './components/SeasonReviewView';
 import { StravaModal } from './components/StravaModal';
 import { TrainerModal } from './components/TrainerModal';
 import { WorkoutResult, WorkoutResultView } from './components/WorkoutResultView';
 
 /** The screens of the game plus the career pages that only the menus know about. */
-export type AppView = ScreenView | 'rider' | 'look' | 'seasonreview' | 'workoutresult';
+export type AppView = ScreenView | 'rider' | 'look' | 'seasonreview' | 'workoutresult' | 'calibrationresult';
 
 export function App() {
   const [career, setCareer] = useState<CareerState>(() => createInitialCareer());
@@ -75,6 +77,7 @@ export function App() {
     activityId?: string | null;
   } | null>(null);
   const [workoutResult, setWorkoutResult] = useState<WorkoutResult | null>(null);
+  const [calibrationResult, setCalibrationResult] = useState<PowerTestSummary | null>(null);
   const [trainerModalOpen, setTrainerModalOpen] = useState(false);
   const [stravaModalOpen, setStravaModalOpen] = useState(false);
   const [useVirtualTrainer, setUseVirtualTrainer] = useState(true);
@@ -99,7 +102,7 @@ export function App() {
     });
   }, []);
 
-  useEffect(() => bleTrainer.subscribe(() => setBleName(bleTrainer.connectedTrainerName)), []);
+  useEffect(() => bleTrainer.subscribeLink(() => setBleName(bleTrainer.connectedTrainerName)), []);
 
   useEffect(() => {
     const unsub = stravaClient.subscribe(() => {
@@ -250,7 +253,8 @@ export function App() {
       ftp: extra.ftp,
       source: recorded.source,
     });
-    const fitBytes = encodeFitActivity(recorded.data);
+    const ftpW = extra.ftp ?? recorded.data.ftpW ?? career.calibration.ftp;
+    const fitBytes = encodeFitActivity(recorded.data, { ftpW });
     const activity: RecordedActivity = {
       id,
       kind,
@@ -258,6 +262,7 @@ export function App() {
       description,
       stageId: stage.id,
       stageName: stage.name,
+      workoutName: extra.workout?.name,
       startedAtMs: recorded.data.startedAtMs,
       elapsedSec: recorded.data.elapsedSec,
       movingSec: recorded.data.movingSec,
@@ -266,9 +271,17 @@ export function App() {
       avgWatts: recorded.data.avgWatts,
       maxWatts: recorded.data.maxWatts,
       normalizedPowerW: recorded.data.normalizedPowerW ?? undefined,
+      ftpW: recorded.data.ftpW ?? ftpW,
+      intensityFactor: recorded.data.intensityFactor,
+      trainingStressScore: recorded.data.trainingStressScore,
       workKj: Math.round(recorded.data.workKj),
       avgHrBpm: recorded.data.avgHrBpm > 0 ? recorded.data.avgHrBpm : undefined,
+      maxHrBpm: recorded.data.maxHrBpm > 0 ? recorded.data.maxHrBpm : undefined,
       avgCadenceRpm: recorded.data.avgCadenceRpm > 0 ? recorded.data.avgCadenceRpm : undefined,
+      maxCadenceRpm: recorded.data.maxCadenceRpm > 0 ? recorded.data.maxCadenceRpm : undefined,
+      zoneSeconds: recorded.data.zoneSeconds,
+      laps: recorded.data.laps,
+      chartSeries: recorded.data.chartSeries,
       source: recorded.source,
       trainerName: recorded.trainerName,
       fitBytes,
@@ -314,7 +327,8 @@ export function App() {
     avgWatts: number,
     compliancePct: number,
     durationSec: number,
-    recorded?: RecordedRidePayload
+    recorded?: RecordedRidePayload,
+    inZoneSec?: number
   ) => {
     if (!activeWorkout) {
       setView('hub');
@@ -327,16 +341,24 @@ export function App() {
       workout: activeWorkout,
       compliancePct,
     });
-    setWorkoutResult({ workout: activeWorkout, before: career, rewards, avgWatts, compliancePct, durationSec, activityId });
+    setWorkoutResult({ workout: activeWorkout, before: career, rewards, avgWatts, compliancePct, durationSec, inZoneSec, activityId });
     setView('workoutresult');
   };
 
-  const handleFinishCalibration = (cal: RiderCalibration, recorded?: RecordedRidePayload) => {
-    const next = applyCalibration(career, cal);
-    updateCareer(next);
-    const activityId = persistRecordedRide('calibration', selectedStage, recorded, { ftp: cal.ftp });
-    notify(activityId ? `Power test done. Your FTP is ${cal.ftp} W. Ride saved for Strava/.FIT.` : `Power test done. Your FTP is ${cal.ftp} W.`);
-    setView(career.contract ? 'hub' : 'contracts');
+  const handleFinishCalibration = (testRes: PowerTestResult, recorded?: RecordedRidePayload) => {
+    const before = career.calibration;
+    const after = testRes.calibration ?? before;
+    if (testRes.calibration) {
+      updateCareer(applyCalibration(career, testRes.calibration));
+    }
+    const activityId = persistRecordedRide('calibration', selectedStage, recorded, { ftp: after.ftp });
+    notify(
+      testRes.calibration
+        ? `Power test done. Your FTP is ${after.ftp} W.`
+        : 'Power test saved. Previous profile kept.'
+    );
+    setCalibrationResult({ before, after, testRes, activityId });
+    setView('calibrationresult');
   };
 
   const handleExportSave = () => {
@@ -471,10 +493,20 @@ export function App() {
             career={career}
             onNext={(to) => {
               if (to === 'briefing') {
-                setSelectedStage(buildStageFromCalendarEvent(getSeasonCalendar(career.seasonTier)[career.calendarIndex]));
+                const cal = getSeasonCalendar(career.seasonTier);
+                setSelectedStage(buildStageFromCalendarEvent(cal[Math.min(cal.length - 1, career.calendarIndex)]));
               }
               setView(to);
             }}
+            onOpenStrava={() => setStravaModalOpen(true)}
+          />
+        )}
+
+        {view === 'calibrationresult' && calibrationResult && (
+          <PowerTestResultView
+            result={calibrationResult}
+            career={career}
+            onContinue={() => setView(career.contract ? 'hub' : 'contracts')}
             onOpenStrava={() => setStravaModalOpen(true)}
           />
         )}
@@ -497,6 +529,10 @@ export function App() {
               onNext={() => setView(career.seasonCompleted ? 'seasonreview' : 'hub')}
               onOpenGarage={() => setView('garage')}
               onOpenStrava={() => setStravaModalOpen(true)}
+              onApplyCalibration={(cal) => {
+                updateCareer(applyCalibration(career, cal));
+                notify(`Power profile updated. Your FTP is ${cal.ftp} W.`);
+              }}
             />
           );
         })()}

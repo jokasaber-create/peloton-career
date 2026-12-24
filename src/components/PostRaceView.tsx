@@ -1,13 +1,16 @@
-import React, { useMemo, useState } from 'react';
-import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, RaceStory, StageDefinition } from '../types/game';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, RaceStory, RiderCalibration, StageDefinition } from '../types/game';
 import { getNextTierProgress, objectiveReward, rankTourGc } from '../engine/career';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
+import { buildCalibration } from '../engine/physiology';
 import { buildRaceStory } from '../engine/raceStory';
+import { getActivity, RecordedActivity } from '../storage/activityStorage';
 import { formatGap, formatOrdinal, formatTierTeam, formatTime, wholeGapSec } from '../utils/format';
 import { getChallenge } from '../engine/challenges';
 import { RewardScene } from './RewardScene';
 import { GoalList } from './GoalList';
 import { ActivitySyncBar } from './ActivitySyncBar';
+import { RideTelemetryPanel } from './RideTelemetryPanel';
 import { cx, DoneMark, formatEuro, Page, Panel } from './ui';
 
 interface PostRaceViewProps {
@@ -23,6 +26,7 @@ interface PostRaceViewProps {
   onNext: () => void;
   onOpenGarage: () => void;
   onOpenStrava: () => void;
+  onApplyCalibration?: (cal: RiderCalibration) => void;
 }
 
 const JERSEY: Record<NonNullable<RaceResultRecord['jerseyEarned']>, { text: string; color: string }> = {
@@ -33,11 +37,44 @@ const JERSEY: Record<NonNullable<RaceResultRecord['jerseyEarned']>, { text: stri
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
-export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onOpenGarage, onOpenStrava }) => {
+export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onOpenGarage, onOpenStrava, onApplyCalibration }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration, ride), [stage, results, record, career.calibration, ride]);
 
   const [showsRewards, setShowsRewards] = useState(true);
+  const [activity, setActivity] = useState<RecordedActivity | null>(null);
+  const [appliedPr, setAppliedPr] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    if (!activityId) {
+      setActivity(null);
+      return;
+    }
+    getActivity(activityId).then((rec) => {
+      if (alive) setActivity(rec);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activityId]);
+
+  const new20mW =
+    activity?.source === 'ble' && ride && ride.best20mSec >= 1199 && ride.best20mW > career.calibration.power20m
+      ? Math.round(ride.best20mW)
+      : null;
+  const new6sW =
+    activity?.source === 'ble' && ride && ride.peak6sW > career.calibration.power6s
+      ? Math.round(ride.peak6sW)
+      : null;
+  const proposedCal =
+    new20mW !== null || new6sW !== null
+      ? buildCalibration(
+          new20mW ?? career.calibration.power20m,
+          new6sW ?? career.calibration.power6s,
+          career.calibration.weightKg
+        )
+      : null;
 
   // Whole-second times and gaps that add up in the table
   const gapTo = (r: RaceResultEntry) => (r === results[0] ? '' : formatGap(wholeGapSec(r.timeSec, results[0].timeSec)));
@@ -220,6 +257,32 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             </div>
           ))}
         </dl>
+        {proposedCal && onApplyCalibration && (
+          <div className="mt-4 rounded border-2 border-good/60 bg-good/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-meta">
+              <div className="font-semibold text-good">
+                {appliedPr ? 'Power profile updated' : 'New smart trainer PR detected'}
+              </div>
+              <p className="text-mid tabular-nums">
+                {new20mW !== null ? `20-min ${career.calibration.power20m} → ${new20mW} W (FTP ${career.calibration.ftp} → ${proposedCal.ftp} W)` : ''}
+                {new20mW !== null && new6sW !== null ? ' · ' : ''}
+                {new6sW !== null ? `6-sec ${career.calibration.power6s} → ${new6sW} W` : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={appliedPr}
+              onClick={() => {
+                onApplyCalibration(proposedCal);
+                setAppliedPr(true);
+              }}
+              className="btn btn-primary !px-4 disabled:opacity-60"
+            >
+              {appliedPr ? 'Applied' : 'Update profile'}
+            </button>
+          </div>
+        )}
+        <RideTelemetryPanel activityId={activityId} ftp={career.calibration.ftp} />
         <ActivitySyncBar activityId={activityId} onOpenStrava={onOpenStrava} />
       </Panel>
 

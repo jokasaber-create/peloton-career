@@ -9,6 +9,8 @@ import { formatTime } from '../utils/format';
 import { CHALLENGES } from '../engine/challenges';
 import { ChallengeStone } from './ChallengeStone';
 import { ActivitySyncBar } from './ActivitySyncBar';
+import { RideTelemetryPanel } from './RideTelemetryPanel';
+import { WorkoutProfileSvg } from './WorkoutProfileSvg';
 import { Change, Page, Panel, ProgressLine } from './ui';
 
 export interface WorkoutResult {
@@ -18,6 +20,7 @@ export interface WorkoutResult {
   avgWatts: number;
   compliancePct: number;
   durationSec: number;
+  inZoneSec?: number;
   activityId?: string | null;
 }
 
@@ -31,7 +34,7 @@ export const WorkoutResultView: React.FC<{
   onNext: (to: 'hub' | 'briefing') => void;
   onOpenStrava: () => void;
 }> = ({ result, career, onNext, onOpenStrava }) => {
-  const { workout, before, rewards, compliancePct, durationSec } = result;
+  const { workout, before, rewards, compliancePct, durationSec, inZoneSec } = result;
   const skill = ABILITY_META.find((a) => a.key === workout.targetSkill)!;
   const level = career.abilities[workout.targetSkill];
   const xp = career.skillXp[workout.targetSkill];
@@ -71,7 +74,7 @@ export const WorkoutResultView: React.FC<{
             <ProgressLine pct={compliancePct} done={compliancePct >= 85} label={`${Math.round(compliancePct)}% in the target zone`} />
           </div>
           <p className="text-meta text-mid">
-            {formatTime((durationSec * compliancePct) / 100)} of {formatTime(durationSec)}. You averaged {Math.round(result.avgWatts)} W.
+            {formatTime(inZoneSec ?? (durationSec * compliancePct) / 100)} of {formatTime(durationSec)}. You averaged {Math.round(result.avgWatts)} W.
           </p>
         </Panel>
 
@@ -111,13 +114,25 @@ export const WorkoutResultView: React.FC<{
         </div>
       )}
 
-      {result.activityId && (
-        <Panel title="Ride file and Strava">
-          <div className="-mt-5">
-            <ActivitySyncBar activityId={result.activityId} onOpenStrava={onOpenStrava} />
+      <Panel title="Workout profile &amp; telemetry">
+        <div className="rounded bg-raised/70 px-1.5 py-1 border border-rule/40">
+          <WorkoutProfileSvg
+            intervals={workout.intervals.map((iv) => ({
+              durationSec: iv.durationSec,
+              pct: iv.targetFtpPct,
+              pctEnd: iv.targetFtpPctEnd,
+              mode: iv.mode,
+            }))}
+            height={42}
+          />
+        </div>
+        <RideTelemetryPanel activityId={result.activityId ?? null} ftp={career.calibration.ftp} isWorkout />
+        {result.activityId && (
+          <div className="mt-4 pt-4 border-t-2 border-raised">
+            <ActivitySyncBar activityId={result.activityId} onOpenStrava={onOpenStrava} embedded />
           </div>
-        </Panel>
-      )}
+        )}
+      </Panel>
 
       <p className="text-lead">
         <b>Next: {next}.</b> <span className="text-mid">{advice.reason}</span>

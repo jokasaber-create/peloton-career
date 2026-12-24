@@ -63,7 +63,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
       : { label: 'SEATED', cls: 'bg-slate-800/90 border-slate-700 text-slate-300' };
 
   const trace = hud.powerTrace;
-  const maxTraceW = Math.max(ftp * 1.45, 250);
+  const maxTraceW = Math.max(ftp * 1.45, 250, ...trace, hud.woInfo?.targetWatts ?? 0);
 
   return (
     <>
@@ -171,51 +171,49 @@ export const RaceDock: React.FC<RaceDockProps> = ({
         </div>
       )}
 
-      {/* Main Slim Telemetry Bar + Scrolling 60s Power-Zone Ribbon */}
+      {/* Main Slim Telemetry Bar + Always-Mounted 60s Power-Zone Ribbon */}
       <div className="w-full rounded-2xl bg-slate-950/92 border border-slate-700/80 shadow-2xl overflow-hidden tabular-nums">
-        {trace.length > 0 && (
-          <div className="w-full h-5 bg-slate-900/90 border-b border-slate-800/90 px-2 flex items-end" aria-hidden>
-            <svg viewBox="0 0 360 20" preserveAspectRatio="none" className="w-full h-full block">
-              {trace.map((w, i) => {
-                const slot = 60 - trace.length + i;
-                const barH = Math.max(2, Math.min(20, Math.round((w / maxTraceW) * 19)));
-                return (
-                  <rect
-                    key={i}
-                    x={slot * 6 + 0.5}
-                    y={20 - barH}
-                    width={5}
-                    height={barH}
-                    rx={0.5}
-                    fill={getPowerZone(w, ftp).hexColor}
-                  />
-                );
-              })}
+        <div className="w-full h-5 bg-slate-900/90 border-b border-slate-800/90 px-2 flex items-end" aria-hidden>
+          <svg viewBox="0 0 360 20" preserveAspectRatio="none" className="w-full h-full block">
+            {trace.map((w, i) => {
+              const slot = 60 - trace.length + i;
+              const barH = Math.max(2, Math.min(20, Math.round((w / maxTraceW) * 19)));
+              return (
+                <rect
+                  key={i}
+                  x={slot * 6 + 0.5}
+                  y={20 - barH}
+                  width={5}
+                  height={barH}
+                  rx={0.5}
+                  fill={getPowerZone(w, ftp).hexColor}
+                />
+              );
+            })}
+            <line
+              x1={0}
+              y1={20 - Math.min(19, Math.round((ftp / maxTraceW) * 19))}
+              x2={360}
+              y2={20 - Math.min(19, Math.round((ftp / maxTraceW) * 19))}
+              stroke="#f8fafc"
+              strokeWidth={0.6}
+              strokeDasharray="3 3"
+              opacity={0.45}
+            />
+            {hud.woInfo && hud.woInfo.mode !== 'free' && hud.woInfo.targetWatts > 0 && (
               <line
                 x1={0}
-                y1={20 - Math.min(19, Math.round((ftp / maxTraceW) * 19))}
+                y1={20 - Math.min(19, Math.round((hud.woInfo.targetWatts / maxTraceW) * 19))}
                 x2={360}
-                y2={20 - Math.min(19, Math.round((ftp / maxTraceW) * 19))}
-                stroke="#f8fafc"
-                strokeWidth={0.6}
-                strokeDasharray="3 3"
-                opacity={0.45}
+                y2={20 - Math.min(19, Math.round((hud.woInfo.targetWatts / maxTraceW) * 19))}
+                stroke="#34d399"
+                strokeWidth={1.1}
+                strokeDasharray="4 2"
+                opacity={0.95}
               />
-              {hud.woInfo && hud.woInfo.mode !== 'free' && hud.woInfo.targetWatts > 0 && (
-                <line
-                  x1={0}
-                  y1={20 - Math.min(19, Math.round((hud.woInfo.targetWatts / maxTraceW) * 19))}
-                  x2={360}
-                  y2={20 - Math.min(19, Math.round((hud.woInfo.targetWatts / maxTraceW) * 19))}
-                  stroke="#34d399"
-                  strokeWidth={1.1}
-                  strokeDasharray="4 2"
-                  opacity={0.95}
-                />
-              )}
-            </svg>
-          </div>
-        )}
+            )}
+          </svg>
+        </div>
         <div className="px-4 py-2 grid grid-cols-4 sm:grid-cols-[1.8fr_1fr_1.15fr_1.3fr_0.8fr_0.8fr_1.2fr] items-center gap-2.5">
           <div className="min-w-0 overflow-hidden">
             <div className="flex items-center gap-1 text-[11px] uppercase text-slate-400 whitespace-nowrap">
@@ -285,7 +283,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
                   <div className="text-[12px] text-slate-400">min {Math.round(hud.woInfo.targetWatts * 0.85)} W</div>
                 </>
               ) : (() => {
-                const deltaW = hud.rawPowerW - hud.woInfo.targetWatts;
+                const deltaW = hud.rawPower3sW - hud.woInfo.targetWatts;
                 return (
                   <>
                     <div
@@ -296,7 +294,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
                       {hud.isWaiting ? '–' : `${deltaW >= 0 ? '+' : ''}${deltaW}`}
                       {!hud.isWaiting && <span className="text-xs ml-0.5">W</span>}
                     </div>
-                    <div className="text-[12px] text-slate-400">goal {hud.woInfo.targetWatts} W</div>
+                    <div className="text-[12px] text-slate-400">goal {hud.woInfo.targetWatts} W (3s)</div>
                   </>
                 );
               })()}
@@ -349,7 +347,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
               {hud.isWaiting && hud.avgPowerW === 0 ? '–' : hud.avgPowerW}
               <span className="text-emerald-400">W</span>
               {hud.liveNpW !== null && (
-                <span className="text-yellow-300 ml-1">· {hud.liveNpW}</span>
+                <span className="text-yellow-300 ml-1">· NP {hud.liveNpW}W</span>
               )}
             </div>
             <div className="font-mono text-[12px] text-slate-300 leading-none whitespace-nowrap truncate max-w-full">

@@ -201,6 +201,28 @@ describe('smart trainer connection', () => {
     expect(m.link).toBe('none');
     expect(m.connectedTrainerName).toBeNull();
   });
+
+  it('skips RX log formatting while logging is disabled and notifies subscribeLink only on link changes', async () => {
+    let linkCalls = 0;
+    const unsubLink = m.subscribeLink(() => {
+      linkCalls++;
+    });
+
+    const beforeLogs = m.logs.length;
+    t.ride(240, 90);
+    t.ride(245, 91);
+    expect(m.logs.length).toBe(beforeLogs);
+    expect(linkCalls).toBe(0);
+
+    m.setLoggingEnabled(true);
+    t.ride(250, 92);
+    expect(m.logs.length).toBeGreaterThan(beforeLogs);
+    expect(linkCalls).toBe(0);
+
+    t.drop(0);
+    expect(linkCalls).toBeGreaterThanOrEqual(1);
+    unsubLink();
+  });
 });
 
 it('reads control answers and halves descents', () => {

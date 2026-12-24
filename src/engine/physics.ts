@@ -116,10 +116,10 @@ function wheelShelter(dx: number, dy: number): number {
 const SIDE_SHELTER = 0.35;
 
 function shelterToDraft(best: number, sum: number, nearbyCount: number, skillBonusAdd: number): number {
-  const bestDraft = Math.min(Math.max(best, 0.4), best + (sum - best) * SIDE_SHELTER);
+  const bestDraft = Math.min(0.4, best + (sum - best) * SIDE_SHELTER);
   if (bestDraft <= 0.04) return 0;
-  // Riders all around shelter more than one wheel does
-  const packBonus = Math.min(0.10, Math.max(0, nearbyCount - 1) * 0.016);
+  // Riders all around shelter more than one wheel does; ramp smoothly so partial draft never snaps to 14%
+  const packBonus = Math.min(0.10, Math.max(0, nearbyCount - 1) * 0.016) * Math.min(1, bestDraft / 0.25);
   return Math.max(0, Math.min(0.54, bestDraft + packBonus + skillBonusAdd * (bestDraft / 0.40)));
 }
 

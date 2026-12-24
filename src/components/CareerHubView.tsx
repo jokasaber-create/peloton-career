@@ -19,6 +19,7 @@ import { CourseProfile } from './CourseProfile';
 import { GoalList } from './GoalList';
 import { SeasonRoad } from './SeasonRoad';
 import { SetupSteps } from './SetupSteps';
+import { WorkoutProfileSvg } from './WorkoutProfileSvg';
 import { Change, ConditionBar, cx, Empty, Page, Panel, ProgressLine, Stakes, Tip } from './ui';
 
 interface CareerHubViewProps {
@@ -283,6 +284,16 @@ const DayChoices: React.FC<{
                   {advised.kind === 'workout' && advised.workout.id === w.id && badge}
                 </div>
                 <div className="text-meta text-mid"><b className="text-hi">Trains {skillName(w)}.</b> {w.description}</div>
+                <WorkoutProfileSvg
+                  intervals={w.intervals.map((iv) => ({
+                    durationSec: iv.durationSec,
+                    pct: iv.targetFtpPct,
+                    pctEnd: iv.targetFtpPctEnd,
+                    mode: iv.mode,
+                  }))}
+                  height={34}
+                  className="mt-1.5 rounded bg-raised/60 px-1 py-0.5"
+                />
               </div>
               <div className="flex flex-wrap gap-x-6">
                 <Change label="Freshness" from={career.freshness} to={a.freshness} />

@@ -213,6 +213,9 @@ const SESSION_FIELDS: FieldDef[] = [
   { num: 25, size: 2, type: BASE_UINT16 },  // first_lap_index
   { num: 26, size: 2, type: BASE_UINT16 },  // num_laps
   { num: 34, size: 2, type: BASE_UINT16 },  // normalized_power
+  { num: 35, size: 2, type: BASE_UINT16 },  // training_stress_score (scale 10)
+  { num: 36, size: 2, type: BASE_UINT16 },  // intensity_factor (scale 1000)
+  { num: 45, size: 2, type: BASE_UINT16 },  // threshold_power (W)
   { num: 48, size: 4, type: BASE_UINT32 },  // total_work (Joules)
   { num: 124, size: 4, type: BASE_UINT32 }, // enhanced_avg_speed
   { num: 125, size: 4, type: BASE_UINT32 }, // enhanced_max_speed
@@ -231,7 +234,7 @@ const ACTIVITY_FIELDS: FieldDef[] = [
 /** Encodes a recorded ride into a binary Garmin .FIT 2.0 virtual cycling activity. */
 export function encodeFitActivity(
   data: RecordedActivityData,
-  meta: { softwareVersion?: number } = {}
+  meta: { softwareVersion?: number; ftpW?: number } = {}
 ): Uint8Array {
   const w = new ByteWriter(Math.max(4096, data.sampleCount * 40 + 1024));
 
@@ -407,7 +410,18 @@ export function encodeFitActivity(
   w.u16(Math.min(0xfffe, Math.round(data.descentM)));
   w.u16(0); // first_lap_index
   w.u16(laps.length);
-  w.u16(data.normalizedPowerW !== null ? Math.min(0xfffe, Math.round(data.normalizedPowerW)) : 0xffff);
+  const ftp = meta.ftpW ?? data.ftpW;
+  const np = data.normalizedPowerW;
+  const ifVal = data.intensityFactor ?? (np !== null && ftp && ftp > 0 ? np / ftp : undefined);
+  const tssVal =
+    data.trainingStressScore ??
+    (np !== null && ifVal !== undefined && ftp && ftp > 0 && data.movingSec > 0
+      ? ((data.movingSec * np * ifVal) / (ftp * 3600)) * 100
+      : undefined);
+  w.u16(np !== null ? Math.min(0xfffe, Math.round(np)) : 0xffff);
+  w.u16(tssVal !== undefined ? Math.min(0xfffe, Math.round(tssVal * 10)) : 0xffff);
+  w.u16(ifVal !== undefined ? Math.min(0xfffe, Math.round(ifVal * 1000)) : 0xffff);
+  w.u16(ftp && ftp > 0 ? Math.min(0xfffe, Math.round(ftp)) : 0xffff);
   w.u32(Math.round(data.workKj * 1000)); // total_work in Joules
   w.u32(sessAvgSpd);
   w.u32(sessMaxSpd);

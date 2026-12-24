@@ -21,6 +21,7 @@ interface Line {
 }
 
 interface Bar {
+  kind: 'skill' | 'part' | 'tier';
   label: string;
   /** What reaching the end means, said when it is reached. */
   done: string;
@@ -90,18 +91,21 @@ export const RewardScene: React.FC<{
     const skill = nextSkill(career);
     if (skill)
       out.push({
+        kind: 'skill',
         label: `${skill.meta.shortName} level ${skill.level}`, done: `You can raise ${skill.meta.shortName} to level ${skill.level}`,
         from: career.skillPoints - total.sp, to: career.skillPoints, target: skill.cost, format: (v) => (v >= skill.cost ? `It costs ${skill.cost}, you have ${Math.floor(v)}` : `${Math.floor(v)} of ${skill.cost} skill points`),
       });
     const part = nextPart(career);
     if (part)
       out.push({
+        kind: 'part',
         label: part.name, done: `You can buy the ${part.name}`,
         from: career.cash - total.cash, to: career.cash, target: part.price, format: (v) => (v >= part.price ? `It costs ${formatEuro(part.price)}, you have ${formatEuro(v)}` : `${formatEuro(v)} of ${formatEuro(part.price)}`),
       });
     const { nextTier, nextReq } = getNextTierProgress(career);
     if (nextTier)
       out.push({
+        kind: 'tier',
         label: `${formatTierTeam(nextTier)} contract`, done: `${formatTierTeam(nextTier)} contracts are open next season`,
         from: career.reputation - total.rep, to: career.reputation, target: nextReq, format: (v) => `${Math.floor(v)} of ${nextReq} reputation`,
       });
@@ -128,7 +132,16 @@ export const RewardScene: React.FC<{
   const [t, setT] = useState(() => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? endAt : 0));
   const isDone = t >= endAt;
   const skipped = useRef(false);
+  const skipGuardUntilRef = useRef(0);
+  const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
   const finishRef = useRef<HTMLButtonElement>(null);
+
+  const triggerSkip = () => {
+    if (skipped.current || isDone) return;
+    skipped.current = true;
+    skipGuardUntilRef.current = performance.now() + 260;
+    setT(endAt);
+  };
 
   useEffect(() => {
     if (isDone) {
@@ -144,17 +157,17 @@ export const RewardScene: React.FC<{
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    const skip = (e: Event) => {
-      e.preventDefault();
-      skipped.current = true;
-      setT(endAt);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        triggerSkip();
+      }
     };
-    window.addEventListener('keydown', skip);
-    window.addEventListener('pointerdown', skip);
+    window.addEventListener('keydown', onKey);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('keydown', skip);
-      window.removeEventListener('pointerdown', skip);
+      window.removeEventListener('keydown', onKey);
     };
   }, [isDone, endAt]);
 
@@ -169,12 +182,12 @@ export const RewardScene: React.FC<{
   }, [lines, stones, record.position, stonesAt]);
   useEffect(() => {
     if (skipped.current) {
-      if (played.current < cues.length) uiSound.unlock();
+      if (played.current < cues.length && stones.length > 0) uiSound.unlock();
       played.current = cues.length;
       return;
     }
     while (played.current < cues.length && t >= cues[played.current][0]) cues[played.current++][1]();
-  }, [t, cues]);
+  }, [t, cues, stones.length]);
 
   const shown = (i: number) => ease((t - (LINE_FROM + i * LINE_EVERY)) / 0.45);
   const running = lines.reduce(
@@ -182,13 +195,29 @@ export const RewardScene: React.FC<{
     { cash: 0, sp: 0, rep: 0 }
   );
   const barPart = ease((t - barsAt) / 0.9);
-  const canUpgrade = bars.slice(0, 2).some((b) => b.to >= b.target && b.label !== undefined && !b.label.endsWith('contract'));
+  const canUpgrade = bars.some((b) => b.kind !== 'tier' && b.to >= b.target);
   const slam = ease((t - 0.18) / 0.26);
   const ink = letteringOn(team.kit.primary);
   const power = record.position === 1 ? 1 : record.position <= 3 ? 0.6 : steps.some((s) => s.level >= 3) ? 0.4 : 0;
 
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto bg-road">
+    <div
+      className="fixed inset-0 z-40 overflow-y-auto bg-road"
+      onPointerDown={(e) => {
+        if (isDone) return;
+        if (e.clientX >= e.currentTarget.clientWidth) return;
+        pointerDownRef.current = { x: e.clientX, y: e.clientY };
+      }}
+      onPointerUp={(e) => {
+        if (isDone || !pointerDownRef.current) return;
+        const start = pointerDownRef.current;
+        pointerDownRef.current = null;
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) return;
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button, a')) return;
+        triggerSkip();
+      }}
+    >
       {t > 0.4 && power > 0 && <ConfettiCanvas power={power} colors={[team.kit.primary, team.kit.accent, team.kit.secondary, '#ffd21a', '#f1f4ea']} />}
       <div className="min-h-full grid grid-cols-1 lg:grid-cols-[minmax(20rem,2fr)_3fr]">
         <section className="relative overflow-hidden lg:sticky lg:top-0 lg:h-screen px-7 sm:px-10 py-8 flex flex-col justify-between gap-6" style={{ backgroundColor: team.kit.primary, color: ink }}>
@@ -301,17 +330,37 @@ export const RewardScene: React.FC<{
           <div className="sticky bottom-0 mt-auto bg-road py-4 grid grid-cols-1 sm:grid-cols-2 gap-3 min-h-23 z-20">
             {isDone ? (
               <>
-                <button ref={finishRef} type="button" className="btn btn-primary" onClick={onReport}>
+                <button
+                  ref={finishRef}
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    if (performance.now() < skipGuardUntilRef.current) return;
+                    onReport();
+                  }}
+                >
                   See the race report
                 </button>
                 {canUpgrade && (
-                  <button type="button" className="btn btn-secondary" onClick={onUpgrade}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      if (performance.now() < skipGuardUntilRef.current) return;
+                      onUpgrade();
+                    }}
+                  >
                     Spend it now
                   </button>
                 )}
               </>
             ) : (
-              <p className="text-mid self-center">Tap or press any key to skip</p>
+              <div className="sm:col-span-2 flex items-center justify-between gap-4">
+                <p className="text-mid">Tap, or press Space / Enter / Esc to skip</p>
+                <button type="button" onClick={triggerSkip} className="btn btn-secondary">
+                  Skip animation
+                </button>
+              </div>
             )}
           </div>
         </section>

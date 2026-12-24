@@ -1,14 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, ExternalLink, RefreshCw, UploadCloud } from 'lucide-react';
 import {
-  downloadActivityFit,
   listActivities,
   RecordedActivity,
   subscribeActivities,
 } from '../storage/activityStorage';
 import { stravaClient, StravaProxyStatus } from '../integrations/strava';
-import { formatTime } from '../utils/format';
-import { Empty, Panel } from './ui';
+import { ActivityList } from './ActivityList';
+import { Panel } from './ui';
 
 interface StravaModalProps {
   open: boolean;
@@ -19,6 +17,7 @@ export const StravaModal: React.FC<StravaModalProps> = ({ open, onClose }) => {
   const [config, setConfig] = useState(() => stravaClient.getState());
   const [proxyInput, setProxyInput] = useState(() => stravaClient.getState().proxyUrl);
   const [proxyStatus, setProxyStatus] = useState<StravaProxyStatus | null>(null);
+  const [proxyOpen, setProxyOpen] = useState(false);
   const [activities, setActivities] = useState<RecordedActivity[]>([]);
   const [busy, setBusy] = useState(false);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
@@ -78,7 +77,9 @@ export const StravaModal: React.FC<StravaModalProps> = ({ open, onClose }) => {
       }
       await stravaClient.startAuth();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      setError(msg);
+      if (/proxy|server|url|secret|client|configured/i.test(msg)) setProxyOpen(true);
       setBusy(false);
     }
   };
@@ -92,6 +93,8 @@ export const StravaModal: React.FC<StravaModalProps> = ({ open, onClose }) => {
       setUploadingId(null);
     }
   };
+
+  const serverAside = proxyStatus?.configured || config.clientId ? 'Ready' : config.proxyUrl ? 'Needs URL' : 'Optional for .FIT';
 
   return (
     <div
@@ -168,82 +171,50 @@ export const StravaModal: React.FC<StravaModalProps> = ({ open, onClose }) => {
             </div>
           </Panel>
 
-          <Panel title="Strava sync server" aside={config.clientId ? 'Configured' : 'Optional for .FIT'}>
-            <p className="text-meta text-mid mb-3">
-              Static hosting cannot store your Strava client secret. Point this at the included Cloudflare Worker (workers/strava-proxy), or leave blank when running the local Node server with Strava environment variables.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <input
-                type="url"
-                aria-label="Strava sync server URL"
-                placeholder="https://peloton-career-strava-proxy.your-name.workers.dev"
-                value={proxyInput}
-                onChange={(e) => setProxyInput(e.target.value)}
-                className="flex-1 min-w-60 rounded border-2 border-rule bg-panel px-3 py-2 text-body"
-              />
-              <button type="button" onClick={handleTestProxy} disabled={busy} className="btn btn-secondary">
-                {busy ? 'Checking...' : 'Test connection'}
-              </button>
-            </div>
-            {proxyStatus && proxyStatus.ok && (
-              <p className={`text-meta mt-2 ${proxyStatus.configured ? 'text-good font-semibold' : 'text-warn'}`}>
-                {proxyStatus.configured
-                  ? 'Ready — Strava app configured.'
-                  : 'Server reached, but STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET are not set yet. See workers/strava-proxy/README.md.'}
+          <details
+            className="panel"
+            open={proxyOpen}
+            onToggle={(e) => setProxyOpen((e.currentTarget as HTMLDetailsElement).open)}
+          >
+            <summary className="cursor-pointer font-display text-lead font-bold flex items-center justify-between gap-3">
+              <span>Advanced: Self-hosted sync server</span>
+              <span className="font-sans text-meta font-normal text-mid">{serverAside}</span>
+            </summary>
+            <div className="mt-3 pt-3 border-t border-raised">
+              <p className="text-meta text-mid mb-3">
+                Static hosting cannot store your Strava client secret. Point this at the included Cloudflare Worker (workers/strava-proxy), or leave blank when running the local Node server with Strava environment variables.
               </p>
-            )}
-          </Panel>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="url"
+                  aria-label="Strava sync server URL"
+                  placeholder="https://peloton-career-strava-proxy.your-name.workers.dev"
+                  value={proxyInput}
+                  onChange={(e) => setProxyInput(e.target.value)}
+                  className="flex-1 min-w-60 rounded border-2 border-rule bg-panel px-3 py-2 text-body"
+                />
+                <button type="button" onClick={handleTestProxy} disabled={busy} className="btn btn-secondary">
+                  {busy ? 'Checking...' : 'Test connection'}
+                </button>
+              </div>
+              {proxyStatus && proxyStatus.ok && (
+                <p className={`text-meta mt-2 ${proxyStatus.configured ? 'text-good font-semibold' : 'text-warn'}`}>
+                  {proxyStatus.configured
+                    ? 'Ready — Strava app configured.'
+                    : 'Server reached, but STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET are not set yet. See workers/strava-proxy/README.md.'}
+                </p>
+              )}
+            </div>
+          </details>
 
           <Panel title="Recorded rides" aside={`${activities.length} saved locally`}>
-            {activities.length === 0 ? (
-              <Empty>Finish a race, workout, or power test to save a .FIT ride file here.</Empty>
-            ) : (
-              <ul className="divide-y divide-raised -mt-2 max-h-72 overflow-y-auto">
-                {activities.map((a) => {
-                  const isUp = uploadingId === a.id || a.stravaStatus === 'uploading';
-                  const stravaUrl = a.stravaActivityId ? `https://www.strava.com/activities/${a.stravaActivityId}` : null;
-                  return (
-                    <li key={a.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="font-semibold truncate">{a.title}</div>
-                        <div className="text-meta text-mid">
-                          {new Date(a.startedAtMs).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-                          {' · '}
-                          {(a.distanceM / 1000).toFixed(1)} km
-                          {' · '}
-                          {formatTime(a.movingSec)}
-                          {' · '}
-                          {a.avgWatts} W raw
-                          {a.source === 'virtual' ? ' · Simulator' : ''}
-                        </div>
-                        {a.stravaStatus === 'failed' && a.stravaError && (
-                          <div className="text-meta text-bad">{a.stravaError}</div>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button type="button" onClick={() => downloadActivityFit(a)} className="btn btn-secondary !px-3">
-                          <Download className="w-4 h-4" aria-hidden /> .FIT
-                        </button>
-                        {a.stravaStatus === 'synced' && stravaUrl ? (
-                          <a href={stravaUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary !px-3 text-good">
-                            <ExternalLink className="w-4 h-4" aria-hidden /> Strava
-                          </a>
-                        ) : connected ? (
-                          <button type="button" onClick={() => handleUpload(a)} disabled={isUp} className="btn btn-primary !px-3">
-                            {a.stravaStatus === 'failed' ? (
-                              <RefreshCw className="w-4 h-4" aria-hidden />
-                            ) : (
-                              <UploadCloud className="w-4 h-4" aria-hidden />
-                            )}
-                            {isUp ? 'Sending...' : a.stravaStatus === 'failed' ? 'Retry' : 'Upload'}
-                          </button>
-                        ) : null}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+            <ActivityList
+              activities={activities}
+              connected={connected}
+              uploadingId={uploadingId}
+              maxHeightClass="max-h-72"
+              onUpload={handleUpload}
+            />
           </Panel>
         </div>
       </div>

@@ -20,14 +20,32 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
   onToggleVirtual,
 }) => {
   const [, setTick] = useState(0);
+  const [logOpen, setLogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    const stop = bleTrainer.subscribe(() => setTick((t) => t + 1));
-    return () => void stop();
+    const stopLink = bleTrainer.subscribeLink(() => setTick((t) => t + 1));
+    const timer = window.setInterval(() => setTick((t) => t + 1), 350);
+    return () => {
+      stopLink();
+      window.clearInterval(timer);
+    };
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !logOpen) {
+      bleTrainer.setLoggingEnabled(false);
+      return;
+    }
+    bleTrainer.setLoggingEnabled(true);
+    const stop = bleTrainer.subscribe(() => setTick((t) => t + 1));
+    return () => {
+      bleTrainer.setLoggingEnabled(false);
+      stop();
+    };
+  }, [open, logOpen]);
 
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -141,7 +159,11 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
             <p className="text-mid">Changes the resistance on climbs. Your speed for the same watts stays the same.</p>
           </Panel>
 
-          <details className="panel">
+          <details
+            className="panel"
+            open={logOpen}
+            onToggle={(e) => setLogOpen(e.currentTarget.open)}
+          >
             <summary className="font-semibold cursor-pointer py-1">Connection log</summary>
             {connected && (
               <button type="button" onClick={() => bleTrainer.disconnectAll()} className="btn btn-secondary mt-3">Disconnect everything</button>

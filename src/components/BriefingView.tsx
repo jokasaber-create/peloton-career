@@ -226,20 +226,50 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
 
       <Panel title="Riders to watch" aside={`${starters.length + 1} at the start`}>
         <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-3">
-          {[...(rivalStarts && !favourites.some((f) => f.id === rivalStarts.riderId) ? [getRiderById(rivalStarts.riderId)!] : []), ...favourites].map((r) => {
-            const t = getTeamById(r.teamId);
-            return (
-              <li key={r.id} className="flex items-center gap-3">
-                <TeamBadge team={t} />
-                <span className="min-w-0">
-                  <span className="block font-semibold truncate">{r.name}</span>
-                  <span className="block text-meta text-mid truncate">
-                    {rivalStarts?.riderId === r.id ? `Your rival, ${rivalStarts.wins}–${rivalStarts.losses} so far` : t.shortName}
+          {(() => {
+            const rivalRider = rivalStarts ? getRiderById(rivalStarts.riderId) : undefined;
+            const watchList = [
+              ...(rivalRider && !favourites.some((f) => f.id === rivalRider.id) ? [rivalRider] : []),
+              ...favourites,
+            ];
+            const roleTag = (role: (typeof watchList)[number]['role']) =>
+              role === 'climber' ? 'CLM'
+                : role === 'sprinter' ? 'SPR'
+                : role === 'puncheur' ? 'PUN'
+                : role === 'tt_specialist' ? 'TT'
+                : role === 'domestique' ? 'DOM'
+                : role === 'breakaway' ? 'BRK'
+                : role === 'leader' ? 'GC'
+                : 'ROU';
+            const courseStats = (r: (typeof watchList)[number]) => {
+              if (stage.format === 'tt') return `TT ${r.ratings.tt} · FLT ${r.ratings.flat}`;
+              if (stage.biome === 'alpine' || stage.biome === 'hills') return `MTN ${r.ratings.mountain} · HIL ${r.ratings.hills}`;
+              if (stage.biome === 'boulevard') return `SPR ${r.ratings.sprint} · FLT ${r.ratings.flat}`;
+              return `COB ${r.ratings.cobbles} · FLT ${r.ratings.flat}`;
+            };
+            return watchList.map((r) => {
+              const t = getTeamById(r.teamId);
+              return (
+                <li key={r.id} className="flex items-center gap-3">
+                  <TeamBadge team={t} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-semibold truncate">{r.name}</span>
+                      {r.isStar && <span className="text-hi text-[11px] leading-none shrink-0" title="Key rider">★</span>}
+                      <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-raised text-mid shrink-0">
+                        {roleTag(r.role)}
+                      </span>
+                    </span>
+                    <span className="block text-meta text-mid truncate tabular-nums">
+                      {rivalStarts?.riderId === r.id ? `Your rival, ${rivalStarts.wins}–${rivalStarts.losses} so far` : t.shortName}
+                      {' · '}
+                      {courseStats(r)}
+                    </span>
                   </span>
-                </span>
-              </li>
-            );
-          })}
+                </li>
+              );
+            });
+          })()}
         </ul>
       </Panel>
     </Page>

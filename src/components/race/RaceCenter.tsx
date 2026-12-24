@@ -5,6 +5,7 @@ import { ESTIMATE_FROM_SEC } from '../../engine/powerTest';
 import { ActionTone, SituationTone } from '../../engine/raceHud';
 import { formatClockGap, formatTime } from '../../utils/format';
 import { HudState } from './hudState';
+import { WorkoutProfileSvg } from '../WorkoutProfileSvg';
 
 const PILL = 'px-4 py-1.5 rounded-full border shadow-xl font-mono font-extrabold tracking-wide tabular-nums whitespace-nowrap max-w-full';
 
@@ -119,16 +120,6 @@ const PowerTestCard: React.FC<{ cal: NonNullable<HudState['calInfo']>; onFinish:
   );
 };
 
-const intervalZoneColor = (pct: number, isFree: boolean): string => {
-  if (isFree) return '#f59e0b';
-  if (pct < 0.56) return '#94a3b8';
-  if (pct < 0.76) return '#38bdf8';
-  if (pct < 0.91) return '#34d399';
-  if (pct < 1.06) return '#facc15';
-  if (pct < 1.21) return '#fb923c';
-  return '#f43f5e';
-};
-
 const WorkoutCard: React.FC<{
   wo: NonNullable<HudState['woInfo']>;
   cadenceRpm: number;
@@ -138,15 +129,14 @@ const WorkoutCard: React.FC<{
   onSkip?: () => void;
   onToggleErg?: () => void;
 }> = ({ wo, cadenceRpm, isWaiting, onFinish, onBias, onSkip, onToggleErg }) => {
-  const totalSec = Math.max(1, wo.intervals.reduce((sum, iv) => sum + iv.durationSec, 0));
-  const maxPct = Math.max(
-    1.25,
-    ...wo.intervals.map((iv) => Math.max(iv.pct, iv.pctEnd ?? iv.pct))
-  ) * 1.06;
-  const W = 360;
-  const H = 36;
-  let cursorX = 0;
-  const biasScale = wo.biasPct / 100;
+  const [confirmFinish, setConfirmFinish] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!confirmFinish) return;
+    const t = window.setTimeout(() => setConfirmFinish(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [confirmFinish]);
+
   const isFree = wo.mode === 'free';
   const cadMatch = !isWaiting && cadenceRpm > 0 && Math.abs(cadenceRpm - wo.targetCadence) <= 8;
   const modeLabel = isFree ? 'FREE' : wo.ergEnabled ? 'ERG' : 'SLOPE';
@@ -164,7 +154,7 @@ const WorkoutCard: React.FC<{
             <span>Block {wo.idx + 1} / {wo.count} · {wo.label}</span>
             {wo.inGrace && (
               <span className="px-1.5 py-0.2 rounded bg-sky-500/25 border border-sky-400/50 text-sky-200 text-[10px]">
-                RAMP
+                5s GRACE
               </span>
             )}
           </div>
@@ -198,39 +188,14 @@ const WorkoutCard: React.FC<{
       </div>
 
       {/* Colored SVG interval profile + playhead */}
-      <div className="mt-2.5 h-9 w-full rounded-lg bg-slate-900/90 border border-slate-800 px-1 py-0.5 relative overflow-hidden">
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full h-full block">
-          {wo.intervals.map((iv, i) => {
-            const x0 = cursorX;
-            const w = Math.max(2, (iv.durationSec / totalSec) * W);
-            cursorX += w;
-            const p0 = iv.pct * biasScale;
-            const p1 = (iv.pctEnd ?? iv.pct) * biasScale;
-            const y0 = H - Math.max(3, Math.min(H - 1, (p0 / maxPct) * (H - 2)));
-            const y1 = H - Math.max(3, Math.min(H - 1, (p1 / maxPct) * (H - 2)));
-            const fill = intervalZoneColor((p0 + p1) * 0.5, iv.mode === 'free');
-            const isActive = i === wo.idx;
-            const isDone = i < wo.idx;
-            return (
-              <polygon
-                key={i}
-                points={`${x0},${H} ${x0},${y0} ${x0 + w - 0.8},${y1} ${x0 + w - 0.8},${H}`}
-                fill={fill}
-                fillOpacity={isActive ? 0.95 : isDone ? 0.3 : 0.55}
-                stroke={isActive ? '#f8fafc' : 'none'}
-                strokeWidth={isActive ? 1 : 0}
-              />
-            );
-          })}
-          <line
-            x1={(wo.progressPct / 100) * W}
-            y1={0}
-            x2={(wo.progressPct / 100) * W}
-            y2={H}
-            stroke="#f8fafc"
-            strokeWidth={1.6}
-          />
-        </svg>
+      <div className="mt-2.5 w-full rounded-lg bg-slate-900/90 border border-slate-800 px-1 py-0.5 relative overflow-hidden">
+        <WorkoutProfileSvg
+          intervals={wo.intervals}
+          activeIdx={wo.idx}
+          progressPct={wo.progressPct}
+          biasPct={wo.biasPct}
+          height={36}
+        />
       </div>
 
       {/* Controls & Compliance */}
@@ -281,9 +246,35 @@ const WorkoutCard: React.FC<{
         </div>
         <div className="flex items-center gap-3">
           <span className="text-slate-400 font-mono whitespace-nowrap">Compliance: {wo.compliancePct}%</span>
-          <button onClick={onFinish} className="text-emerald-300 hover:underline font-semibold text-right whitespace-nowrap">
-            Finish now · <span className="font-mono tabular-nums">{wo.rewardText}</span>
-          </button>
+          {confirmFinish ? (
+            <span className="flex items-center gap-2 whitespace-nowrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmFinish(false);
+                  onFinish();
+                }}
+                className="px-2 py-0.5 rounded bg-emerald-400 text-slate-950 font-bold"
+              >
+                Confirm finish?
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmFinish(false)}
+                className="text-slate-400 hover:text-slate-200 font-semibold"
+              >
+                Cancel
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmFinish(true)}
+              className="text-emerald-300 hover:underline font-semibold text-right whitespace-nowrap"
+            >
+              Finish now · <span className="font-mono tabular-nums">{wo.rewardText}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

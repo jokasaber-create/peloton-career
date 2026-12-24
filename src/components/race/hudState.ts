@@ -46,6 +46,7 @@ export interface HudState {
   isWaiting: boolean;
   power3sW: number;
   rawPowerW: number;
+  rawPower3sW: number;
   avgPowerW: number;
   liveNpW: number | null;
   powerTrace: number[];
@@ -121,5 +122,6 @@ export interface HudState {
     targetWatts: number;
     /** What the button to stop now will save; null while it is too early to stop. */
     finishText: string | null;
+    canSave: boolean;
   };
 }

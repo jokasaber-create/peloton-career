@@ -1073,7 +1073,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       exposure > 0 && !isTT
         ? crosswindStrength(stage.windSpeedMs, sample.headingRad - windRad) * exposure
         : 0;
-    const crosswindShiftM = !isTT && cross > 0 ? Math.sign(signedCross) * Math.min(1.15, cross * 1.15) : 0;
+    const crosswindShiftM = !isTT && cross > 0 ? Math.sign(signedCross) * Math.min(0.85, cross * 0.85) : 0;
 
     const draftBonus = r.isPlayer ? abilitiesMult.draftBonusAdd : 0.02;
     r.draftFactor = isTT ? 0 : computeFieldDraft(i, riders.length, _distM, _latM, draftBonus, crosswindShiftM);
@@ -1694,7 +1694,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           const lp = r.linePlace ?? 1;
           if (lp <= ECHELON_SIZE) {
             const slot = Math.max(0, lp - 1);
-            desiredLat = Math.max(-2.95, Math.min(2.95, -leewardDir * 2.4 + leewardDir * slot * 0.34));
+            desiredLat = Math.max(-2.95, Math.min(2.95, -leewardDir * 2.5 + leewardDir * slot * 0.42));
           } else {
             // Gutter riders form single-file line hugging the leeward edge
             desiredLat = leewardDir * (2.25 + ((lp - ECHELON_SIZE) % 3) * 0.22);
