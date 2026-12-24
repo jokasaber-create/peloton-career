@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Zap } from 'lucide-react';
 import { RiderAbilities, StageDefinition } from '../../types/game';
-import { getPowerZone } from '../../utils/format';
+import { formatHrDisplay, getPowerZone } from '../../utils/format';
 import { HudState } from './hudState';
 import { PaceStrip } from './PaceStrip';
 
@@ -62,6 +62,8 @@ export const RaceDock: React.FC<RaceDockProps> = ({
       ? { label: 'STANDING', cls: 'bg-amber-500/20 border-amber-400/40 text-amber-300' }
       : { label: 'SEATED', cls: 'bg-slate-800/90 border-slate-700 text-slate-300' };
 
+  const trace = hud.powerTrace;
+  const maxTraceW = Math.max(ftp * 1.45, 250);
 
   return (
     <>
@@ -165,115 +167,159 @@ export const RaceDock: React.FC<RaceDockProps> = ({
         </div>
       )}
 
-      {/* Main Slim Telemetry Bar */}
-      <div className="w-full rounded-2xl bg-slate-950/92 border border-slate-700/80 px-4 py-2 shadow-2xl grid grid-cols-4 sm:grid-cols-[1.8fr_1fr_1.15fr_1.3fr_0.8fr_0.8fr_1.1fr] items-center gap-2.5 tabular-nums">
-        <div className="min-w-0 overflow-hidden">
-          <div className="flex items-center gap-1 text-[11px] uppercase text-slate-400 whitespace-nowrap">
-            <span>3s Pwr</span>
-            {!hud.isWaiting && (
-              <span className={`px-1 rounded text-[11px] font-bold leading-tight ${pZone.badgeClass}`}>
-                {pZone.zone}
-              </span>
-            )}
-          </div>
-          <div className={`font-mono text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-none ${hud.isWaiting ? 'text-slate-400' : pZone.colorClass}`}>
-            {hud.isWaiting ? '–' : hud.power3sW}<span className="text-lg text-slate-400 ml-0.5">W</span>
-          </div>
-          <div className="text-[12px] font-mono text-slate-300 truncate">
-            {hud.isWaiting ? '–' : (hud.power3sW / weightKg).toFixed(1)} W/kg
-            {!hud.isWaiting && Math.abs(hud.player.powerW - hud.power3sW) >= 25 && (
-              <span
-                title="Live instant power"
-                className={`ml-1 font-bold ${
-                  hud.player.powerW > hud.power3sW ? 'text-emerald-300' : 'text-sky-300'
-                }`}
-              >
-                · {hud.player.powerW}W
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <div className="text-[11px] uppercase text-slate-400">Speed</div>
-          <div className="font-mono text-2xl font-bold text-white leading-none">
-            {hud.isWaiting ? '–' : (hud.player.speedMs * 3.6).toFixed(1)}
-          </div>
-          <div className="text-[12px] text-slate-400">km/h</div>
-        </div>
-
-        <div>
-          <div className="text-[11px] uppercase text-slate-400">Grade</div>
-          <div
-            className={`font-mono text-2xl font-bold leading-none ${
-              hud.player.gradePct >= 6
-                ? 'text-rose-400'
-                : hud.player.gradePct >= 2
-                ? 'text-amber-300'
-                : hud.player.gradePct <= -2
-                ? 'text-sky-400'
-                : 'text-emerald-300'
-            }`}
-          >
-            {hud.player.gradePct >= 0 ? '+' : ''}
-            {hud.player.gradePct.toFixed(1)}%
-          </div>
-          <div className="text-[12px] uppercase text-slate-400">{hud.player.surface}</div>
-        </div>
-
-        {stage.format === 'tt' && isRace ? (
-          <div className="hidden sm:block">
-            <div className="text-[11px] uppercase text-slate-400">To Best Time</div>
-            <div
-              className={`font-mono text-3xl font-extrabold leading-none ${
-                hud.gapToBestSec !== null && hud.gapToBestSec <= 0 ? 'text-emerald-300' : 'text-amber-300'
-              }`}
-            >
-              {hud.gapToBestSec === null
-                ? '–'
-                : `${hud.gapToBestSec > 0 ? '+' : '-'}${Math.abs(hud.gapToBestSec).toFixed(1)}`}
-              {hud.gapToBestSec !== null && <span className="text-xs ml-0.5">s</span>}
-            </div>
-            <div className="text-[12px] text-slate-400">
-              {hud.gapToBestSec === null ? 'after the start' : hud.gapToBestSec <= 0 ? 'you lead' : 'behind'}
-            </div>
-          </div>
-        ) : (
-          <div className="hidden sm:block">
-            <div className="text-[11px] uppercase text-slate-400">Draft Saved</div>
-            <div className="font-mono text-3xl font-extrabold text-sky-400 leading-none">
-              {hud.isWaiting ? '–' : `${hud.player.draftWattsSaved > 0 ? '-' : ''}${hud.player.draftWattsSaved}`}<span className="text-xs ml-0.5">W</span>
-            </div>
-            <div className="text-[12px] text-slate-400">{hud.isWaiting ? '–' : Math.round(hud.player.draftFactor * 100)}% slip</div>
+      {/* Main Slim Telemetry Bar + Scrolling 60s Power-Zone Ribbon */}
+      <div className="w-full rounded-2xl bg-slate-950/92 border border-slate-700/80 shadow-2xl overflow-hidden tabular-nums">
+        {trace.length > 0 && (
+          <div className="w-full h-5 bg-slate-900/90 border-b border-slate-800/90 px-2 flex items-end" aria-hidden>
+            <svg viewBox="0 0 360 20" preserveAspectRatio="none" className="w-full h-full block">
+              {trace.map((w, i) => {
+                const slot = 60 - trace.length + i;
+                const barH = Math.max(2, Math.min(20, Math.round((w / maxTraceW) * 19)));
+                return (
+                  <rect
+                    key={i}
+                    x={slot * 6 + 0.5}
+                    y={20 - barH}
+                    width={5}
+                    height={barH}
+                    rx={0.5}
+                    fill={getPowerZone(w, ftp).hexColor}
+                  />
+                );
+              })}
+              <line
+                x1={0}
+                y1={20 - Math.min(19, Math.round((ftp / maxTraceW) * 19))}
+                x2={360}
+                y2={20 - Math.min(19, Math.round((ftp / maxTraceW) * 19))}
+                stroke="#f8fafc"
+                strokeWidth={0.6}
+                strokeDasharray="3 3"
+                opacity={0.45}
+              />
+            </svg>
           </div>
         )}
-
-        <div>
-          <div className="text-[11px] uppercase text-slate-400">Cadence</div>
-          <div className="font-mono text-xl font-bold text-white leading-none">{hud.isWaiting ? '–' : Math.round(hud.player.cadenceRpm)}</div>
-          <div className="text-[12px] text-slate-400">rpm</div>
-        </div>
-
-        <div className="hidden sm:block">
-          <div className="text-[11px] uppercase text-slate-400">Heart Rate</div>
-          <div className="font-mono text-xl font-bold text-rose-400 leading-none">{hud.isWaiting ? '–' : Math.round(hud.player.hrBpm)}</div>
-          <div className="text-[12px] text-slate-400">bpm</div>
-        </div>
-
-        {/* Bike-Computer Telemetry: AVG / WORK + Live State / Boost Badge */}
-        <div className="hidden sm:flex flex-col items-end justify-center gap-0.5 min-w-0 overflow-hidden">
-          <div className="text-[11px] uppercase text-slate-400 leading-none truncate max-w-full">Avg / Work</div>
-          <div className="font-mono text-sm font-bold text-white leading-tight whitespace-nowrap truncate max-w-full">
-            AVG {hud.isWaiting && hud.avgPowerW === 0 ? '–' : hud.avgPowerW}<span className="text-emerald-400">W</span>
+        <div className="px-4 py-2 grid grid-cols-4 sm:grid-cols-[1.8fr_1fr_1.15fr_1.3fr_0.8fr_0.8fr_1.2fr] items-center gap-2.5">
+          <div className="min-w-0 overflow-hidden">
+            <div className="flex items-center gap-1 text-[11px] uppercase text-slate-400 whitespace-nowrap">
+              <span>3s Pwr</span>
+              {!hud.isWaiting && (
+                <span className={`px-1 rounded text-[11px] font-bold leading-tight ${pZone.badgeClass}`}>
+                  {pZone.zone}
+                </span>
+              )}
+              {!hud.isWaiting && (
+                <span className="font-mono text-[10px] text-slate-400">
+                  {Math.round((hud.power3sW / Math.max(1, ftp)) * 100)}%
+                </span>
+              )}
+            </div>
+            <div className={`font-mono text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-none ${hud.isWaiting ? 'text-slate-400' : pZone.colorClass}`}>
+              {hud.isWaiting ? '–' : hud.power3sW}<span className="text-lg text-slate-400 ml-0.5">W</span>
+            </div>
+            <div className="text-[12px] font-mono text-slate-300 truncate">
+              {hud.isWaiting ? '–' : (hud.power3sW / weightKg).toFixed(1)} W/kg
+              {!hud.isWaiting && Math.abs(hud.player.powerW - hud.power3sW) >= 25 && (
+                <span
+                  title="Live instant power"
+                  className={`ml-1 font-bold ${
+                    hud.player.powerW > hud.power3sW ? 'text-emerald-300' : 'text-sky-300'
+                  }`}
+                >
+                  · {hud.player.powerW}W
+                </span>
+              )}
+            </div>
           </div>
-          <div className="font-mono text-[12px] text-slate-300 leading-none whitespace-nowrap truncate max-w-full">
-            {hud.workKj} kJ
+
+          <div>
+            <div className="text-[11px] uppercase text-slate-400">Speed</div>
+            <div className="font-mono text-2xl font-bold text-white leading-none">
+              {hud.isWaiting ? '–' : (hud.player.speedMs * 3.6).toFixed(1)}
+            </div>
+            <div className="text-[12px] text-slate-400">km/h</div>
           </div>
-          <span
-            className={`mt-0.5 px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase tracking-wide leading-none whitespace-nowrap truncate max-w-full ${rideBadge.cls}`}
-          >
-            {hud.isWaiting ? 'READY' : rideBadge.label}
-          </span>
+
+          <div>
+            <div className="text-[11px] uppercase text-slate-400">Grade</div>
+            <div
+              className={`font-mono text-2xl font-bold leading-none ${
+                hud.player.gradePct >= 6
+                  ? 'text-rose-400'
+                  : hud.player.gradePct >= 2
+                  ? 'text-amber-300'
+                  : hud.player.gradePct <= -2
+                  ? 'text-sky-400'
+                  : 'text-emerald-300'
+              }`}
+            >
+              {hud.player.gradePct >= 0 ? '+' : ''}
+              {hud.player.gradePct.toFixed(1)}%
+            </div>
+            <div className="text-[12px] uppercase text-slate-400">{hud.player.surface}</div>
+          </div>
+
+          {stage.format === 'tt' && isRace ? (
+            <div className="hidden sm:block">
+              <div className="text-[11px] uppercase text-slate-400">To Best Time</div>
+              <div
+                className={`font-mono text-3xl font-extrabold leading-none ${
+                  hud.gapToBestSec !== null && hud.gapToBestSec <= 0 ? 'text-emerald-300' : 'text-amber-300'
+                }`}
+              >
+                {hud.gapToBestSec === null
+                  ? '–'
+                  : `${hud.gapToBestSec > 0 ? '+' : '-'}${Math.abs(hud.gapToBestSec).toFixed(1)}`}
+                {hud.gapToBestSec !== null && <span className="text-xs ml-0.5">s</span>}
+              </div>
+              <div className="text-[12px] text-slate-400">
+                {hud.gapToBestSec === null ? 'after the start' : hud.gapToBestSec <= 0 ? 'you lead' : 'behind'}
+              </div>
+            </div>
+          ) : (
+            <div className="hidden sm:block">
+              <div className="text-[11px] uppercase text-slate-400">Draft Saved</div>
+              <div className="font-mono text-3xl font-extrabold text-sky-400 leading-none">
+                {hud.isWaiting ? '–' : `${hud.player.draftWattsSaved > 0 ? '-' : ''}${hud.player.draftWattsSaved}`}<span className="text-xs ml-0.5">W</span>
+              </div>
+              <div className="text-[12px] text-slate-400">{hud.isWaiting ? '–' : Math.round(hud.player.draftFactor * 100)}% slip</div>
+            </div>
+          )}
+
+          <div>
+            <div className="text-[11px] uppercase text-slate-400">Cadence</div>
+            <div className="font-mono text-xl font-bold text-white leading-none">{hud.isWaiting ? '–' : Math.round(hud.player.cadenceRpm)}</div>
+            <div className="text-[12px] text-slate-400">rpm</div>
+          </div>
+
+          <div className="hidden sm:block">
+            <div className="text-[11px] uppercase text-slate-400">Heart Rate</div>
+            <div className="font-mono text-xl font-bold text-rose-400 leading-none">
+              {formatHrDisplay(hud.player.hrBpm, hud.isWaiting)}
+            </div>
+            <div className="text-[12px] text-slate-400">bpm</div>
+          </div>
+
+          {/* Bike-Computer Telemetry: AVG / NP / WORK + Live State / Boost Badge */}
+          <div className="hidden sm:flex flex-col items-end justify-center gap-0.5 min-w-0 overflow-hidden">
+            <div className="text-[11px] uppercase text-slate-400 leading-none truncate max-w-full">Avg / NP</div>
+            <div className="font-mono text-sm font-bold text-white leading-tight whitespace-nowrap truncate max-w-full">
+              {hud.isWaiting && hud.avgPowerW === 0 ? '–' : hud.avgPowerW}
+              <span className="text-emerald-400">W</span>
+              {hud.liveNpW !== null && (
+                <span className="text-yellow-300 ml-1">· {hud.liveNpW}</span>
+              )}
+            </div>
+            <div className="font-mono text-[12px] text-slate-300 leading-none whitespace-nowrap truncate max-w-full">
+              {hud.workKj} kJ
+            </div>
+            <span
+              className={`mt-0.5 px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase tracking-wide leading-none whitespace-nowrap truncate max-w-full ${rideBadge.cls}`}
+            >
+              {hud.isWaiting ? 'READY' : rideBadge.label}
+            </span>
+          </div>
         </div>
       </div>
     </>

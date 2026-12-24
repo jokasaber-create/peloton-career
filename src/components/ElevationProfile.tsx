@@ -16,7 +16,16 @@ interface ElevationProfileProps {
   playerDistM?: number;
   riders?: LiveRiderSimState[];
   markerDots?: ElevationMarkerDot[];
+  showLocalZoom?: boolean;
 }
+
+const gradeColor = (gradePct: number): string => {
+  if (gradePct >= 8.5) return '#f43f5e';
+  if (gradePct >= 5.5) return '#fb923c';
+  if (gradePct >= 2.5) return '#facc15';
+  if (gradePct >= -1) return '#34d399';
+  return '#38bdf8';
+};
 
 export const ElevationProfile: React.FC<ElevationProfileProps> = React.memo(({
   stage,
@@ -26,6 +35,7 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = React.memo(({
   playerDistM,
   riders,
   markerDots,
+  showLocalZoom = false,
 }) => {
   const data = useMemo(() => {
     const spline = new CourseSpline(stage, scaleFactor);
@@ -34,7 +44,7 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = React.memo(({
     const minE = Math.min(...profile.map((p) => p.elevM));
     const maxE = Math.max(...profile.map((p) => p.elevM));
     const spanE = Math.max(25, maxE - minE);
-    return { profile, totalM, minE, maxE, spanE };
+    return { spline, profile, totalM, minE, maxE, spanE };
   }, [stage, scaleFactor]);
 
   const W = 440;
@@ -71,6 +81,29 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = React.memo(({
     );
     return data.profile[idx].elevM;
   };
+
+  // Quantize to 25m steps so the local zoom bar stays crisp and cheap to recompute
+  const zoomStartM = playerDistM !== undefined ? Math.floor(playerDistM / 25) * 25 : -1;
+  const localZoom = useMemo(() => {
+    if (!showLocalZoom || zoomStartM < 0) return null;
+    const BINS = 30;
+    const BIN_M = 50;
+    const bins: Array<{ elevM: number; gradePct: number }> = [];
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    let maxGrade = -999;
+    const scratch = data.spline.sampleAtDistance(0);
+    for (let i = 0; i < BINS; i++) {
+      const d = Math.min(data.totalM, zoomStartM + i * BIN_M + BIN_M * 0.5);
+      data.spline.sampleAtDistanceInto(d, scratch);
+      bins.push({ elevM: scratch.position.y, gradePct: scratch.gradePct });
+      if (scratch.position.y < minZ) minZ = scratch.position.y;
+      if (scratch.position.y > maxZ) maxZ = scratch.position.y;
+      if (scratch.gradePct > maxGrade) maxGrade = scratch.gradePct;
+    }
+    const spanZ = Math.max(18, maxZ - minZ);
+    return { bins, minZ, spanZ, maxGrade };
+  }, [showLocalZoom, zoomStartM, data]);
 
   return (
     <div className="relative w-full select-none">
@@ -179,6 +212,34 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = React.memo(({
           </>
         )}
       </svg>
+
+      {localZoom && (
+        <div className="mt-1 pt-1 border-t border-slate-800/80">
+          <div className="flex justify-between text-[10px] font-mono text-slate-400 px-0.5 mb-0.5">
+            <span>Next 1.5 km</span>
+            <span className={localZoom.maxGrade >= 6 ? 'text-rose-400 font-bold' : localZoom.maxGrade >= 3 ? 'text-amber-300 font-bold' : 'text-emerald-300'}>
+              max {localZoom.maxGrade >= 0 ? '+' : ''}{localZoom.maxGrade.toFixed(1)}%
+            </span>
+          </div>
+          <svg viewBox="0 0 300 24" className="w-full h-6 block">
+            {localZoom.bins.map((b, i) => {
+              const barH = Math.max(4, Math.round(4 + ((b.elevM - localZoom.minZ) / localZoom.spanZ) * 19));
+              return (
+                <rect
+                  key={i}
+                  x={i * 10 + 0.5}
+                  y={24 - barH}
+                  width={9}
+                  height={barH}
+                  rx={1}
+                  fill={gradeColor(b.gradePct)}
+                  opacity={i === 0 ? 1 : 0.85}
+                />
+              );
+            })}
+          </svg>
+        </div>
+      )}
     </div>
   );
 });

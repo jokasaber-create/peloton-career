@@ -76,7 +76,7 @@ import { getHudLayout } from '../utils/hudLayout';
 import { attackText, getRaceDirector, MOVE_ATTACK } from '../engine/raceDirector';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { energyState, riderEnergyPct, teammateJob } from '../engine/teamEnergy';
-import { formatClockGap, formatSurname, formatOrdinal } from '../utils/format';
+import { computeLiveNp, formatClockGap, formatSurname, formatOrdinal } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
 const isCapturedRaceKey = (key: string) => key === ' ' || key.startsWith('Arrow');
@@ -148,6 +148,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
     Array(NAMEPLATE_POOL_SIZE).fill(null)
   );
   const fpsElRef = useRef<HTMLDivElement>(null);
+  const liveFpsElRef = useRef<HTMLDivElement>(null);
+  const [showLiveFps, setShowLiveFps] = useState(true);
   const [hudLayout, setHudLayout] = useState(() => getHudLayout(window.innerWidth, window.innerHeight));
   // Panels the rider nameplates must keep clear of: left, centre, right, dock
   const hudPanelElsRef = useRef<Array<HTMLDivElement | null>>([null, null, null, null]);
@@ -354,6 +356,23 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let powerBufIdx = 0;
     let powerBufCount = 0;
     let powerBufSum = 0;
+    // Zero-GC 1 Hz raw-watt ribbon (60 s) + 30 s rolling Normalized Power accumulators
+    const powerTraceBuf = new Uint16Array(60);
+    let traceIdx = 0;
+    let traceCount = 0;
+    let traceAccumSec = 0;
+    let traceBinSum = 0;
+    let traceSnapshot: number[] = [];
+    let traceDirty = false;
+    const npBuf = new Float32Array(30);
+    let npIdx = 0;
+    let npCount = 0;
+    let npWindowSum = 0;
+    let npFourthSum = 0;
+    let npWindowCount = 0;
+    let lastRawWatts = 0;
+    let wasAudioFaded = false;
+    const audioSampleScratch = spline.sampleAtDistance(0);
     const playerSampleOut = spline.sampleAtDistance(0);
     const climbSampleScratch = spline.sampleAtDistance(0);
     let hasPedalled = false;
@@ -367,6 +386,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     audioRef.current = audio;
 
     const sceneCtrl = new RaceSceneController(canvas);
+    sceneCtrl.rivalRiderId = career.rival?.riderId ?? null;
     sceneRef.current = sceneCtrl;
 
     const messages = new MessageQueue();
@@ -464,6 +484,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
       if (k === 'c') {
         const next = sceneCtrl.cycleCameraMode();
         setCameraMode(next);
+      } else if (k === 'f') {
+        setShowLiveFps((v) => !v);
       } else if (mode === 'race' && stage.format === 'road') {
         if (k === '1') changeTeamOrder('sit_in');
         else if (k === '2') changeTeamOrder('chase');
@@ -803,10 +825,40 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
 
             // Record telemetry aggregates
+            lastRawWatts = rawWatts;
             wattSum += rawWatts;
             wattSamples += 1;
             totalWorkJ += rawWatts * FIXED_DT;
             if (rawWatts > maxPlayerWatts) maxPlayerWatts = rawWatts;
+
+            traceAccumSec += FIXED_DT;
+            traceBinSum += rawWatts * FIXED_DT;
+            if (traceAccumSec >= 1.0) {
+              const avg1s = Math.round(traceBinSum / traceAccumSec);
+              powerTraceBuf[traceIdx] = avg1s;
+              traceIdx = (traceIdx + 1) % 60;
+              if (traceCount < 60) traceCount++;
+              traceDirty = true;
+
+              if (npCount < 30) {
+                npBuf[npIdx] = avg1s;
+                npWindowSum += avg1s;
+                npCount++;
+              } else {
+                npWindowSum -= npBuf[npIdx];
+                npBuf[npIdx] = avg1s;
+                npWindowSum += avg1s;
+              }
+              npIdx = (npIdx + 1) % 30;
+              if (npCount === 30) {
+                const avg30 = npWindowSum / 30;
+                npFourthSum += avg30 * avg30 * avg30 * avg30;
+                npWindowCount++;
+              }
+
+              traceAccumSec = 0;
+              traceBinSum = 0;
+            }
 
             if (mode === 'workout' && targetErgWatts > 0) {
               if (Math.abs(rawWatts - targetErgWatts) <= Math.max(25, targetErgWatts * 0.12)) {
@@ -943,6 +995,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
         // Render interpolated 3D scene every frame (0 React re-renders per frame!)
         if (isTimeTrial) updateStaggeredField(activeRiders, drawnRiders, spline.totalLengthM);
+        sceneCtrl.activeAttackerName = stepMetrics.activeAttackerName ?? null;
         const { crowdIntensity, fps } = sceneCtrl.renderFrame(
           drawnRiders,
           frameDt,
@@ -951,10 +1004,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
         );
         if (now - lastFpsPush > 500) {
           lastFpsPush = now;
-          if (fpsElRef.current) {
-            const fpsTxt = `${fps} FPS`;
-            if (fpsElRef.current.textContent !== fpsTxt) fpsElRef.current.textContent = fpsTxt;
-          }
+          const fpsTxt = `${fps} FPS`;
+          if (fpsElRef.current && fpsElRef.current.textContent !== fpsTxt) fpsElRef.current.textContent = fpsTxt;
+          if (liveFpsElRef.current && liveFpsElRef.current.textContent !== fpsTxt) liveFpsElRef.current.textContent = fpsTxt;
           // Measured twice a second, so the zones follow the HUD whatever its scale and content
           for (let i = 0; i < hudPanelElsRef.current.length; i++) {
             const box = hudPanelElsRef.current[i]?.getBoundingClientRect();
@@ -964,7 +1016,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
             sceneCtrl.hudPanels[i * 4 + 3] = box?.bottom ?? 0;
           }
         }
-        if (!pausedRef.current) {
+        if (pausedRef.current || holdRef.current !== null) {
+          if (!wasAudioFaded) {
+            wasAudioFaded = true;
+            audio.fadeAmbient();
+          }
+        } else {
+          wasAudioFaded = false;
+          spline.sampleAtDistanceInto(player.distanceM, audioSampleScratch);
+          const windRadNow = (stage.windDirectionDeg * Math.PI) / 180;
+          const headwindMs = stage.windSpeedMs * Math.cos(windRadNow - audioSampleScratch.headingRad);
+          let nearbyPackCount = 0;
+          for (let i = 0; i < activeRiders.length; i++) {
+            const r = activeRiders[i];
+            if (!r.isPlayer && Math.abs(r.distanceM - player.distanceM) <= 12) nearbyPackCount++;
+          }
           audio.update(
             player.speedMs,
             player.surface === 'cobbles',
@@ -972,7 +1038,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
             // The noise of the finish straight carries a few hundred metres down the road
             mode === 'race' ? Math.max(crowdIntensity, 1 - (spline.totalLengthM - player.distanceM) / 450) : crowdIntensity,
             frameDt,
-            player.draftFactor
+            player.draftFactor,
+            headwindMs,
+            nearbyPackCount
           );
         }
 
@@ -1080,15 +1148,22 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
           const power3sW = powerBufCount > 0 ? Math.round(powerBufSum / powerBufCount) : player.powerW;
 
-          // Zwift-style 5-row nearby riders mini-leaderboard (2 ahead, YOU, 2 behind)
+          // Zwift-style 5-row nearby riders mini-leaderboard (2 ahead, YOU, 2 behind + pulling mates + nearby rival)
           const pPos = player.position;
           const minPos = Math.max(1, Math.min(activeRiders.length - 4, pPos - 2));
           const maxPos = Math.min(activeRiders.length, minPos + 4);
+          const rivalId = career.rival?.riderId ?? null;
           const nearbyRiders: NearbyRider[] = [];
           for (let i = 0; i < activeRiders.length; i++) {
             const r = activeRiders[i];
+            const isRival = rivalId !== null && r.id === rivalId;
+            const relGapSec = r.gapToLeaderSec - player.gapToLeaderSec;
             // Teammates pulling in 2 Chase are usually well up the road, so list them even outside the 5-row window
-            if ((r.position >= minPos && r.position <= maxPos) || r.isChasePulling) {
+            if (
+              (r.position >= minPos && r.position <= maxPos) ||
+              r.isChasePulling ||
+              (isRival && Math.abs(relGapSec) <= 30)
+            ) {
               nearbyRiders.push({
                 id: r.id,
                 teamCode: r.teamCode,
@@ -1096,7 +1171,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 isPlayer: r.isPlayer,
                 isTeammate: r.isTeammate,
                 isPulling: !!r.isChasePulling,
-                relGapSec: r.gapToLeaderSec - player.gapToLeaderSec,
+                isRival,
+                isStar: !!r.isStar,
+                jersey: r.jerseyOverride,
+                relGapSec,
                 wkg: (r.isPlayer ? power3sW : r.powerW) / Math.max(1, r.weightKg),
                 position: r.position,
               });
@@ -1147,7 +1225,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               rewardText: `+${rewards.skillXp} XP · +${rewards.skillPoints} SP · +${rewards.fitnessDelta} Fit · ${
                 rewards.freshnessDelta > 0 ? '+' : ''
               }${rewards.freshnessDelta}% Fresh`,
-              inZone: Math.abs(player.powerW - tw) <= Math.max(25, tw * 0.12),
+              inZone: Math.abs(lastRawWatts - tw) <= Math.max(25, tw * 0.12),
               progressPct: Math.min(100, (elapsedSec / workoutPlannedSec) * 100),
             };
           }
@@ -1288,13 +1366,26 @@ export const RaceView: React.FC<RaceViewProps> = ({
             setMessage(nextMessage);
           }
 
+          if (traceDirty) {
+            traceDirty = false;
+            const nextTrace = new Array<number>(traceCount);
+            const start = traceCount < 60 ? 0 : traceIdx;
+            for (let ti = 0; ti < traceCount; ti++) {
+              nextTrace[ti] = powerTraceBuf[(start + ti) % 60];
+            }
+            traceSnapshot = nextTrace;
+          }
+
           setHud({
             elapsedSec,
             distanceTotalM: spline.totalLengthM,
             player: { ...player },
             isWaiting: holdRef.current !== null,
             power3sW,
+            rawPowerW: Math.round(lastRawWatts),
             avgPowerW: Math.round(wattSum / Math.max(1, wattSamples)),
+            liveNpW: computeLiveNp(npFourthSum, npWindowCount),
+            powerTrace: traceSnapshot,
             workKj: Math.round(totalWorkJ / 1000),
             riderCount: activeRiders.length,
             markerDots,
@@ -1383,7 +1474,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               nameplateElsRef.current[i] = el;
             }}
             style={{ display: 'none', fontSize: 11 * hudLayout.scale }}
-            className="fixed top-0 left-0 pointer-events-none px-2 py-0.5 rounded-md font-bold tracking-wide shadow-md whitespace-nowrap items-center gap-1 will-change-transform data-[tone=mate]:bg-sky-500/85 data-[tone=mate]:text-slate-950 data-[tone=star]:bg-slate-900/92 data-[tone=star]:text-amber-300 data-[tone=star]:border data-[tone=star]:border-amber-400/75 data-[tone=pack]:bg-slate-950/75 data-[tone=pack]:text-slate-100 data-[tone=pack]:border data-[tone=pack]:border-slate-700/70"
+            className="fixed top-0 left-0 pointer-events-none px-2 py-0.5 rounded-md font-bold tracking-wide shadow-md whitespace-nowrap items-center gap-1 will-change-transform data-[tone=rival]:bg-rose-500/90 data-[tone=rival]:text-white data-[tone=rival]:border data-[tone=rival]:border-rose-200 data-[tone=attack]:bg-orange-400/95 data-[tone=attack]:text-slate-950 data-[tone=attack]:border data-[tone=attack]:border-orange-100 data-[tone=mate]:bg-sky-500/85 data-[tone=mate]:text-slate-950 data-[tone=star]:bg-slate-900/92 data-[tone=star]:text-amber-300 data-[tone=star]:border data-[tone=star]:border-amber-400/75 data-[tone=pack]:bg-slate-950/75 data-[tone=pack]:text-slate-100 data-[tone=pack]:border data-[tone=pack]:border-slate-700/70"
           />
         ))}
 
@@ -1486,6 +1577,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
               cameraMode={cameraMode}
               muted={muted}
               paused={paused}
+              showLiveFps={showLiveFps}
+              liveFpsRef={liveFpsElRef}
               onCamera={() => {
                 if (sceneRef.current) setCameraMode(sceneRef.current.cycleCameraMode());
               }}

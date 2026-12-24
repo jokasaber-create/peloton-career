@@ -70,7 +70,7 @@ const TeamPanel: React.FC<{
           <button
             key={ord}
             onClick={() => onOrder(ord)}
-            className={`px-1.5 py-1 rounded-md text-[12px] font-bold whitespace-nowrap ${
+            className={`min-h-8 px-2 py-1 rounded-md text-[12px] font-bold whitespace-nowrap ${
               order === ord ? activeCls : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
             }`}
           >

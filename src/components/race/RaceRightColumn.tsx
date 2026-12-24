@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowUp, Camera, Pause, Play, Sliders, Volume2, VolumeX, Wind, X } from 'lucide-react';
 import { CameraMode, StageDefinition } from '../../types/game';
-import { formatClockGap } from '../../utils/format';
+import { formatClockGap, formatWindKmh } from '../../utils/format';
 import { ElevationProfile } from '../ElevationProfile';
 import { HudState } from './hudState';
 
@@ -14,6 +14,8 @@ interface RaceRightColumnProps {
   cameraMode: CameraMode;
   muted: boolean;
   paused: boolean;
+  showLiveFps: boolean;
+  liveFpsRef: React.RefObject<HTMLDivElement | null>;
   onCamera: () => void;
   onMute: () => void;
   onOpenTrainer: () => void;
@@ -22,10 +24,20 @@ interface RaceRightColumnProps {
 }
 
 export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
-  hud, stage, scaleFactor, isRace, showNearby, cameraMode, muted, paused, onCamera, onMute, onOpenTrainer, onPause, onExit,
+  hud, stage, scaleFactor, isRace, showNearby, cameraMode, muted, paused, showLiveFps, liveFpsRef,
+  onCamera, onMute, onOpenTrainer, onPause, onExit,
 }) => (
   <>
     <div className="flex items-center gap-1.5">
+      {showLiveFps && (
+        <div
+          ref={liveFpsRef}
+          title="Live frame rate (press F to hide)"
+          className="hidden sm:block px-2 py-1 rounded-lg bg-slate-950/88 border border-slate-800 text-[11px] font-mono text-slate-400 tabular-nums"
+        >
+          60 FPS
+        </div>
+      )}
       <button
         onClick={onCamera}
         className="px-2.5 py-1.5 rounded-lg bg-slate-950/92 border border-slate-700 text-xs font-semibold text-white hover:border-yellow-400 flex items-center gap-1"
@@ -77,12 +89,13 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
           <ElevationProfile
             stage={stage}
             scaleFactor={scaleFactor}
-            height={62}
+            height={58}
             compact
+            showLocalZoom
             playerDistM={hud.player.distanceM}
             markerDots={hud.markerDots}
           />
-          <div className="flex justify-between items-center text-[12px] font-mono text-slate-400 px-1 mt-0.5">
+          <div className="flex justify-between items-center text-[12px] font-mono text-slate-400 px-1 mt-1">
             <span className="text-yellow-400 font-bold">{stage.biome.toUpperCase()}</span>
             <span className="flex items-center gap-1">
               <Wind className="w-3 h-3 text-sky-400" />
@@ -90,7 +103,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
                 className="w-3 h-3 text-slate-200"
                 style={{ transform: `rotate(${hud.windArrowDeg}deg)` }}
               />
-              {stage.windSpeedMs.toFixed(1)} m/s
+              {formatWindKmh(stage.windSpeedMs)}
               <span className={hud.windRelLabel === 'HEAD' ? 'text-amber-300' : hud.windRelLabel === 'TAIL' ? 'text-emerald-300' : 'text-slate-300'}>
                 {hud.windRelLabel}
               </span>
@@ -110,12 +123,22 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
                 Math.abs(Math.round(nr.relGapSec)) === 0
                   ? 'S.T.'
                   : formatClockGap(Math.abs(nr.relGapSec), nr.relGapSec < 0 ? '-' : '+');
+              const jerseyTag =
+                nr.jersey === 'yellow'
+                  ? { label: 'YEL', cls: 'bg-yellow-400 text-slate-950' }
+                  : nr.jersey === 'green'
+                  ? { label: 'GRN', cls: 'bg-emerald-500 text-slate-950' }
+                  : nr.jersey === 'polka'
+                  ? { label: 'KOM', cls: 'bg-rose-500 text-white' }
+                  : null;
               return (
                 <div
                   key={nr.id}
                   className={`flex items-center justify-between gap-2 px-1.5 py-0.5 rounded-md text-[12px] font-mono ${
                     nr.isPlayer
                       ? 'bg-yellow-400/20 border border-yellow-400/50 text-yellow-200 font-bold'
+                      : nr.isRival
+                      ? 'bg-rose-500/18 border border-rose-500/45 text-rose-100'
                       : nr.isTeammate
                       ? 'bg-sky-500/12 text-sky-200'
                       : 'text-slate-300'
@@ -125,6 +148,19 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
                     <span className="text-[11px] opacity-70 w-6 shrink-0">P{nr.position}</span>
                     <span className="text-[11px] font-bold opacity-85 shrink-0">{nr.teamCode}</span>
                     <span className="truncate">{nr.isPlayer ? 'YOU' : nr.lastName}</span>
+                    {nr.isRival && (
+                      <span className="shrink-0 px-1 rounded bg-rose-500 text-white text-[10px] font-extrabold leading-tight">
+                        RIVAL
+                      </span>
+                    )}
+                    {jerseyTag && (
+                      <span className={`shrink-0 px-1 rounded text-[10px] font-extrabold leading-tight ${jerseyTag.cls}`}>
+                        {jerseyTag.label}
+                      </span>
+                    )}
+                    {!nr.isRival && !jerseyTag && nr.isStar && !nr.isPlayer && (
+                      <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-amber-300" title="Stage contender" />
+                    )}
                     {nr.isPulling && (
                       <span className="shrink-0 px-1 rounded bg-emerald-400 text-slate-950 text-[10px] font-extrabold leading-tight">
                         PULL

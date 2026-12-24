@@ -98,6 +98,12 @@ export class RaceSceneController {
   /** Slow-motion orbit around the player as they cross the line. */
   private finish: { t: number; won: boolean; confetti: Confetti | null } | null = null;
 
+  /** Optional IDs/names used to highlight season rivals and live attackers on nameplates. */
+  rivalRiderId: string | null = null;
+  activeAttackerName: string | null = null;
+  private camTuckDrop = 0;
+  private camLookCurve = 0;
+
   // Adaptive quality: reduce nearby full-detail models first, then sharpness, then roadside grass
   private fullDetailRiders = 3;
   private pixelRatio = 1;
@@ -276,7 +282,7 @@ export class RaceSceneController {
         rig.coastM = Math.min(120, rig.coastM + r.speedMs * safeDt);
         rDist += rig.coastM;
       }
-      if (!r.isPlayer && this.cameraMode === 'chase' && !this.finish && rDist < playerDist - 3.0) {
+      if (!r.isPlayer && this.cameraMode === 'chase' && !this.finish && rDist < playerDist - 9.0) {
         rig.root.visible = false;
         continue;
       }
@@ -391,6 +397,11 @@ export class RaceSceneController {
         player.surface === 'cobbles' && player.speedMs > 5
           ? Math.sin(this.elapsed * 42) * 0.04
           : 0;
+      const camModS = 1 - Math.exp(-5.0 * safeDt);
+      const tuckTarget = player.effortState === 'tuck' ? (this.cameraMode === 'peloton' ? -0.15 : -0.22) : 0;
+      this.camTuckDrop += (tuckTarget - this.camTuckDrop) * camModS;
+      const lookCurveTarget = Math.max(-1.6, Math.min(1.6, ps.curvature * 140));
+      this.camLookCurve += (lookCurveTarget - this.camLookCurve) * camModS;
 
       if (this.cameraMode === 'heli') {
         this.desiredPos
@@ -409,16 +420,22 @@ export class RaceSceneController {
             .copy(this.smoothTangent)
             .multiplyScalar(-7.4)
             .addScaledVector(this.smoothRight, 0.25);
-          this.modeOffset.y += 3.5 + cobbleShake;
-          this.modeLookOffset.copy(this.smoothTangent).multiplyScalar(16);
+          this.modeOffset.y += 3.5 + cobbleShake + this.camTuckDrop;
+          this.modeLookOffset
+            .copy(this.smoothTangent)
+            .multiplyScalar(16)
+            .addScaledVector(this.smoothRight, this.camLookCurve);
           this.modeLookOffset.y -= 0.25;
         } else if (this.cameraMode === 'peloton') {
           this.modeOffset
             .copy(this.smoothTangent)
             .multiplyScalar(-3.7)
             .addScaledVector(this.smoothRight, 0.8);
-          this.modeOffset.y += 1.9 + cobbleShake;
-          this.modeLookOffset.copy(this.smoothTangent).multiplyScalar(14);
+          this.modeOffset.y += 1.9 + cobbleShake + this.camTuckDrop;
+          this.modeLookOffset
+            .copy(this.smoothTangent)
+            .multiplyScalar(14)
+            .addScaledVector(this.smoothRight, this.camLookCurve);
           this.modeLookOffset.y += 1.25;
         } else if (this.cameraMode === 'moto') {
           this.modeOffset
@@ -429,8 +446,11 @@ export class RaceSceneController {
           this.modeLookOffset.set(0, 1.15, 0);
         } else {
           this.modeOffset.copy(this.smoothTangent).multiplyScalar(-0.15);
-          this.modeOffset.y += 1.48 + cobbleShake * 1.4;
-          this.modeLookOffset.copy(this.smoothTangent).multiplyScalar(25);
+          this.modeOffset.y += 1.48 + cobbleShake * 1.4 + this.camTuckDrop;
+          this.modeLookOffset
+            .copy(this.smoothTangent)
+            .multiplyScalar(25)
+            .addScaledVector(this.smoothRight, this.camLookCurve);
           this.modeLookOffset.y += 1.15;
         }
 
@@ -458,7 +478,11 @@ export class RaceSceneController {
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
 
-      const targetFov = this.cameraMode === 'fpv' ? 68 : 54 + Math.min(12, player.speedMs * 0.55);
+      const sprintBoost = player.effortState === 'sprint' ? 3.5 : 0;
+      const targetFov =
+        (this.cameraMode === 'fpv'
+          ? 64 + Math.min(12, player.speedMs * 0.45)
+          : 54 + Math.min(12, player.speedMs * 0.55)) + sprintBoost;
       if (Math.abs(this.camera.fov - targetFov) > 0.05) {
         const fovS = 1 - Math.exp(-5 * safeDt);
         this.camera.fov += (targetFov - this.camera.fov) * fovS;
@@ -486,9 +510,11 @@ export class RaceSceneController {
             const rDistInterp = (r.prevDistanceM ?? r.distanceM) + (r.distanceM - (r.prevDistanceM ?? r.distanceM)) * a;
             const distDiff = rDistInterp - playerDist;
             if (distDiff < minDistDiff || distDiff > 38) continue;
-            if (!r.isStar && !r.isTeammate && r.position > 6 && distDiff > 14) continue;
-            // Tier 0: stars & teammates ahead (then behind); Tier 1: pack riders ahead (then behind)
-            const tierBias = r.isStar || r.isTeammate ? 0 : 1000;
+            const isRival = this.rivalRiderId !== null && r.id === this.rivalRiderId;
+            const isAttacker = this.activeAttackerName !== null && r.name === this.activeAttackerName;
+            if (!r.isStar && !r.isTeammate && !isRival && !isAttacker && r.position > 6 && distDiff > 14) continue;
+            // Tier 0: rivals, attackers, stars & teammates ahead (then behind); Tier 1: pack riders ahead (then behind)
+            const tierBias = r.isStar || r.isTeammate || isRival || isAttacker ? 0 : 1000;
             const dirScore = distDiff >= 0 ? distDiff : 50 + Math.abs(distDiff);
             this.nameplateOrder[candCount] = i;
             this.nameplateDist[candCount] = distDiff;
@@ -544,9 +570,23 @@ export class RaceSceneController {
             if (el) {
               el.style.display = 'flex';
               el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
-              el.dataset.tone = r.isTeammate ? 'mate' : r.isStar ? 'star' : 'pack';
+              const isRival = this.rivalRiderId !== null && r.id === this.rivalRiderId;
+              const isAttacker = this.activeAttackerName !== null && r.name === this.activeAttackerName;
+              el.dataset.tone = isRival ? 'rival' : isAttacker ? 'attack' : r.isTeammate ? 'mate' : r.isStar ? 'star' : 'pack';
               const lastName = formatSurname(r.name);
-              const nextTxt = `${r.teamCode} ${lastName} ${distDiff >= 0 ? '+' : ''}${Math.round(distDiff)}m`;
+              const gapTxt = `${distDiff >= 0 ? '+' : ''}${Math.round(distDiff)}m`;
+              const roleTag = r.isTeammate
+                ? r.leadoutPeelSide !== undefined
+                  ? ' LEAD'
+                  : r.isChasePulling
+                  ? ' PULL'
+                  : ''
+                : '';
+              const nextTxt = isRival
+                ? `RIVAL ${r.teamCode} ${lastName} ${gapTxt}`
+                : isAttacker
+                ? `⚡ ${r.teamCode} ${lastName} ${gapTxt}`
+                : `${r.teamCode} ${lastName}${roleTag} ${gapTxt}`;
               if (el.textContent !== nextTxt) el.textContent = nextTxt;
             }
             used++;

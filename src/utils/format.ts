@@ -60,7 +60,7 @@ export type PowerZoneCode = 'Z1' | 'Z2' | 'Z3' | 'Z4' | 'Z5' | 'Z6';
 export function getPowerZone(
   watts: number,
   ftp: number
-): { zone: PowerZoneCode; label: string; colorClass: string; badgeClass: string } {
+): { zone: PowerZoneCode; label: string; colorClass: string; badgeClass: string; hexColor: string } {
   const pct = watts / Math.max(1, ftp);
   if (pct < 0.55) {
     return {
@@ -68,6 +68,7 @@ export function getPowerZone(
       label: 'Recovery',
       colorClass: 'text-slate-300',
       badgeClass: 'bg-slate-600/90 text-slate-100',
+      hexColor: '#94a3b8',
     };
   }
   if (pct < 0.75) {
@@ -76,6 +77,7 @@ export function getPowerZone(
       label: 'Endurance',
       colorClass: 'text-sky-400',
       badgeClass: 'bg-sky-500/90 text-slate-950',
+      hexColor: '#38bdf8',
     };
   }
   if (pct < 0.9) {
@@ -84,6 +86,7 @@ export function getPowerZone(
       label: 'Tempo',
       colorClass: 'text-emerald-400',
       badgeClass: 'bg-emerald-500/90 text-slate-950',
+      hexColor: '#34d399',
     };
   }
   if (pct < 1.05) {
@@ -92,6 +95,7 @@ export function getPowerZone(
       label: 'Threshold',
       colorClass: 'text-yellow-400',
       badgeClass: 'bg-yellow-400 text-slate-950',
+      hexColor: '#facc15',
     };
   }
   if (pct < 1.2) {
@@ -100,6 +104,7 @@ export function getPowerZone(
       label: 'VO2 Max',
       colorClass: 'text-orange-400',
       badgeClass: 'bg-orange-500 text-slate-950',
+      hexColor: '#fb923c',
     };
   }
   return {
@@ -107,7 +112,25 @@ export function getPowerZone(
     label: 'Anaerobic',
     colorClass: 'text-rose-400',
     badgeClass: 'bg-rose-500 text-white',
+    hexColor: '#f43f5e',
   };
+}
+
+export function formatWindKmh(windSpeedMs: number): string {
+  return `${Math.round(Math.max(0, windSpeedMs) * 3.6)} km/h`;
+}
+
+export function apparentAirSpeedMs(groundSpeedMs: number, headwindMs: number): number {
+  return Math.max(0, groundSpeedMs + headwindMs);
+}
+
+export function formatHrDisplay(hrBpm: number, isWaiting: boolean): string {
+  return isWaiting || !Number.isFinite(hrBpm) || hrBpm <= 0 ? '–' : String(Math.round(hrBpm));
+}
+
+export function computeLiveNp(fourthPowerSum: number, windowCount: number): number | null {
+  if (windowCount <= 0 || !Number.isFinite(fourthPowerSum) || fourthPowerSum < 0) return null;
+  return Math.round(Math.pow(fourthPowerSum / windowCount, 0.25));
 }
 
 export function formatClockGap(sec: number, prefix: '+' | '-' = '+'): string {

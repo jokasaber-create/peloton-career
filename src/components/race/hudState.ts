@@ -10,6 +10,9 @@ export interface NearbyRider {
   isPlayer: boolean;
   isTeammate: boolean;
   isPulling: boolean;
+  isRival?: boolean;
+  isStar?: boolean;
+  jersey?: 'none' | 'yellow' | 'green' | 'polka';
   relGapSec: number;
   wkg: number;
   position: number;
@@ -40,7 +43,10 @@ export interface HudState {
   /** The ride stands still until power comes in, so there are no numbers for the legs yet. */
   isWaiting: boolean;
   power3sW: number;
+  rawPowerW: number;
   avgPowerW: number;
+  liveNpW: number | null;
+  powerTrace: number[];
   workKj: number;
   riderCount: number;
   markerDots: Array<{ id: string; distanceM: number; isBreakaway: boolean }>;

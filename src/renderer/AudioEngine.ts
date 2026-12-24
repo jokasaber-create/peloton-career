@@ -10,6 +10,7 @@ export class AudioEngine {
   private roadGain: GainNode | null = null;
   private roadFilter: BiquadFilterNode | null = null;
   private crowdGain: GainNode | null = null;
+  private packGain: GainNode | null = null;
   private freehubAccum = 0;
   private enabled = false;
   muted = false;
@@ -79,6 +80,20 @@ export class AudioEngine {
       crowdSrc.start();
       this.crowdGain = crowdGain;
 
+      // Subtle peloton tire/wheel chorus when surrounded by the pack
+      const packSrc = ctx.createBufferSource();
+      packSrc.buffer = noiseBuf;
+      packSrc.loop = true;
+      const packFilter = ctx.createBiquadFilter();
+      packFilter.type = 'bandpass';
+      packFilter.frequency.value = 380;
+      packFilter.Q.value = 1.1;
+      const packGain = ctx.createGain();
+      packGain.gain.value = 0;
+      packSrc.connect(packFilter).connect(packGain).connect(master);
+      packSrc.start();
+      this.packGain = packGain;
+
       this.enabled = true;
     } catch {
       // Ignore blocked audio contexts
@@ -98,20 +113,27 @@ export class AudioEngine {
     coasting: boolean,
     crowdIntensity: number,
     dtSec: number,
-    draftFactor = 0
+    draftFactor = 0,
+    headwindMs = 0,
+    nearbyRiders = 0
   ) {
     if (!this.enabled || !this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
     const spNorm = Math.min(1, speedMs / 18);
+    const airSpeedMs = Math.max(0, speedMs + headwindMs);
+    const airNorm = Math.min(1, airSpeedMs / 20);
     const windExposure = Math.max(0.25, 1 - Math.max(0, Math.min(0.6, draftFactor)) * 1.2);
 
-    this.windFilter?.frequency.setTargetAtTime(200 + spNorm * 680 * (0.45 + 0.55 * windExposure), t, 0.12);
-    this.windGain?.gain.setTargetAtTime(spNorm * spNorm * 0.26 * windExposure, t, 0.12);
+    this.windFilter?.frequency.setTargetAtTime(200 + airNorm * 680 * (0.45 + 0.55 * windExposure), t, 0.12);
+    this.windGain?.gain.setTargetAtTime(airNorm * airNorm * 0.26 * windExposure, t, 0.12);
 
     this.roadFilter?.frequency.setTargetAtTime(isCobbles ? 260 : 115, t, 0.06);
     this.roadGain?.gain.setTargetAtTime(spNorm * (isCobbles ? 0.34 : 0.07), t, 0.08);
 
     this.crowdGain?.gain.setTargetAtTime(Math.max(0, Math.min(1, crowdIntensity)) * 0.22, t, 0.25);
+
+    const packNorm = Math.min(1, Math.max(0, nearbyRiders) / 14);
+    this.packGain?.gain.setTargetAtTime(packNorm * spNorm * 0.085, t, 0.2);
 
     // Subtle freehub pawl clicks when coasting at speed
     if (coasting && speedMs > 4) {
@@ -124,13 +146,14 @@ export class AudioEngine {
     }
   }
 
-  /** Eases wind, road and crowd to silence while paused; the next update() brings them back. */
+  /** Eases wind, road, pack and crowd to silence while paused or held; the next update() brings them back. */
   fadeAmbient() {
     if (!this.enabled || !this.ctx) return;
     const t = this.ctx.currentTime;
     this.windGain?.gain.setTargetAtTime(0, t, 0.15);
     this.roadGain?.gain.setTargetAtTime(0, t, 0.15);
     this.crowdGain?.gain.setTargetAtTime(0, t, 0.15);
+    this.packGain?.gain.setTargetAtTime(0, t, 0.15);
   }
 
   playBeep(freq = 660, duration = 0.12, gainVal = 0.16) {
@@ -145,6 +168,11 @@ export class AudioEngine {
     osc.connect(g).connect(this.masterGain);
     osc.start(now);
     osc.stop(now + duration);
+  }
+
+  /** Crisp countdown beep for workout interval transitions and sprint launches. */
+  playCountdownTick(isFinal = false) {
+    this.playBeep(isFinal ? 1040 : 740, isFinal ? 0.24 : 0.11, isFinal ? 0.22 : 0.15);
   }
 
   /** Two short tones, higher and rising for good news, low and falling for bad. */
