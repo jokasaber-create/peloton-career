@@ -20,7 +20,7 @@ export interface RiderTypeDef {
 export const RIDER_TYPES: RiderTypeDef[] = [
   { id: 'sprinter', name: 'Sprinter', skills: ['sprintExplosiveness', 'pelotonDrafting'], where: 'in the last 500 m, above 120% of your FTP', text: 'Stay hidden all day, then be the fastest to the line.' },
   { id: 'climber', name: 'Climber', skills: ['climbingEfficiency', 'enduranceTank'], where: 'in the last third of a categorised climb', text: 'Make it hard near the top, where others crack.' },
-  { id: 'puncheur', name: 'Puncheur', skills: ['climbingEfficiency', 'sprintExplosiveness'], where: 'on climbs shorter than 1.5 km', text: 'Short, steep and over before the climbers find their rhythm.' },
+  { id: 'puncheur', name: 'Puncheur', skills: ['climbingEfficiency', 'sprintExplosiveness'], where: 'on climbs shorter than 2 km', text: 'Short, steep and over before the climbers find their rhythm.' },
   { id: 'rouleur', name: 'Rouleur', skills: ['enduranceTank', 'aeroDescending'], where: 'in a break, alone in front or in a time trial', text: 'Ride away, and keep the speed up in the wind.' },
 ];
 

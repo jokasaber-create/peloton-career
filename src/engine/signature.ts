@@ -6,7 +6,7 @@ import { SIGNATURE_BONUS } from './riderType';
 const SPRINT_FROM_M = 500;
 const SPRINT_FTP_PCT = 1.2;
 /** Length of the climb on the full course: a shorter race day does not turn a long climb into a short one. */
-export const SHORT_CLIMB_M = 1500;
+export const SHORT_CLIMB_M = 2000;
 const KOM_NEAR_M = 250;
 /** Alone in front from this lead on, and until it has shrunk to the second value. */
 const ALONE_ON_M = 15;
