@@ -21,7 +21,7 @@ function setUp(seed: number, openingBreak: boolean) {
   const career = createInitialCareer('Escapee', 'DEN');
   const stage = { ...buildStageFromCalendarEvent(getSeasonCalendar('continental')[0]), preBreakaway: openingBreak };
   const spline = new CourseSpline(stage, 0.25);
-  const riders = buildStartList({ stage, career, spline, seed });
+  const riders = buildStartList({ stage, career, spline, seed, plot: 'classic' });
   const player = riders.find((r) => r.isPlayer)!;
   const metrics: PelotonStepMetrics = {
     breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 12, pelotonSpeedMs: 10, maxBreakDist: 0,
@@ -260,7 +260,7 @@ describe('new stage profiles', () => {
     expect(STAGES.filter((s) => s.windSpeedMs > 4)).toEqual([stage]);
     const career = createInitialCareer();
     const spline = new CourseSpline(stage, 0.25);
-    const riders = buildStartList({ stage, career, spline, seed: 5 });
+    const riders = buildStartList({ stage, career, spline, seed: 5, plot: 'classic' });
     const metrics = { breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 0, pelotonSpeedMs: 10, maxBreakDist: 0 } as PelotonStepMetrics;
     // The wind bites on the open sectors, so start the bunch on the first one
     for (const r of riders) r.distanceM += stage.crosswindSectors![0].fromKm * 1000 * 0.25;

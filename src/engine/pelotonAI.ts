@@ -17,6 +17,7 @@ import { rankTourGc } from './career';
 import { GapClock } from './gapClock';
 import { planCoursePacing, sustainableFtpPct, terrainShiftPct } from './pacing';
 import { computeFieldDraft, stepRiderPhysics } from './physics';
+import { dayForm, PlotKind } from './racePlot';
 import { climbExtra, stepClimbPlay } from './climbPlay';
 import { createPunch, punchAccel, punchShelter, stepPunch } from './playerPunch';
 import {
@@ -46,6 +47,8 @@ export interface RaceFieldConfig {
   career: CareerState;
   spline: CourseSpline;
   seed?: number;
+  /** Settles the kind of day, for tests. */
+  plot?: PlotKind;
 }
 
 const _aiSample: CourseSample = {
@@ -162,6 +165,9 @@ export function selectStartListEntries(stage: StageDefinition, playerTeamId: str
 export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
   const { stage, career } = cfg;
   const rng = seededRandom(cfg.seed ?? 202607);
+  // Its own stream, so a good day does not depend on who else is on the start list
+  const formRng = seededRandom((cfg.seed ?? 202607) * 3571 + 29);
+  for (let k = 0; k < 4; k++) formRng();
   const playerTeam = getTeamById(career.teamId ?? 'coloquick');
 
   const playerFtpWkg = career.calibration.ftp / career.calibration.weightKg;
@@ -291,7 +297,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
       rimDepthMm: team.tier === 'worldtour' ? 50 : team.tier === 'proteam' ? 40 : 28,
       helmetColor: team.kit.helmet,
       aiIntent: 'cruise',
-      aiScale: Math.max(0.84, Math.min(1.32, riderScale)),
+      aiScale: Math.max(0.82, Math.min(1.34, riderScale * (isTT ? 1 : dayForm(formRng, Boolean(pr.isStar))))),
       aiFatigue: 0,
       isBreakawayRider: false,
       splitsSec: {},
@@ -362,7 +368,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
             : Math.max(0, (leadDist - ranked[i].distanceM) / Math.max(4.5, ranked[i].speedMs * 0.65 + leadSpeed * 0.35));
       }
     }
-    const director = attachRaceDirector(riders, stage, openingBreak, raceRng, cfg.spline.totalLengthM);
+    const director = attachRaceDirector(riders, stage, openingBreak, raceRng, cfg.spline.totalLengthM, cfg.plot);
     for (const { climb, target } of coursePlan.climbs) {
       director.climbs.push({ startM: climb.startM, endM: climb.endM, effort: climb.isToFinish ? sustainableFtpPct(target.durationSec) : 1 + (sustainableFtpPct(target.durationSec) - 1) * EARLY_CLIMB_SHARE, isToFinish: climb.isToFinish });
     }
@@ -451,7 +457,7 @@ interface ClimbField {
   giveUpBelow: number;
 }
 const CLIMB_FIELD: Record<TeamTier, ClimbField> = {
-  continental: { rampFromPct: 1.5, alpinePct: 1.03, hillsPct: 1.0, refRating: 70, skillPct: 0.016, topAbove: 69, topPct: 0.018, giveUpBelow: 69 },
+  continental: { rampFromPct: 1.5, alpinePct: 1.045, hillsPct: 1.012, refRating: 70, skillPct: 0.011, topAbove: 69, topPct: 0.004, giveUpBelow: 69 },
   proteam: { rampFromPct: 2.5, alpinePct: 0.985, hillsPct: 1.0, refRating: 75, skillPct: 0.01, topAbove: 76, topPct: 0.007, giveUpBelow: 66 },
   worldtour: { rampFromPct: 2.5, alpinePct: 0.915, hillsPct: 0.97, refRating: 74, skillPct: 0.003, topAbove: 82, topPct: 0.01, giveUpBelow: 68 },
 };
@@ -920,7 +926,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   if (isFinale) {
     const finT = Math.max(0, Math.min(1, 1 - distToFinish / finaleM));
     // With the break still away, a badly organised bunch looks at each other instead of riding flat out
-    const hesitation = director && director.phase === 'settled' && !isPlayerOrderedChase ? Math.max(0, -director.chaseWill) : 0;
+    const hesitation = director && director.phase === 'settled' && !isPlayerOrderedChase ? Math.max(0, -director.chaseWill, director.plot.kind === 'nobody_chases' ? 1.6 : 0) : 0;
     pelotonTempoMult = Math.max(pelotonTempoMult, 1.02 - hesitation * 0.05 + finT * 0.16 * (1 - hesitation * 0.5));
   }
 
@@ -1427,7 +1433,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           let groupPct = 0;
           const toGroupM = climbGroupDist - r.distanceM;
           const extraPct = director ? climbExtra(director.climbPlay, riders, i, elapsedSec) : 0;
-          if (extraPct < 0.1 && Math.abs(toGroupM) < CLIMB_GROUP_REACH_M && raceProgress < CLIMB_GROUP_UNTIL) {
+          if (extraPct < 0.1 && Math.abs(toGroupM) < CLIMB_GROUP_REACH_M && raceProgress < (director?.plot.groupUntil ?? CLIMB_GROUP_UNTIL)) {
             // Wait for company when clear of it, dig in to stay with it while there is something left
             const canDig = r.wPrimeJ > r.wPrimeMaxJ * 0.15;
             groupPct = Math.max(

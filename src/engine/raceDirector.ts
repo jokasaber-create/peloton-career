@@ -1,4 +1,5 @@
 import { ClimbPlay, createClimbPlay } from './climbPlay';
+import { drawPlot, PlotKind, RacePlot } from './racePlot';
 import { LiveRiderSimState, StageDefinition, TeamOrder } from '../types/game';
 import { riderEnergyPct } from './teamEnergy';
 
@@ -117,6 +118,9 @@ export interface RaceDirector {
 
   /** Climbs of the course and the share of FTP each allows over its length. */
   readonly climbPlay: ClimbPlay;
+  /** The kind of day it is. */
+  plot: RacePlot;
+  lateAttacksDone: number;
   /** The mates sent to chase when the player asked for it. */
   chaseCrew: number[];
   /** Front man of the player's lead-out train. */
@@ -235,7 +239,8 @@ export function attachRaceDirector(
   stage: StageDefinition,
   hasOpeningBreak: boolean,
   rng: () => number,
-  totalDistM = 20000
+  totalDistM = 20000,
+  forcedPlot?: PlotKind
 ): RaceDirector {
   const teamIds: string[] = [];
   const teamCodes: string[] = [];
@@ -315,6 +320,8 @@ export function attachRaceDirector(
     ownChaseSec: 0,
     climbs: [],
     climbPlay: createClimbPlay(0, riders.length),
+    plot: null as unknown as RacePlot,
+    lateAttacksDone: 0,
     chaseCrew: [],
     trainLead: -1,
     breakCompany: 0,
@@ -346,7 +353,13 @@ export function attachRaceDirector(
     lastRadioSec: -Infinity,
   };
   if (hasOpeningBreak) d.controlTeamIdx = pickControlTeam(d, riders);
-  d.climbPlay.seed = Math.floor(d.settleAt * 1e9);
+  const isRolling = stage.profile === 'rolling';
+  d.plot = drawPlot(stage, rng, forcedPlot);
+  d.settleAt = d.plot.settleAt;
+  if (d.plot.chaseWill !== null) d.chaseWill = Math.max(-1, d.plot.chaseWill - (isRolling ? ROLLING_CHASE_LOSS * 0.5 : 0));
+  d.lateAttackAt = d.plot.lateAt[0] ?? 2;
+  d.climbPlay.seed = Math.floor(rng() * 1e9);
+  d.climbPlay.fire = d.plot.climbFire;
   _directors.set(riders, d);
   return d;
 }
@@ -452,7 +465,7 @@ function launchMove(
   let first = -1;
   let teams = 0;
   // Someone must be left behind with a reason to chase
-  const maxTeams = Math.max(1, d.teamIds.length - 3);
+  const maxTeams = Math.max(1, d.teamIds.length - (d.plot.breakMax > 6 ? 2 : 3));
   for (let k = 0; k < size; k++) {
     let team = teams < maxTeams ? pickAttackingTeam(d, riders, pelotonDistM, order) : -1;
     if (team >= 0) teams++;
@@ -1033,7 +1046,7 @@ function pickPullers(d: RaceDirector, riders: LiveRiderSimState[], team: number,
 
 /** Gap the teams in control are willing to give, falling towards the finish. */
 export function allowedGapSec(d: RaceDirector, progress: number, totalDistM: number): number {
-  const maxGap = Math.min(110, 17 + 0.024 * (totalDistM / BUNCH_MS));
+  const maxGap = Math.min(130, (17 + 0.024 * (totalDistM / BUNCH_MS)) * (d.plot?.leash ?? 1));
   // A badly judged chase starts late, and then the break can hold on
   // A stranger in the break is taken seriously a little sooner
   const chaseFrom = (d.playerInBreak ? 0.48 : 0.56) + 0.22 * Math.max(0, -d.chaseWill);
@@ -1197,7 +1210,7 @@ export function directRace(
         const isLate = progress > (d.playerInBreak ? HUNT_FROM : 0.6);
         // The bunch fears a strong rider alone most, and it knows how to deal with one
         const cap = !d.playerInBreak
-          ? isLate ? 1.03 + d.chaseWill * 0.045 : 0.98
+          ? isLate ? 1.03 + d.chaseWill * 0.045 + d.plot.hunt : 0.98
           : isSolo
           ? (isLate ? HUNT_SOLO_LATE : HUNT_SOLO) + d.chaseWill * 0.05
           : isLate ? HUNT_BREAK_LATE + d.chaseWill * 0.06 : 0.98;
@@ -1220,7 +1233,7 @@ export function directRace(
         d.tempo = nowSec < d.settledSec + 45 ? 0.86 : 0.89;
       }
       if (!d.moveActive && progress > d.lateAttackAt && toGoM > NO_ATTACKS_M + 300) {
-        d.lateAttackAt = 2;
+        d.lateAttackAt = d.plot.lateAt[++d.lateAttacksDone] ?? 2;
         launchMove(d, riders, nowSec, pelotonDistM, order, d.rng() < 0.5 ? 1 : 2, false, true);
       }
       if (d.moveActive && d.moveFrontM > breakFront - 14) {
@@ -1282,7 +1295,7 @@ export function directRace(
         if (isLetGo && toGoM > NO_ATTACKS_M + 300) establishBreak(d, riders, nowSec, pelotonDistM, progress);
         else if (d.isPlayerMove ? playerAheadM < 6 || nowSec > d.moveEndSec || toGoM < NO_ATTACKS_M : nowSec > d.moveEndSec || (ageSec > 20 && clearM < CAUGHT_M) || toGoM < NO_ATTACKS_M) {
           endMove(d);
-          const pause = isOpening ? 8 + d.rng() * 14 : 20 + d.rng() * 40;
+          const pause = (isOpening ? 8 + d.rng() * 14 : 20 + d.rng() * 40) * d.plot.pause;
           // The moment it comes back together is when the next one goes
           d.nextAttackSec = nowSec + (d.rng() < 0.45 ? 1.5 : pause);
         }
@@ -1290,7 +1303,8 @@ export function directRace(
     } else if (nowSec >= d.nextAttackSec && toGoM > NO_ATTACKS_M + 300 && (isOpening || progress < 0.9)) {
       const isCounter = d.attackCount > 0 && nowSec - d.moveEndSec < 6;
       if (stickTime) {
-        const size = 2 + Math.floor((d.rng() + d.rng()) * 2.5);
+        const { breakMin, breakMax } = d.plot;
+        const size = breakMin + Math.round(((d.rng() + d.rng()) / 2) * (breakMax - breakMin));
         launchMove(d, riders, nowSec, pelotonDistM, order, size, true, isCounter);
       } else {
         const x = d.rng();

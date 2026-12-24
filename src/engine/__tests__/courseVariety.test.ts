@@ -75,10 +75,10 @@ describe('course variety', () => {
 });
 
 describe('long races', () => {
-  function setUp(stage: StageDefinition, scale: number) {
+  function setUp(stage: StageDefinition, scale: number, seed = 5) {
     const career = { ...createInitialCareer(), teamId: TEAM[stage.tier] };
     const spline = new CourseSpline(stage, scale);
-    const riders = buildStartList({ stage, career, spline, seed: 5 });
+    const riders = buildStartList({ stage, career, spline, seed, plot: 'classic' });
     const metrics = { breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 0, pelotonSpeedMs: 10, maxBreakDist: 0 } as PelotonStepMetrics;
     const dtSec = 1 / 20;
     let t = 0;
@@ -94,20 +94,26 @@ describe('long races', () => {
     return { career, spline, riders, metrics, step };
   }
 
-  it('lets riders who lost a wheel on a flat road come back to the bunch', () => {
-    const { riders, metrics, step } = setUp(stageOf('continental', 0), 1);
-    const late = riders.slice(-6);
-    for (const r of late) r.distanceM = -50;
-    // They share the wind and come back in a couple of minutes, though one may miss the turn and ride alone
-    const isBack = late.map(() => false);
-    for (let i = 0; i < 20 * 150; i++) {
-      step(165);
-      late.forEach((r, n) => {
-        if (metrics.pelotonDist - r.distanceM < 10) isBack[n] = true;
-      });
+  it('lets most riders who lost a wheel on a flat road come back to the bunch', () => {
+    // They share the wind. Who makes it depends on the day: on their legs, and on how hard it goes in front
+    let back = 0;
+    for (const seed of [5, 6, 7]) {
+      const { riders, metrics, step } = setUp(stageOf('continental', 0), 1, seed);
+      const late = riders.slice(-6);
+      for (const r of late) r.distanceM = -50;
+      const isBack = late.map(() => false);
+      for (let i = 0; i < 20 * 250; i++) {
+        step(165);
+        late.forEach((r, n) => {
+          if (metrics.pelotonDist - r.distanceM < 10) isBack[n] = true;
+        });
+      }
+      const count = isBack.filter(Boolean).length;
+      expect(count).toBeGreaterThanOrEqual(2);
+      back += count;
     }
-    expect(isBack.filter(Boolean).length).toBeGreaterThanOrEqual(5);
-  });
+    expect(back).toBeGreaterThanOrEqual(11);
+  }, 20_000);
 
   it('holds nobody to more than an hour allows on an hour-long climb', () => {
     const { career, riders, step } = setUp(stageOf('continental', 4), 1);

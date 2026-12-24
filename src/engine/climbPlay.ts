@@ -25,6 +25,8 @@ export interface ClimbPlay {
   /** Riders who blew up have to ease until this second. */
   easeUntilSec: Float64Array;
   attackedTeams: Set<string>;
+  /** How keen the climbers' teams are today, 1 = as usual. */
+  fire: number;
   /** Totals, for the race report and tests. */
   attacks: number;
   pressSec: number;
@@ -52,7 +54,7 @@ const EASE_AFTER_SEC = 35;
 export const createClimbPlay = (seed: number, count: number): ClimbPlay => ({
   seed, climbIdx: -1, team: null, captain: -1, pullers: [], press: 0, hasTold: false, attacksLeft: 0, nextAttackAtM: Infinity,
   attacker: -1, attackStartSec: 0, attackEndSec: 0, reactAtSec: new Float64Array(count).fill(Infinity), easeUntilSec: new Float64Array(count),
-  attackedTeams: new Set(), attacks: 0, pressSec: 0,
+  attackedTeams: new Set(), fire: 1, attacks: 0, pressSec: 0,
 });
 
 function random(p: ClimbPlay): number {
@@ -153,8 +155,10 @@ function openClimb(p: ClimbPlay, riders: LiveRiderSimState[], climbs: readonly C
   p.attackedTeams.clear();
   const isKey = opts.isHillRace && (isLast || length > 1200);
   p.attacksLeft = isKey ? 1 + Math.floor(random(p) * (length > 1500 ? 3 : 2)) : random(p) < (opts.isHillRace ? 0.65 : 0.4) ? 1 : 0;
-  p.nextAttackAtM = climbs[idx].startM + length * (0.3 + random(p) * 0.3);
-  if (random(p) > (isKey ? 0.95 : opts.isHillRace ? 0.6 : 0.3)) return;
+  if (p.fire > 1.3) p.attacksLeft++;
+  else if (p.fire < 0.8 && !isLast) p.attacksLeft = 0;
+  p.nextAttackAtM = climbs[idx].startM + length * (0.22 + random(p) * 0.45);
+  if (random(p) > (isKey ? 0.85 : opts.isHillRace ? 0.55 : 0.3) * p.fire) return;
 
   let bestScore = -Infinity;
   for (let i = 0; i < riders.length; i++) {
