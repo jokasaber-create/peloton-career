@@ -574,7 +574,7 @@ const LEADOUT_TIRED_PEEL_M = 160;
 const LEADOUT_PEEL_STEP_M = 30;
 /** Teammates only sacrifice their own finish for a player who is this close. */
 const LEADOUT_SERVE_REACH_M = 60;
-const LEADOUT_SIT_UP_PCT = 0.3;
+const LEADOUT_SIT_UP_PCT = 0.1;
 /** The train stops accelerating this far ahead of the bunch's midpoint: it leads the sprint, it does not attack. */
 const LEADOUT_CLEAR_M = 15;
 /** Fresh legs hold the front of the bunch, this much further up. */
