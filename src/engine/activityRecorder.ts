@@ -588,7 +588,19 @@ export class ActivityRecorder {
         }
       }
     }
+    return this.summary(nowMs, ftpWOverride);
+  }
 
+  /** The ride so far, complete in itself, while the recording goes on. */
+  snapshot(nowMs: number = Date.now()): RecordedActivityData {
+    const soFar = this.summary(nowMs);
+    if (this.hasStartedEvent && soFar.timerEvents[soFar.timerEvents.length - 1]?.type !== 'stop') {
+      soFar.timerEvents.push({ timestampSec: Math.max(this.lastSampleTimestampSec, Math.floor(nowMs / 1000)), type: 'stop' });
+    }
+    return soFar;
+  }
+
+  private summary(nowMs: number, ftpWOverride?: number): RecordedActivityData {
     const n = this.count;
     const endedAtMs = Math.max(this.startedAtMs, nowMs);
     const endTimeSec = Math.max(this.lastSampleTimestampSec, Math.floor(endedAtMs / 1000));

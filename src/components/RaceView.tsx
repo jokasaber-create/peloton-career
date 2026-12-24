@@ -116,6 +116,8 @@ interface RaceViewProps {
   useVirtualTrainer: boolean;
   controlsDisabled?: boolean;
   onExit: () => void;
+  /** Every half minute: the ride so far, in case it never gets to finish. */
+  onKeepRide: (ride: RecordedRidePayload) => void;
   onOpenTrainer: () => void;
   onFinishRace: (
     results: RaceResultEntry[],
@@ -176,6 +178,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
   useVirtualTrainer,
   controlsDisabled = false,
   onExit,
+  onKeepRide,
   onOpenTrainer,
   onFinishRace,
   onFinishWorkout,
@@ -275,6 +278,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
     teamOrderRef.current = next;
     triggerOrderToastRef.current?.(next);
   };
+
+  // A slip on the close button must not end the ride
+  useEffect(() => {
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, []);
+
+  // The picture can drop out for a moment, for example when the computer switches graphics: wait for it
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const onLost = () => setPaused(true);
+    canvas?.addEventListener('webglcontextlost', onLost);
+    return () => canvas?.removeEventListener('webglcontextlost', onLost);
+  }, []);
 
   // Keep the screen awake: hands are on the bars, not on the mouse
   useEffect(() => {
@@ -612,12 +630,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let virtualSampleTicks = 0;
     let wasPausedOrHeld = false;
     let simWallMs = Date.now();
-    const buildRecordedPayload = (): RecordedRidePayload => {
+    let lastKeptSec = 0;
+    const buildRecordedPayload = (isSoFar = false): RecordedRidePayload => {
       const totalTicks = bleSampleTicks + virtualSampleTicks;
       const source: 'ble' | 'virtual' =
         bleSampleTicks > 0 && virtualSampleTicks / Math.max(1, totalTicks) < 0.05 ? 'ble' : 'virtual';
       return {
-        data: activityRecorder.finish(Date.now()),
+        data: isSoFar ? activityRecorder.snapshot() : activityRecorder.finish(Date.now()),
         source,
         trainerName: bleTrainer.connectedTrainerName ?? undefined,
       };
@@ -1486,6 +1505,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
             nearbyPackCount
           );
           audio.updateNear(sceneRef.current?.motoAheadM ?? null, player.speedMs, player.powerW / Math.max(100, career.calibration.ftp), player.cadenceRpm);
+        }
+
+        if (!ended && elapsedSec - lastKeptSec >= 30) {
+          lastKeptSec = elapsedSec;
+          if (elapsedSec >= 120) onKeepRide(buildRecordedPayload(true));
         }
 
         // Push HUD React snapshot at ~6 Hz (zero inner-loop sorts/filters!)

@@ -38,7 +38,7 @@ import {
 } from './engine/career';
 import { getTeamById } from './data/teamsAndRiders';
 import { getEquipmentById } from './data/equipmentAndSkills';
-import { careerStorage } from './storage/careerStorage';
+import { careerStorage, ridesInProgress } from './storage/careerStorage';
 import { RecordedActivity, saveActivity } from './storage/activityStorage';
 import { encodeFitActivity } from './engine/fitEncoder';
 import { formatRideForStrava, stravaClient } from './integrations/strava';
@@ -67,6 +67,13 @@ import { WorkoutResult, WorkoutResultView } from './components/WorkoutResultView
 
 /** The screens of the game plus the career pages that only the menus know about. */
 export type AppView = ScreenView | 'rider' | 'look' | 'seasonreview' | 'workoutresult' | 'calibrationresult';
+
+interface KeptRide {
+  kind: 'race' | 'workout' | 'calibration';
+  stage: StageDefinition;
+  workout?: WorkoutDefinition;
+  ride: RecordedRidePayload;
+}
 
 export function App() {
   const [career, setCareer] = useState<CareerState>(() => createInitialCareer());
@@ -110,6 +117,16 @@ export function App() {
       }
     });
   }, []);
+
+  // A ride that never reached its end, because the tab was closed or the computer stopped
+  useEffect(() => {
+    if (!hydrated) return;
+    void ridesInProgress.read<KeptRide>().then((kept) => {
+      if (!kept?.ride?.data || !kept.stage) return;
+      persistRecordedRide(kept.kind, kept.stage, kept.ride, { workout: kept.workout, ftp: kept.ride.data.ftpW, isCutShort: true });
+      notify(`Your ride on ${kept.stage.name} was cut short. The ${Math.round(kept.ride.data.elapsedSec / 60)} minutes are saved in your rides.`);
+    });
+  }, [hydrated]);
 
   useEffect(() => bleTrainer.subscribeLink(() => setBleName(bleTrainer.connectedTrainerName)), []);
 
@@ -256,8 +273,11 @@ export function App() {
       workout?: WorkoutDefinition;
       compliancePct?: number;
       ftp?: number;
+      /** Cut short: the rider decides himself whether it goes any further. */
+      isCutShort?: boolean;
     }
   ): string | null => {
+    void ridesInProgress.clear();
     if (!recorded || recorded.data.sampleCount <= 0) return null;
     const id = `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const teamName = career.contract ? getTeamById(career.teamId).shortName : undefined;
@@ -307,7 +327,7 @@ export function App() {
       stravaStatus: 'unsynced',
     };
     saveActivity(activity).then(() => {
-      if (stravaClient.shouldAutoSync(activity)) {
+      if (!extra.isCutShort && stravaClient.shouldAutoSync(activity)) {
         stravaClient.uploadActivity(activity).catch(() => {});
       }
     }).catch(() => {});
@@ -516,7 +536,11 @@ export function App() {
             workout={activeWorkout}
             useVirtualTrainer={useVirtualTrainer}
             controlsDisabled={trainerModalOpen || stravaModalOpen}
-            onExit={() => setView('hub')}
+            onExit={() => {
+              void ridesInProgress.clear();
+              setView('hub');
+            }}
+            onKeepRide={(ride) => void ridesInProgress.keep({ kind: raceMode, stage: selectedStage, workout: activeWorkout, ride } satisfies KeptRide)}
             onOpenTrainer={() => setTrainerModalOpen(true)}
             onFinishRace={handleFinishRace}
             onFinishWorkout={handleFinishWorkout}

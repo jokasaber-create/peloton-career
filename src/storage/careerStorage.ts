@@ -13,6 +13,9 @@ const STORAGE_KEY = 'peloton-career-save-v1';
 const DB_NAME = 'peloton_career_idb';
 const STORE_NAME = 'saves';
 const SAVE_RECORD_KEY = 'active_career';
+const BACKUP_RECORD_KEY = 'backup_career';
+const RIDE_RECORD_KEY = 'ride_in_progress';
+const BACKUP_EVERY_MS = 12 * 3600_000;
 
 export interface CareerStorageAdapter {
   load(): Promise<CareerState>;
@@ -104,53 +107,92 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
   return migrateCareerDepth(withScouting(merged), partial);
 }
 
+type StoredCareer = Partial<CareerState> & { savedAtMs?: number };
+
+/** The newest of the copies that can still be read. One damaged copy never takes the career with it. */
+export function newestReadable(copies: ReadonlyArray<StoredCareer | null | undefined>): CareerState | null {
+  const byAge = copies
+    .filter((c): c is StoredCareer => !!c && typeof c === 'object' && !!c.calibration)
+    .sort((a, b) => (b.savedAtMs ?? 0) - (a.savedAtMs ?? 0));
+  for (const copy of byAge) {
+    try {
+      const { savedAtMs: _, ...career } = copy;
+      return mergeWithDefaults(career);
+    } catch {
+      // Damaged: try the next one
+    }
+  }
+  return null;
+}
+
+async function readRecord<T>(key: string): Promise<T | null> {
+  const db = await openDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(key);
+      req.onsuccess = () => resolve((req.result as T) ?? null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeRecord(key: string, value: unknown): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      if (value === null) tx.objectStore(STORE_NAME).delete(key);
+      else tx.objectStore(STORE_NAME).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+/** A ride in progress, kept so that a crash or a closed tab does not cost the rider his kilometres. */
+export const ridesInProgress = {
+  keep: (ride: unknown) => writeRecord(RIDE_RECORD_KEY, ride),
+  clear: () => writeRecord(RIDE_RECORD_KEY, null),
+  read: <T>() => readRecord<T>(RIDE_RECORD_KEY),
+};
+
+function readLocal(): StoredCareer | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as StoredCareer) : null;
+  } catch {
+    return null;
+  }
+}
+
 class LocalCareerStorage implements CareerStorageAdapter {
   async load(): Promise<CareerState> {
-    const db = await openDb();
-    if (db) {
-      const fromIdb = await new Promise<CareerState | null>((resolve) => {
-        try {
-          const tx = db.transaction(STORE_NAME, 'readonly');
-          const req = tx.objectStore(STORE_NAME).get(SAVE_RECORD_KEY);
-          req.onsuccess = () => resolve((req.result as CareerState) ?? null);
-          req.onerror = () => resolve(null);
-        } catch {
-          resolve(null);
-        }
-      });
-      if (fromIdb) return mergeWithDefaults(fromIdb);
+    // Ask the browser not to clear the career when the disk runs full
+    void navigator.storage?.persist?.().catch(() => false);
+    const backup = await readRecord<StoredCareer>(BACKUP_RECORD_KEY);
+    const current = newestReadable([await readRecord<StoredCareer>(SAVE_RECORD_KEY), readLocal()]);
+    if (current) {
+      if (Date.now() - (backup?.savedAtMs ?? 0) > BACKUP_EVERY_MS) void writeRecord(BACKUP_RECORD_KEY, { ...current, savedAtMs: Date.now() });
+      return current;
     }
-
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        return mergeWithDefaults(JSON.parse(raw) as Partial<CareerState>);
-      }
-    } catch {
-      // ignore storage corruption
-    }
-    return createInitialCareer();
+    return newestReadable([backup]) ?? createInitialCareer();
   }
 
   async save(state: CareerState): Promise<void> {
+    const stored: StoredCareer = { ...state, savedAtMs: Date.now() };
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
     } catch {
       // ignore quota error
     }
-    const db = await openDb();
-    if (db) {
-      await new Promise<void>((resolve) => {
-        try {
-          const tx = db.transaction(STORE_NAME, 'readwrite');
-          tx.objectStore(STORE_NAME).put(state, SAVE_RECORD_KEY);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        } catch {
-          resolve();
-        }
-      });
-    }
+    await writeRecord(SAVE_RECORD_KEY, stored);
   }
 
   async reset(): Promise<CareerState> {
