@@ -299,6 +299,7 @@ export class CyclistRig {
   private rimKey: RimKey;
   private look: RiderLook;
   private hasHelmet = true;
+  private firstPerson = false;
   private isCastingShadow = false;
   private level: DetailLevel = 'near';
 
@@ -429,6 +430,14 @@ export class CyclistRig {
     this.crank.visible = level !== 'far';
     this.showHeadwear();
     this.applyWheelGeometry();
+  }
+
+  /** Takes the head away for the camera that sits where it was. */
+  setFirstPerson(on: boolean) {
+    if (this.firstPerson === on) return;
+    this.firstPerson = on;
+    this.bodyUniforms.uNoHead.value = on ? 1 : 0;
+    this.bones.head.visible = !on;
   }
 
   private showHeadwear() {

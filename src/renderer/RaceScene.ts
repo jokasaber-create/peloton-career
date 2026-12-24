@@ -296,6 +296,7 @@ export class RaceSceneController {
       if (r.isPlayer) {
         rig.setCastShadow(true);
         rig.setDetailLevel('near');
+        rig.setFirstPerson(this.cameraMode === 'fpv' && !this.finish && this.modeBlend > 0.6);
       } else {
         const distToPlayer = Math.hypot(rDist - playerDist, rLat - playerLat);
         // The very nearest get the full model further down

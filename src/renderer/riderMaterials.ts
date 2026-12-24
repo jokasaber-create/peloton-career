@@ -21,6 +21,7 @@ export interface BodyUniforms {
   uBeard: { value: THREE.Vector2 }; // moustache, rest of the beard
   uScalp: { value: number };
   uBuild: { value: number };
+  uNoHead: { value: number };
 }
 
 export function createBodyUniforms(jersey: THREE.Texture, shorts: string, trim: string, look: RiderLook): BodyUniforms {
@@ -39,6 +40,7 @@ export function createBodyUniforms(jersey: THREE.Texture, shorts: string, trim: 
     uBeard: { value: new THREE.Vector2() },
     uScalp: { value: 1 },
     uBuild: { value: 0 },
+    uNoHead: { value: 0 },
   };
   applyLook(u, look);
   return u;
@@ -105,7 +107,7 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
         `#include <common>
         uniform sampler2D uJersey;
         uniform vec3 uSkin, uShorts, uTrim, uSock, uShoe, uGlove, uHair, uEyes;
-        uniform float uSockTop, uGloves, uScalp; uniform vec2 uBeard;
+        uniform float uSockTop, uGloves, uScalp, uNoHead; uniform vec2 uBeard;
         varying vec3 vRest; varying vec3 vLimb; varying float vOpen; varying float vKind;
         ${NOISE}
         float rEdge(float d) { float w = max(fwidth(d), 1e-5) * 0.8; return smoothstep(-w, w, d); }`
@@ -113,6 +115,8 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
       .replace(
         '#include <map_fragment>',
         /* glsl */ `
+        // Seen through the rider's own eyes: no head, and no neck to look down into
+        if (uNoHead > 0.5 && ((vKind > 0.5 && vKind < 1.5) || (vKind < 0.5 && vLimb.z > 0.4 && vLimb.x < 0.05))) discard;
         vec3 rSkin = uSkin; float rRough = 0.52; float rSkinAmt = 1.0; vec3 rCol; float rCloth = 0.0;
         float rGrain = rNoise(vRest * 620.0) - 0.5;
         // How big a pixel is on the body: fine grain fades out before it can shimmer
