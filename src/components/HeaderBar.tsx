@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bluetooth, Download, Menu, Upload } from 'lucide-react';
+import { Activity, Bluetooth, Download, Menu, Upload } from 'lucide-react';
 import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import type { AppView } from '../App';
@@ -9,9 +9,11 @@ interface HeaderBarProps {
   career: CareerState;
   activeView: AppView;
   bleConnectedName: string | null;
+  stravaConnectedName: string | null;
   toast: string | null;
   onNavigate: (view: AppView) => void;
   onOpenTrainer: () => void;
+  onOpenStrava: () => void;
   onExportSave: () => void;
   onImportSave: (file: File) => void;
 }
@@ -29,9 +31,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   career,
   activeView,
   bleConnectedName,
+  stravaConnectedName,
   toast,
   onNavigate,
   onOpenTrainer,
+  onOpenStrava,
   onExportSave,
   onImportSave,
 }) => {
@@ -104,6 +108,15 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               <span><b className="text-body">{career.skillPoints}</b> <span className="text-mid">skill points</span></span>
             </div>
           )}
+          <button
+            type="button"
+            onClick={onOpenStrava}
+            className="btn btn-secondary"
+            title={stravaConnectedName ? `Strava (${stravaConnectedName})` : 'Strava sync and .FIT downloads'}
+          >
+            <Activity className={cx('w-5 h-5', stravaConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
+            <span className="hidden sm:inline max-w-32 truncate">Strava</span>
+          </button>
           <button type="button" onClick={onOpenTrainer} className="btn btn-secondary" title="Trainer and heart rate">
             <Bluetooth className={cx('w-5 h-5', bleConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
             <span className="max-w-40 truncate">{bleConnectedName ?? 'Trainer'}</span>

@@ -277,6 +277,7 @@ export const STAGES: StageDefinition[] = [
     description:
       'Open coastal tarmac with a light North Sea breeze. Sit in the draft, survive the two cobbled sectors, and launch on the flat promenade finish.',
     featuredRivals: ['tcq-1', 'bpc-1', 'acr-1', 'vld-1', 'cop-1', 'rnb-1'],
+    geo: { lat: 57.7209, lng: 10.5839, bearingDeg: 35 },
   },
   {
     id: 'ardennes-vejle-hills',
@@ -302,6 +303,7 @@ export const STAGES: StageDefinition[] = [
     description:
       'Classic puncher terrain weaving through timbered valleys and half-timbered European villages. Three double-digit climbs shatter the peloton before a brutal uphill finish.',
     featuredRivals: ['tud-1', 'tud-2', 'q36-1', 'cof-1', 'ten-1', 'urr-2'],
+    geo: { lat: 55.7093, lng: 9.5357, bearingDeg: 20 },
   },
   {
     id: 'coastal-chrono-tt',
@@ -329,6 +331,7 @@ export const STAGES: StageDefinition[] = [
     isTourStage: true,
     tourStageNumber: 1,
     featuredRivals: ['ltk-4', 'rbh-1', 'igd-4', 'uae-1', 'vis-1'],
+    geo: { lat: 46.1591, lng: -1.1520, bearingDeg: 315 },
   },
   {
     id: 'tdf-boulevard-sprint',
@@ -355,6 +358,7 @@ export const STAGES: StageDefinition[] = [
     isTourStage: true,
     tourStageNumber: 2,
     featuredRivals: ['ltk-2', 'apt-2', 'soq-1', 'ltk-1', 'apt-1', 'vis-2'],
+    geo: { lat: 48.8049, lng: 2.1204, bearingDeg: 70 },
   },
   {
     id: 'tdf-alpe-dhuez',
@@ -381,6 +385,7 @@ export const STAGES: StageDefinition[] = [
     isTourStage: true,
     tourStageNumber: 3,
     featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
+    geo: { lat: 45.0631, lng: 6.0315, bearingDeg: 55 },
   },
   {
     id: 'polder-crosswind',
@@ -410,6 +415,7 @@ export const STAGES: StageDefinition[] = [
     description:
       'Dead flat and never easy. On three open sectors the wind blows from the side, and only the first sixteen riders find shelter in the echelon. Be near the front before each one, or fight for every wheel.',
     featuredRivals: ['urr-1', 'urr-2', 'tud-4', 'ten-1', 'cof-3', 'tfb-1'],
+    geo: { lat: 51.4988, lng: 3.6109, bearingDeg: 15 },
   },
   {
     id: 'pave-classic',
@@ -434,6 +440,7 @@ export const STAGES: StageDefinition[] = [
     description:
       'Five sectors of rough stones on narrow farm roads. The specialists push hardest on the cobbles, and the last sector ends less than three kilometres from the line.',
     featuredRivals: ['ltk-1', 'apt-1', 'vis-2', 'uxm-1', 'soq-1', 'uae-5'],
+    geo: { lat: 50.3910, lng: 3.4125, bearingDeg: 350 },
   },
   {
     id: 'mur-classic',
@@ -459,6 +466,7 @@ export const STAGES: StageDefinition[] = [
     description:
       'Fast valley roads lead to three short walls. The bunch is still large at the foot of the last one, and a road at nearly ten percent puts everyone in their place.',
     featuredRivals: ['tud-1', 'tud-2', 'q36-1', 'cof-1', 'ten-1', 'urr-2'],
+    geo: { lat: 50.5189, lng: 5.2386, bearingDeg: 120 },
   },
   {
     id: 'vineyard-rolling',
@@ -485,6 +493,7 @@ export const STAGES: StageDefinition[] = [
     description:
       'Five small hills and hardly a flat kilometre between them, so the sprinters’ teams find it hard to organise a chase. A break has a real chance here, until the wide avenue at the finish.',
     featuredRivals: ['tud-4', 'cof-3', 'urr-2', 'q36-3', 'ten-3', 'tfb-1'],
+    geo: { lat: 47.3941, lng: 0.6848, bearingDeg: 80 },
   },
   {
     id: 'canal-cobbles',
@@ -509,6 +518,7 @@ export const STAGES: StageDefinition[] = [
     description:
       'Flat and quiet along the canal, then three narrow cobbled sectors with sharp bends, one after the other. The last one ends close to the line, so be near the front when the stones begin.',
     featuredRivals: ['tcq-2', 'gfc-2', 'vld-4', 'ldd-3', 'rnb-4', 'acr-3'],
+    geo: { lat: 50.8435, lng: 3.6033, bearingDeg: 25 },
   },
   {
     id: 'high-fens',
@@ -534,6 +544,7 @@ export const STAGES: StageDefinition[] = [
     description:
       'The climb to the High Fens splits the race, but at the top more than half of it is still to come. A fast descent and a flat river road decide whether the climbers stay away or the chasers come back.',
     featuredRivals: ['uae-1', 'rbh-1', 'ltk-3', 'apt-1', 'vis-3', 'igd-3'],
+    geo: { lat: 50.5028, lng: 6.0933, bearingDeg: 45 },
   },
   {
     id: 'hilly-chrono',
@@ -559,6 +570,7 @@ export const STAGES: StageDefinition[] = [
     description:
       'Up, down and never settled. Press a little on the three climbs, recover on the descents, and keep something for the last rise.',
     featuredRivals: ['urr-1', 'q36-1', 'tud-2', 'cof-5', 'ten-2'],
+    geo: { lat: 48.1173, lng: -1.6778, bearingDeg: 290 },
   },
 ];
 

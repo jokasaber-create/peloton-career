@@ -139,6 +139,13 @@ export interface RoadSector {
   toKm: number;
 }
 
+/** Real-world anchor used to project stage coordinates into GPS lat/lng for .FIT / Strava export. */
+export interface StageGeoAnchor {
+  lat: number;
+  lng: number;
+  bearingDeg: number; // clockwise from North
+}
+
 export interface StageDefinition {
   id: string;
   name: string;
@@ -163,6 +170,7 @@ export interface StageDefinition {
   preBreakaway?: boolean; // forces an opening break on or off; unset leaves it to the race seed
   profile?: 'rolling' | 'late_climb'; // rolling: made for a break; late_climb: the last climb comes well before a flat finish
   featuredRivals: string[]; // rider IDs
+  geo?: StageGeoAnchor;
 }
 
 export interface CoachObjective {

@@ -189,6 +189,7 @@ export function trainerGrade(roadGradePct: number, difficultyPct: number): numbe
 /** A trainer that says nothing for this long is not being pedalled, or is gone. */
 const STALE_POWER_MS = 3000;
 const STALE_CADENCE_MS = 2500;
+const STALE_HR_MS = 6000;
 const RECONNECT_DELAYS_MS = [500, 1500, 3000, 5000, 8000, 10000, 15000, 20000];
 /** Steepest change per message, so the resistance swells into a climb instead of hitting a wall. */
 const MAX_GRADE_STEP_PCT = 0.8;
@@ -209,6 +210,7 @@ export class BleTrainerManager {
   private strapHrBpm = 0;
   private powerAtMs = -Infinity;
   private cadenceAtMs = -Infinity;
+  private trainerHrAtMs = -Infinity;
   private strapAtMs = -Infinity;
 
   private trainerDevice: BleDevice | null = null;
@@ -232,7 +234,9 @@ export class BleTrainerManager {
   }
   /** A chest strap beats the trainer's own relay. */
   get hrBpm(): number {
-    return performance.now() - this.strapAtMs < 6000 && this.strapHrBpm > 0 ? this.strapHrBpm : this.trainerHrBpm;
+    const now = performance.now();
+    if (now - this.strapAtMs < STALE_HR_MS && this.strapHrBpm > 0) return this.strapHrBpm;
+    return now - this.trainerHrAtMs < STALE_HR_MS ? this.trainerHrBpm : 0;
   }
 
   subscribe(cb: () => void): () => void {
@@ -293,6 +297,8 @@ export class BleTrainerManager {
     this.sentGradePct = null;
     this.rawPowerW = 0;
     this.rawCadenceRpm = 0;
+    this.trainerHrBpm = 0;
+    this.trainerHrAtMs = -Infinity;
     if (link === 'none') this.connectedTrainerName = null;
     this.notify();
   }
@@ -402,7 +408,10 @@ export class BleTrainerManager {
       this.rawCadenceRpm = Math.round(parsed.cadenceRpm);
       this.cadenceAtMs = now;
     }
-    if (parsed.hrBpm !== undefined && parsed.hrBpm > 0) this.trainerHrBpm = parsed.hrBpm;
+    if (parsed.hrBpm !== undefined && parsed.hrBpm > 0) {
+      this.trainerHrBpm = parsed.hrBpm;
+      this.trainerHrAtMs = now;
+    }
     this.pushLog('RX', 'FTMS 2AD2', toHex(dv), `P=${parsed.powerW ?? '-'}W C=${parsed.cadenceRpm ?? '-'}rpm`);
   }
 

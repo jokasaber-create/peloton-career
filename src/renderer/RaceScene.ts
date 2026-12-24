@@ -22,9 +22,6 @@ import { isUnderHud } from '../utils/hudLayout';
 
 export const NAMEPLATE_POOL_SIZE = 6;
 
-/** How many riders besides the player are drawn with the full model. */
-const FULL_DETAIL_RIDERS = 3;
-
 export class RaceSceneController {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -101,7 +98,8 @@ export class RaceSceneController {
   /** Slow-motion orbit around the player as they cross the line. */
   private finish: { t: number; won: boolean; confetti: Confetti | null } | null = null;
 
-  // Adaptive quality: sharpness first gives way, then the roadside grass, until the ride is smooth
+  // Adaptive quality: reduce nearby full-detail models first, then sharpness, then roadside grass
+  private fullDetailRiders = 3;
   private pixelRatio = 1;
   private slowWindows = 0;
   private readonly fixedQuality = new URLSearchParams(window.location.search).get('quality') === 'high';
@@ -146,7 +144,9 @@ export class RaceSceneController {
     this.slowWindows = this.currentFps < 47 ? this.slowWindows + 1 : 0;
     if (this.slowWindows < 5) return;
     this.slowWindows = 0;
-    if (this.pixelRatio > 0.75) {
+    if (this.fullDetailRiders > 0) {
+      this.fullDetailRiders = this.fullDetailRiders === 3 ? 1 : 0;
+    } else if (this.pixelRatio > 0.75) {
       this.pixelRatio = Math.max(0.75, this.pixelRatio * 0.84);
       this.renderer.setPixelRatio(this.pixelRatio);
     } else {
@@ -322,7 +322,7 @@ export class RaceSceneController {
       if (!rig || !rig.root.visible || riders[i].isPlayer) continue;
       let rank = 8;
       for (let k = 0; k < 8; k++) if (this.shadowCandidateRigs[k] === rig) rank = k;
-      if (rank < FULL_DETAIL_RIDERS && this.shadowCandidateDists[rank] <= 6) rig.setDetailLevel('near');
+      if (rank < this.fullDetailRiders && this.shadowCandidateDists[rank] <= 6) rig.setDetailLevel('near');
       else if (rank < 8 || this.isClose(rig)) rig.setDetailLevel('mid');
     }
 

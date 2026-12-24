@@ -7,6 +7,7 @@ import { formatGap, formatOrdinal, formatTierTeam, formatTime, wholeGapSec } fro
 import { getChallenge } from '../engine/challenges';
 import { RewardScene } from './RewardScene';
 import { GoalList } from './GoalList';
+import { ActivitySyncBar } from './ActivitySyncBar';
 import { cx, DoneMark, formatEuro, Page, Panel } from './ui';
 
 interface PostRaceViewProps {
@@ -17,9 +18,11 @@ interface PostRaceViewProps {
   record: RaceResultRecord;
   /** What was logged during the ride; missing for results without a live race. */
   ride?: RaceStory;
+  activityId?: string | null;
   nextLabel: string;
   onNext: () => void;
   onOpenGarage: () => void;
+  onOpenStrava: () => void;
 }
 
 const JERSEY: Record<NonNullable<RaceResultRecord['jerseyEarned']>, { text: string; color: string }> = {
@@ -30,7 +33,7 @@ const JERSEY: Record<NonNullable<RaceResultRecord['jerseyEarned']>, { text: stri
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
-export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, nextLabel, onNext, onOpenGarage }) => {
+export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onOpenGarage, onOpenStrava }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration, ride), [stage, results, record, career.calibration, ride]);
 
@@ -217,6 +220,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             </div>
           ))}
         </dl>
+        <ActivitySyncBar activityId={activityId} onOpenStrava={onOpenStrava} />
       </Panel>
 
       <div className={cx('grid grid-cols-1 gap-5 items-start', gcRows.length > 0 && 'lg:grid-cols-2')}>

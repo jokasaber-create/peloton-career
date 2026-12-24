@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { Download, ExternalLink, RefreshCw, UploadCloud } from 'lucide-react';
 import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview } from '../engine/careerDepth';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
+import { downloadActivityFit, listActivities, RecordedActivity, subscribeActivities } from '../storage/activityStorage';
+import { stravaClient } from '../integrations/strava';
 import { formatOrdinal, formatTierLabel, formatTime } from '../utils/format';
 import { ChallengeDef, challengePay, CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
 import { STONE_CAP } from './ChallengeStone';
@@ -13,7 +16,36 @@ const rewardText = (def: ChallengeDef, level: number) => {
   return pay.sp > 0 ? `${pay.sp} skill points` : formatEuro(pay.cash);
 };
 
-export const PalmaresView: React.FC<{ career: CareerState }> = ({ career }) => {
+export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => void }> = ({ career, onOpenStrava }) => {
+  const [activities, setActivities] = useState<RecordedActivity[]>([]);
+  const [stravaConnected, setStravaConnected] = useState(() => stravaClient.isConnected());
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      listActivities().then((items) => {
+        if (alive) setActivities(items);
+      });
+    };
+    load();
+    const unsubAct = subscribeActivities(load);
+    const unsubStrava = stravaClient.subscribe(() => setStravaConnected(stravaClient.isConnected()));
+    return () => {
+      alive = false;
+      unsubAct();
+      unsubStrava();
+    };
+  }, []);
+
+  const handleUpload = async (activity: RecordedActivity) => {
+    setUploadingId(activity.id);
+    try {
+      await stravaClient.uploadActivity(activity);
+    } finally {
+      setUploadingId(null);
+    }
+  };
   const current = buildSeasonReview(career).entry;
   const seasons = [...(career.contract ? [current] : []), ...career.seasonHistory];
   const bests = PERSONAL_BEST_META.filter((m) => career.personalBests[m.key]);
@@ -218,6 +250,70 @@ export const PalmaresView: React.FC<{ career: CareerState }> = ({ career }) => {
           )}
         </Panel>
       </div>
+
+      <Panel
+        title="Recorded rides"
+        aside={activities.length > 0 ? `${activities.length} saved locally` : undefined}
+      >
+        {activities.length === 0 ? (
+          <Empty>Finish a race, workout, or power test to keep a .FIT file here.</Empty>
+        ) : (
+          <ul className="divide-y divide-raised -mt-2 max-h-96 overflow-y-auto">
+            {activities.map((a) => {
+              const isUp = uploadingId === a.id || a.stravaStatus === 'uploading';
+              const stravaUrl = a.stravaActivityId ? `https://www.strava.com/activities/${a.stravaActivityId}` : null;
+              return (
+                <li key={a.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-semibold truncate">{a.title}</div>
+                    <div className="text-meta text-mid">
+                      {new Date(a.startedAtMs).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      {' · '}
+                      {(a.distanceM / 1000).toFixed(1)} km
+                      {' · '}
+                      {formatTime(a.movingSec)}
+                      {' · '}
+                      {a.avgWatts} W raw
+                      {a.source === 'virtual' ? ' · Simulator' : ''}
+                    </div>
+                    {a.stravaStatus === 'failed' && a.stravaError && (
+                      <div className="text-meta text-bad">{a.stravaError}</div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button type="button" onClick={() => downloadActivityFit(a)} className="btn btn-secondary !px-3">
+                      <Download className="w-4 h-4" aria-hidden /> .FIT
+                    </button>
+                    {a.stravaStatus === 'synced' && stravaUrl ? (
+                      <a href={stravaUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary !px-3 text-good">
+                        <ExternalLink className="w-4 h-4" aria-hidden /> Strava
+                      </a>
+                    ) : stravaConnected ? (
+                      <button type="button" onClick={() => handleUpload(a)} disabled={isUp} className="btn btn-primary !px-3">
+                        {a.stravaStatus === 'failed' ? (
+                          <RefreshCw className="w-4 h-4" aria-hidden />
+                        ) : (
+                          <UploadCloud className="w-4 h-4" aria-hidden />
+                        )}
+                        {isUp ? 'Sending...' : a.stravaStatus === 'failed' ? 'Retry' : 'Upload'}
+                      </button>
+                    ) : (
+                      <button type="button" onClick={onOpenStrava} className="btn btn-secondary !px-3">
+                        Strava
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="mt-4 pt-3 border-t border-raised flex justify-end">
+          <button type="button" onClick={onOpenStrava} className="btn btn-secondary">
+            Open Strava settings
+          </button>
+        </div>
+      </Panel>
     </Page>
   );
 };

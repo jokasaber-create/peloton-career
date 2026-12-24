@@ -8,6 +8,7 @@ import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCa
 import { formatTime } from '../utils/format';
 import { CHALLENGES } from '../engine/challenges';
 import { ChallengeStone } from './ChallengeStone';
+import { ActivitySyncBar } from './ActivitySyncBar';
 import { Change, Page, Panel, ProgressLine } from './ui';
 
 export interface WorkoutResult {
@@ -17,6 +18,7 @@ export interface WorkoutResult {
   avgWatts: number;
   compliancePct: number;
   durationSec: number;
+  activityId?: string | null;
 }
 
 const verdict = (pct: number) =>
@@ -27,7 +29,8 @@ export const WorkoutResultView: React.FC<{
   result: WorkoutResult;
   career: CareerState;
   onNext: (to: 'hub' | 'briefing') => void;
-}> = ({ result, career, onNext }) => {
+  onOpenStrava: () => void;
+}> = ({ result, career, onNext, onOpenStrava }) => {
   const { workout, before, rewards, compliancePct, durationSec } = result;
   const skill = ABILITY_META.find((a) => a.key === workout.targetSkill)!;
   const level = career.abilities[workout.targetSkill];
@@ -106,6 +109,14 @@ export const WorkoutResultView: React.FC<{
             <ChallengeStone key={s.id} id={s.id} level={s.level} />
           ))}
         </div>
+      )}
+
+      {result.activityId && (
+        <Panel title="Ride file and Strava">
+          <div className="-mt-5">
+            <ActivitySyncBar activityId={result.activityId} onOpenStrava={onOpenStrava} />
+          </div>
+        </Panel>
       )}
 
       <p className="text-lead">

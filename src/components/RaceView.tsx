@@ -71,6 +71,7 @@ import {
   readPowerTest,
 } from '../engine/powerTest';
 import { RaceStoryRecorder } from '../engine/raceTracker';
+import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../engine/activityRecorder';
 import { getHudLayout } from '../utils/hudLayout';
 import { attackText, getRaceDirector, MOVE_ATTACK } from '../engine/raceDirector';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
@@ -79,6 +80,12 @@ import { formatClockGap, formatSurname, formatOrdinal } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
 const isCapturedRaceKey = (key: string) => key === ' ' || key.startsWith('Arrow');
+
+export interface RecordedRidePayload {
+  data: RecordedActivityData;
+  source: 'ble' | 'virtual';
+  trainerName?: string;
+}
 
 interface RaceViewProps {
   mode: 'race' | 'workout' | 'calibration';
@@ -93,10 +100,16 @@ interface RaceViewProps {
     results: RaceResultEntry[],
     objectives: CoachObjective[],
     maxWatts: number,
-    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; frontKm?: number; story?: RaceStory }
+    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; frontKm?: number; story?: RaceStory },
+    recorded?: RecordedRidePayload
   ) => void;
-  onFinishWorkout: (avgWatts: number, compliancePct: number, durationSec: number) => void;
-  onFinishCalibration: (cal: RiderCalibration) => void;
+  onFinishWorkout: (
+    avgWatts: number,
+    compliancePct: number,
+    durationSec: number,
+    recorded?: RecordedRidePayload
+  ) => void;
+  onFinishCalibration: (cal: RiderCalibration, recorded?: RecordedRidePayload) => void;
 }
 
 /** The bunch starts to fight for position this far before an open sector. */
@@ -370,6 +383,22 @@ export const RaceView: React.FC<RaceViewProps> = ({
       setTeamOrder('sit_in');
     };
     const story = new RaceStoryRecorder(career.calibration.ftp, spline.totalLengthM);
+    const activityRecorder = new ActivityRecorder(stage.geo ?? DEFAULT_GEO_ANCHOR, Date.now());
+    const recSampleScratch = spline.sampleAtDistance(0);
+    let bleSampleTicks = 0;
+    let virtualSampleTicks = 0;
+    let wasPausedOrHeld = false;
+    let simWallMs = Date.now();
+    const buildRecordedPayload = (): RecordedRidePayload => {
+      const totalTicks = bleSampleTicks + virtualSampleTicks;
+      const source: 'ble' | 'virtual' =
+        bleSampleTicks > 0 && virtualSampleTicks / Math.max(1, totalTicks) < 0.05 ? 'ble' : 'virtual';
+      return {
+        data: activityRecorder.finish(Date.now()),
+        source,
+        trainerName: bleTrainer.connectedTrainerName ?? undefined,
+      };
+    };
 
     triggerOrderToastRef.current = (order: TeamOrder) => {
       const player = activeRiders.find((r) => r.isPlayer)!;
@@ -493,6 +522,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           turns: director?.playerTurns ?? 0,
         }),
       };
+      const recorded = buildRecordedPayload();
       // Hold the moment on the line before the results
       sceneCtrl.startFinishMoment(playerObj.position === 1);
       setFinishPlace(playerObj.position);
@@ -500,7 +530,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       const showResults = () => {
         if (shown || !alive) return;
         shown = true;
-        onFinishRace(results, finalObj, maxPlayerWatts, rideSummary);
+        onFinishRace(results, finalObj, maxPlayerWatts, rideSummary, recorded);
       };
       window.setTimeout(showResults, 4600);
       window.setTimeout(() => {
@@ -519,6 +549,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         if (!best) bestAtCheck.set(id, { sec: atSec, name });
         const led = ledAtCheck.get(id);
         if (rider.isPlayer) {
+          activityRecorder.markLap(label, simWallMs);
           const gapSec = best ? atSec - best.sec : 0;
           story.timeChecks.push({ label, place: rank, gapSec: Math.round(gapSec * 10) / 10 });
           if (best) showToast(`${label}: P${rank} · +${gapSec.toFixed(1)}s to ${best.name}`, 'race', 3);
@@ -535,10 +566,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
       }
       if (!rider.isPlayer) return;
       if (type === 'kom') {
+        activityRecorder.markLap(`KOM ${label}`, simWallMs);
         komBestRank = komBestRank === null ? rank : Math.min(komBestRank, rank);
         showToast(`KOM ${label}: P${rank}`, 'race', 3);
         audio.playBeep(920, 0.2, 0.22);
       } else if (type === 'sprint') {
+        activityRecorder.markLap(`Sprint ${label}`, simWallMs);
         sprintBestRank = sprintBestRank === null ? rank : Math.min(sprintBestRank, rank);
         showToast(`SPRINT ${label}: P${rank}`, 'race', 3);
         audio.playBeep(880, 0.2, 0.22);
@@ -624,14 +657,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
       if (ended) return;
       ended = true;
       const avg = wattSamples > 0 ? wattSum / wattSamples : career.calibration.ftp * 0.7;
-      onFinishWorkout(avg, getCompliancePct(), elapsedSec);
+      onFinishWorkout(avg, getCompliancePct(), elapsedSec, buildRecordedPayload());
     };
 
     const handleCompleteCalibration = () => {
       if (ended) return;
       ended = true;
       const { calibration } = powerTestResult(powerTest, career.calibration);
-      if (calibration) onFinishCalibration(calibration);
+      if (calibration) onFinishCalibration(calibration, buildRecordedPayload());
       else onExit();
     };
 
@@ -687,11 +720,20 @@ export const RaceView: React.FC<RaceViewProps> = ({
           setHold(null);
         }
 
-        if (!pausedRef.current && !ended && holdRef.current === null) {
+        const frameWallMs = Date.now();
+        const isPausedOrHeld = pausedRef.current || holdRef.current !== null;
+        if (!ended && isPausedOrHeld !== wasPausedOrHeld) {
+          wasPausedOrHeld = isPausedOrHeld;
+          activityRecorder.setPaused(isPausedOrHeld, frameWallMs);
+        }
+
+        if (!isPausedOrHeld && !ended) {
+          simWallMs = frameWallMs;
           accumulator = Math.min(0.08, accumulator + frameDt);
           while (accumulator >= FIXED_DT) {
             accumulator -= FIXED_DT;
             elapsedSec += FIXED_DT;
+            simWallMs += FIXED_DT * 1000;
 
             // Compute active workout or calibration phase
             let targetErgWatts = 0;
@@ -709,6 +751,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               const iv = workout.intervals[idx];
               targetErgWatts = Math.round(career.calibration.ftp * iv.targetFtpPct);
               if (idx !== lastPhaseIdx) {
+                if (lastPhaseIdx >= 0) activityRecorder.markLap(iv.label, simWallMs);
                 lastPhaseIdx = idx;
                 audio.playBeep(820, 0.14, 0.18);
                 showToast(`${iv.label}: ${targetErgWatts} W`);
@@ -722,6 +765,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               targetErgWatts = Math.round(career.calibration.ftp * testMoment.phase.targetPct);
               selfPaced = testMoment.selfPaced;
               if (testMoment.idx !== lastPhaseIdx) {
+                if (lastPhaseIdx >= 0) activityRecorder.markLap(testMoment.phase.label, simWallMs);
                 lastPhaseIdx = testMoment.idx;
                 const isHard = testMoment.phase.kind !== 'easy';
                 audio.playBeep(isHard ? 1180 : 740, isHard ? 0.5 : 0.16, isHard ? 0.3 : 0.2);
@@ -742,19 +786,20 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
             let rawWatts = 0;
             let cadenceRpm = 0;
-            let hrBpm = 0;
+            const hrBpm = bleTrainer.hrBpm;
             let steer = 0;
 
             if (!useVirtualRef.current) {
               rawWatts = bleTrainer.powerW;
               cadenceRpm = bleTrainer.cadenceRpm;
-              hrBpm = bleTrainer.hrBpm;
               steer = virtualRef.current.lateralSteer;
+              bleSampleTicks += 1;
             } else {
               const vs = virtualRef.current.step(FIXED_DT, career.calibration.ftp, career.calibration.power6s);
               rawWatts = vs.powerW;
               cadenceRpm = vs.cadenceRpm;
               steer = vs.lateralSteer;
+              virtualSampleTicks += 1;
             }
 
             // Record telemetry aggregates
@@ -778,6 +823,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
             stepContext.playerLateralSteer = steer;
             stepContext.teamOrder = teamOrderRef.current;
             stepPelotonSimulation(stepContext);
+
+            // Record raw trainer telemetry at 1 Hz (zero-GC scratch sample)
+            const rs = spline.sampleAtDistanceInto(player.distanceM, recSampleScratch);
+            activityRecorder.tick(
+              rawWatts,
+              cadenceRpm,
+              hrBpm,
+              player.speedMs,
+              rs.position.x,
+              rs.position.y,
+              rs.position.z,
+              rs.gradePct,
+              FIXED_DT,
+              simWallMs
+            );
 
             speedSumMs += player.speedMs;
             draftSumPct += player.draftFactor * 100;

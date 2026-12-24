@@ -56,9 +56,14 @@ function fakeTrainer() {
       disconnect: () => onDrop(),
     },
   };
-  // Speed absent (bit 0), cadence (bit 2) and power (bit 6)
-  const ride = (watts: number, rpm: number) =>
-    chars[BLE_UUIDS.FTMS_INDOOR_BIKE_DATA].emit(dv(0x45, 0x00, (rpm * 2) & 255, (rpm * 2) >> 8, watts & 255, watts >> 8));
+  // Speed absent (bit 0), cadence (bit 2), power (bit 6), optional HR (bit 9)
+  const ride = (watts: number, rpm: number, hr?: number) => {
+    const flagsLo = 0x45;
+    const flagsHi = hr !== undefined ? 0x02 : 0x00;
+    const bytes = [flagsLo, flagsHi, (rpm * 2) & 255, (rpm * 2) >> 8, watts & 255, watts >> 8];
+    if (hr !== undefined) bytes.push(hr & 255);
+    chars[BLE_UUIDS.FTMS_INDOOR_BIKE_DATA].emit(dv(...bytes));
+  };
   return { device, log, ride, drop: (fails = 0) => { failConnects = fails; onDrop(); }, chars };
 }
 
@@ -134,6 +139,18 @@ describe('smart trainer connection', () => {
     t.chars[BLE_UUIDS.FTMS_CONTROL_POINT].emit(dv(0x80, 0x11, 0x05));
     await vi.advanceTimersByTimeAsync(100);
     expect(t.log).toEqual(['op 0']);
+  });
+
+  it('expires trainer-relayed heart rate when silent and clears it on disconnect', async () => {
+    t.ride(200, 85, 152);
+    expect(m.hrBpm).toBe(152);
+    await vi.advanceTimersByTimeAsync(6100);
+    expect(m.hrBpm).toBe(0);
+
+    t.ride(210, 86, 164);
+    expect(m.hrBpm).toBe(164);
+    t.drop(1);
+    expect(m.hrBpm).toBe(0);
   });
 
   it('does not chase a trainer the rider disconnected', async () => {

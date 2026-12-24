@@ -35,6 +35,9 @@ import {
 import { getTeamById } from './data/teamsAndRiders';
 import { getEquipmentById } from './data/equipmentAndSkills';
 import { careerStorage } from './storage/careerStorage';
+import { RecordedActivity, saveActivity } from './storage/activityStorage';
+import { encodeFitActivity } from './engine/fitEncoder';
+import { formatRideForStrava, stravaClient } from './integrations/strava';
 import { bleTrainer } from './hardware/bleTrainer';
 import { HeaderBar } from './components/HeaderBar';
 import { CalibrationView } from './components/CalibrationView';
@@ -47,8 +50,9 @@ import { GarageAndSkillsView } from './components/GarageAndSkillsView';
 import { PalmaresView } from './components/PalmaresView';
 import { PostRaceView } from './components/PostRaceView';
 import { RiderLookView } from './components/RiderLookView';
-import { RaceView } from './components/RaceView';
+import { RaceView, RecordedRidePayload } from './components/RaceView';
 import { SeasonReviewView } from './components/SeasonReviewView';
+import { StravaModal } from './components/StravaModal';
 import { TrainerModal } from './components/TrainerModal';
 import { WorkoutResult, WorkoutResultView } from './components/WorkoutResultView';
 
@@ -68,11 +72,14 @@ export function App() {
     objectives: CoachObjective[];
     record: RaceResultRecord;
     ride?: RaceStory;
+    activityId?: string | null;
   } | null>(null);
   const [workoutResult, setWorkoutResult] = useState<WorkoutResult | null>(null);
   const [trainerModalOpen, setTrainerModalOpen] = useState(false);
+  const [stravaModalOpen, setStravaModalOpen] = useState(false);
   const [useVirtualTrainer, setUseVirtualTrainer] = useState(true);
   const [bleName, setBleName] = useState<string | null>(null);
+  const [stravaName, setStravaName] = useState<string | null>(() => stravaClient.getState().athlete?.name ?? null);
   const [toast, setToast] = useState<string | null>(null);
 
   const notify = (msg: string) => {
@@ -93,6 +100,22 @@ export function App() {
   }, []);
 
   useEffect(() => bleTrainer.subscribe(() => setBleName(bleTrainer.connectedTrainerName)), []);
+
+  useEffect(() => {
+    const unsub = stravaClient.subscribe(() => {
+      const s = stravaClient.getState();
+      setStravaName(s.accessToken || s.refreshToken ? (s.athlete?.name ?? 'Connected') : null);
+    });
+    stravaClient.completeAuthFromUrl().then((res) => {
+      if (!res) return;
+      if (res.ok) notify(`Connected Strava as ${res.athleteName ?? 'athlete'}.`);
+      else notify(res.error || 'Could not connect Strava.');
+    });
+    if (!stravaClient.getState().proxyUrl) {
+      stravaClient.probeProxy('').catch(() => {});
+    }
+    return unsub;
+  }, []);
 
   // A new season starts unsigned: no calendar, training or racing until a contract is in place
   const needsContract = !career.contract;
@@ -194,11 +217,70 @@ export function App() {
     setView('race');
   };
 
+  const persistRecordedRide = (
+    kind: 'race' | 'workout' | 'calibration',
+    stage: StageDefinition,
+    recorded: RecordedRidePayload | undefined,
+    extra: {
+      record?: RaceResultRecord;
+      objectives?: CoachObjective[];
+      workout?: WorkoutDefinition;
+      compliancePct?: number;
+      ftp?: number;
+    }
+  ): string | null => {
+    if (!recorded || recorded.data.sampleCount <= 0) return null;
+    const id = `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const teamName = career.contract ? getTeamById(career.teamId).shortName : undefined;
+    const { title, description } = formatRideForStrava({
+      kind,
+      stage,
+      teamName,
+      record: extra.record,
+      objectives: extra.objectives,
+      workout: extra.workout,
+      compliancePct: extra.compliancePct,
+      ftp: extra.ftp,
+      source: recorded.source,
+    });
+    const fitBytes = encodeFitActivity(recorded.data);
+    const activity: RecordedActivity = {
+      id,
+      kind,
+      title,
+      description,
+      stageId: stage.id,
+      stageName: stage.name,
+      startedAtMs: recorded.data.startedAtMs,
+      elapsedSec: recorded.data.elapsedSec,
+      movingSec: recorded.data.movingSec,
+      distanceM: recorded.data.distanceM,
+      elevationGainM: Math.round(recorded.data.ascentM),
+      avgWatts: recorded.data.avgWatts,
+      maxWatts: recorded.data.maxWatts,
+      normalizedPowerW: recorded.data.normalizedPowerW ?? undefined,
+      workKj: Math.round(recorded.data.workKj),
+      avgHrBpm: recorded.data.avgHrBpm > 0 ? recorded.data.avgHrBpm : undefined,
+      avgCadenceRpm: recorded.data.avgCadenceRpm > 0 ? recorded.data.avgCadenceRpm : undefined,
+      source: recorded.source,
+      trainerName: recorded.trainerName,
+      fitBytes,
+      stravaStatus: 'unsynced',
+    };
+    saveActivity(activity).then(() => {
+      if (stravaClient.shouldAutoSync(activity)) {
+        stravaClient.uploadActivity(activity).catch(() => {});
+      }
+    }).catch(() => {});
+    return id;
+  };
+
   const handleFinishRace = (
     results: RaceResultEntry[],
     objectives: CoachObjective[],
     maxWatts: number,
-    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; frontKm?: number; story?: RaceStory }
+    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; frontKm?: number; story?: RaceStory },
+    recorded?: RecordedRidePayload
   ) => {
     const ride = rideSummary?.story;
     const { career: next, record } = applyRaceCompletion(
@@ -216,11 +298,17 @@ export function App() {
     );
     if (!next.seenTips.includes('radio') && selectedStage.format !== 'tt') next.seenTips = [...next.seenTips, 'radio'];
     updateCareer(next);
-    setPostRaceData({ stage: selectedStage, results, objectives, record, ride });
+    const activityId = persistRecordedRide('race', selectedStage, recorded, { record, objectives });
+    setPostRaceData({ stage: selectedStage, results, objectives, record, ride, activityId });
     setView('postrace');
   };
 
-  const handleFinishWorkout = (avgWatts: number, compliancePct: number, durationSec: number) => {
+  const handleFinishWorkout = (
+    avgWatts: number,
+    compliancePct: number,
+    durationSec: number,
+    recorded?: RecordedRidePayload
+  ) => {
     if (!activeWorkout) {
       setView('hub');
       return;
@@ -228,14 +316,19 @@ export function App() {
     const rewards = computeWorkoutRewards(career, activeWorkout, compliancePct, durationSec);
     const { career: next } = applyWorkoutCompletion(career, activeWorkout, avgWatts, compliancePct, durationSec);
     updateCareer(next);
-    setWorkoutResult({ workout: activeWorkout, before: career, rewards, avgWatts, compliancePct, durationSec });
+    const activityId = persistRecordedRide('workout', selectedStage, recorded, {
+      workout: activeWorkout,
+      compliancePct,
+    });
+    setWorkoutResult({ workout: activeWorkout, before: career, rewards, avgWatts, compliancePct, durationSec, activityId });
     setView('workoutresult');
   };
 
-  const handleFinishCalibration = (cal: RiderCalibration) => {
+  const handleFinishCalibration = (cal: RiderCalibration, recorded?: RecordedRidePayload) => {
     const next = applyCalibration(career, cal);
     updateCareer(next);
-    notify(`Power test done. Your FTP is ${cal.ftp} W.`);
+    const activityId = persistRecordedRide('calibration', selectedStage, recorded, { ftp: cal.ftp });
+    notify(activityId ? `Power test done. Your FTP is ${cal.ftp} W. Ride saved for Strava/.FIT.` : `Power test done. Your FTP is ${cal.ftp} W.`);
     setView(career.contract ? 'hub' : 'contracts');
   };
 
@@ -280,9 +373,11 @@ export function App() {
           career={career}
           activeView={shownView}
           bleConnectedName={bleName}
+          stravaConnectedName={stravaName}
           toast={toast}
           onNavigate={handleNavigate}
           onOpenTrainer={() => setTrainerModalOpen(true)}
+          onOpenStrava={() => setStravaModalOpen(true)}
           onExportSave={handleExportSave}
           onImportSave={handleImportSave}
         />
@@ -341,7 +436,7 @@ export function App() {
           />
         )}
 
-        {view === 'rider' && <PalmaresView career={career} />}
+        {view === 'rider' && <PalmaresView career={career} onOpenStrava={() => setStravaModalOpen(true)} />}
 
         {view === 'look' && <RiderLookView career={career} onChange={(look) => updateCareer({ ...career, look })} onStyle={(i) => updateCareer(wearStyle(career, i.slot, i.id))} onFanGear={(id) => updateCareer(buyFanGear(career, id))} />}
 
@@ -354,7 +449,7 @@ export function App() {
             career={career}
             workout={activeWorkout}
             useVirtualTrainer={useVirtualTrainer}
-            controlsDisabled={trainerModalOpen}
+            controlsDisabled={trainerModalOpen || stravaModalOpen}
             onExit={() => setView('hub')}
             onOpenTrainer={() => setTrainerModalOpen(true)}
             onFinishRace={handleFinishRace}
@@ -373,6 +468,7 @@ export function App() {
               }
               setView(to);
             }}
+            onOpenStrava={() => setStravaModalOpen(true)}
           />
         )}
 
@@ -387,11 +483,13 @@ export function App() {
               objectives={postRaceData.objectives}
               record={postRaceData.record}
               ride={postRaceData.ride}
+              activityId={postRaceData.activityId}
               nextLabel={
                 career.seasonCompleted ? 'See the season review' : tour ? `Prepare for stage ${tour.currentStageIdx + 1}` : 'Plan the next race'
               }
               onNext={() => setView(career.seasonCompleted ? 'seasonreview' : 'hub')}
               onOpenGarage={() => setView('garage')}
+              onOpenStrava={() => setStravaModalOpen(true)}
             />
           );
         })()}
@@ -404,6 +502,11 @@ export function App() {
         onChangeDifficulty={(val) => updateCareer({ ...career, trainerDifficulty: val })}
         useVirtualTrainer={useVirtualTrainer}
         onToggleVirtual={(v) => setUseVirtualTrainer(v)}
+      />
+
+      <StravaModal
+        open={stravaModalOpen}
+        onClose={() => setStravaModalOpen(false)}
       />
     </div>
   );
