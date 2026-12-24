@@ -59,6 +59,8 @@ export interface SprintCoachInput {
   hasWheelAhead: boolean;
   /** Lost the bunch: there is no sprint to move up for, only a line to reach. */
   isDropped?: boolean;
+  /** Behind his own lead-out man, who does the moving up. */
+  isInTrain?: boolean;
 }
 
 export interface SprintCoachState {
@@ -115,6 +117,7 @@ function pickCue(
   }
   if (lineM <= goM) return 'go';
   if (sprinting && lineM <= goM * EARLY_JUMP_FACTOR) return 'keep_pushing';
+  if (input.isInTrain) return 'hold_wheel';
   if (input.companyCount < BUNCH_MIN_COMPANY) return input.hasWheelAhead ? 'hold_wheel' : null;
   if (input.groupPlace > (current === 'move_up' ? MOVE_UP_DONE_PLACE : MOVE_UP_ABOVE_PLACE)) return 'move_up';
   return input.hasWheelAhead ? 'hold_wheel' : 'find_wheel';

@@ -2,7 +2,7 @@ import { CoachObjective, LiveRiderSimState, RiderRole, StageDefinition, TeamTier
 import { getDistanceScaleFactor, getStageHazards } from '../data/stages';
 import { getRiderById } from '../data/teamsAndRiders';
 import { selectStartListEntries } from './pelotonAI';
-import { planVariedObjectives, SUMMIT_KOM, TaskCareer, TT_TOP } from './raceTasks';
+import { komTarget, planVariedObjectives, TaskCareer, TT_TOP } from './raceTasks';
 
 type ObjectiveRival = Pick<
   LiveRiderSimState,
@@ -132,9 +132,9 @@ function jobObjectives(
   } else if (role === 'climber') {
     if (isSummit) {
       main = finish(tops.leaderAlpine, `This is your day. Ride your own pace on the last climb and finish in the first ${tops.leaderAlpine}.`);
-      extra = komTop(SUMMIT_KOM[stage.tier].best) ?? stay(50) ?? pull();
+      extra = komTop(komTarget(stage, true)) ?? stay(50) ?? pull();
     } else if (isHilly) {
-      main = komTop(5) ?? finish(tops.free, `Use the climbs to stay with the best and finish in the first ${tops.free}.`);
+      main = komTop(komTarget(stage, true)) ?? finish(tops.free, `Use the climbs to stay with the best and finish in the first ${tops.free}.`);
       extra = main.type === 'kom_top' ? finish(tops.free, 'Use the climbs to stay with the best to the finish.') : stay(75) ?? pull();
     } else {
       main = stay(75) ?? pull();
@@ -142,7 +142,7 @@ function jobObjectives(
     }
   } else {
     main = away();
-    extra = (isHilly ? komTop(5) : sprintTop(5)) ?? sprintTop(5) ?? finish(tops.free, 'If the break stays away, finish it off.');
+    extra = (isHilly ? komTop(komTarget(stage, true)) : sprintTop(5)) ?? sprintTop(5) ?? finish(tops.free, 'If the break stays away, finish it off.');
   }
 
   const mult = tierScaleRewards(stage.tier);
@@ -296,14 +296,14 @@ export function generateStageObjectives(
       currentDisplay: `Target Top ${sprintTarget}`,
     });
   } else if (komLine) {
-    const komTarget = stage.biome === 'alpine' ? SUMMIT_KOM[stage.tier].rest : 5;
+    const komTop = komTarget(stage, role === 'leader');
     objectives.push({
       id: `obj-bonus-${stage.id}`,
       kind: 'bonus',
       type: 'kom_top',
-      title: `Top ${komTarget} at ${komLine.label}`,
-      description: `Be among the first ${komTarget} over ${komLine.label}.`,
-      targetValue: komTarget,
+      title: `Top ${komTop} at ${komLine.label}`,
+      description: `Be among the first ${komTop} over ${komLine.label}.`,
+      targetValue: komTop,
       rewardSp: Math.round(9 * mult),
       rewardCash: Math.round(340 * mult),
       rewardRep: Math.round(22 * mult),

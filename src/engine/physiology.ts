@@ -131,6 +131,10 @@ export function formMultiplier(form: number): number {
   return 1 + (Math.max(0, Math.min(100, form) - FORM_NEUTRAL) / (100 - FORM_NEUTRAL)) * FORM_BEST_BONUS;
 }
 
+/** The endurance skill counts in full up to here, as a share of FTP, and is gone at the second. */
+const THRESHOLD_FULL = 1.18;
+const THRESHOLD_GONE = 1.7;
+
 /**
  * Applies Rider Ability upgrades onto real hometrainer watts without mutating telemetry display.
  */
@@ -148,8 +152,10 @@ export function applyEffectivePower(
   if (rawWatts > ftp * 1.35) {
     effective *= mults.sprintPowerMult;
   }
-  if (rawWatts >= ftp * 0.85 && rawWatts <= ftp * 1.18) {
-    effective *= mults.thresholdPowerMult;
+  if (rawWatts >= ftp * 0.85) {
+    // Fades out above threshold: with a sudden end, one watt more would make the rider slower
+    const share = Math.max(0, Math.min(1, (THRESHOLD_GONE - rawWatts / ftp) / (THRESHOLD_GONE - THRESHOLD_FULL)));
+    effective *= 1 + (mults.thresholdPowerMult - 1) * share;
   }
   if (gradePct >= 4.0) {
     effective *= mults.climbPowerMult;

@@ -234,7 +234,7 @@ describe('the coach in the ear and his jobs', () => {
   it('asks for places a rider on target can reach against the clock and on a summit finish', () => {
     const plansOf = (event: number, role: RiderRole) =>
       Array.from({ length: 12 }, (_, k) => planStageObjectives(buildStageFromCalendarEvent(getSeasonCalendar('worldtour')[event]), { ...createInitialCareer(), role, seasonNumber: k + 1 })).flat();
-    expect(plansOf(2, 'free_role').find((o) => o.type === 'finish_top')!.targetValue).toBe(24);
+    expect(plansOf(2, 'free_role').find((o) => o.type === 'finish_top')!.targetValue).toBe(25);
     const kom = plansOf(4, 'climber').filter((o) => o.type === 'kom_top');
     expect(kom.length).toBeGreaterThan(0);
     for (const o of kom) expect(o).toMatchObject({ targetValue: 22, title: expect.stringMatching(/^Top 22 at /) });

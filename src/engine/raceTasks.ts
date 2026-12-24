@@ -19,11 +19,33 @@ const FINISH: Record<TeamTier, number> = { continental: 10, proteam: 12, worldto
 const LEADER_FINISH: Record<TeamTier, number> = { continental: 6, proteam: 8, worldtour: 10 };
 const LEADER_SUMMIT: Record<TeamTier, number> = { continental: 10, proteam: 10, worldtour: 12 };
 /** Against the clock: the place a rider who holds the target reaches about every other time. */
-export const TT_TOP: Record<TeamTier, number> = { continental: 8, proteam: 21, worldtour: 24 };
+export const TT_TOP: Record<TeamTier, number> = { continental: 8, proteam: 19, worldtour: 25 };
+/** Seconds behind the best that go with those places, as a share of the race. */
+const TT_GAP_SHARE: Record<TeamTier, number> = { continental: 0.023, proteam: 0.05, worldtour: 0.073 };
+const SUMMIT_GAP_SHARE: Record<TeamTier, number> = { continental: 0.027, proteam: 0.065, worldtour: 0.065 };
+const round5 = (sec: number) => Math.max(5, Math.min(120, Math.round(sec / 5) * 5));
 /** The same for the mountain points on a summit finish: `best` for climbers, leaders and break riders, `rest` for everyone else. */
 export const SUMMIT_KOM: Record<TeamTier, { best: number; rest: number }> = {
   continental: { best: 6, rest: 7 }, proteam: { best: 10, rest: 12 }, worldtour: { best: 22, rest: 23 },
 };
+type KomTops = Record<TeamTier, { best: number; rest: number }>;
+/** Short steep climbs early on, where a second one gives another chance. */
+const PUNCHY_KOM: KomTops = { continental: { best: 2, rest: 3 }, proteam: { best: 2, rest: 4 }, worldtour: { best: 2, rest: 3 } };
+/** One long climb that the best climbers race flat out. */
+const LONG_KOM: KomTops = { continental: { best: 6, rest: 8 }, proteam: { best: 10, rest: 12 }, worldtour: { best: 15, rest: 16 } };
+/** A bump too short for a climbing target, taken by the whole bunch at once. */
+const ROLLING_KOM: KomTops = { continental: { best: 7, rest: 8 }, proteam: { best: 8, rest: 9 }, worldtour: { best: 9, rest: 10 } };
+
+/** The place at the mountain points that a rider who holds the coach's target reaches about every other time. */
+export function komTarget(stage: Pick<StageDefinition, 'tier' | 'biome' | 'profile' | 'lines'>, isBest: boolean): number {
+  const tops =
+    stage.biome === 'alpine' ? SUMMIT_KOM
+      : stage.profile === 'rolling' ? ROLLING_KOM
+      : stage.lines.filter((l) => l.type === 'kom').length > 1 ? PUNCHY_KOM
+      : LONG_KOM;
+  return tops[stage.tier][isBest ? 'best' : 'rest'];
+}
+
 const PAY: Record<TeamTier, number> = { continental: 1, proteam: 1.55, worldtour: 2.4 };
 const BUNCH_MS = 11;
 const PULL_SHARE: Record<TeamTier, number> = { continental: 0.14, proteam: 0.12, worldtour: 0.07 };
@@ -169,12 +191,13 @@ function pickTasks(stage: StageDefinition, career: TaskCareer, seed: string, rec
   // On a team with the big names nobody has to beat them all
   const isSmallTeam = stage.tier === 'continental' || career.role === 'leader';
   if (ground === 'tt') {
-    const jobs: TaskKey[] = isSmallTeam ? ['rival', 'gap', 'best_mate'] : ['rival', 'gap'];
+    const jobs: TaskKey[] = stage.tier === 'continental' ? ['rival', 'gap', 'best_mate'] : ['rival', 'gap'];
     return ['finish', jobs[((career.seasonNumber ?? 1) - 1 + Math.floor(hash(`${career.role}${stage.id}`) * jobs.length)) % jobs.length]];
   }
   const kind = kindOf(career.role);
   const tire = (w: Weights, slot: 0 | 1) => {
-    if (!isSmallTeam) delete w.best_mate;
+    // Nor over the climbs, where a WorldTour team has one of the favourites
+    if (!isSmallTeam || (stage.tier === 'worldtour' && ground !== 'flat')) delete w.best_mate;
     recent.forEach((tasks, i) => {
       const age = recent.length - i;
       for (const k of tasks) if (w[k]) w[k] = w[k]! * (tasks[slot] === k ? (age === 1 ? 0.12 : age === 2 ? 0.4 : 0.7) : age === 1 ? 0.5 : 0.85);
@@ -228,7 +251,7 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
       return top('finish_top', n, `Finish Top ${n}`, `${how} and finish in the first ${n}.`);
     }
     case 'gap': {
-      const sec = ground === 'summit' ? 60 : ground === 'tt' ? 60 : ground === 'hills' ? 20 : 10;
+      const sec = ground === 'summit' ? round5(raceSec * SUMMIT_GAP_SHARE[tier]) : ground === 'tt' ? round5(raceSec * TT_GAP_SHARE[tier]) : 10;
       return {
         type: 'finish_gap', title: `Finish within ${sec} s of the winner`, targetValue: sec, currentDisplay: `Target ${sec} s`,
         description: ground === 'tt' ? `Lose no more than ${sec} seconds to the fastest rider.` : 'The place does not matter today. Be there when the race is decided and lose no time.',
@@ -242,7 +265,7 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
     case 'kom': {
       const l = line('kom')!;
       const isBest = career.role === 'climber' || career.role === 'breakaway' || isLeader;
-      const n = ground === 'summit' ? SUMMIT_KOM[tier][isBest ? 'best' : 'rest'] : isBest ? 5 : 8;
+      const n = komTarget(stage, isBest);
       return top('kom_top', n, `Top ${n} at ${l.label}`, stage.lines.filter((x) => x.type === 'kom').length > 1 ? `Be among the first ${n} over ${l.label}. If it goes wrong there, the next KOM counts too.` : `Be among the first ${n} over ${l.label}.`);
     }
     case 'rival': {

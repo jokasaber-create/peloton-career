@@ -60,6 +60,8 @@ const MIN_SAVED_W = 30;
 const FEATURE_FROM_M = 1500;
 /** Closer than this other messages take over. */
 const FEATURE_TO_M = 400;
+/** The sprint coach speaks up at 600 m, so say it well before that or not at all. */
+const SPRINT_TO_M = 800;
 const NEAR_FRONT_PLACE = 10;
 
 export class RaceReader {
@@ -153,7 +155,7 @@ export class RaceReader {
       let next: RoadFeature | null = null;
       for (const f of this.features) {
         const inM = f.atM - i.playerM;
-        if (inM >= FEATURE_TO_M && inM <= FEATURE_FROM_M && (!next || f.atM < next.atM)) next = f;
+        if (inM >= (f.kind === 'sprint' ? SPRINT_TO_M : FEATURE_TO_M) && inM <= FEATURE_FROM_M && (!next || f.atM < next.atM)) next = f;
       }
       if (next) return { kind: 'feature', feature: next, inM: next.atM - i.playerM, isNearFront: i.place <= NEAR_FRONT_PLACE };
     }

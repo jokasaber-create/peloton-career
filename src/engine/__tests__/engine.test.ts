@@ -765,13 +765,13 @@ describe('iteration 4 uncapped player power, threshold efficiency & polish', () 
       applyEffectivePower(ftp * 1.18, ftp, 0, baseMults, 70)
     );
 
-    // Outside 85-118% zone: no thresholdPowerMult boost
+    // Below the zone nothing, above it the boost fades out by 170%
     expect(applyEffectivePower(ftp * 0.65, ftp, 0, thrMults, 70)).toBeCloseTo(
       applyEffectivePower(ftp * 0.65, ftp, 0, baseMults, 70),
       5
     );
-    expect(applyEffectivePower(ftp * 1.3, ftp, 0, thrMults, 70)).toBeCloseTo(
-      applyEffectivePower(ftp * 1.3, ftp, 0, baseMults, 70),
+    expect(applyEffectivePower(ftp * 1.7, ftp, 0, thrMults, 70)).toBeCloseTo(
+      applyEffectivePower(ftp * 1.7, ftp, 0, baseMults, 70),
       5
     );
   });

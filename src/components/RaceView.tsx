@@ -70,7 +70,7 @@ import {
   Situation,
   spotPlayer,
 } from '../engine/raceHud';
-import { ChaserHold, CueHold } from '../engine/cueHold';
+import { ChaserHold, ContactHold, CueHold } from '../engine/cueHold';
 import {
   createPowerTestMoment,
   POWER_TEST_PHASES,
@@ -85,7 +85,7 @@ import { createReaderInput, isAttackOutOfReach, RaceReader, RoadFeature } from '
 import { hasTrain } from '../engine/rivalTrains';
 import { sectorText, TT_ORDER_FROM_SEC, TtDuel } from '../engine/ttDuel';
 import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../engine/activityRecorder';
-import { coachRead, isBunchNews, SESSION_DONE, spokenBlock, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
+import { coachRead, isBunchNews, isPersonalNews, MISSED_LINE, SESSION_DONE, spokenBlock, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
 import { placeLine, welcomeLine, winnerLine } from '../engine/announcer';
 import { getStageWeather } from '../data/weather';
 import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
@@ -93,6 +93,7 @@ import { TEAMS_2026 } from '../data/teamsAndRiders';
 import { findClimbs } from '../engine/pacing';
 import { getHudLayout } from '../utils/hudLayout';
 import { attackText, getRaceDirector, MOVE_ATTACK } from '../engine/raceDirector';
+import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { energyState, riderEnergyPct, shortReservePct, teammateJob } from '../engine/teamEnergy';
 import { computeLiveNp, formatClockGap, formatSurname, formatOrdinal } from '../utils/format';
@@ -134,6 +135,10 @@ interface RaceViewProps {
 }
 
 /** The bunch starts to fight for position this far before an open sector. */
+/** A job to be well placed at a point: said this far before it, while there is still time to move up. */
+const PLACE_WARN_M = 700;
+/** Own lead-out man this close ahead: the player is in the train. */
+const TRAIN_WHEEL_M = 9;
 const CROSSWIND_WARN_M = 400;
 const COBBLES_WARN_M = 250;
 /** Seconds between two spoken words about wheels before a sprint. */
@@ -401,6 +406,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
       hasWheelAhead: false,
     };
     let announcedLeadoutGo = false;
+    let attackRadioSec = -Infinity;
+    const contact = new ContactHold();
+    const missedLines = new Set<string>();
+    let hasWarnedPlace = false;
     let wasBridging = false;
 
     const readBreakaway = () => {
@@ -580,7 +589,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
       audio.playRadio(kind);
       // The bunch and what it does about the break are no longer his race once he has lost it
       if (isPlayerDropped && isBunchNews(text)) return;
-      say(spokenRadio(text, (code) => teamNames.get(code), Math.random(), wasOnBridge, wantsAway()), kind === 'info' ? 2 : priority >= 5 ? 5 : 3);
+      // In the sprint only the sprint counts
+      if (priority < 5 && (sprintCoach.cue === 'go' || sprintCoach.cue === 'keep_pushing' || sprintCoach.cue === 'to_the_line')) return;
+      say(spokenRadio(text, (code) => teamNames.get(code), Math.random(), wasOnBridge, wantsAway()), priority >= 5 ? 5 : kind === 'info' && priority < 3 && !isPersonalNews(text) ? 2 : 3);
     };
     const resetOrder = () => {
       if (teamOrderRef.current === 'sit_in') return;
@@ -1261,6 +1272,16 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   say(['Perfect. That is your job done.', 'Exactly what I asked for. Well done.', 'Job done. Everything from here is a bonus.'][oi % 3], 3);
                 }
               }
+              if (objectiveTick % 6 === 0 && spline.totalLengthM - player.distanceM > 700) {
+                for (const o of objectives) {
+                  if ((o.type !== 'sprint_top' && o.type !== 'kom_top') || o.completed || missedLines.has(o.id)) continue;
+                  const lineType = o.type === 'sprint_top' ? 'sprint' : 'kom';
+                  if ((lineType === 'sprint' ? sprintBestRank : komBestRank) === null) continue;
+                  if (stage.lines.some((l) => l.type === lineType && l.distKm * 1000 * spline.scaleFactor > player.distanceM)) continue;
+                  missedLines.add(o.id);
+                  if (!isPlayerDropped) say(MISSED_LINE, 3);
+                }
+              }
               if (stage.format === 'road') {
                 const frontSec = player.frontTimeSec ?? 0;
                 if (stepMetrics.isBreakEstablished) chaseWorkSec += frontSec - prevFrontSec;
@@ -1276,6 +1297,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 if (director && director.radioSeq !== radioSeq) {
                   radioSeq = director.radioSeq;
                   const isAttack = director.radio.includes('attack');
+                  if (isAttack) attackRadioSec = elapsedSec;
                   const isBig = director.radio.startsWith('BREAK') || director.radio.startsWith('You ') || director.radio.startsWith('The break');
                   // An attack out of sight is no news to a rider who has lost the bunch
                   if (!(isAttack || / jumps after | tries to bridge /.test(director.radio)) || director.radio.startsWith('You ') || !isAttackOutOfReach(isPlayerDropped, nearestAttackM(player)))
@@ -1291,7 +1313,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   announcedAttackers.add(stepMetrics.activeAttackerName);
                   const star = activeRiders.find((r) => r.name === stepMetrics.activeAttackerName);
                   const aheadM = star ? star.distanceM - player.distanceM : 0;
-                  if (!isAttackOutOfReach(isPlayerDropped, aheadM)) sayRadio(attackText(stepMetrics.activeAttackerName, aheadM), 'alert', 3);
+                  // The radio may have named him a moment ago
+                  const isNamed = elapsedSec - attackRadioSec < 10 && director?.radio.includes(formatSurname(stepMetrics.activeAttackerName));
+                  if (!isNamed && spline.totalLengthM - player.distanceM > 400 && !isAttackOutOfReach(isPlayerDropped, aheadM))
+                    sayRadio(attackText(stepMetrics.activeAttackerName, aheadM) + (star && director ? overallNote(director.tour, activeRiders.indexOf(star)) : ''), 'alert', 3);
                 }
               }
               const toGoM = spline.totalLengthM - player.distanceM;
@@ -1310,9 +1335,17 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   sayRadio('This is the moment for the train. Press 3', 'info', 3);
                 }
               }
-              if (!hasReminded && !isPlayerDropped && player.distanceM > spline.totalLengthM * 0.55) {
+              if (!hasReminded && !isPlayerDropped && Math.abs(player.distanceM - stepMetrics.pelotonDist) < 40 && player.distanceM > spline.totalLengthM * 0.55 && player.distanceM < spline.totalLengthM * 0.8 && toGoM > 1200 && Math.abs(toGoM - 3000) > 300) {
                 hasReminded = true;
                 say(objectives.map(spokenReminder).find((x) => x !== null) ?? null, 3);
+              }
+              if (!hasWarnedPlace && objectiveTick % 6 === 0) {
+                const job = objectives.find((o) => o.type === 'place_at' && !o.isSettled);
+                const leftM = job ? ((job.atPct ?? 80) / 100) * spline.totalLengthM - player.distanceM : Infinity;
+                if (job && leftM < PLACE_WARN_M && leftM > 200 && player.position > job.targetValue && !isPlayerDropped && !stepMetrics.isPlayerInBreak) {
+                  hasWarnedPlace = true;
+                  sayRadio(`Move up now. The Top ${job.targetValue} counts in ${Math.round(leftM / 50) * 50} m`, 'alert', 3);
+                }
               }
               for (let ci = 0; ci < climbCalls.length; ci++) {
                 const c = climbCalls[ci];
@@ -1471,11 +1504,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
           let isDropped = false;
           if (mode === 'race' && stage.format === 'road') {
             readGroups(activeRiders, groups);
-            isDropped = player.groupLabel === 'Dropped' && groups.headM < stepMetrics.pelotonDist;
+            isDropped = contact.update(player.groupLabel === 'Dropped' && groups.headM < stepMetrics.pelotonDist, elapsedSec);
             isPlayerDropped = isDropped;
             let company = 0;
             let ahead = 0;
             let isServed = false;
+            let isBehindMate = false;
             for (let i = 0; i < activeRiders.length; i++) {
               const o = activeRiders[i];
               const dx = o.distanceM - player.distanceM;
@@ -1483,6 +1517,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               company++;
               if (dx > 0) ahead++;
               if (o.leadoutPeelSide !== undefined) isServed = true;
+              else if (o.isTeammate && !o.isStar && !o.isBreakawayRider && dx > 0 && dx < TRAIN_WHEEL_M) isBehindMate = true;
             }
             const prevCue = sprintCoach.cue;
             coachInput.elapsedSec = elapsedSec;
@@ -1498,6 +1533,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             coachInput.groupPlace = ahead + 1;
             coachInput.hasWheelAhead = nearestAheadM !== null;
             coachInput.isDropped = isDropped;
+            coachInput.isInTrain = isBehindMate && teamOrderRef.current === 'leadout';
             sprintCue = updateSprintCoach(sprintCoach, coachInput);
             // From the GO on, and with the player's own train in front, there is no wheel to look for
             const isWheelOpen =
@@ -1516,18 +1552,15 @@ export const RaceView: React.FC<RaceViewProps> = ({
             const isWaitCue = sprintCue === 'move_up' || sprintCue === 'find_wheel' || sprintCue === 'hold_wheel';
             // The place in a nervous bunch changes all the time; the screen follows it, the voice does not
             const isTooSoon = isWaitCue && sprintCue !== 'move_up' && elapsedSec - waitCueSaidSec < WAIT_CUE_VOICE_SEC;
+            const isTrainGo = sprintCue === 'go' && prevCue !== 'go' && !announcedLeadoutGo && isServed && sprintCoach.target === 'finish' && teamOrderRef.current === 'leadout';
             if (sprintCue !== null && sprintCue !== prevCue && !isTooSoon && !(isWaitCue && wheel.target >= 0 && wheel.aheadM > 0.5)) {
               if (isWaitCue) waitCueSaidSec = elapsedSec;
-              say(spokenSprintCue(sprintCue, sprintCoach.target === 'finish', Math.random()), sprintCue === 'go' ? 5 : 3);
+              // The train has its own word for it
+              if (!isTrainGo) say(spokenSprintCue(sprintCue, sprintCoach.target === 'finish', Math.random(), player.position <= 12), sprintCue === 'go' ? 5 : 3);
             }
             if (sprintCue === 'go' && prevCue !== 'go') {
               audio.playBeep(980, 0.3, 0.24);
-              if (
-                !announcedLeadoutGo &&
-                isServed &&
-                sprintCoach.target === 'finish' &&
-                teamOrderRef.current === 'leadout'
-              ) {
+              if (isTrainGo) {
                 announcedLeadoutGo = true;
                 sayRadio('Your turn, GO!', 'good', 5);
               }
@@ -1789,6 +1822,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             actionInput.breakAttackerName = attacker ? formatSurname(attacker.name) : null;
             actionInput.breakAttackerM = attacker ? attacker.distanceM - player.distanceM : 0;
 
+            // Holding the target on a climb is not an attack
+            const isSurging = power3sW > Math.max(ftp * 1.1, pace ? pace.highW * 1.05 : 0);
             const isLoose = isLooseOnRoad(director, activeRiders, player);
             const isBridgingOver = isBridgingToBreak(director);
             actionInput.spot = isLoose
@@ -1800,10 +1835,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 ? findOpenMove(activeRiders, player.distanceM, isMovingRider)
                 : null;
             if (actionInput.openMove?.hasMate && wantsAway()) actionInput.openMove.hasMate = false;
+            // Once a team closes it down the coach says sit still, and with the train out there is another job
+            if (teamOrderRef.current === 'leadout' || (director.chaseTeamIdx >= 0 && !wantsAway() && !isSurging)) actionInput.openMove = null;
             actionInput.groupAheadSec = groups.aheadSec;
             actionInput.groupAheadSize = groups.aheadSize;
             actionInput.canCallHelp = director.canCallHelp;
-            actionInput.isSurging = power3sW > ftp * 1.1;
+            actionInput.isSurging = isSurging;
             actionInput.helperName = director.helper >= 0 ? formatSurname(activeRiders[director.helper].name) : null;
             actionInput.linePlace = player.linePlace ?? 1;
             actionInput.crosswindInM = null;
@@ -1844,7 +1881,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             readerInput.nowSec = elapsedSec;
             readerInput.leftM = leftM;
             readerInput.playerM = player.distanceM;
-            readerInput.isQuiet = isInBunch && isOffClimb && nextAction === null && !((stepMetrics.crosswind ?? 0) > 0) && power3sW < ftp * 1.15;
+            readerInput.isQuiet = isInBunch && !(!calledThreeKm && leftM > 3000 && leftM < 3250) && isOffClimb && nextAction === null && !((stepMetrics.crosswind ?? 0) > 0) && power3sW < ftp * 1.15;
             readerInput.hasFollower = hasFollower;
             readerInput.isInFrontHalf = player.distanceM >= stepMetrics.pelotonDist;
             readerInput.isWorking =

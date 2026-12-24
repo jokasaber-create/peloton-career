@@ -59,6 +59,7 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridg
       : 'The break is gone. Stay calm, there is time to bring it back.';
   if (text.endsWith('It could stay away')) return 'The break could stay away today. If we want them back, we have to ride now.';
   if (text.startsWith('You are across')) return 'You made it across! Now share the work.';
+  if ((m = text.match(/^The break is caught with ([\d.]+) km/)) && Number(m[1]) <= 2) return 'The break is caught. Now it is all about the finish.';
   if (text.startsWith('The break is caught')) return at(['The break is caught. It is all together again.', 'We have them back. Be ready for the next attack.'], roll);
   if (text.startsWith('You are losing the bunch')) return 'You are losing the wheels. Dig in! Or call a teammate back.';
   if ((m = text.match(/^(.+?) drops back for you/))) return `${m[1]} is waiting for you. Ride your own tempo and take his wheel.`;
@@ -98,6 +99,12 @@ export function spokenBriefing(objectives: CoachObjective[], firstName: string, 
   return `${hello} ${cap(parts[0]!)}.${parts[1] ? ` And if you can, ${parts[1]}.` : ''}`;
 }
 
+/** News meant for the player himself, which has to be heard whatever was said just before. */
+export const isPersonalNews = (text: string) => /drops back for you|^They want you|is on your wheel$|^Our man takes/.test(text);
+
+/** A line the coach asked him to be placed at has gone by without it, and there is no second chance. */
+export const MISSED_LINE = 'That one got away. Forget it, the race goes on.';
+
 /** Past the middle of the race the coach reminds the rider of a job he can still do. */
 export function spokenReminder(o: CoachObjective): string | null {
   if (o.completed || o.isSettled) return null;
@@ -110,11 +117,11 @@ export function spokenReminder(o: CoachObjective): string | null {
   return null;
 }
 
-export function spokenSprintCue(cue: SprintCue, isFinish: boolean, roll = 0): string | null {
+export function spokenSprintCue(cue: SprintCue, isFinish: boolean, roll = 0, isWellPlaced = true): string | null {
   switch (cue) {
     case 'move_up': return isFinish ? at(['Get ready for the sprint. Move up now!', 'Move up, move up! You are too far back.'], roll) : 'Intermediate sprint coming. Move up.';
     case 'find_wheel': return 'Find a good wheel.';
-    case 'hold_wheel': return at(['Good position. Hold that wheel, and wait for it.', 'Stay on the wheel. Not yet.'], roll);
+    case 'hold_wheel': return !isWellPlaced ? 'Stay on the wheel. Not yet.' : at(['Good position. Hold that wheel, and wait for it.', 'Stay on the wheel. Not yet.'], roll);
     case 'go': return at(['Go! Go! Go!', 'Now! Sprint! Sprint!'], roll);
     default: return null;
   }

@@ -37,6 +37,23 @@ export class CueHold {
   }
 }
 
+const CONTACT_SEC = 3;
+
+/** Whether the player has lost the bunch. A gap that opens and closes at the back of it does not count until it lasts. */
+export class ContactHold {
+  private isLost = false;
+  private sameSec = 0;
+
+  update(isLostNow: boolean, nowSec: number): boolean {
+    if (isLostNow === this.isLost) this.sameSec = nowSec;
+    else if (nowSec - this.sameSec >= CONTACT_SEC) {
+      this.isLost = isLostNow;
+      this.sameSec = nowSec;
+    }
+    return this.isLost;
+  }
+}
+
 /** The team shown as chasing. The work at the front changes hands more often than anyone can follow. */
 export class ChaserHold {
   private code: string | null = null;

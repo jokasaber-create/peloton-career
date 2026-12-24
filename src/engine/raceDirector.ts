@@ -202,7 +202,7 @@ const CHASE_REACT_SEC = 11;
 /** The last kilometre belongs to the sprint trains. */
 /** Where the gap of a break is judged: this far out, or this share of a short race. */
 const LATE_GAP_FROM_M = 5000;
-const LATE_GAP_SHARE = 0.35;
+const LATE_GAP_SHARE = 0.5;
 /** With more than this for every kilometre left, the break is about as likely to win as to be caught. */
 const STAY_AWAY_SEC_PER_KM = 3.4;
 /** Hardest tempo of a team that closes an attack down. */
@@ -586,7 +586,7 @@ function launchMove(
       : d.phase === 'settled'
       ? `${who} tries to bridge across!`
       : count > 1 && isAround
-      ? `${who} attacks with ${count - 1} more on the wheel!`
+      ? `${who} attacks with ${count - 1} more on the wheel!${overallNote(d.tour, first)}`
       : isCounter && isAround
       ? `Counter-attack by ${who.replace('Your', 'your')}!`
       : attackText(who, aheadM) + overallNote(d.tour, first)
@@ -987,7 +987,7 @@ function runHelper(
       d.helper = -1;
       d.playerLostSec = 0;
       d.nextHelpSec = nowSec + 45;
-      say(d, nowSec, isBack ? `You are back in the bunch. Good work by ${surname(h.name)}` : `${surname(h.name)} cannot do more for you`);
+      if (toGoM > 1000) say(d, nowSec, isBack ? `You are back in the bunch. Good work by ${surname(h.name)}` : `${surname(h.name)} cannot do more for you`);
     }
     return;
   }
@@ -1106,7 +1106,7 @@ function tellBreakNews(
     nowSec,
     isPlayerReal && size === 1
       ? 'You are alone in front! Our team sits on, now it is a time trial'
-      : `BREAK ESTABLISHED: ${size} ${size === 1 ? 'rider' : 'riders'}, ${teams} ${teams === 1 ? 'team' : 'teams'}${
+      : `BREAK ESTABLISHED: ${size} ${size === 1 ? 'rider' : 'riders'}, ${Math.min(teams, size)} ${Math.min(teams, size) === 1 ? 'team' : 'teams'}${
           isPlayerReal ? '. You are in it, our team stops chasing' : d.teamInFront[d.playerTeamIdx] ? '. We have a man in front' : ''
         }`,
     true
