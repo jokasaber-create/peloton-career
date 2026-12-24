@@ -11,7 +11,7 @@ describe('rider look', () => {
     expect(readLook({ hair: 'ponytail', beard: 'braided', skin: 'red', build: 9, sockColor: '#123456' })).toEqual({
       ...DEFAULT_LOOK, hair: 'ponytail', build: 1, sockColor: '#123456',
     });
-    const old = JSON.parse(careerStorage.exportJson(createInitialCareer()));
+    const old = JSON.parse(careerStorage.exportJson(createInitialCareer())).career;
     delete old.look;
     expect(careerStorage.importJson(JSON.stringify(old)).look).toEqual(DEFAULT_LOOK);
   });

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { TeamKit } from '../types/game';
 import { RiderLook } from '../data/riderLook';
+import { DEFAULT_STYLE, RiderStyle } from '../data/style';
 import { CRANK, crankGeometry, drivetrainGeometry, lensGeometry, RimKey, WHEEL_R, wheelGeometry } from './cyclistGeometry';
 import { DetailLevel, riderParts } from './riderAssets';
-import { applyLook, BodyUniforms, createBikeMaterial, createBodyMaterial, createBodyUniforms, createHeadwearMaterial } from './riderMaterials';
+import { applyLook, BodyUniforms, createBikeMaterial, createBodyMaterial, createBodyUniforms, createDrivetrainMaterial, createHeadwearMaterial, createWheelMaterial } from './riderMaterials';
 import { RIDER_REST } from './riderMeshes';
 
 const jerseyTexCache = new Map<string, THREE.CanvasTexture>();
@@ -154,8 +155,23 @@ const pickRim = (rimDepthMm: number): RimKey => (rimDepthMm >= 55 ? 'deep' : rim
 const bottleColor = (kit: TeamKit) => (kit.primary.toLowerCase() === '#ffffff' ? kit.secondary : kit.primary);
 
 const metalMat = new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.75, vertexColors: true });
-const wheelMat = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05, vertexColors: true });
-const glassesMat = new THREE.MeshStandardMaterial({ color: '#0d0e11', roughness: 0.35 });
+const plainChainMat = createDrivetrainMaterial();
+const FRAME_HEX = { black: '#0d0e11', white: '#eef0ee', gold: '#f0a93a' } as const;
+const HELMET_ART = ['plain', 'stripe', 'split', 'dots', 'checker', 'gold'];
+const FINISHES = ['gloss', 'matte', 'flake', 'chameleon'];
+const PATTERNS = ['bands', 'fade', 'splash', 'marble'];
+const WHEELS = ['black', 'tan', 'letters', 'colour'];
+const CHAINS = ['steel', 'gold', 'oil'];
+const SOCKS = ['plain', 'hoops', 'dots', 'argyle'];
+
+/** Where the hands go when he wins, from the shoulder: out, up, forward. Then which way the elbow points. */
+const VICTORY: Record<RiderStyle['victory'], { to: [number, number, number]; pole: [number, number, number]; turn: number; right?: boolean }> = {
+  arms: { to: [0.23, 0.42, -0.12], pole: [1.05, -0.6, 0.2], turn: 1.5 },
+  wide: { to: [0.52, 0.12, -0.05], pole: [0.3, -1, 0.2], turn: 0.2 },
+  fist: { to: [0.06, 0.5, -0.2], pole: [1, -0.3, 0.1], turn: 1.5, right: true },
+  point: { to: [-0.13, 0.55, -0.1], pole: [1, -0.2, 0], turn: 1.6 },
+  flex: { to: [0.2, 0.27, -0.12], pole: [1, -0.25, 0.1], turn: 1.4 },
+};
 
 function styleLens(mat: THREE.MeshStandardMaterial, look: RiderLook) {
   mat.color.set(look.glasses === 'mirror' ? look.lensColor : look.glasses === 'clear' ? '#dfe8ea' : '#0a0b0e');
@@ -257,6 +273,7 @@ export interface RigOptions {
   rimDepthMm: number;
   helmetColor: string;
   look: RiderLook;
+  style?: RiderStyle;
   /** Printed on the jersey. */
   label?: string;
   isPlayer?: boolean;
@@ -281,7 +298,10 @@ export class CyclistRig {
   private body: THREE.SkinnedMesh;
   private bodyUniforms: BodyUniforms;
   private bikeMat: ReturnType<typeof createBikeMaterial>;
-  private helmetMat: THREE.MeshStandardMaterial;
+  private helmetMat: ReturnType<typeof createHeadwearMaterial>;
+  private wheelMat: ReturnType<typeof createWheelMaterial>;
+  private chainMat: ReturnType<typeof createDrivetrainMaterial>;
+  private glassesMat: THREE.MeshStandardMaterial;
   private hairMat: THREE.MeshStandardMaterial;
   private lensMat: THREE.MeshStandardMaterial;
   private bike: THREE.Mesh;
@@ -298,6 +318,7 @@ export class CyclistRig {
   private ownedMaterials: THREE.Material[] = [];
   private rimKey: RimKey;
   private look: RiderLook;
+  private style: RiderStyle;
   private hasHelmet = true;
   private firstPerson = false;
   private isCastingShadow = false;
@@ -321,9 +342,10 @@ export class CyclistRig {
   private raised = new THREE.Vector3();
   private quat = new THREE.Quaternion();
 
-  constructor({ kit, bibNumber, jersey = 'none', bikeColor, rimDepthMm, helmetColor, look, label = '', isPlayer = false, isShowpiece = false }: RigOptions) {
+  constructor({ kit, bibNumber, jersey = 'none', bikeColor, rimDepthMm, helmetColor, look, style = DEFAULT_STYLE, label = '', isPlayer = false, isShowpiece = false }: RigOptions) {
     const parts = riderParts().near;
     this.look = look;
+    this.style = style;
     this.root.add(this.bikePivot);
     this.lifePhase = bibNumber * 1.93;
 
@@ -345,16 +367,18 @@ export class CyclistRig {
     };
 
     // Bike
-    this.bikeMat = shared(`bike-${bikeColor}-${kit.accent}-${look.tapeColor}`, () => createBikeMaterial(bikeColor, kit.accent, look.tapeColor, bottleColor(kit), special));
+    this.bikeMat = shared(`bike-${bikeColor}-${kit.accent}-${look.tapeColor}-${style.finish}-${style.pattern}`, () => createBikeMaterial(bikeColor, kit.accent, look.tapeColor, bottleColor(kit), special));
     this.bike = new THREE.Mesh(parts.bike, this.bikeMat);
-    this.drivetrain = new THREE.Mesh(drivetrainGeometry, metalMat);
+    this.chainMat = special ? shared('chain', createDrivetrainMaterial) : plainChainMat;
+    this.wheelMat = shared(`wheel-${style.wheels}-${kit.accent}`, () => createWheelMaterial(kit.accent));
+    this.drivetrain = new THREE.Mesh(drivetrainGeometry, this.chainMat);
     this.bikePivot.add(this.bike, this.drivetrain);
     this.rimKey = pickRim(rimDepthMm);
     this.frontWheel.position.set(0, WHEEL_R, -0.5);
     this.rearWheel.position.set(0, WHEEL_R, 0.5);
     for (const wheel of [this.frontWheel, this.rearWheel]) {
       const geo = wheelGeometry(this.rimKey, 'near', wheel === this.rearWheel);
-      const rim = new THREE.Mesh(geo.rim, wheelMat);
+      const rim = new THREE.Mesh(geo.rim, this.wheelMat);
       const spokes = new THREE.Mesh(geo.spokes, metalMat);
       wheel.add(rim, spokes);
       this.rims.push(rim);
@@ -384,19 +408,21 @@ export class CyclistRig {
     this.body.bind(new THREE.Skeleton(bones, inverses), new THREE.Matrix4());
     this.body.boundingSphere = BODY_BOUNDS;
 
-    this.helmetMat = shared(`helmet-${helmetHex}`, () => createHeadwearMaterial(helmetHex, 'helmet'));
+    this.helmetMat = shared(`helmet-${helmetHex}-${kit.accent}-${style.helmet}`, () => createHeadwearMaterial(helmetHex, 'helmet', kit.accent));
     this.hairMat = shared(`hair-${look.hairColor}`, () => createHeadwearMaterial(look.hairColor, 'hair'));
+    this.glassesMat = shared(`frames-${style.frames}`, () => new THREE.MeshStandardMaterial({ roughness: 0.35 }));
     this.lensMat = shared(`lens-${look.glasses}-${look.lensColor}`, () => createLensMaterial(look));
     this.helmet = new THREE.Mesh(parts.helmet, this.helmetMat);
     this.helmet.rotation.x = -0.1;
     this.hair = new THREE.Mesh(parts.hairLong, this.hairMat);
     this.crown = new THREE.Mesh(parts.hairShort, this.hairMat);
-    this.glasses = new THREE.Mesh(parts.glasses, glassesMat);
+    this.glasses = new THREE.Mesh(parts.glasses, this.glassesMat);
     this.lens = new THREE.Mesh(lensGeometry, this.lensMat);
     this.bones.head.add(this.helmet, this.hair, this.crown, this.glasses, this.lens);
 
     this.shadowMeshes = [this.bike, this.body, this.helmet, this.crank, ...this.rims];
     this.setCastShadow(isPlayer);
+    this.setStyle(style);
     this.showHeadwear();
 
     if (isPlayer) {
@@ -462,6 +488,20 @@ export class CyclistRig {
     this.showHeadwear();
   }
 
+  /** Only for a rig with its own materials, apart from the first time. */
+  setStyle(style: RiderStyle) {
+    this.style = style;
+    this.bikeMat.bike.uFinish.value = FINISHES.indexOf(style.finish);
+    this.bikeMat.bike.uPattern.value = PATTERNS.indexOf(style.pattern);
+    this.helmetMat.art.uArt.value = HELMET_ART.indexOf(style.helmet);
+    this.wheelMat.wheel.uWheel.value = WHEELS.indexOf(style.wheels);
+    this.chainMat.chain.value = CHAINS.indexOf(style.chain);
+    this.bodyUniforms.uSockArt.value = SOCKS.indexOf(style.socks);
+    this.glassesMat.color.set(FRAME_HEX[style.frames]);
+    this.glassesMat.metalness = style.frames === 'gold' ? 1 : 0;
+    this.glassesMat.roughness = style.frames === 'gold' ? 0.22 : 0.35;
+  }
+
   applyEquipmentVisuals(frameColor: string, rimDepthMm: number, helmetColor: string) {
     this.bikeMat.color.set(frameColor);
     this.helmetMat.color.set(helmetColor);
@@ -525,7 +565,7 @@ export class CyclistRig {
     const ease = Math.min(1, dtSec * 7);
     this.lifeSec += dtSec;
     const breath = Math.sin(this.lifeSec * 2.3 + this.lifePhase);
-    const leanTo = this.celebrating ? 0.22 : isTuck ? 1.2 : effort === 'sprint' ? 1.13 : effort === 'standing' ? 0.84 : REST_LEAN;
+    const leanTo = this.celebrating ? (this.style.victory === 'fist' ? 0.55 : 0.22) : isTuck ? 1.2 : effort === 'sprint' ? 1.13 : effort === 'standing' ? 0.84 : REST_LEAN;
     this.lean += (leanTo - this.lean) * ease;
     const off = this.bodyPivot.position;
     off.y += ((isUp ? 0.085 : 0) + turn * turn * (isUp ? 0.012 : 0) - off.y) * ease;
@@ -590,8 +630,10 @@ export class CyclistRig {
     const from = this.a.set(s * shoulder[0], shoulder[1], shoulder[2]).sub(WAIST).applyQuaternion(b.chest.quaternion).add(b.chest.position);
     const to = this.b.copy(ON_HOODS).lerp(IN_DROPS, this.inDrops).sub(off);
     to.x = s * ON_HOODS.x;
-    const up = this.armsUp;
-    if (up > 0.001) to.lerp(this.raised.set(s * 0.4, from.y + 0.42, from.z - 0.12), up);
+    const v = VICTORY[this.style.victory];
+    const up = v.right && s === -1 ? 0 : this.armsUp;
+    // A small pump, so nobody freezes on the line
+    if (up > 0.001) to.lerp(this.raised.set(from.x + s * v.to[0], from.y + v.to[1] + Math.sin(this.lifeSec * 7) * 0.025, from.z + v.to[2]), up);
     const reach = UPPER_ARM + FOREARM - 0.004;
     const d = from.distanceTo(to);
     if (d > reach) {
@@ -599,9 +641,9 @@ export class CyclistRig {
       if (up > 0.5) to.sub(from).multiplyScalar(reach / d).add(from);
       else from.lerp(to, 1 - reach / d);
     }
-    const mid = bend(this.c, from, to, UPPER_ARM, FOREARM, this.pole.set(s * (0.55 + up * 0.5), -0.6, 0.5 - up * 0.3));
+    const mid = bend(this.c, from, to, UPPER_ARM, FOREARM, this.pole.set(s * (0.55 + (v.pole[0] - 0.55) * up), -0.6 + (v.pole[1] + 0.6) * up, 0.5 + (v.pole[2] - 0.5) * up));
     this.aimArm(upper, fore, from, mid, to);
     hand.position.copy(to);
-    hand.rotation.set(-0.42 * this.inDrops + up * 1.5, 0, -s * up * 0.3);
+    hand.rotation.set(-0.42 * this.inDrops + up * v.turn, 0, -s * up * 0.3);
   }
 }

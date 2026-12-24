@@ -1,4 +1,5 @@
 import type { RiderLook } from '../data/riderLook';
+import type { FanGearId, RiderStyle } from '../data/style';
 
 export type TeamTier = 'continental' | 'proteam' | 'worldtour';
 
@@ -486,6 +487,9 @@ export interface CareerState {
   top10s: number;
   challenges: Partial<Record<ChallengeId, number>>; // levels reached and paid
   look: RiderLook;
+  style: RiderStyle;
+  ownedStyle: string[]; // slot:id
+  fanGear: FanGearId[];
   framePaint: string | null;
   ownedPaints: string[];
   leaderOffer: 'none' | 'open' | 'declined'; // a leader place offered during the season

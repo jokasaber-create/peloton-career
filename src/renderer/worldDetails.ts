@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { StageBiome } from '../types/game';
 import { CourseSpline } from '../engine/CourseSpline';
 import { LoadedModelAsset } from './AssetManager';
+import type { Spectator } from './crowd';
 
 export interface DisposeTrack {
   geos: Set<THREE.BufferGeometry>;
@@ -366,27 +367,6 @@ export function addVerge(ctx: DetailContext) {
   placeChunked(ctx, flower, flowerMat, flowers, true);
 }
 
-const SHIRTS = ['#facc15', '#ef4444', '#3b82f6', '#10b981', '#f97316', '#f8fafc', '#ec4899', '#1e293b', '#a3e635', '#38bdf8', '#e2d3b5'].map((h) => new THREE.Color(h));
-
-function buildPerson(armsUp: boolean) {
-  const limb = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 2, 6);
-  const torso = limb(0.15, 0.36).scale(1.15, 1, 0.75).translate(0, 1.17, 0);
-  const arms = [-1, 1].map((s) =>
-    armsUp
-      ? limb(0.045, 0.46).rotateZ(-s * 0.32).translate(s * 0.27, 1.62, 0)
-      : limb(0.045, 0.4).rotateX(-0.9).rotateZ(s * 0.25).translate(s * 0.2, 1.2, 0.17)
-  );
-  const clothes = tinted(merge([torso, ...arms].map((g) => (g.index ? g.toNonIndexed() : g))), '#ffffff');
-  const fixed = merge([
-    tinted(limb(0.07, 0.68).translate(-0.085, 0.45, 0), '#27324a'),
-    tinted(limb(0.07, 0.68).translate(0.085, 0.45, 0), '#27324a'),
-    tinted(new THREE.SphereGeometry(0.11, 8, 6).scale(0.92, 1.12, 1).translate(0, 1.61, 0.01), '#d9a27c'),
-    tinted(new THREE.SphereGeometry(0.118, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(0, 1.64, -0.012), '#3b2a1e'),
-    ...[-1, 1].map((s) => tinted(new THREE.SphereGeometry(0.05, 5, 4).translate(armsUp ? s * 0.35 : s * 0.13, armsUp ? 1.9 : 1.32, armsUp ? 0 : 0.36), '#d9a27c')),
-  ]);
-  return { clothes, fixed };
-}
-
 export interface CrowdZone {
   fromM: number;
   toM: number;
@@ -397,11 +377,9 @@ export interface CrowdZone {
   rows?: number;
 }
 
-/** Spectators facing the road, some cheering with raised arms, some waving flags. */
-export function addCrowd(ctx: DetailContext, zones: CrowdZone[]) {
-  const up: Placed[] = [];
-  const calm: Placed[] = [];
-  const flags: Placed[] = [];
+/** Everyone standing along the road, looking towards the oncoming riders. */
+export function crowdInZones(ctx: DetailContext, zones: CrowdZone[]): Spectator[] {
+  const people: Spectator[] = [];
   let k = 0;
   for (const z of zones) {
     const from = Math.max(3, z.fromM);
@@ -413,40 +391,15 @@ export function addCrowd(ctx: DetailContext, zones: CrowdZone[]) {
           if (rand(k * 1.7) < 0.16 + row * 0.18) continue;
           const dd = Math.min(to, d + rand(k) * 0.7);
           const lat = side * (z.lat + row * 0.85 + rand(k + 50) * 0.45);
-          // Heads turn towards the oncoming riders
-          const yaw = (side > 0 ? -Math.PI / 2 : Math.PI / 2) + side * (0.35 + rand(k + 90) * 0.5);
-          const item: Placed = {
-            distM: dd,
-            matrix: standAt(ctx, dd, lat, yaw, 0.94 + rand(k + 7) * 0.16, 0.02),
-            color: SHIRTS[Math.floor(rand(k + 21) * SHIRTS.length)],
-          };
-          (rand(k + 33) > 0.45 ? up : calm).push(item);
-          if (rand(k + 77) > 0.93) flags.push({ distM: dd, matrix: standAt(ctx, dd, lat + side * 0.25, yaw, 1), color: SHIRTS[k % 7] });
+          const yaw = (side > 0 ? -Math.PI / 2 : Math.PI / 2) + side * (0.25 + rand(k + 90) * 0.4);
+          // Now and then a child in the front row
+          const size = row === 0 && rand(k + 61) < 0.09 ? 0.62 + rand(k + 7) * 0.16 : 0.93 + rand(k + 7) * 0.15;
+          people.push({ distM: dd, matrix: standAt(ctx, dd, lat, yaw, size, 0.02), luck: rand(k + 21), isFront: row === 0 });
         }
       }
     }
   }
-  if (up.length + calm.length === 0) return;
-  const hop = 'transformed.y += max(0.0, sin(wdTime * (6.0 + wdPhase * 2.5) + wdPhase * 40.0)) * 0.13;';
-  const wave = 'if (transformed.y > 1.35) transformed.x += sin(wdTime * 7.0 + wdPhase * 30.0) * (transformed.y - 1.35) * 0.3;';
-  for (const [list, armsUp] of [[up, true], [calm, false]] as const) {
-    if (!list.length) continue;
-    const g = buildPerson(armsUp);
-    const move = armsUp ? hop + wave : 'transformed.x += sin(wdTime * 1.3 + wdPhase * 30.0) * transformed.y * 0.012;';
-    const clothes = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-    const fixed = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
-    animate(clothes, ctx.time, move, `crowd-${armsUp}`);
-    animate(fixed, ctx.time, move, `crowd-${armsUp}`);
-    placeChunked(ctx, g.clothes, clothes, list);
-    placeChunked(ctx, g.fixed, fixed, list.map((i) => ({ distM: i.distM, matrix: i.matrix })));
-  }
-  if (flags.length) {
-    const cloth = tinted(new THREE.PlaneGeometry(0.9, 0.58, 8, 2).translate(0.47, 2.72, 0), '#ffffff');
-    const pole = tinted(new THREE.CylinderGeometry(0.014, 0.014, 2.0, 4).translate(0, 2.02, 0), '#d6d3d1');
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 });
-    animate(mat, ctx.time, 'if (transformed.x > 0.03) transformed.z += sin(transformed.x * 7.0 - wdTime * 9.0 + wdPhase * 20.0) * transformed.x * 0.16;', 'flag');
-    placeChunked(ctx, merge([cloth, pole]), mat, flags);
-  }
+  return people;
 }
 
 function boardTexture(texts: Array<[string, string, string]>, w = 1024, h = 128): THREE.CanvasTexture {
@@ -533,10 +486,10 @@ export function createGantry(opts: {
   return g;
 }
 
-/** Stands, marquees and team buses around the finish line. */
-export function addFinishVillage(ctx: DetailContext) {
+/** Stands, marquees and team buses around the finish line. Returns the people in the stands. */
+export function addFinishVillage(ctx: DetailContext): Spectator[] {
   const L = ctx.spline.totalLengthM;
-  if (L < 300) return;
+  if (L < 300) return [];
   const seaward = ctx.biome === 'coastal' || ctx.biome === 'alpine';
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
 
@@ -554,17 +507,15 @@ export function addFinishVillage(ctx: DetailContext) {
   }
   placeChunked(ctx, merge(stand), mat, stands);
 
-  const seated = buildPerson(true);
-  const clothes = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-  const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
-  const wave = 'transformed.y += max(0.0, sin(wdTime * 5.0 - instanceMatrix[3].z * 0.35)) * 0.16;';
-  animate(clothes, ctx.time, wave, 'stand');
-  animate(skin, ctx.time, wave, 'stand');
   const people = fans
-    .filter((_, i) => rand(i * 2.3) > 0.12)
-    .map((f, i) => ({ distM: f.d, matrix: standAt(ctx, f.d, f.lat, f.side > 0 ? -Math.PI / 2 : Math.PI / 2, 0.92, f.lift), color: SHIRTS[Math.floor(rand(i + 5) * SHIRTS.length)] }));
-  placeChunked(ctx, seated.clothes, clothes, people);
-  placeChunked(ctx, seated.fixed, skin, people.map((p) => ({ distM: p.distM, matrix: p.matrix })));
+    .map((f, i) => ({ f, i }))
+    .filter(({ i }) => rand(i * 2.3) > 0.12)
+    .map(({ f, i }) => ({
+      distM: f.d,
+      matrix: standAt(ctx, f.d, f.lat, f.side > 0 ? -Math.PI / 2 : Math.PI / 2, 0.92, f.lift),
+      luck: rand(i + 5),
+      isFront: i % 13 === 4,
+    }));
 
   const tent = merge([
     tinted(new THREE.ConeGeometry(3.4, 1.7, 4).rotateY(Math.PI / 4).translate(0, 3.35, 0), '#f8fafc'),
@@ -600,6 +551,7 @@ export function addFinishVillage(ctx: DetailContext) {
   }
   placeChunked(ctx, body, busMat, buses.map((b) => ({ distM: b.distM, matrix: b.matrix })));
   placeChunked(ctx, skirt, skirtMat, buses);
+  return people;
 }
 
 /** Crash barrier on the drop side of mountain roads and marker posts everywhere. */

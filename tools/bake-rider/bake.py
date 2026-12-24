@@ -533,4 +533,4 @@ def main():
         f.write('export const RIDER_MESHES = %s;\n' % json.dumps(meta, separators=(',', ':')))
     with open(os.path.join(os.path.dirname(dst), '../../public/assets/models/rider.bin'), 'wb') as f: f.write(bytes(blob))
     print(len(blob) // 1024, 'KB')
-main()
+if __name__ == '__main__': main()

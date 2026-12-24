@@ -56,6 +56,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
       rimDepthMm: eqStats.rimDepthMm,
       helmetColor: eqStats.helmetColorHex,
       look: career.look,
+      style: career.style,
     });
     ctrlRef.current = ctrl;
     return () => {

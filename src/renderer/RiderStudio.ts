@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { TeamKit } from '../types/game';
 import { RiderLook } from '../data/riderLook';
+import { RiderStyle } from '../data/style';
 import { assetManager } from './AssetManager';
 import { CyclistRig } from './CyclistRig';
 import { loadRiderAssets } from './riderAssets';
 
-export type StudioView = 'all' | 'face' | 'body' | 'legs' | 'bars' | 'frame' | 'wheels';
+export type StudioView = 'all' | 'face' | 'body' | 'legs' | 'bars' | 'frame' | 'wheels' | 'chain' | 'win';
 
 /** Where the camera looks (height, forward) and how close it comes, in metres from the rider. */
 const VIEWS: Record<StudioView, { y: number; z: number; dist: number; angle: number | null }> = {
@@ -15,6 +16,8 @@ const VIEWS: Record<StudioView, { y: number; z: number; dist: number; angle: num
   legs: { y: 0.44, z: 0.08, dist: 2.2, angle: -1.0 },
   bars: { y: 0.93, z: -0.45, dist: 1.5, angle: -1.75 },
   frame: { y: 0.62, z: 0, dist: 3.3, angle: -0.75 },
+  win: { y: 1.02, z: 0, dist: 5.4, angle: -2.0 },
+  chain: { y: 0.32, z: 0.27, dist: 1.6, angle: -0.8 },
   wheels: { y: 0.42, z: 0, dist: 3.2, angle: -0.85 },
 };
 
@@ -25,6 +28,7 @@ export interface StudioOptions {
   rimDepthMm: number;
   helmetColor: string;
   look: RiderLook;
+  style?: RiderStyle;
   view?: StudioView;
 }
 
@@ -51,6 +55,7 @@ export class RiderStudio {
   private disposed = false;
   private latest: StudioOptions;
   private hasHelmet = true;
+  private isCelebrating = false;
   private crank = 0;
   private resize: ResizeObserver;
 
@@ -130,7 +135,7 @@ export class RiderStudio {
       this.scene.remove(this.rig.root);
       this.rig.dispose();
     }
-    this.rig = new CyclistRig({ kit: o.kit, bibNumber: 1, bikeColor: o.frameColor, rimDepthMm: o.rimDepthMm, helmetColor: o.helmetColor, look: o.look, label: o.label, isShowpiece: true });
+    this.rig = new CyclistRig({ kit: o.kit, bibNumber: 1, bikeColor: o.frameColor, rimDepthMm: o.rimDepthMm, helmetColor: o.helmetColor, look: o.look, style: o.style, label: o.label, isShowpiece: true });
     this.rig.setCastShadow(true);
     this.rig.setLook(o.look, this.hasHelmet);
     this.scene.add(this.rig.root);
@@ -160,6 +165,7 @@ export class RiderStudio {
     this.camera.lookAt(this.lookAt);
     this.key.intensity = 2.2 + show * 3;
     if (this.rig) {
+      this.rig.celebrating = this.isCelebrating;
       this.crank += dt * (this.view === 'all' ? 5 : 2.2);
       this.rig.root.rotation.y = this.angle;
       this.rig.updatePose(this.crank, this.view === 'all' ? 6 : 1.6, 'seated', dt);
@@ -202,6 +208,16 @@ export class RiderStudio {
     this.latest = { ...this.latest, look };
     this.hasHelmet = hasHelmet;
     this.rig?.setLook(look, hasHelmet);
+  }
+
+  setStyle(style: RiderStyle) {
+    this.latest = { ...this.latest, style };
+    this.rig?.setStyle(style);
+  }
+
+  /** Lets go of the bars the way he would on the line. */
+  setCelebrating(on: boolean) {
+    this.isCelebrating = on;
   }
 
   updateVisuals(frameColor: string, rimDepthMm: number, helmetColor: string) {

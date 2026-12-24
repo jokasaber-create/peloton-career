@@ -17,6 +17,7 @@ import {
   WorkoutLogRecord,
 } from '../types/game';
 import { DEFAULT_LOOK } from '../data/riderLook';
+import { DEFAULT_STYLE } from '../data/style';
 import { getTeamById, getTeamsByTier, TEAMS_2026 } from '../data/teamsAndRiders';
 import { ABILITY_META, getEquipmentById, MAX_ABILITY } from '../data/equipmentAndSkills';
 import { TDF_MINI_TOUR_STAGES } from '../data/stages';
@@ -115,6 +116,9 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     leaderOffer: 'none',
     challenges: {},
     look: { ...DEFAULT_LOOK },
+    style: { ...DEFAULT_STYLE },
+    ownedStyle: [],
+    fanGear: [],
     framePaint: null,
     ownedPaints: [],
     miniTour: null,

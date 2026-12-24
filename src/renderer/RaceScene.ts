@@ -8,6 +8,8 @@ import { getTeamById } from '../data/teamsAndRiders';
 import { CourseSample, CourseSpline } from '../engine/CourseSpline';
 import { CyclistRig } from './CyclistRig';
 import { loadRiderAssets } from './riderAssets';
+import type { FanSupport } from '../engine/fans';
+import { RiderStyle, styleForRider } from '../data/style';
 import { DEFAULT_LOOK, lookForRider, RiderLook } from '../data/riderLook';
 import { getStageWeather } from '../data/weather';
 import { getSunOffset } from './atmosphere';
@@ -168,7 +170,7 @@ export class RaceSceneController {
     spline: CourseSpline,
     riders: LiveRiderSimState[],
     onProgress?: (pct: number, label: string) => void,
-    opts: { seasonNumber?: number; look?: RiderLook } = {}
+    opts: { seasonNumber?: number; look?: RiderLook; style?: RiderStyle; fan?: FanSupport } = {}
   ) {
     this.vehicles?.dispose();
     this.vehicles = null;
@@ -180,7 +182,7 @@ export class RaceSceneController {
     this.spline = spline;
     const weather = getStageWeather(stage, opts.seasonNumber);
     this.sunOffset.copy(getSunOffset(weather));
-    this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather);
+    this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan);
     if (stage.format === 'road') this.vehicles = new RaceVehicles(this.scene, spline);
 
     await loadRiderAssets();
@@ -194,6 +196,7 @@ export class RaceSceneController {
         rimDepthMm: r.rimDepthMm,
         helmetColor: r.helmetColor,
         look: r.isPlayer ? (opts.look ?? DEFAULT_LOOK) : lookForRider(r.bibNumber),
+        style: r.isPlayer ? opts.style : styleForRider(r.bibNumber),
         label: team.shortName,
         isPlayer: r.isPlayer,
       });

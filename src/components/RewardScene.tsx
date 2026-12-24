@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CareerState, CoachObjective, RaceResultRecord, StageDefinition } from '../types/game';
 import { challengePay, formatChallengeValue, getChallenge, viewChallenge } from '../engine/challenges';
 import { getNextTierProgress, objectiveReward } from '../engine/career';
+import { newInShop } from '../engine/fans';
+import { STYLE_SLOTS } from '../data/style';
 import { nextPart, nextSkill } from '../engine/upgrades';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { getTeamById } from '../data/teamsAndRiders';
@@ -78,6 +80,7 @@ export const RewardScene: React.FC<{
   );
   const extras = [
     ...(record.newBests ?? []).map((b) => `Personal best: ${b.value} W, ${PERSONAL_BEST_META.find((m) => m.key === b.key)!.label.toLowerCase()}`),
+    ...newInShop(steps).map((i) => `New in the shop: ${i.name}, ${STYLE_SLOTS.find((s) => s.slot === i.slot)!.label.toLowerCase()}`),
     ...ACHIEVEMENTS.filter((a) => record.newAchievements?.includes(a.id)).map((a) => `Milestone: ${a.title}`),
   ];
 

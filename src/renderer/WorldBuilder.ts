@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { FanSupport } from '../engine/fans';
+import { buildCrowd, loadCrowdModel } from './crowd';
 import { StageBiome, StageDefinition } from '../types/game';
 import { CourseSpline } from '../engine/CourseSpline';
 import { assetManager, LoadedModelAsset } from './AssetManager';
@@ -7,7 +9,7 @@ import { StageWeather } from '../data/weather';
 import { applyWeather } from './atmosphere';
 import {
   addBarriers,
-  addCrowd,
+  crowdInZones,
   addFarmLife,
   addFinishVillage,
   addHorizon,
@@ -142,7 +144,7 @@ function createRoadChalkTexture(text: string): THREE.CanvasTexture {
   ctx.font = '900 94px "Barlow Condensed", Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 256, 128);
+  ctx.fillText(text, 256, 128, 490);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -400,13 +402,16 @@ function createArchGantry(
   return g;
 }
 
+const NO_FANS: FanSupport = { name: '', share: 0, shirt: '#ffffff', accent: '#000000', gear: [] };
+
 export async function buildRaceWorld(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   stage: StageDefinition,
   spline: CourseSpline,
   onProgress?: (pct: number, label: string) => void,
-  weather: StageWeather = 'sunny'
+  weather: StageWeather = 'sunny',
+  fan: FanSupport = NO_FANS
 ): Promise<BuiltWorld> {
   const root = new THREE.Group();
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
@@ -1080,6 +1085,31 @@ export async function buildRaceWorld(
     )
   );
 
+  // The fan club has been out with brushes
+  if (fan.gear.includes('road')) {
+    const spots = [spline.totalLengthM - 240, spline.totalLengthM - 130];
+    for (const line of stage.lines) {
+      if (line.type !== 'kom') continue;
+      const at = line.distKm * 1000 * spline.scaleFactor;
+      spots.push(at - 150, at - 70);
+    }
+    const geo = new THREE.PlaneGeometry(5.6, 2.8);
+    const tex = createRoadChalkTexture(fan.name);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+    for (const d of spots) {
+      if (d < 30) continue;
+      const at = spline.sampleAtDistance(d);
+      const decal = new THREE.Mesh(geo, mat);
+      decal.rotation.set(-Math.PI / 2 + Math.atan(at.grade), at.headingRad, 0, 'YXZ');
+      decal.position.copy(at.position);
+      decal.position.y += 0.045;
+      root.add(decal);
+    }
+    track.geos.add(geo);
+    track.mats.add(mat);
+    track.texs.add(tex);
+  }
+
   if (stage.biome === 'alpine') {
     const chalkTexts = [
       'ALLEZ!', 'TURN 12', 'TURN 10', 'TURN 8', 'DUTCH CORNER',
@@ -1130,9 +1160,10 @@ export async function buildRaceWorld(
     const at = d + hashSeed(k) * 160;
     zones.push({ fromM: at, toM: at + len, density: 0.5, lat: 6.2 });
   }
-  addCrowd(detail, zones);
   addBarriers(detail, barrierFromM, L + 45, stage.name);
-  addFinishVillage(detail);
+  const people = [...crowdInZones(detail, zones), ...addFinishVillage(detail)];
+  const moveCrowd = buildCrowd(detail, await loadCrowdModel(), people, fan);
+  spectatorAnimators.push((_t, playerDistM) => moveCrowd(playerDistM));
 
   const atmosphere = applyWeather(weather, stage.biome, { scene, sun: sunLight, hemi, roadMats });
 

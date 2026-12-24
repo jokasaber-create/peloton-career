@@ -1,5 +1,6 @@
 import { CareerState } from '../types/game';
 import { readLook } from '../data/riderLook';
+import { FAN_GEAR, readStyle } from '../data/style';
 import { createInitialCareer, normalizeSeasonContract } from '../engine/career';
 import { migrateCareerDepth } from '../engine/careerDepth';
 
@@ -49,6 +50,9 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     managerTrust: typeof partial.managerTrust === 'number' ? Math.max(0, Math.min(100, partial.managerTrust)) : 55,
     challenges: partial.challenges && typeof partial.challenges === 'object' ? partial.challenges : {},
     look: readLook(partial.look),
+    style: readStyle(partial.style, Array.isArray(partial.ownedStyle) ? partial.ownedStyle : []),
+    ownedStyle: Array.isArray(partial.ownedStyle) ? partial.ownedStyle : [],
+    fanGear: Array.isArray(partial.fanGear) ? partial.fanGear.filter((id) => FAN_GEAR.some((g) => g.id === id)) : [],
     framePaint: typeof partial.framePaint === 'string' ? partial.framePaint : null,
     ownedPaints: Array.isArray(partial.ownedPaints) ? partial.ownedPaints : [],
     leaderOffer: partial.leaderOffer === 'open' || partial.leaderOffer === 'declined' ? partial.leaderOffer : 'none',

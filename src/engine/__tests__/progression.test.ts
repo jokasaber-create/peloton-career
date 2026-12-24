@@ -27,7 +27,7 @@ describe('challenges', () => {
   });
 
   it('loads a career saved before there were challenges', () => {
-    const old = JSON.parse(careerStorage.exportJson(base()));
+    const old = JSON.parse(careerStorage.exportJson(base())).career;
     for (const k of ['challenges', 'framePaint', 'ownedPaints']) delete old[k];
     old.totals = { races: 3, workouts: 2, objectives: 1, workKj: 900, tours: 0, terrainTop10s: [] };
     const c = careerStorage.importJson(JSON.stringify(old));

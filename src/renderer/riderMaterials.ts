@@ -22,6 +22,7 @@ export interface BodyUniforms {
   uScalp: { value: number };
   uBuild: { value: number };
   uNoHead: { value: number };
+  uSockArt: { value: number };
 }
 
 export function createBodyUniforms(jersey: THREE.Texture, shorts: string, trim: string, look: RiderLook): BodyUniforms {
@@ -41,6 +42,7 @@ export function createBodyUniforms(jersey: THREE.Texture, shorts: string, trim: 
     uScalp: { value: 1 },
     uBuild: { value: 0 },
     uNoHead: { value: 0 },
+    uSockArt: { value: 0 },
   };
   applyLook(u, look);
   return u;
@@ -68,7 +70,7 @@ float rNoise(vec3 x) {
              mix(mix(rHash(i + vec3(0,0,1)), rHash(i + vec3(1,0,1)), w.x), mix(rHash(i + vec3(0,1,1)), rHash(i + vec3(1,1,1)), w.x), w.y), w.z);
 }`;
 
-const { hip, head, wrist, ankle, shoulder, lean } = RIDER_REST;
+const { hip, knee, head, wrist, ankle, shoulder, lean } = RIDER_REST;
 
 /**
  * One material for skin, face, jersey, shorts, socks, gloves and shoes. What a point is made of is worked out from
@@ -107,7 +109,7 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
         `#include <common>
         uniform sampler2D uJersey;
         uniform vec3 uSkin, uShorts, uTrim, uSock, uShoe, uGlove, uHair, uEyes;
-        uniform float uSockTop, uGloves, uScalp, uNoHead; uniform vec2 uBeard;
+        uniform float uSockTop, uGloves, uScalp, uNoHead, uSockArt; uniform vec2 uBeard;
         varying vec3 vRest; varying vec3 vLimb; varying float vOpen; varying float vKind;
         ${NOISE}
         float rEdge(float d) { float w = max(fwidth(d), 1e-5) * 0.8; return smoothstep(-w, w, d); }`
@@ -152,7 +154,16 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
           shorts *= 1.0 - jersey;
           float sock = rEdge(vLimb.y - uSockTop) * (1.0 - shorts);
           vec3 knit = uSock * (0.94 + 0.06 * step(0.5, fract(vLimb.y * 150.0)) * rNear);
-          knit = mix(knit, uTrim, rEdge(vLimb.y - uSockTop - 0.055) * rEdge(uSockTop + 0.085 - vLimb.y));
+          if (uSockArt > 0.5) {
+            vec3 mid = mix(vec3(${knee.map(f).join(',')}), vec3(${ankle.map(f).join(',')}), clamp(vLimb.y - 1.0, 0.0, 1.0));
+            vec2 g = vec2(atan(abs(vRest.x) - mid.x, vRest.z - mid.z) * 0.95493, (vLimb.y - 1.0) * 15.0);
+            vec3 art = dot(uSock, vec3(0.33)) > 0.5 && dot(uTrim, vec3(0.33)) > 0.5 ? vec3(0.02) : uTrim;
+            float on1 = 0.0;
+            if (uSockArt < 1.5) on1 = rEdge(0.24 - abs(fract(g.y * 0.75) - 0.5));
+            else if (uSockArt < 2.5) { vec2 c = vec2(g.x + 0.5 * mod(floor(g.y), 2.0), g.y); on1 = rEdge(0.27 - length(fract(c) - 0.5)); }
+            else { vec2 c = fract(vec2(g.x * 0.6667, g.y * 0.4)) - 0.5; on1 = rEdge(0.34 - abs(c.x) - abs(c.y)); knit = mix(knit, mix(uSock, art, 0.5), rEdge(0.022 - abs(abs(c.x - c.y) - 0.0)) * (1.0 - on1)); }
+            knit = mix(knit, art, on1);
+          } else knit = mix(knit, uTrim, rEdge(vLimb.y - uSockTop - 0.055) * rEdge(uSockTop + 0.085 - vLimb.y));
           rCol = mix(rCol, knit, sock);
           rCloth = max(max(jersey, shorts), sock);
           // Every hem casts a hint of shadow on what is under it
@@ -244,6 +255,8 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
 }
 
 export interface BikeUniforms {
+  uFinish: { value: number };
+  uPattern: { value: number };
   uAccent: { value: THREE.Color };
   uTape: { value: THREE.Color };
   uBottle: { value: THREE.Color };
@@ -251,7 +264,7 @@ export interface BikeUniforms {
 
 /** Frame, bars, saddle and bottles. `color` of the material is the paint. */
 export function createBikeMaterial(paint: string, accent: string, tape: string, bottle: string, isShowpiece: boolean): THREE.MeshStandardMaterial & { bike: BikeUniforms } {
-  const bike: BikeUniforms = { uAccent: { value: color(accent) }, uTape: { value: color(tape) }, uBottle: { value: color(bottle) } };
+  const bike: BikeUniforms = { uFinish: { value: 0 }, uPattern: { value: 0 }, uAccent: { value: color(accent) }, uTape: { value: color(tape) }, uBottle: { value: color(bottle) } };
   const base = { color: paint, roughness: 0.32, metalness: 0.25, envMapIntensity: 1.15 };
   const mat = isShowpiece ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat: 1, clearcoatRoughness: 0.06 }) : new THREE.MeshStandardMaterial(base);
   mat.customProgramCacheKey = () => 'rider-bike';
@@ -264,12 +277,14 @@ export function createBikeMaterial(paint: string, accent: string, tape: string, 
       .replace(
         '#include <common>',
         `#include <common>
-        uniform vec3 uAccent, uTape, uBottle; varying vec3 vRest; varying float vOpen; varying float vKind;
+        uniform vec3 uAccent, uTape, uBottle; uniform float uFinish, uPattern; varying vec3 vRest; varying float vOpen; varying float vKind;
+        ${NOISE}
         float rEdge(float d) { float w = max(fwidth(d), 1e-5) * 0.8; return smoothstep(-w, w, d); }`
       )
       .replace(
         '#include <map_fragment>',
         /* glsl */ `
+        float bPaint = 0.0;
         float bRough = roughness, bMetal = metalness; float bCoat = 1.0;
         if (vKind < 0.5) {
           // Raw carbon at the rear and the fork tips, two bands across the down tube
@@ -278,8 +293,24 @@ export function createBikeMaterial(paint: string, accent: string, tape: string, 
           float band = (rEdge(dt - 0.43) * rEdge(0.47 - dt) + rEdge(dt - 0.485) * rEdge(0.497 - dt)) * onDown;
           float tips = max(rEdge(0.47 - vRest.y - 0.0) * step(vRest.z, -0.4), rEdge(vRest.z - 0.33));
           float fade = max(rEdge(0.485 - vRest.y) * step(vRest.z, -0.4), rEdge(vRest.z - 0.315)) - tips;
-          diffuseColor.rgb = mix(diffuseColor.rgb, uAccent, clamp(band + fade, 0.0, 1.0));
+          if (uPattern < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, uAccent, clamp(band + fade, 0.0, 1.0));
+          else if (uPattern < 1.5) {
+            float speck = rNoise(vRest * 420.0) * 0.16 - 0.08;
+            diffuseColor.rgb = mix(uAccent, diffuseColor.rgb, smoothstep(0.38, 0.66, vRest.y + vRest.z * -0.12 + speck));
+          } else if (uPattern < 2.5) {
+            float s = rNoise(vRest * 34.0) * 0.62 + rNoise(vRest * 95.0) * 0.38;
+            diffuseColor.rgb = mix(diffuseColor.rgb, uAccent, rEdge(s - 0.6));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9), rEdge(rNoise(vRest * 60.0 + 9.0) * 0.6 + rNoise(vRest * 170.0) * 0.4 - 0.69));
+          } else {
+            vec3 q = vRest * 13.0; q += vec3(rNoise(q + 3.1), rNoise(q + 7.7), rNoise(q + 1.3)) * 2.4;
+            float vein = abs(rNoise(q) - 0.5) * 2.0;
+            diffuseColor.rgb = mix(uAccent, diffuseColor.rgb, smoothstep(0.015, 0.09, vein));
+            diffuseColor.rgb *= 0.82 + 0.36 * rNoise(q * 0.7);
+          }
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018), tips);
+          bPaint = 1.0 - tips;
+          if (uFinish > 0.5 && uFinish < 1.5) { bRough = 0.72; bMetal = 0.0; bCoat = 0.0; }
+          else if (uFinish > 1.5) { bMetal = mix(bMetal, 0.62, bPaint); bRough = 0.34; }
         } else if (vKind < 1.5) { diffuseColor.rgb = vec3(0.016); bRough = 0.42; bMetal = 0.1; bCoat = 0.35; }
         else if (vKind < 2.5) { diffuseColor.rgb = uTape; bRough = 0.88; bMetal = 0.0; bCoat = 0.0; }
         else if (vKind < 3.5) { diffuseColor.rgb = vec3(0.014); bRough = 0.74; bMetal = 0.0; bCoat = 0.0; }
@@ -290,8 +321,25 @@ export function createBikeMaterial(paint: string, accent: string, tape: string, 
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = bRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = bMetal;')
-      .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= bCoat;\n#endif')
+      .replace(
+        '#include <lights_physical_fragment>',
+        /* glsl */ `
+        if (uFinish > 1.5 && uFinish < 2.5) {
+          // Flakes: tiny mirrors that each catch the light at their own angle
+          vec3 cell = floor(vRest * 900.0);
+          vec3 tip = vec3(rHash(cell), rHash(cell + 11.0), rHash(cell + 23.0)) - 0.5;
+          float close = 1.0 - smoothstep(0.0008, 0.003, fwidth(vRest.x) + fwidth(vRest.y) + fwidth(vRest.z));
+          normal = normalize(normal + tip * 0.55 * close * bPaint);
+        } else if (uFinish > 2.5) {
+          float edge = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+          vec3 shift = 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + edge * 1.25 + 0.42));
+          diffuseColor.rgb = mix(diffuseColor.rgb, shift * 0.85, bPaint * (0.35 + 0.6 * smoothstep(0.05, 0.6, edge)));
+        }
+        #include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+        material.clearcoat *= bCoat;
+        #endif`
+      )
       .replace(
         '#include <aomap_fragment>',
         'reflectedLight.indirectDiffuse *= vOpen; reflectedLight.indirectSpecular *= vOpen; reflectedLight.directDiffuse *= mix(1.0, vOpen, 0.35);'
@@ -300,25 +348,112 @@ export function createBikeMaterial(paint: string, accent: string, tape: string, 
   return Object.assign(mat, { bike });
 }
 
+export interface HeadwearUniforms {
+  uArt: { value: number };
+  uAccent: { value: THREE.Color };
+}
+
 /** Helmet shell with its straps, or a head of hair. */
-export function createHeadwearMaterial(hex: string, kind: 'helmet' | 'hair'): THREE.MeshStandardMaterial {
+export function createHeadwearMaterial(hex: string, kind: 'helmet' | 'hair', accent = '#ffffff'): THREE.MeshStandardMaterial & { art: HeadwearUniforms } {
   const mat = new THREE.MeshStandardMaterial({ color: hex, roughness: kind === 'helmet' ? 0.24 : 0.82, metalness: 0.02, envMapIntensity: kind === 'helmet' ? 1.1 : 0.7 });
+  const art: HeadwearUniforms = { uArt: { value: 0 }, uAccent: { value: color(accent) } };
   mat.customProgramCacheKey = () => `rider-${kind}`;
   mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, art);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aOpen; attribute float aKind; varying float vOpen; varying float vKind; varying vec3 vRest;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpen = aOpen * 0.5 + 0.5; vKind = aKind; vRest = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vOpen; varying float vKind; varying vec3 vRest;\n${NOISE}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying float vOpen; varying float vKind; varying vec3 vRest; uniform float uArt; uniform vec3 uAccent;\n${NOISE}
+        float rEdge(float d) { float w = max(fwidth(d), 1e-5) * 0.8; return smoothstep(-w, w, d); }`
+      )
       .replace(
         '#include <map_fragment>',
         kind === 'helmet'
-          ? /* glsl */ `if (vKind > 0.5) diffuseColor.rgb = vec3(0.02);
-        // Down in the vents and inside there is dark foam
-        else diffuseColor.rgb = mix(vec3(0.014), diffuseColor.rgb, smoothstep(0.985, 1.02, length((vRest - vec3(0.0, 0.026, 0.012)) / vec3(0.0875, 0.1015, 0.113))));`
-          : `diffuseColor.rgb *= 0.55 + 0.85 * rNoise(vec3(vRest.x * 800.0, vRest.y * 120.0, vRest.z * 420.0));`
+          ? /* glsl */ `float hMetal = metalness, hRough = roughness;
+        if (vKind > 0.5) diffuseColor.rgb = vec3(0.02);
+        else {
+          vec3 q = vRest; float ax = abs(q.x);
+          // Never the shell's own colour again
+          vec3 ink = distance(uAccent, diffuseColor.rgb) > 0.22 ? uAccent : dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) > 0.3 ? vec3(0.02) : vec3(0.85);
+          if (uArt > 0.5 && uArt < 1.5) diffuseColor.rgb = mix(diffuseColor.rgb, ink, max(rEdge(0.017 - ax), rEdge(0.0035 - abs(ax - 0.024))) * step(0.03, q.y));
+          else if (uArt > 1.5 && uArt < 2.5) diffuseColor.rgb = mix(diffuseColor.rgb, ink, rEdge(q.z * 0.9 - q.y * 0.55 + ax * 0.35 + 0.012));
+          else if (uArt > 2.5 && uArt < 3.5) {
+            vec3 n = normalize(q - vec3(0.0, 0.01, 0.02));
+            vec2 g = vec2(atan(n.x, n.z) * 3.1831, n.y * 6.5); g.x += 0.5 * mod(floor(g.y), 2.0);
+            vec2 c = (fract(g) - 0.5) * vec2(max(0.25, sqrt(1.0 - n.y * n.y)), 0.95);
+            diffuseColor.rgb = mix(vec3(0.93), vec3(0.72, 0.02, 0.035), rEdge(0.28 - length(c)));
+          } else if (uArt > 3.5 && uArt < 4.5) {
+            vec2 g = floor(vec2(q.x * 46.0 + 0.5, (q.z + q.y * 0.4) * 46.0));
+            diffuseColor.rgb = mix(diffuseColor.rgb, ink, step(0.5, mod(g.x + g.y, 2.0)));
+          } else if (uArt > 4.5) { diffuseColor.rgb = vec3(0.95, 0.62, 0.16); hMetal = 1.0; hRough = 0.2; }
+          // Down in the vents and inside there is dark foam
+          float shell = smoothstep(0.985, 1.02, length((vRest - vec3(0.0, 0.026, 0.012)) / vec3(0.0875, 0.1015, 0.113)));
+          diffuseColor.rgb = mix(vec3(0.014), diffuseColor.rgb, shell); hMetal *= shell; hRough = mix(0.8, hRough, shell);
+        }`
+          : `float hMetal = metalness, hRough = roughness;
+        diffuseColor.rgb *= 0.55 + 0.85 * rNoise(vec3(vRest.x * 800.0, vRest.y * 120.0, vRest.z * 420.0));`
       )
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = hRough;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = hMetal;')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vOpen; reflectedLight.indirectSpecular *= vOpen; reflectedLight.directDiffuse *= mix(1.0, vOpen, 0.5); reflectedLight.directSpecular *= vOpen;');
   };
-  return mat;
+  return Object.assign(mat, { art });
+}
+
+export interface WheelUniforms {
+  uWheel: { value: number };
+  uAccent: { value: THREE.Color };
+}
+
+/** Tyres and rims: black, tan side walls, white lettering or coloured rims. */
+export function createWheelMaterial(accent: string): THREE.MeshStandardMaterial & { wheel: WheelUniforms } {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05, vertexColors: true });
+  const wheel: WheelUniforms = { uWheel: { value: 0 }, uAccent: { value: color(accent) } };
+  mat.customProgramCacheKey = () => 'rider-wheel';
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, wheel);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float uWheel; uniform vec3 uAccent;\nfloat rEdge(float d) { float w = max(fwidth(d), 1e-5) * 0.8; return smoothstep(-w, w, d); }')
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `#include <color_fragment>
+        float r = length(vRest.yz);
+        if (uWheel > 0.5 && uWheel < 1.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.3, 0.13), rEdge(r - 0.3155) * rEdge(0.3345 - r));
+        else if (uWheel > 1.5 && uWheel < 2.5) {
+          // Three words that nobody can read at speed
+          float a = atan(vRest.y, vRest.z) / 6.2831853 * 3.0;
+          float word = fract(a); float cell = word * 13.0; float at = floor(cell);
+          float glyph = rEdge(0.36 - abs(fract(cell) - 0.5)) * step(2.0, at) * step(at, 9.0) * step(0.5, mod(at * 7.0 + 3.0, 5.0));
+          float up = (r - 0.2885) / 0.0125;
+          glyph *= 1.0 - step(abs(fract(cell) - 0.5), 0.17) * step(abs(up - 0.5 - 0.22 * mod(at, 2.0) + 0.11), 0.17);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85), glyph * rEdge(r - 0.2885) * rEdge(0.301 - r));
+        } else if (uWheel > 2.5) diffuseColor.rgb = mix(diffuseColor.rgb, uAccent * 0.9, rEdge(0.3055 - r));`
+      );
+  };
+  return Object.assign(mat, { wheel });
+}
+
+/** Derailleurs and chain; only the chain changes. */
+export function createDrivetrainMaterial(): THREE.MeshStandardMaterial & { chain: { value: number } } {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.75, vertexColors: true });
+  const chain = { value: 0 };
+  mat.customProgramCacheKey = () => 'rider-chain';
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uChain = chain;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uChain; varying vec3 vRest;')
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `#include <color_fragment>
+        if (uChain > 0.5 && vColor.r > 0.1 && vColor.r < 0.14) {
+          diffuseColor.rgb = uChain < 1.5 ? vec3(1.0, 0.66, 0.2) : 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + vRest.z * 9.0 + vRest.y * 7.0));
+        }`
+      );
+  };
+  return Object.assign(mat, { chain });
 }

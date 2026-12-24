@@ -18,6 +18,7 @@ import { computeWorkoutRewards, getWorkoutPlannedSec } from '../engine/career';
 import { GapClock } from '../engine/gapClock';
 import { GapTrend } from '../engine/gapTrend';
 import { isSoundMuted, setSoundMuted } from '../renderer/uiSound';
+import { fanSupport } from '../engine/fans';
 import { evaluateObjectives, planStageObjectives } from '../engine/objectives';
 import { buildRaceResults } from '../engine/raceResults';
 import {
@@ -644,7 +645,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           if (!alive) return;
           setLoadPct(pct);
           setLoadLabel(lbl);
-        }, { seasonNumber: career.seasonNumber, look: career.look });
+        }, { seasonNumber: career.seasonNumber, look: career.look, style: career.style, fan: fanSupport(career) });
       } catch (err) {
         console.warn('Stage asset load warning:', err);
       }
