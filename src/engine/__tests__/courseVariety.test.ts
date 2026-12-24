@@ -67,10 +67,10 @@ describe('course variety', () => {
     expect(plan('continental', 0)).toEqual(['sprint_top 10', 'chase_breakaway 10']);
     expect(plan('continental', 3)).toEqual(['finish_top 10', 'sprint_top 10']); // decided on the stones
     expect(plan('proteam', 0)).toEqual(['finish_top 12', 'sprint_top 10']); // decided by the wind
-    expect(plan('proteam', 1)).toEqual(['finish_top 12', 'kom_top 4']);
+    expect(plan('proteam', 1)).toEqual(['finish_top 12', 'kom_top 9']);
     expect(plan('proteam', 2)).toEqual(['finish_top 19', 'beat_rival 1']);
     expect(plan('proteam', 3)).toEqual(['finish_top 12', 'chase_breakaway 10']); // made for a break
-    expect(plan('worldtour', 1)).toEqual(['finish_top 15', 'kom_top 16']);
+    expect(plan('worldtour', 1)).toEqual(['finish_top 15', 'kom_top 25']);
   });
 });
 

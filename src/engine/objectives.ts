@@ -132,9 +132,9 @@ function jobObjectives(
   } else if (role === 'climber') {
     if (isSummit) {
       main = finish(tops.leaderAlpine, `This is your day. Ride your own pace on the last climb and finish in the first ${tops.leaderAlpine}.`);
-      extra = komTop(komTarget(stage, true)) ?? stay(50) ?? pull();
+      extra = komTop(komTarget(stage, true, distanceFactor)) ?? stay(50) ?? pull();
     } else if (isHilly) {
-      main = komTop(komTarget(stage, true)) ?? finish(tops.free, `Use the climbs to stay with the best and finish in the first ${tops.free}.`);
+      main = komTop(komTarget(stage, true, distanceFactor)) ?? finish(tops.free, `Use the climbs to stay with the best and finish in the first ${tops.free}.`);
       extra = main.type === 'kom_top' ? finish(tops.free, 'Use the climbs to stay with the best to the finish.') : stay(75) ?? pull();
     } else {
       main = stay(75) ?? pull();
@@ -142,7 +142,7 @@ function jobObjectives(
     }
   } else {
     main = away();
-    extra = (isHilly ? komTop(komTarget(stage, true)) : sprintTop(5)) ?? sprintTop(5) ?? finish(tops.free, 'If the break stays away, finish it off.');
+    extra = (isHilly ? komTop(komTarget(stage, true, distanceFactor)) : sprintTop(5)) ?? sprintTop(5) ?? finish(tops.free, 'If the break stays away, finish it off.');
   }
 
   const mult = tierScaleRewards(stage.tier);
@@ -296,7 +296,7 @@ export function generateStageObjectives(
       currentDisplay: `Target Top ${sprintTarget}`,
     });
   } else if (komLine) {
-    const komTop = komTarget(stage, role === 'leader');
+    const komTop = komTarget(stage, role === 'leader', distanceFactor);
     objectives.push({
       id: `obj-bonus-${stage.id}`,
       kind: 'bonus',

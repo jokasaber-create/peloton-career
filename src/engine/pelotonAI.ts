@@ -83,6 +83,25 @@ let _distM = new Float64Array(64);
 let _latM = new Float64Array(64);
 /** Closer to the line than this a jump gives speed but no shelter. */
 const PUNCH_SHELTER_TO_GO_M = 900;
+/** In the last metres of a race nobody rides through a wheel in front of him: he has to come round it first. */
+const BOXED_TO_GO_M = 300;
+/** With fewer men than this ahead of him there is room at the front. */
+const BOXED_MIN_AHEAD = 6;
+const BOXED_AHEAD_M = 25;
+const BOXED_SIDE_M = 0.45;
+const BOXED_REACH_M = 3;
+/** Wheel to wheel, and how much faster he may close in per metre of room that is left. */
+const BOXED_CONTACT_M = 1.6;
+const BOXED_CLOSING = 2.5;
+/** There is always a little room to squeeze by. */
+const BOXED_SQUEEZE_MS = 0.9;
+const BOXED_BRAKE_MS2 = 2;
+
+/** The speed a rider can have with this wheel in front of him. Infinity when it is not in his way. */
+export function boxedSpeedMs(aheadM: number, sideM: number, wheelMs: number): number {
+  if (aheadM < 0.3 || aheadM > BOXED_REACH_M || Math.abs(sideM) > BOXED_SIDE_M) return Infinity;
+  return wheelMs + BOXED_SQUEEZE_MS + Math.max(0, aheadM - BOXED_CONTACT_M) * BOXED_CLOSING;
+}
 const _train: number[] = [];
 let _passDir = 0;
 let _passBlockerId: string | null = null;
@@ -169,6 +188,9 @@ export function selectStartListEntries(stage: StageDefinition, playerTeamId: str
   return entries;
 }
 
+/** On a long climbing course a rider with a big engine rides away from a Continental field that keeps up with him on a short one. */
+const LONG_CLIMB_SCALE = 0.04;
+
 /**
  * Selects real 2026 squads strictly matching the stage tier (8 Cont / 6 Pro / 8 WT = 36-48 riders).
  * In road races, the player starts mid-pack with rolling peloton speed so drafting engages from second 1!
@@ -187,7 +209,8 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
     proteam: 1.07,     // Demands first upgrades + strong drafting
     worldtour: 1.15,   // Full WorldTour pace — superstars reach ~1.25+ on HC climbs
   };
-  const baseScale = tierBaseScale[stage.tier];
+  const isClimbing = stage.format !== 'tt' && (stage.biome === 'hills' || stage.biome === 'alpine');
+  const baseScale = tierBaseScale[stage.tier] + (stage.tier === 'continental' && isClimbing ? LONG_CLIMB_SCALE * Math.max(0, Math.min(1, (cfg.spline.totalLengthM - 7000) / 13000)) : 0);
   const eq = computeEquipmentStats(career.equipped);
   const riders: LiveRiderSimState[] = [];
   const addRider = (r: LiveRiderSimState) => riders.push({ ...UNSET_RIDER_FIELDS, ...r });
@@ -2136,6 +2159,19 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
     // Subtle micro-drafting cohesion ONLY while cruising inside draft (never hold back attacks!)
     let nextSpeed = phys.speedMs;
+    if (r.isPlayer && !isTT && totalDist - r.distanceM < BOXED_TO_GO_M) {
+      let limitMs = Infinity;
+      let ahead = 0;
+      for (let j = 0; j < riders.length; j++) {
+        const o = riders[j];
+        // His own lead-out men get out of the way
+        if (o.isPlayer || o.finished || o.leadoutLegs !== undefined || o.leadoutPeelSide !== undefined) continue;
+        const aheadM = o.distanceM - r.distanceM;
+        if (aheadM > 0 && aheadM < BOXED_AHEAD_M) ahead++;
+        limitMs = Math.min(limitMs, boxedSpeedMs(aheadM, o.lateralOffsetM - r.lateralOffsetM, o.speedMs));
+      }
+      if (ahead >= BOXED_MIN_AHEAD && nextSpeed > limitMs) nextSpeed = Math.max(limitMs, Math.min(nextSpeed, r.speedMs - BOXED_BRAKE_MS2 * dtSec));
+    }
     if (
       r.isPlayer &&
       !isTT &&

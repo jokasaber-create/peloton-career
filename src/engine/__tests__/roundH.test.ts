@@ -237,7 +237,7 @@ describe('the coach in the ear and his jobs', () => {
     expect(plansOf(2, 'free_role').find((o) => o.type === 'finish_top')!.targetValue).toBe(25);
     const kom = plansOf(4, 'climber').filter((o) => o.type === 'kom_top');
     expect(kom.length).toBeGreaterThan(0);
-    for (const o of kom) expect(o).toMatchObject({ targetValue: 22, title: expect.stringMatching(/^Top 22 at /) });
+    for (const o of kom) expect(o).toMatchObject({ targetValue: 15, title: expect.stringMatching(/^Top 15 at /) });
   });
 
   it('rarely asks for the best place in the team on flat Continental races', () => {

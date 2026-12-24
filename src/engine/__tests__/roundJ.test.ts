@@ -77,10 +77,16 @@ describe('jobs a rider on target can do', () => {
   const stage = (tier: 'continental' | 'proteam' | 'worldtour', i: number, variant = 0) => buildStageFromCalendarEvent(getSeasonCalendar(tier, variant)[i]);
 
   it('sets the mountain points by the kind of climb', () => {
-    expect(komTarget(stage('worldtour', 1), true)).toBe(15);
-    expect(komTarget(stage('worldtour', 1, 1), true)).toBe(2);
-    expect(komTarget(stage('proteam', 1), false)).toBe(4);
-    expect(komTarget(stage('continental', 1), false)).toBe(3);
+    expect(komTarget(stage('worldtour', 1), true, 0.25)).toBe(15);
+    expect(komTarget(stage('worldtour', 1, 1), true, 0.25)).toBe(2);
+    expect(komTarget(stage('proteam', 1), false, 0.25)).toBe(4);
+    expect(komTarget(stage('continental', 1), false, 0.25)).toBe(3);
+  });
+
+  it('follows the distance, and stops at the full course', () => {
+    expect(komTarget(stage('worldtour', 1), true, 1)).toBe(22);
+    expect(komTarget(stage('continental', 1), true, 1)).toBe(6);
+    expect(komTarget(stage('continental', 1), true, 1.32)).toBe(6);
   });
 
   it('allows more time on a longer time trial', () => {

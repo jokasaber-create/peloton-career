@@ -92,7 +92,7 @@ import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/Coach
 import { TEAMS_2026 } from '../data/teamsAndRiders';
 import { findClimbs } from '../engine/pacing';
 import { getHudLayout } from '../utils/hudLayout';
-import { attackText, getRaceDirector, MOVE_ATTACK } from '../engine/raceDirector';
+import { attackText, getRaceDirector, isAtSprint, MOVE_ATTACK } from '../engine/raceDirector';
 import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { energyState, riderEnergyPct, shortReservePct, teammateJob } from '../engine/teamEnergy';
@@ -137,6 +137,8 @@ interface RaceViewProps {
 /** The bunch starts to fight for position this far before an open sector. */
 /** A job to be well placed at a point: said this far before it, while there is still time to move up. */
 const PLACE_WARN_M = 700;
+/** So far past an intermediate sprint the rider still rolls out of it. */
+const SPRINT_COAST_M = 350;
 /** Own lead-out man this close ahead: the player is in the train. */
 const TRAIN_WHEEL_M = 9;
 const CROSSWIND_WARN_M = 400;
@@ -1829,6 +1831,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             actionInput.spot = isLoose
               ? spotPlayer(director, activeRiders, player, groups.headM, stepMetrics.pelotonDist, wasOnBridge)
               : BUNCH_SPOT;
+            // A sprint for the intermediate line is not a wish to join the break
+            if (actionInput.spot.kind === 'between' && !isSurging && !wantsAway() && isAtSprint(director, player.distanceM - SPRINT_COAST_M)) actionInput.spot.isBridgeOn = false;
             wasOnBridge = actionInput.spot.kind === 'between' && actionInput.spot.isBridgeOn;
             actionInput.openMove =
               director.moveActive && isLoose && !isBridgingOver && player.distanceM > stepMetrics.pelotonDist - 25

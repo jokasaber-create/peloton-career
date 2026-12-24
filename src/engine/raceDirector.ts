@@ -93,6 +93,8 @@ export interface RaceDirector {
   isPlayerMove: boolean;
   /** That move goes after riders who are up the road already, so it is a bridge and not an attack. */
   isPlayerBridging: boolean;
+  /** Intermediate sprints, in metres from the start. */
+  sprintsM: number[];
   /** The break has been clear of the bunch long enough to be told about; screens call it a break only from here. */
   isBreakAnnounced: boolean;
   /** The same for the player's place in it. */
@@ -224,6 +226,8 @@ const RIVAL_HOLDS_SEC = 40;
 /** The player has to be this near the front of the bunch, or it is a fight for position. */
 const JUMP_FRONT_M = 6;
 const OVERALL_TOLD_SEC = 7;
+const SPRINT_BEFORE_M = 350;
+const SPRINT_AFTER_M = 150;
 const RADIO_SPACING_SEC = 5;
 
 /** The player has attacked: this far clear, above this share of FTP, for this long. */
@@ -351,6 +355,7 @@ export function attachRaceDirector(
     finaleAttacksLeft: 2,
     isPlayerMove: false,
     isPlayerBridging: false,
+    sprintsM: [],
     isBreakAnnounced: hasOpeningBreak,
     isPlayerBreakAnnounced: false,
     frontContactSec: -Infinity,
@@ -415,6 +420,8 @@ export function attachRaceDirector(
     lastRadioSec: -Infinity,
   };
   const isRolling = stage.profile === 'rolling';
+  const courseKm = stage.waypoints[stage.waypoints.length - 1].distKm;
+  for (const l of stage.lines) if (l.type === 'sprint') d.sprintsM.push((l.distKm / courseKm) * totalDistM);
   d.plot = drawPlot(stage, rng, forcedPlot);
   d.settleAt = d.plot.settleAt;
   if (d.plot.chaseWill !== null) d.chaseWill = Math.max(-1, d.plot.chaseWill - (isRolling ? ROLLING_CHASE_LOSS * 0.5 : 0));
@@ -648,6 +655,12 @@ function answerJump(d: RaceDirector, riders: LiveRiderSimState[], player: LiveRi
   if (r.finished || r.isSpent || r.isBreakawayRider || d.move[d.rivalIdx] !== MOVE_NONE) return;
   if (Math.abs(r.distanceM - player.distanceM) > RIVAL_REACH_M || r.wPrimeJ < r.wPrimeMaxJ * RIVAL_MIN_RESERVE) return;
   if (d.rng() < RIVAL_FOLLOWS) d.rivalFollowUntilSec = nowSec + RIVAL_TRIES_SEC;
+}
+
+/** Around an intermediate sprint he rides for the line. If he keeps going after it, it is an attack. */
+export function isAtSprint(d: Pick<RaceDirector, 'sprintsM'>, distanceM: number): boolean {
+  for (let i = 0; i < d.sprintsM.length; i++) if (distanceM > d.sprintsM[i] - SPRINT_BEFORE_M && distanceM < d.sprintsM[i] + SPRINT_AFTER_M) return true;
+  return false;
 }
 
 /** The player rides clear: whoever is close enough and has the legs goes along. */
@@ -1281,6 +1294,7 @@ export function directRace(
     !d.playerInMove &&
     // Behind his own train he is being brought to the sprint, not attacking
     order !== 'leadout' &&
+    !isAtSprint(d, player.distanceM) &&
     toGoM > NO_ATTACKS_M + 200 &&
     nowSec > 8 &&
     playerAheadM > PLAYER_ATTACK_M &&
