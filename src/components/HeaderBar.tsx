@@ -3,15 +3,18 @@ import { Activity, Bluetooth, Download, Home, Menu, RotateCcw, Upload } from 'lu
 import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import type { AppView } from '../App';
+import { CareerSlotId, CareerSlotSummary, slotLabel } from '../storage/careerStorage';
 import { cx, formatEuro, TeamBadge } from './ui';
 
 interface HeaderBarProps {
   career: CareerState;
+  slots: CareerSlotSummary[];
+  activeSlotId: CareerSlotId;
   activeView: AppView;
   bleConnectedName: string | null;
   stravaConnectedName: string | null;
-  toast: string | null;
   onNavigate: (view: AppView) => void;
+  onSwitchSlot: (slotId: CareerSlotId) => void;
   onOpenWelcome?: () => void;
   onNewCareer?: () => void;
   onOpenTrainer: () => void;
@@ -32,11 +35,13 @@ const NAV: { id: AppView; label: string; also?: AppView[] }[] = [
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
   career,
+  slots,
+  activeSlotId,
   activeView,
   bleConnectedName,
   stravaConnectedName,
-  toast,
   onNavigate,
+  onSwitchSlot,
   onOpenWelcome,
   onNewCareer,
   onOpenTrainer,
@@ -45,6 +50,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onImportSave,
 }) => {
   const team = getTeamById(career.teamId);
+  const activeLabel = slotLabel(activeSlotId);
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -145,18 +151,72 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             </button>
             {menuOpen && (
               <div className="absolute right-0 top-full mt-2 w-80 rounded-md bg-raised border-2 border-rule p-3 space-y-2 z-40 shadow-2xl">
-                <p className="text-meta text-mid px-1">Your career is saved in this browser after every step. Keep a copy if you change computer.</p>
-                {onOpenWelcome && (
-                  <button type="button" className="btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); onOpenWelcome(); }}>
-                    <Home className="w-5 h-5" aria-hidden /> Title screen
+                <div className="px-1 pb-1.5 border-b border-rule/50">
+                  <div className="text-[12px] font-bold uppercase tracking-wider text-maillot">
+                    Active: {activeLabel} · {career.riderName}
+                  </div>
+                  <p className="text-[12px] text-mid mt-0.5">Saved automatically in this browser.</p>
+                </div>
+
+                <div className="space-y-1" role="group" aria-label="Switch career slot">
+                  {slots.map((slot) => {
+                    const isCurrent = slot.slotId === activeSlotId;
+                    const label = slotLabel(slot.slotId);
+                    const slotTeam = slot.career ? getTeamById(slot.career.teamId) : null;
+                    return (
+                      <button
+                        key={slot.slotId}
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          if (!isCurrent) onSwitchSlot(slot.slotId);
+                        }}
+                        className={cx(
+                          'w-full text-left px-2.5 py-2 rounded-md border flex items-center gap-2.5 transition-colors cursor-pointer',
+                          isCurrent
+                            ? 'border-maillot/75 bg-[#0e2731] text-hi'
+                            : 'border-rule/45 bg-[#0a1d24]/70 hover:border-rule hover:bg-[#0d232c] text-mid hover:text-hi'
+                        )}
+                      >
+                        <span
+                          className={cx(
+                            'w-2 h-2 rounded-full shrink-0',
+                            isCurrent ? 'bg-maillot' : slot.occupied ? 'bg-good/70' : 'bg-rule'
+                          )}
+                          aria-hidden
+                        />
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-mid shrink-0">{label}</span>
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+                          {slot.occupied && slot.career ? (
+                            <>
+                              <span className="text-hi">{slot.career.riderName}</span>
+                              {slotTeam && (
+                                <span className="text-mid font-normal"> · {slot.career.contract ? slotTeam.shortName : 'Free'}</span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-mid font-normal">Empty — new rider</span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-2 border-t border-rule/60 space-y-2">
+                  {onOpenWelcome && (
+                    <button type="button" className="btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); onOpenWelcome(); }}>
+                      <Home className="w-5 h-5" aria-hidden /> Title screen &amp; manage slots
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); onExportSave(); }}>
+                    <Download className="w-5 h-5" aria-hidden /> Save a copy to a file
                   </button>
-                )}
-                <button type="button" className="btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); onExportSave(); }}>
-                  <Download className="w-5 h-5" aria-hidden /> Save a copy to a file
-                </button>
-                <button type="button" className="btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); fileRef.current?.click(); }}>
-                  <Upload className="w-5 h-5" aria-hidden /> Load a career from a file
-                </button>
+                  <button type="button" className="btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); fileRef.current?.click(); }}>
+                    <Upload className="w-5 h-5" aria-hidden /> Load file into {activeLabel}
+                  </button>
+                </div>
+
                 {onNewCareer && (
                   <div className="pt-2 border-t border-rule/60">
                     {confirmReset ? (
@@ -169,7 +229,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                           onNewCareer();
                         }}
                       >
-                        <RotateCcw className="w-5 h-5" aria-hidden /> Confirm: wipe &amp; start over
+                        <RotateCcw className="w-5 h-5" aria-hidden /> Confirm: wipe {activeLabel}
                       </button>
                     ) : (
                       <button
@@ -177,7 +237,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                         className="btn btn-secondary w-full !justify-start text-mid hover:text-bad"
                         onClick={() => setConfirmReset(true)}
                       >
-                        <RotateCcw className="w-5 h-5" aria-hidden /> Start new career
+                        <RotateCcw className="w-5 h-5" aria-hidden /> Reset {activeLabel}
                       </button>
                     )}
                   </div>
@@ -200,14 +260,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
       </div>
       {nav && <div className="lg:hidden px-3 border-t border-raised">{nav}</div>}
-      {/* Positioned neatly beneath the header without clipping its border or blocking clicks. */}
-      {toast && (
-        <div className="fixed top-20 inset-x-0 z-50 flex justify-center px-5 pointer-events-none" role="status" aria-live="polite">
-          <div className="px-5 py-2 rounded-md bg-hi text-print font-semibold text-center shadow-2xl border-2 border-print/15 max-w-xl">
-            {toast}
-          </div>
-        </div>
-      )}
     </header>
   );
 };

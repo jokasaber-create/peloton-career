@@ -38,7 +38,14 @@ import {
 } from './engine/career';
 import { getTeamById } from './data/teamsAndRiders';
 import { getEquipmentById } from './data/equipmentAndSkills';
-import { careerStorage, ridesInProgress } from './storage/careerStorage';
+import {
+  CAREER_SLOT_IDS,
+  CareerSlotId,
+  CareerSlotSummary,
+  careerStorage,
+  ridesInProgress,
+  slotLabel,
+} from './storage/careerStorage';
 import { RecordedActivity, saveActivity } from './storage/activityStorage';
 import { encodeFitActivity } from './engine/fitEncoder';
 import { formatRideForStrava, stravaClient } from './integrations/strava';
@@ -79,9 +86,13 @@ interface KeptRide {
 }
 
 export function App() {
+  const [slots, setSlots] = useState<CareerSlotSummary[]>(() =>
+    CAREER_SLOT_IDS.map((slotId) => ({ slotId, occupied: false, savedAtMs: null, career: null }))
+  );
+  const [activeSlotId, setActiveSlotId] = useState<CareerSlotId>('slot-1');
   const [career, setCareer] = useState<CareerState>(() => createInitialCareer());
   const [hydrated, setHydrated] = useState(false);
-  const [view, setView] = useState<AppView>('hub');
+  const [view, setView] = useState<AppView>('welcome');
   const [selectedStage, setSelectedStage] = useState<StageDefinition>(STAGES[0]);
   const [raceMode, setRaceMode] = useState<'race' | 'workout' | 'calibration'>('race');
   const [activeWorkout, setActiveWorkout] = useState<WorkoutDefinition | undefined>(undefined);
@@ -117,12 +128,19 @@ export function App() {
   };
 
   useEffect(() => {
-    careerStorage.load().then((loaded) => {
-      setCareer(loaded);
+    Promise.all([careerStorage.listSlots(), careerStorage.getActiveSlotId()]).then(([loadedSlots, storedActive]) => {
+      const storedSummary = loadedSlots.find((s) => s.slotId === storedActive && s.occupied);
+      const newestOccupied = loadedSlots
+        .filter((s) => s.occupied && s.career)
+        .sort((a, b) => (b.savedAtMs ?? 0) - (a.savedAtMs ?? 0))[0];
+      const initialSlot = storedSummary ?? newestOccupied;
+      const initialSlotId: CareerSlotId = initialSlot?.slotId ?? 'slot-1';
+
+      setSlots(loadedSlots);
+      setActiveSlotId(initialSlotId);
+      setCareer(initialSlot?.career ?? createInitialCareer());
+      setView('welcome');
       setHydrated(true);
-      if (!loaded.calibrated) {
-        setView('welcome');
-      }
     });
   }, []);
 
@@ -169,9 +187,13 @@ export function App() {
     setView(next);
   };
 
-  const updateCareer = (next: CareerState) => {
+  const updateCareer = (next: CareerState, targetSlotId: CareerSlotId = activeSlotId) => {
+    const savedAtMs = Date.now();
     setCareer(next);
-    careerStorage.save(next).catch(() => {});
+    setSlots((prev) =>
+      prev.map((s) => (s.slotId === targetSlotId ? { ...s, occupied: true, savedAtMs, career: next } : s))
+    );
+    careerStorage.saveSlot(targetSlotId, next).catch(() => {});
   };
 
   const handleSaveCalibration = (cal: RiderCalibration, riderName: string, nationality: string) => {
@@ -453,14 +475,102 @@ export function App() {
     notify('A copy of your career was saved.');
   };
 
-  const handleImportSave = (file: File) => {
+  const clearTransientViews = () => {
+    setQuickRace({ active: false, scale: 'standard' });
+    setPostRaceData(null);
+    setWorkoutResult(null);
+    setCalibrationResult(null);
+    setGarageFocus(null);
+  };
+
+  const handleSelectSlot = (slotId: CareerSlotId) => {
+    const target = slots.find((s) => s.slotId === slotId);
+    setActiveSlotId(slotId);
+    void careerStorage.setActiveSlotId(slotId);
+    setCareer(target?.career ?? createInitialCareer());
+    clearTransientViews();
+  };
+
+  const handleStartSlotCareer = (slotId: CareerSlotId) => {
+    setActiveSlotId(slotId);
+    void careerStorage.setActiveSlotId(slotId);
+    setCareer(createInitialCareer());
+    clearTransientViews();
+    setView('calibration');
+  };
+
+  const handleContinueSlotCareer = (slotId: CareerSlotId) => {
+    const target = slots.find((s) => s.slotId === slotId);
+    setActiveSlotId(slotId);
+    void careerStorage.setActiveSlotId(slotId);
+    clearTransientViews();
+    const loaded = target?.career ?? createInitialCareer();
+    setCareer(loaded);
+    if (!loaded.calibrated) setView('calibration');
+    else setView(loaded.contract ? 'hub' : 'contracts');
+  };
+
+  const handleDeleteSlot = (slotId: CareerSlotId) => {
+    const existing = slots.find((s) => s.slotId === slotId)?.career;
+    const deletedName = existing?.riderName;
+    careerStorage
+      .deleteSlot(slotId)
+      .then(() => careerStorage.listSlots())
+      .then((nextSlots) => {
+        setSlots(nextSlots);
+        if (slotId === activeSlotId) {
+          setCareer(createInitialCareer());
+          clearTransientViews();
+        }
+        notify(deletedName ? `Cleared ${slotLabel(slotId)} (${deletedName}).` : `Cleared ${slotLabel(slotId)}.`);
+      })
+      .catch(() => {});
+  };
+
+  const handleResetActiveSlot = (goToCalibration: boolean, targetSlotId: CareerSlotId = activeSlotId) => {
+    careerStorage
+      .deleteSlot(targetSlotId)
+      .then(() => careerStorage.listSlots())
+      .then((nextSlots) => {
+        setSlots(nextSlots);
+        setActiveSlotId(targetSlotId);
+        void careerStorage.setActiveSlotId(targetSlotId);
+        setCareer(createInitialCareer());
+        clearTransientViews();
+        if (goToCalibration) {
+          setView('calibration');
+          notify(`Cleared ${slotLabel(targetSlotId)}. Ready for a new rider.`);
+        } else {
+          notify(`Cleared ${slotLabel(targetSlotId)}.`);
+        }
+      })
+      .catch(() => {});
+  };
+
+  const handleSwitchSlotInApp = (slotId: CareerSlotId) => {
+    const target = slots.find((s) => s.slotId === slotId);
+    if (target?.occupied && target.career) {
+      setActiveSlotId(slotId);
+      void careerStorage.setActiveSlotId(slotId);
+      clearTransientViews();
+      setCareer(target.career);
+      setView(target.career.calibrated ? (target.career.contract ? 'hub' : 'contracts') : 'calibration');
+      notify(`Switched to ${target.career.riderName} (${slotLabel(slotId)}).`);
+    } else {
+      handleStartSlotCareer(slotId);
+    }
+  };
+
+  const handleImportSave = (file: File, targetSlotId: CareerSlotId = activeSlotId) => {
     const reader = new FileReader();
     reader.onload = () => {
       try {
         const imported = careerStorage.importJson(String(reader.result));
-        updateCareer(imported);
-        notify(`Loaded the career of ${imported.riderName}.`);
-        setView(imported.calibrated ? 'hub' : 'calibration');
+        setActiveSlotId(targetSlotId);
+        updateCareer(imported, targetSlotId);
+        clearTransientViews();
+        notify(`Loaded ${imported.riderName} into ${slotLabel(targetSlotId)}.`);
+        setView(imported.calibrated ? (imported.contract ? 'hub' : 'contracts') : 'calibration');
       } catch (e) {
         notify('That file is not a Peloton Career save. Your career is unchanged.');
       }
@@ -469,15 +579,7 @@ export function App() {
   };
 
   const handleNewCareer = () => {
-    careerStorage.reset().then((fresh) => {
-      setCareer(fresh);
-      setQuickRace({ active: false, scale: 'standard' });
-      setPostRaceData(null);
-      setWorkoutResult(null);
-      setCalibrationResult(null);
-      setView('calibration');
-      notify('Started a new career.');
-    }).catch(() => {});
+    handleResetActiveSlot(true, activeSlotId);
   };
 
   if (!hydrated) {
@@ -493,29 +595,47 @@ export function App() {
       {view !== 'race' && view !== 'welcome' && (
         <HeaderBar
           career={career}
+          slots={slots}
+          activeSlotId={activeSlotId}
           activeView={shownView}
           bleConnectedName={bleName}
           stravaConnectedName={stravaName}
-          toast={toast}
           onNavigate={handleNavigate}
+          onSwitchSlot={handleSwitchSlotInApp}
           onOpenWelcome={() => setView('welcome')}
           onNewCareer={handleNewCareer}
           onOpenTrainer={() => setTrainerModalOpen(true)}
           onOpenStrava={() => setStravaModalOpen(true)}
           onExportSave={handleExportSave}
-          onImportSave={handleImportSave}
+          onImportSave={(file) => handleImportSave(file, activeSlotId)}
         />
+      )}
+
+      {toast && (
+        <div
+          className={`fixed inset-x-0 z-50 flex justify-center px-5 pointer-events-none ${view !== 'race' && view !== 'welcome' ? 'top-20' : 'top-5'}`}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="px-5 py-2 rounded-md bg-hi text-print font-semibold text-center shadow-2xl border-2 border-print/15 max-w-xl">
+            {toast}
+          </div>
+        </div>
       )}
 
       <main className="flex-1">
         {view === 'welcome' && (
           <WelcomeView
+            slots={slots}
+            activeSlotId={activeSlotId}
             career={career}
             bleConnectedName={bleName}
-            onStartCareer={() => setView('calibration')}
-            onContinueCareer={() => setView(needsContract ? 'contracts' : 'hub')}
+            onSelectSlot={handleSelectSlot}
+            onStartCareer={handleStartSlotCareer}
+            onContinueCareer={handleContinueSlotCareer}
             onQuickRace={() => setView('quickrace')}
-            onNewCareer={handleNewCareer}
+            onDeleteSlot={handleDeleteSlot}
+            onResetSlot={(slotId) => handleResetActiveSlot(true, slotId)}
             onOpenTrainer={() => setTrainerModalOpen(true)}
             onImportSave={handleImportSave}
           />

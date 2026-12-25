@@ -1,23 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, Award, Bluetooth, Play, RotateCcw, Upload, Zap } from 'lucide-react';
+import { Activity, Award, Bluetooth, Play, Plus, RotateCcw, Trash2, Upload, Zap } from 'lucide-react';
 import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import { getSeasonYear } from '../engine/career';
 import { computeEquipmentStats } from '../engine/physiology';
 import { frameColor } from '../engine/upgrades';
 import { hasGoldCuffs } from '../engine/seasonGoals';
+import { CareerSlotId, CareerSlotSummary, slotLabel } from '../storage/careerStorage';
 import { RiderStudio } from '../renderer/RiderStudio';
-import { TeamBadge } from './ui';
+import { cx, TeamBadge } from './ui';
 
 interface WelcomeViewProps {
+  slots: CareerSlotSummary[];
+  activeSlotId: CareerSlotId;
   career: CareerState;
   bleConnectedName: string | null;
-  onStartCareer: () => void;
-  onContinueCareer: () => void;
+  onSelectSlot: (slotId: CareerSlotId) => void;
+  onStartCareer: (slotId: CareerSlotId) => void;
+  onContinueCareer: (slotId: CareerSlotId) => void;
   onQuickRace?: () => void;
-  onNewCareer: () => void;
+  onDeleteSlot: (slotId: CareerSlotId) => void;
+  onResetSlot: (slotId: CareerSlotId) => void;
   onOpenTrainer: () => void;
-  onImportSave: (file: File) => void;
+  onImportSave: (file: File, targetSlotId: CareerSlotId) => void;
 }
 
 const FEATURES = [
@@ -26,31 +31,62 @@ const FEATURES = [
   { icon: Activity, title: '.FIT & Strava Sync', text: 'Raw 1 Hz power export with NP, IF, and TSS' },
 ] as const;
 
-/** Full-screen game entry with interactive 3D rider turntable and quick-launch controls. */
+function formatSavedTime(savedAtMs: number | null): string {
+  if (!savedAtMs) return 'Saved';
+  const diffMs = Date.now() - savedAtMs;
+  if (diffMs < 60_000) return 'Just now';
+  if (diffMs < 3_600_000) return `${Math.max(1, Math.floor(diffMs / 60_000))}m ago`;
+  if (diffMs < 86_400_000) return `${Math.floor(diffMs / 3_600_000)}h ago`;
+  return new Date(savedAtMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/** Full-screen game entry with 4-slot Career Saves selector and interactive 3D rider turntable. */
 export const WelcomeView: React.FC<WelcomeViewProps> = ({
+  slots,
+  activeSlotId,
   career,
   bleConnectedName,
+  onSelectSlot,
   onStartCareer,
   onContinueCareer,
   onQuickRace,
-  onNewCareer,
+  onDeleteSlot,
+  onResetSlot,
   onOpenTrainer,
   onImportSave,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDeleteSlot, setConfirmDeleteSlot] = useState<CareerSlotId | null>(null);
 
-  const hasSave = career.calibrated;
+  const selectedSlot = slots.find((s) => s.slotId === activeSlotId);
+  const hasSave = Boolean(selectedSlot?.occupied && career.calibrated);
+  const occupiedCount = slots.filter((s) => s.occupied).length;
+  const activeLabel = slotLabel(activeSlotId);
+
   const team = getTeamById(career.teamId);
   const eqStats = computeEquipmentStats(career.equipped);
   const bikeHex = frameColor(career, eqStats.frameColorHex);
+  const lookKey = JSON.stringify(career.look);
+  const styleKey = JSON.stringify(career.style);
+  const cuffs = hasSave && hasGoldCuffs(career);
+
+  useEffect(() => {
+    setConfirmReset(false);
+  }, [activeSlotId]);
 
   useEffect(() => {
     if (!confirmReset) return;
     const t = window.setTimeout(() => setConfirmReset(false), 4500);
     return () => window.clearTimeout(t);
   }, [confirmReset]);
+
+  useEffect(() => {
+    if (!confirmDeleteSlot) return;
+    const t = window.setTimeout(() => setConfirmDeleteSlot(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [confirmDeleteSlot]);
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -62,65 +98,202 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
       helmetColor: eqStats.helmetColorHex,
       look: career.look,
       style: career.style,
-      cuffs: hasSave && hasGoldCuffs(career),
+      cuffs,
       view: 'all',
     });
     return () => studio.dispose();
-  }, [team.id, bikeHex, eqStats.rimDepthMm, eqStats.helmetColorHex, hasSave]);
+  }, [activeSlotId, hasSave, team.id, career.contract?.teamId ?? '', bikeHex, eqStats.rimDepthMm, eqStats.helmetColorHex, lookKey, styleKey, cuffs]);
 
   const wkg = (career.calibration.ftp / Math.max(1, career.calibration.weightKg)).toFixed(2);
 
   return (
-    <div className="menus min-h-screen flex items-center justify-center px-5 sm:px-8 py-6">
-      <div className="w-full max-w-[1280px] grid grid-cols-1 lg:grid-cols-[1.15fr_1fr] gap-6 items-center">
-        {/* Hero copy & actions */}
-        <section className="space-y-6">
+    <div className="menus min-h-screen flex items-center justify-center px-5 sm:px-7 py-5">
+      <div className="w-full max-w-[1280px] grid grid-cols-1 lg:grid-cols-[1.18fr_0.96fr] gap-6 items-center">
+        {/* Hero copy, Career Saves selector & actions */}
+        <section className="space-y-4 min-w-0">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded bg-raised border border-rule text-meta font-semibold text-maillot mb-4">
-              <Award className="w-4 h-4" aria-hidden />
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-raised border border-rule text-[12px] font-semibold uppercase tracking-wider text-maillot mb-2.5">
+              <Award className="w-3.5 h-3.5" aria-hidden />
               <span>Single-Player Cycling Career</span>
             </div>
-            <h1 className="font-display text-[clamp(3.6rem,7vw,5.6rem)] leading-[0.88] font-extrabold tracking-tight text-hi">
-              PELOTON
-              <span className="block text-maillot">CAREER</span>
+            <h1 className="font-display text-[clamp(2.8rem,5.2vw,4.35rem)] leading-[0.88] font-extrabold tracking-tight text-hi">
+              PELOTON <span className="text-maillot">CAREER</span>
             </h1>
-            <p className="text-lead text-mid mt-3 max-w-[46ch]">
-              Sign with a Continental squad, ride real races on your trainer, earn upgrades, and climb all the way to the Tour de France.
+            <p className="text-body text-mid mt-2 max-w-[52ch]">
+              Sign with a Continental squad, ride real races on your trainer, earn upgrades, and climb to the Tour de France.
             </p>
           </div>
 
-          {hasSave && (
-            <div className="paper on-paper px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <TeamBadge team={team} />
-                <div className="min-w-0">
-                  <div className="font-display text-title font-extrabold leading-tight truncate">{career.riderName}</div>
-                  <div className="text-meta text-print-mid truncate">
-                    {career.contract ? team.shortName : 'Free agent'} · {getSeasonYear(career.seasonNumber)} · {career.totals.races} races · {career.wins} {career.wins === 1 ? 'win' : 'wins'}
-                  </div>
-                </div>
+          {/* 4-Slot Career Saves Selector */}
+          <div className="rounded-xl bg-[#091c24] border border-rule/60 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_14px_30px_-18px_rgba(0,0,0,0.75)]">
+            <div className="flex items-center justify-between gap-2 mb-2.5 px-0.5">
+              <div className="flex items-center gap-2">
+                <span className="w-1 h-4 rounded-full bg-maillot" aria-hidden />
+                <span className="text-[12px] font-bold uppercase tracking-wider text-hi">Career Saves</span>
               </div>
-              <div className="text-right font-mono tabular-nums shrink-0">
-                <div className="font-display text-title font-extrabold leading-tight">{career.calibration.ftp} W</div>
-                <div className="text-meta text-print-mid">{wkg} W/kg FTP</div>
-              </div>
+              <span className="font-mono text-[12px] text-mid tabular-nums">
+                {occupiedCount} / {slots.length} slots
+              </span>
             </div>
-          )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Career save slots">
+              {slots.map((slot) => {
+                const selected = slot.slotId === activeSlotId;
+                const confirming = confirmDeleteSlot === slot.slotId;
+                const label = slotLabel(slot.slotId);
+
+                if (slot.occupied && slot.career) {
+                  const slotTeam = getTeamById(slot.career.teamId);
+                  const slotWkg = (slot.career.calibration.ftp / Math.max(1, slot.career.calibration.weightKg)).toFixed(2);
+                  return (
+                    <div
+                      key={slot.slotId}
+                      className={cx(
+                        'relative rounded-lg border transition-colors min-w-0',
+                        selected
+                          ? 'border-maillot/85 bg-[#0e2731] shadow-[0_0_22px_-10px_rgba(255,210,26,0.45)]'
+                          : 'border-rule/55 bg-[#0a1d24] hover:border-rule hover:bg-[#0d232c]'
+                      )}
+                    >
+                      {confirming ? (
+                        <div className="p-3 space-y-2.5">
+                          <div className="text-[13px] font-semibold text-bad truncate">
+                            Delete {slot.career.riderName}?
+                          </div>
+                          <div className="text-[12px] text-mid">
+                            Clears {label} permanently. Other slots stay safe.
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteSlot(null)}
+                              className="btn btn-secondary !min-h-8 !px-3 text-[12px] flex-1"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteSlot(null);
+                                onDeleteSlot(slot.slotId);
+                              }}
+                              className="btn btn-secondary !min-h-8 !px-3 text-[12px] flex-1 border-bad text-bad hover:bg-bad/15"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => onSelectSlot(slot.slotId)}
+                            className="w-full text-left p-3 pr-10 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maillot"
+                          >
+                            <div className="flex items-center gap-2 mb-1.5">
+                              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-mid">
+                                {label}
+                              </span>
+                              {selected && (
+                                <span className="px-1.5 py-0.5 rounded bg-maillot/15 text-maillot text-[10px] font-bold uppercase tracking-wider leading-none">
+                                  Active
+                                </span>
+                              )}
+                              <span className="ml-auto text-[11px] text-mid tabular-nums">
+                                {formatSavedTime(slot.savedAtMs)}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <TeamBadge team={slotTeam} />
+                              <div className="min-w-0 flex-1">
+                                <div className="font-display text-[17px] font-extrabold leading-tight text-hi truncate">
+                                  {slot.career.riderName}
+                                </div>
+                                <div className="text-[12px] text-mid truncate">
+                                  {slot.career.contract ? slotTeam.shortName : 'Free agent'} · {getSeasonYear(slot.career.seasonNumber)} · {slot.career.wins}W
+                                </div>
+                              </div>
+                            </div>
+                            <div className="mt-2 pt-1.5 border-t border-rule/35 flex items-center justify-between text-[12px] font-mono tabular-nums">
+                              <span className="text-hi font-semibold">{slot.career.calibration.ftp} W FTP</span>
+                              <span className="text-mid">{slotWkg} W/kg</span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${label}`}
+                            title={`Delete ${slot.career.riderName} (${label})`}
+                            onClick={() => setConfirmDeleteSlot(slot.slotId)}
+                            className="absolute top-2.5 right-2.5 w-7 h-7 rounded-md flex items-center justify-center text-mid hover:text-bad hover:bg-bad/15 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  );
+                }
+
+                return (
+                  <button
+                    key={slot.slotId}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => onSelectSlot(slot.slotId)}
+                    className={cx(
+                      'w-full text-left p-3 rounded-lg border border-dashed transition-colors cursor-pointer flex flex-col justify-between min-h-[104px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maillot',
+                      selected
+                        ? 'border-maillot/80 bg-[#0e2731]/80 shadow-[0_0_20px_-10px_rgba(255,210,26,0.4)]'
+                        : 'border-rule/45 bg-[#081920]/60 hover:border-maillot/50 hover:bg-[#0c222b]/80'
+                    )}
+                  >
+                    <div className="flex items-center gap-2 w-full">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-mid">
+                        {label}
+                      </span>
+                      {selected && (
+                        <span className="px-1.5 py-0.5 rounded bg-maillot/15 text-maillot text-[10px] font-bold uppercase tracking-wider leading-none">
+                          Selected
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2.5 mt-2">
+                      <span
+                        className={cx(
+                          'w-9 h-9 rounded-full border flex items-center justify-center shrink-0',
+                          selected ? 'border-maillot/70 bg-maillot/15 text-maillot' : 'border-rule/60 bg-raised/60 text-mid'
+                        )}
+                      >
+                        <Plus className="w-4 h-4" aria-hidden />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-display text-[16px] font-bold text-hi leading-tight">Empty slot</div>
+                        <div className="text-[12px] text-mid">Start a new rider</div>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              onClick={hasSave ? onContinueCareer : onStartCareer}
-              className="btn btn-primary !px-9 !min-h-16 flex-1 sm:flex-none"
+              onClick={() => (hasSave ? onContinueCareer(activeSlotId) : onStartCareer(activeSlotId))}
+              className="btn btn-primary !px-8 !min-h-14 flex-1 sm:flex-none"
             >
               <Play className="w-5 h-5 fill-current" aria-hidden />
-              {hasSave ? 'Continue Career' : 'Start Career'}
+              {hasSave ? 'Continue Career' : 'Start New Career'}
             </button>
             {onQuickRace && (
               <button
                 type="button"
                 onClick={onQuickRace}
-                className="btn btn-secondary !px-6 !min-h-16 border-hi/40"
+                className="btn btn-secondary !px-6 !min-h-14 border-hi/40"
               >
                 Quick Race
               </button>
@@ -128,13 +301,13 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <button type="button" onClick={onOpenTrainer} className="btn btn-secondary !min-h-11 !px-4 text-meta">
+            <button type="button" onClick={onOpenTrainer} className="btn btn-secondary !min-h-10 !px-3.5 text-meta">
               <Bluetooth className={`w-4 h-4 ${bleConnectedName ? 'text-good' : 'text-mid'}`} aria-hidden />
               <span>{bleConnectedName ?? 'Connect Trainer'}</span>
             </button>
-            <button type="button" onClick={() => fileRef.current?.click()} className="btn btn-secondary !min-h-11 !px-4 text-meta">
+            <button type="button" onClick={() => fileRef.current?.click()} className="btn btn-secondary !min-h-10 !px-3.5 text-meta">
               <Upload className="w-4 h-4" aria-hidden />
-              <span>Load Career File</span>
+              <span>Import to {activeLabel}</span>
             </button>
             {hasSave && (
               confirmReset ? (
@@ -142,20 +315,20 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   type="button"
                   onClick={() => {
                     setConfirmReset(false);
-                    onNewCareer();
+                    onResetSlot(activeSlotId);
                   }}
-                  className="btn btn-secondary !min-h-11 !px-4 text-meta border-bad text-bad"
+                  className="btn btn-secondary !min-h-10 !px-3.5 text-meta border-bad text-bad"
                 >
-                  Confirm New Career?
+                  Confirm Reset {activeLabel}?
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="btn btn-secondary !min-h-11 !px-4 text-meta text-mid hover:text-hi"
+                  className="btn btn-secondary !min-h-10 !px-3.5 text-meta text-mid hover:text-hi"
                 >
                   <RotateCcw className="w-4 h-4" aria-hidden />
-                  <span>New Career</span>
+                  <span>Reset {activeLabel}</span>
                 </button>
               )
             )}
@@ -164,22 +337,22 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               type="file"
               accept=".json,application/json"
               className="hidden"
-              aria-label="Load career file"
+              aria-label={`Import career file into ${activeLabel}`}
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) onImportSave(f);
+                if (f) onImportSave(f, activeSlotId);
                 e.target.value = '';
               }}
             />
           </div>
 
-          <ul className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-raised">
+          <ul className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2.5 border-t border-raised">
             {FEATURES.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="flex items-start gap-2.5">
-                <Icon className="w-5 h-5 text-maillot shrink-0 mt-0.5" aria-hidden />
+              <li key={title} className="flex items-start gap-2">
+                <Icon className="w-4 h-4 text-maillot shrink-0 mt-0.5" aria-hidden />
                 <div>
-                  <div className="font-semibold leading-tight text-hi">{title}</div>
-                  <div className="text-meta text-mid leading-snug mt-0.5">{text}</div>
+                  <div className="text-[13px] font-semibold leading-tight text-hi">{title}</div>
+                  <div className="text-[12px] text-mid leading-snug mt-0.5">{text}</div>
                 </div>
               </li>
             ))}
@@ -188,19 +361,22 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
         {/* Interactive 3D Hero Turntable */}
         <section className="panel !p-0 overflow-hidden relative border-2 border-rule">
-          <div className="flex items-center justify-between px-5 py-3 border-b border-raised bg-road/70">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-raised bg-road/70 gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
+              <span className="px-2 py-0.5 rounded bg-maillot/15 border border-maillot/40 text-maillot font-mono text-[11px] font-bold uppercase tracking-wider shrink-0">
+                {activeLabel}
+              </span>
               <TeamBadge team={team} />
-              <span className="font-semibold truncate">{hasSave ? team.name : '2026 Pro Peloton Showcase'}</span>
+              <span className="font-semibold truncate">{hasSave ? team.name : 'New Rider Showcase'}</span>
             </div>
-            <span className="text-meta text-mid whitespace-nowrap">Drag to rotate</span>
+            <span className="text-[12px] text-mid whitespace-nowrap">Drag to rotate</span>
           </div>
           <canvas
             ref={canvasRef}
             aria-label="Interactive 3D rider preview. Drag to rotate."
-            className="w-full h-[min(58vh,480px)] min-h-[340px] cursor-grab active:cursor-grabbing block bg-raised touch-none"
+            className="w-full h-[min(56vh,460px)] min-h-[320px] cursor-grab active:cursor-grabbing block bg-raised touch-none"
           />
-          <div className="px-5 py-3 border-t border-raised bg-road/70 flex flex-wrap items-center justify-between gap-2 text-meta tabular-nums">
+          <div className="px-4 py-2.5 border-t border-raised bg-road/70 flex flex-wrap items-center justify-between gap-2 text-meta tabular-nums">
             <span className="text-mid">
               {eqStats.bikeWeightKg.toFixed(2)} kg bike · {eqStats.rimDepthMm} mm wheels
             </span>
