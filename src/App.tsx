@@ -64,10 +64,12 @@ import { SeasonReviewView } from './components/SeasonReviewView';
 import { StravaModal } from './components/StravaModal';
 import { TrainerModal } from './components/TrainerModal';
 import { WelcomeView } from './components/WelcomeView';
+import { QuickRaceView } from './components/QuickRaceView';
 import { WorkoutResult, WorkoutResultView } from './components/WorkoutResultView';
+import type { StageWeather } from './data/weather';
 
 /** The screens of the game plus the career pages that only the menus know about. */
-export type AppView = ScreenView | 'welcome' | 'rider' | 'look' | 'seasonreview' | 'workoutresult' | 'calibrationresult';
+export type AppView = ScreenView | 'welcome' | 'quickrace' | 'rider' | 'look' | 'seasonreview' | 'workoutresult' | 'calibrationresult';
 
 interface KeptRide {
   kind: 'race' | 'workout' | 'calibration';
@@ -83,6 +85,10 @@ export function App() {
   const [selectedStage, setSelectedStage] = useState<StageDefinition>(STAGES[0]);
   const [raceMode, setRaceMode] = useState<'race' | 'workout' | 'calibration'>('race');
   const [activeWorkout, setActiveWorkout] = useState<WorkoutDefinition | undefined>(undefined);
+  const [quickRace, setQuickRace] = useState<{ active: boolean; scale: DistanceScale; weather?: StageWeather }>({
+    active: false,
+    scale: 'standard',
+  });
   const [postRaceData, setPostRaceData] = useState<{
     stage: StageDefinition;
     results: RaceResultEntry[];
@@ -90,6 +96,7 @@ export function App() {
     record: RaceResultRecord;
     ride?: RaceStory;
     activityId?: string | null;
+    isExhibition?: boolean;
   } | null>(null);
   const [workoutResult, setWorkoutResult] = useState<WorkoutResult | null>(null);
   const [calibrationResult, setCalibrationResult] = useState<PowerTestSummary | null>(null);
@@ -141,7 +148,8 @@ export function App() {
       if (res.ok) notify(`Connected Strava as ${res.athleteName ?? 'athlete'}.`);
       else notify(res.error || 'Could not connect Strava.');
     });
-    if (!stravaClient.getState().proxyUrl) {
+    const isLocalHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    if (!stravaClient.getState().proxyUrl && isLocalHost) {
       stravaClient.probeProxy('').catch(() => {});
     }
     return unsub;
@@ -238,6 +246,7 @@ export function App() {
     const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
     const nextStage = buildStageFromCalendarEvent(calendar[Math.min(calendar.length - 1, career.calendarIndex)]);
     setSelectedStage(workout.rehearsalStageId === nextStage.id ? nextStage : getStageById(stageByCategory[workout.category] ?? 'ardennes-vejle-hills'));
+    setQuickRace((prev) => (prev.active ? { ...prev, active: false } : prev));
     setRaceMode('workout');
     setView('race');
   };
@@ -251,6 +260,7 @@ export function App() {
   const handleStartGuidedTest = () => {
     setActiveWorkout(undefined);
     setSelectedStage(getStageById('nordic-coastal-classic'));
+    setQuickRace((prev) => (prev.active ? { ...prev, active: false } : prev));
     setRaceMode('calibration');
     setView('race');
   };
@@ -260,6 +270,7 @@ export function App() {
       updateCareer(startMiniTour(career, ['wt-3-tdf-1', 'wt-4-tdf-2', 'wt-5-tdf-3']));
     }
     setActiveWorkout(undefined);
+    setQuickRace((prev) => (prev.active ? { ...prev, active: false } : prev));
     setRaceMode('race');
     setView('race');
   };
@@ -343,6 +354,35 @@ export function App() {
     recorded?: RecordedRidePayload
   ) => {
     const ride = rideSummary?.story;
+    if (quickRace.active) {
+      const player = results.find((r) => r.isPlayer) ?? results[0];
+      const record: RaceResultRecord = {
+        id: `exhibition-${Date.now()}`,
+        date: new Date().toISOString(),
+        stageId: selectedStage.id,
+        stageName: selectedStage.name,
+        tier: selectedStage.tier,
+        distanceScale: quickRace.scale,
+        position: player.position,
+        totalRiders: results.length,
+        timeSec: player.timeSec,
+        gapSec: player.gapSec,
+        avgWatts: player.avgWatts,
+        maxWatts,
+        earnedSp: 0,
+        earnedCash: 0,
+        earnedRep: 0,
+        objectivesCompleted: [],
+        avgSpeedKmh: rideSummary?.avgSpeedKmh,
+        workKj: rideSummary?.workKj,
+        avgDraftPct: rideSummary?.avgDraftPct,
+        frontKm: rideSummary?.frontKm,
+      };
+      const activityId = persistRecordedRide('race', selectedStage, recorded, { record });
+      setPostRaceData({ stage: selectedStage, results, objectives: [], record, ride, activityId, isExhibition: true });
+      setView('postrace');
+      return;
+    }
     const { career: next, record } = applyRaceCompletion(
       career,
       selectedStage,
@@ -359,7 +399,7 @@ export function App() {
     if (!next.seenTips.includes('radio') && selectedStage.format !== 'tt') next.seenTips = [...next.seenTips, 'radio'];
     updateCareer(next);
     const activityId = persistRecordedRide('race', selectedStage, recorded, { record, objectives });
-    setPostRaceData({ stage: selectedStage, results, objectives, record, ride, activityId });
+    setPostRaceData({ stage: selectedStage, results, objectives, record, ride, activityId, isExhibition: false });
     setView('postrace');
   };
 
@@ -431,6 +471,7 @@ export function App() {
   const handleNewCareer = () => {
     careerStorage.reset().then((fresh) => {
       setCareer(fresh);
+      setQuickRace({ active: false, scale: 'standard' });
       setPostRaceData(null);
       setWorkoutResult(null);
       setCalibrationResult(null);
@@ -473,9 +514,24 @@ export function App() {
             bleConnectedName={bleName}
             onStartCareer={() => setView('calibration')}
             onContinueCareer={() => setView(needsContract ? 'contracts' : 'hub')}
+            onQuickRace={() => setView('quickrace')}
             onNewCareer={handleNewCareer}
             onOpenTrainer={() => setTrainerModalOpen(true)}
             onImportSave={handleImportSave}
+          />
+        )}
+
+        {view === 'quickrace' && (
+          <QuickRaceView
+            career={career}
+            onBack={() => setView(career.calibrated ? (needsContract ? 'contracts' : 'hub') : 'welcome')}
+            onStartQuickRace={(stage, scale, weather) => {
+              setSelectedStage(stage);
+              setActiveWorkout(undefined);
+              setRaceMode('race');
+              setQuickRace({ active: true, scale, weather });
+              setView('race');
+            }}
           />
         )}
 
@@ -558,13 +614,14 @@ export function App() {
           <RaceView
             mode={raceMode}
             stage={selectedStage}
-            career={career}
+            career={quickRace.active ? { ...career, distanceScale: quickRace.scale } : career}
             workout={activeWorkout}
+            weatherOverride={quickRace.active ? quickRace.weather : undefined}
             useVirtualTrainer={useVirtualTrainer}
             controlsDisabled={trainerModalOpen || stravaModalOpen}
             onExit={() => {
               void ridesInProgress.clear();
-              setView('hub');
+              setView(quickRace.active ? 'quickrace' : 'hub');
             }}
             onKeepRide={(ride) => void ridesInProgress.keep({ kind: raceMode, stage: selectedStage, workout: activeWorkout, ride } satisfies KeptRide)}
             onOpenTrainer={() => setTrainerModalOpen(true)}
@@ -596,8 +653,9 @@ export function App() {
         )}
 
         {view === 'postrace' && postRaceData && (() => {
-          // One way on: the next Tour stage, the season review, or back to plan the next race
+          // One way on: another Quick Race stage, the next Tour stage, the season review, or back to plan the next race
           const tour = career.miniTour?.active ? career.miniTour : null;
+          const isExhibition = Boolean(postRaceData.isExhibition);
           return (
             <PostRaceView
               stage={postRaceData.stage}
@@ -607,11 +665,18 @@ export function App() {
               record={postRaceData.record}
               ride={postRaceData.ride}
               activityId={postRaceData.activityId}
+              isExhibition={isExhibition}
               nextLabel={
-                career.seasonCompleted ? 'See the season review' : tour ? `Prepare for stage ${tour.currentStageIdx + 1}` : 'Plan the next race'
+                isExhibition
+                  ? 'Ride another stage'
+                  : career.seasonCompleted
+                  ? 'See the season review'
+                  : tour
+                  ? `Prepare for stage ${tour.currentStageIdx + 1}`
+                  : 'Plan the next race'
               }
-              onNext={() => setView(career.seasonCompleted ? 'seasonreview' : 'hub')}
-              onSkipToBriefing={career.seasonCompleted ? undefined : openNextBriefing}
+              onNext={() => setView(isExhibition ? 'quickrace' : career.seasonCompleted ? 'seasonreview' : 'hub')}
+              onSkipToBriefing={isExhibition || career.seasonCompleted ? undefined : openNextBriefing}
               onOpenGarage={() => setView('garage')}
               onOpenTeam={() => setView('contracts')}
               onOpenStrava={() => setStravaModalOpen(true)}

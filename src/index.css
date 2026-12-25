@@ -1,14 +1,13 @@
-@import url("https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Barlow Condensed", "Inter", system-ui, sans-serif;
-  --font-sans: "Inter", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Barlow Condensed", "DIN Condensed", "Arial Narrow", "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Menus: the team car at night, with the roadbook open on the dashboard.
      Yellow is kept for the one next action and for the player. */
-  --font-menu: "Barlow", "Inter", system-ui, sans-serif;
+  --font-menu: "Barlow", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --color-road: #0c2229;
   --color-panel: #12303a;
   --color-raised: #1b424f;

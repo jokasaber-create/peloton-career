@@ -11,7 +11,7 @@ import { loadRiderAssets } from './riderAssets';
 import type { FanSupport } from '../engine/fans';
 import { RiderStyle, styleForRider } from '../data/style';
 import { DEFAULT_LOOK, lookForRider, RiderLook } from '../data/riderLook';
-import { getStageWeather } from '../data/weather';
+import { getStageWeather, StageWeather } from '../data/weather';
 import { getSunOffset } from './atmosphere';
 import { RoadSpray } from './spray';
 import { Confetti } from './confetti';
@@ -21,6 +21,23 @@ import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { assetManager } from './AssetManager';
 import { formatSurname } from '../utils/format';
 import { isUnderHud } from '../utils/hudLayout';
+
+export type GraphicsQuality = 'auto' | 'high' | 'balanced' | 'performance';
+const GFX_QUALITY_KEY = 'peloton-career-gfx-quality';
+
+export function getGraphicsQuality(): GraphicsQuality {
+  try {
+    const v = localStorage.getItem(GFX_QUALITY_KEY);
+    if (v === 'auto' || v === 'high' || v === 'balanced' || v === 'performance') return v;
+  } catch {}
+  return 'auto';
+}
+
+export function saveGraphicsQuality(q: GraphicsQuality): void {
+  try {
+    localStorage.setItem(GFX_QUALITY_KEY, q);
+  } catch {}
+}
 
 export const NAMEPLATE_POOL_SIZE = 6;
 
@@ -150,8 +167,12 @@ export class RaceSceneController {
     return this.vehicles?.motoAheadM ?? null;
   }
 
-  // Adaptive quality: reduce nearby full-detail models first, then sharpness, then roadside grass
+  // Adaptive quality: reduce nearby full-detail models first, then sharpness, then roadside grass, shadows & PiP TV
+  private quality: GraphicsQuality = 'auto';
   private fullDetailRiders = 3;
+  private maxShadowRiders = 8;
+  private shadowsEnabled = true;
+  private tvEnabled = true;
   private pixelRatio = 1;
   private slowWindows = 0;
   private readonly fixedQuality = new URLSearchParams(window.location.search).get('quality') === 'high';
@@ -175,6 +196,40 @@ export class RaceSceneController {
     this.resize(canvas.clientWidth || 1280, canvas.clientHeight || 720);
   }
 
+  setQuality(q: GraphicsQuality) {
+    this.quality = q;
+    this.slowWindows = 0;
+    const dpr = window.devicePixelRatio || 1;
+    if (q === 'performance') {
+      this.pixelRatio = Math.min(dpr, 0.85);
+      this.fullDetailRiders = 0;
+      this.maxShadowRiders = 0;
+      this.shadowsEnabled = false;
+      this.tvEnabled = false;
+      this.renderer.shadowMap.enabled = false;
+      this.world?.setLowDetail();
+      this.spray?.setLowDetail();
+      for (const rig of this.rigs.values()) rig.setCastShadow(false);
+    } else if (q === 'balanced') {
+      this.pixelRatio = Math.min(dpr, 1.2);
+      this.fullDetailRiders = 1;
+      this.maxShadowRiders = 4;
+      this.shadowsEnabled = true;
+      this.tvEnabled = true;
+      this.renderer.shadowMap.enabled = true;
+    } else {
+      // 'high' or fresh 'auto'
+      this.pixelRatio = Math.min(dpr, 1.5);
+      this.fullDetailRiders = 3;
+      this.maxShadowRiders = 8;
+      this.shadowsEnabled = true;
+      this.tvEnabled = true;
+      this.renderer.shadowMap.enabled = true;
+    }
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.resize(this.renderer.domElement.clientWidth || 1280, this.renderer.domElement.clientHeight || 720);
+  }
+
   resize(w: number, h: number) {
     if (w <= 0 || h <= 0) return;
     this.renderer.setSize(w, h, false);
@@ -188,7 +243,8 @@ export class RaceSceneController {
 
   /** Fast enough to draw a second picture. */
   get hasPowerToSpare(): boolean {
-    return this.fixedQuality || this.currentFps >= 50;
+    if (!this.tvEnabled) return false;
+    return this.fixedQuality || this.quality === 'high' || this.currentFps >= 45;
   }
 
   /** Shows the last metres again from the finish line. Returns how long it takes in ms, or 0 when there is too little on tape. */
@@ -257,15 +313,26 @@ export class RaceSceneController {
   }
 
   private adaptQuality() {
-    if (this.fixedQuality || document.hidden) return;
+    if (this.fixedQuality || this.quality !== 'auto' || document.hidden) return;
+    const isVerySlow = this.currentFps < 26;
     this.slowWindows = this.currentFps < 47 ? this.slowWindows + 1 : 0;
-    if (this.slowWindows < 5) return;
+    const threshold = isVerySlow ? 2 : 5;
+    if (this.slowWindows < threshold) return;
     this.slowWindows = 0;
     if (this.fullDetailRiders > 0) {
       this.fullDetailRiders = this.fullDetailRiders === 3 ? 1 : 0;
-    } else if (this.pixelRatio > 0.75) {
-      this.pixelRatio = Math.max(0.75, this.pixelRatio * 0.84);
+      if (isVerySlow) this.maxShadowRiders = Math.min(this.maxShadowRiders, 4);
+    } else if (this.pixelRatio > 0.8) {
+      this.pixelRatio = Math.max(0.8, this.pixelRatio * (isVerySlow ? 0.78 : 0.85));
       this.renderer.setPixelRatio(this.pixelRatio);
+    } else if (this.shadowsEnabled && this.currentFps < 22) {
+      this.shadowsEnabled = false;
+      this.maxShadowRiders = 0;
+      this.tvEnabled = false;
+      this.renderer.shadowMap.enabled = false;
+      this.world?.setLowDetail();
+      this.spray?.setLowDetail();
+      for (const rig of this.rigs.values()) rig.setCastShadow(false);
     } else {
       this.world?.setLowDetail();
       this.spray?.setLowDetail();
@@ -288,7 +355,7 @@ export class RaceSceneController {
     spline: CourseSpline,
     riders: LiveRiderSimState[],
     onProgress?: (pct: number, label: string) => void,
-    opts: { seasonNumber?: number; look?: RiderLook; style?: RiderStyle; cuffs?: boolean; fan?: FanSupport } = {}
+    opts: { seasonNumber?: number; look?: RiderLook; style?: RiderStyle; cuffs?: boolean; fan?: FanSupport; weatherOverride?: StageWeather } = {}
   ) {
     this.vehicles?.dispose();
     this.vehicles = null;
@@ -300,7 +367,7 @@ export class RaceSceneController {
       this.world = null;
     }
     this.spline = spline;
-    const weather = getStageWeather(stage, opts.seasonNumber);
+    const weather = opts.weatherOverride ?? getStageWeather(stage, opts.seasonNumber);
     this.sunOffset.copy(getSunOffset(weather));
     this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan);
     this.isTimeTrial = stage.format === 'tt';
@@ -471,7 +538,7 @@ export class RaceSceneController {
       }
 
       if (r.isPlayer) {
-        rig.setCastShadow(true);
+        rig.setCastShadow(this.shadowsEnabled);
         rig.setDetailLevel('near');
         rig.setFirstPerson(this.cameraMode === 'fpv' && !this.finish && this.modeBlend > 0.6);
       } else {
@@ -500,12 +567,13 @@ export class RaceSceneController {
       else if (rank < 8 || this.isClose(rig)) rig.setDetailLevel('mid');
     }
 
-    // Apply shadow toggling strictly to changed rigs (player + at most 8 nearest riders)
+    // Apply shadow toggling strictly to changed rigs (player + at most maxShadowRiders nearest riders)
+    const activeShadowLimit = this.shadowsEnabled ? this.maxShadowRiders : 0;
     for (let k = 0; k < 8; k++) {
       const prevRig = this.prevShadowRigs[k];
       if (!prevRig) continue;
       let stillActive = false;
-      for (let j = 0; j < 8; j++) {
+      for (let j = 0; j < activeShadowLimit; j++) {
         if (this.shadowCandidateRigs[j] === prevRig) {
           stillActive = true;
           break;
@@ -514,7 +582,7 @@ export class RaceSceneController {
       if (!stillActive) prevRig.setCastShadow(false);
     }
     for (let k = 0; k < 8; k++) {
-      const cand = this.shadowCandidateRigs[k];
+      const cand = k < activeShadowLimit ? this.shadowCandidateRigs[k] : null;
       if (cand) cand.setCastShadow(true);
       this.prevShadowRigs[k] = cand;
     }
@@ -823,7 +891,7 @@ export class RaceSceneController {
     }
     this.world?.updateWeather(this.camera, this.elapsed, (this.pPos.y - this.lowestM) / this.climbedM);
     this.renderer.render(this.scene, this.camera);
-    if (this.tv && this.tvDist >= 0) this.renderTv(this.tv);
+    if (this.tvEnabled && this.tv && this.tvDist >= 0) this.renderTv(this.tv);
     return { crowdIntensity, fps: this.currentFps };
   }
 

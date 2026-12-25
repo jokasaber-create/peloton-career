@@ -411,13 +411,18 @@ export function encodeFitActivity(
   w.u16(0); // first_lap_index
   w.u16(laps.length);
   const ftp = meta.ftpW ?? data.ftpW;
+  const ftpOverridden = meta.ftpW !== undefined && meta.ftpW > 0 && meta.ftpW !== data.ftpW;
   const np = data.normalizedPowerW;
-  const ifVal = data.intensityFactor ?? (np !== null && ftp && ftp > 0 ? np / ftp : undefined);
-  const tssVal =
-    data.trainingStressScore ??
-    (np !== null && ifVal !== undefined && ftp && ftp > 0 && data.movingSec > 0
-      ? ((data.movingSec * np * ifVal) / (ftp * 3600)) * 100
-      : undefined);
+  const ifVal = !ftpOverridden && data.intensityFactor !== undefined
+    ? data.intensityFactor
+    : np !== null && ftp && ftp > 0
+    ? np / ftp
+    : undefined;
+  const tssVal = !ftpOverridden && data.trainingStressScore !== undefined
+    ? data.trainingStressScore
+    : np !== null && ifVal !== undefined && ftp && ftp > 0 && data.movingSec > 0
+    ? ((data.movingSec * np * ifVal) / (ftp * 3600)) * 100
+    : undefined;
   w.u16(np !== null ? Math.min(0xfffe, Math.round(np)) : 0xffff);
   w.u16(tssVal !== undefined ? Math.min(0xfffe, Math.round(tssVal * 10)) : 0xffff);
   w.u16(ifVal !== undefined ? Math.min(0xfffe, Math.round(ifVal * 1000)) : 0xffff);

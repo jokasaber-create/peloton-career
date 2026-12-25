@@ -44,7 +44,7 @@ import {
 } from '../engine/physiology';
 import { bleTrainer } from '../hardware/bleTrainer';
 import { VirtualTrainerState } from '../hardware/virtualTrainer';
-import { NAMEPLATE_POOL_SIZE, RaceSceneController } from '../renderer/RaceScene';
+import { getGraphicsQuality, GraphicsQuality, NAMEPLATE_POOL_SIZE, RaceSceneController, saveGraphicsQuality } from '../renderer/RaceScene';
 import { AudioEngine, getSoundLevel, saveSoundLevel } from '../renderer/AudioEngine';
 import { RaceCenter } from './race/RaceCenter';
 import { RaceDock } from './race/RaceDock';
@@ -88,7 +88,7 @@ import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../e
 import { CrackWatch } from '../engine/crackWatch';
 import { coachRead, crackLine, isBunchNews, isPersonalNews, MISSED_LINE, SESSION_DONE, spokenBlock, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
 import { placeLine, welcomeLine, winnerLine } from '../engine/announcer';
-import { getStageWeather, WEATHER_LABEL } from '../data/weather';
+import { getStageWeather, StageWeather, WEATHER_LABEL } from '../data/weather';
 import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
 import { TEAMS_2026 } from '../data/teamsAndRiders';
 import { findClimbs } from '../engine/pacing';
@@ -116,6 +116,7 @@ interface RaceViewProps {
   stage: StageDefinition;
   career: CareerState;
   workout?: WorkoutDefinition;
+  weatherOverride?: StageWeather;
   useVirtualTrainer: boolean;
   controlsDisabled?: boolean;
   onExit: () => void;
@@ -178,6 +179,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
   stage,
   career,
   workout,
+  weatherOverride,
   useVirtualTrainer,
   controlsDisabled = false,
   onExit,
@@ -193,6 +195,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const [tvShot, setTvShot] = useState<{ x: number; y: number; w: number; h: number; title: string } | null>(null);
   const [isReplay, setIsReplay] = useState(false);
   const [soundLevel, setSoundLevel] = useState(getSoundLevel);
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(getGraphicsQuality);
+  const pausedFrameRenderedRef = useRef(false);
   const sceneRef = useRef<RaceSceneController | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -708,6 +712,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       const w = canvasRef.current.clientWidth;
       const h = canvasRef.current.clientHeight;
       sceneCtrl.resize(w, h);
+      pausedFrameRenderedRef.current = false;
       const next = getHudLayout(w, h);
       sceneCtrl.hudScale = next.scale;
       setHudLayout((prev) =>
@@ -1037,11 +1042,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
     (async () => {
       try {
         if (isTimeTrial) updateStaggeredField(activeRiders, drawnRiders, spline.totalLengthM);
+        sceneCtrl.setQuality(getGraphicsQuality());
         await sceneCtrl.loadStage(stage, spline, drawnRiders, (pct, lbl) => {
           if (!alive) return;
           setLoadPct(pct);
           setLoadLabel(lbl);
-        }, { seasonNumber: career.seasonNumber, look: career.look, style: career.style, cuffs: hasGoldCuffs(career), fan: fanSupport(career) });
+        }, { seasonNumber: career.seasonNumber, look: career.look, style: career.style, cuffs: hasGoldCuffs(career), fan: fanSupport(career), weatherOverride });
       } catch (err) {
         console.warn('Stage asset load warning:', err);
       }
@@ -1061,6 +1067,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
       let lastTime = performance.now();
       let accumulator = 0;
+      let lastCrowdIntensity = 0;
 
       const loop = (now: number) => {
         if (!alive) return;
@@ -1152,7 +1159,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
               if (idx !== lastPhaseIdx) {
                 const isFirst = lastPhaseIdx < 0;
-                if (!isFirst) activityRecorder.markLap(iv.label, simWallMs, activeIvMode === 'free' ? 0 : targetErgWatts);
+                activityRecorder.markLap(iv.label, simWallMs, activeIvMode === 'free' ? 0 : targetErgWatts);
                 lastPhaseIdx = idx;
                 blockStartSec = elapsedSec;
                 lastWorkoutCountdown = null;
@@ -1540,26 +1547,36 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
           }
         }
-        const { crowdIntensity, fps } = sceneCtrl.renderFrame(
-          drawnRiders,
-          frameDt,
-          accumulator / FIXED_DT,
-          nameplateElsRef.current
-        );
-        if (now - lastFpsPush > 500) {
-          lastFpsPush = now;
-          const fpsTxt = `${fps} FPS`;
-          if (fpsElRef.current && fpsElRef.current.textContent !== fpsTxt) fpsElRef.current.textContent = fpsTxt;
-          if (liveFpsElRef.current && liveFpsElRef.current.textContent !== fpsTxt) liveFpsElRef.current.textContent = fpsTxt;
-          // Measured twice a second, so the zones follow the HUD whatever its scale and content
-          for (let i = 0; i < hudPanelElsRef.current.length; i++) {
-            const box = hudPanelElsRef.current[i]?.getBoundingClientRect();
-            sceneCtrl.hudPanels[i * 4] = box?.left ?? 0;
-            sceneCtrl.hudPanels[i * 4 + 1] = box?.top ?? 0;
-            sceneCtrl.hudPanels[i * 4 + 2] = box?.right ?? 0;
-            sceneCtrl.hudPanels[i * 4 + 3] = box?.bottom ?? 0;
+        const skipPausedRender = pausedRef.current && !ended && pausedFrameRenderedRef.current;
+        if (!skipPausedRender) {
+          const { crowdIntensity, fps } = sceneCtrl.renderFrame(
+            drawnRiders,
+            pausedRef.current && !ended ? 0 : frameDt,
+            accumulator / FIXED_DT,
+            nameplateElsRef.current
+          );
+          if (pausedRef.current && !ended) {
+            pausedFrameRenderedRef.current = true;
+          } else {
+            pausedFrameRenderedRef.current = false;
           }
+          if (now - lastFpsPush > 500) {
+            lastFpsPush = now;
+            const fpsTxt = `${fps} FPS`;
+            if (fpsElRef.current && fpsElRef.current.textContent !== fpsTxt) fpsElRef.current.textContent = fpsTxt;
+            if (liveFpsElRef.current && liveFpsElRef.current.textContent !== fpsTxt) liveFpsElRef.current.textContent = fpsTxt;
+            // Measured twice a second, so the zones follow the HUD whatever its scale and content
+            for (let i = 0; i < hudPanelElsRef.current.length; i++) {
+              const box = hudPanelElsRef.current[i]?.getBoundingClientRect();
+              sceneCtrl.hudPanels[i * 4] = box?.left ?? 0;
+              sceneCtrl.hudPanels[i * 4 + 1] = box?.top ?? 0;
+              sceneCtrl.hudPanels[i * 4 + 2] = box?.right ?? 0;
+              sceneCtrl.hudPanels[i * 4 + 3] = box?.bottom ?? 0;
+            }
+          }
+          lastCrowdIntensity = crowdIntensity;
         }
+        const crowdIntensity = lastCrowdIntensity;
         if (pausedRef.current || holdRef.current !== null) {
           if (!wasAudioFaded) {
             wasAudioFaded = true;
@@ -2165,7 +2182,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       audio.dispose();
       sceneCtrl.dispose();
     };
-  }, [stage.id, mode, workout?.id, career.distanceScale]);
+  }, [stage.id, mode, workout?.id, career.distanceScale, weatherOverride]);
 
   // On a narrow screen the side panels meet in the middle, so race messages sit above the dock instead
   const centerInDock = hudLayout.narrow && mode === 'race';
@@ -2266,7 +2283,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                     ? 'Guided Power Test'
                     : `${formatTierLabel(stage.tier)} · ${stage.region}`}
                 </span>
-                <span>{WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)]}</span>
+                <span>{WEATHER_LABEL[weatherOverride ?? getStageWeather(stage, career.seasonNumber)]}</span>
               </div>
               <h1 className="font-display text-[clamp(2.25rem,5vw,3.5rem)] leading-[0.96] font-extrabold mt-1">
                 {mode === 'workout' && workout ? workout.name : mode === 'calibration' ? '20-Min & 6-Sec Power Test' : stage.name}
@@ -2467,6 +2484,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
               setSoundLevel(level);
               saveSoundLevel(level);
               audioRef.current?.setLevel(level);
+            }}
+            graphicsQuality={graphicsQuality}
+            onGraphicsQuality={(q: GraphicsQuality) => {
+              setGraphicsQuality(q);
+              saveGraphicsQuality(q);
+              sceneRef.current?.setQuality(q);
+              pausedFrameRenderedRef.current = false;
             }}
             fpsRef={fpsElRef}
             onResume={() => setPaused(false)}

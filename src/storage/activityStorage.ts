@@ -123,6 +123,19 @@ export async function getActivity(id: string): Promise<RecordedActivity | null> 
   });
 }
 
+export function pickActivitiesToEvict(all: RecordedActivity[], maxKeep = MAX_STORED_ACTIVITIES): RecordedActivity[] {
+  if (all.length <= maxKeep) return [];
+  const excess = all.length - maxKeep;
+  // Prefer evicting oldest Strava-synced rides first so un-exported local .FIT files stay safe.
+  const ranked = [...all].sort((a, b) => {
+    const aSynced = a.stravaStatus === 'synced' ? 0 : 1;
+    const bSynced = b.stravaStatus === 'synced' ? 0 : 1;
+    if (aSynced !== bSynced) return aSynced - bSynced;
+    return a.startedAtMs - b.startedAtMs;
+  });
+  return ranked.slice(0, excess);
+}
+
 export async function saveActivity(activity: RecordedActivity): Promise<void> {
   memoryFallback.set(activity.id, activity);
   const db = await openDb();
@@ -135,12 +148,9 @@ export async function saveActivity(activity: RecordedActivity): Promise<void> {
         const getAllReq = store.getAll();
         getAllReq.onsuccess = () => {
           const all = Array.isArray(getAllReq.result) ? (getAllReq.result as RecordedActivity[]) : [];
-          if (all.length > MAX_STORED_ACTIVITIES) {
-            all.sort((a, b) => b.startedAtMs - a.startedAtMs);
-            for (let i = MAX_STORED_ACTIVITIES; i < all.length; i++) {
-              store.delete(all[i].id);
-              memoryFallback.delete(all[i].id);
-            }
+          for (const victim of pickActivitiesToEvict(all)) {
+            store.delete(victim.id);
+            memoryFallback.delete(victim.id);
           }
         };
         tx.oncomplete = () => resolve();
@@ -150,9 +160,8 @@ export async function saveActivity(activity: RecordedActivity): Promise<void> {
       }
     });
   } else if (memoryFallback.size > MAX_STORED_ACTIVITIES) {
-    const sorted = Array.from(memoryFallback.values()).sort((a, b) => b.startedAtMs - a.startedAtMs);
-    for (let i = MAX_STORED_ACTIVITIES; i < sorted.length; i++) {
-      memoryFallback.delete(sorted[i].id);
+    for (const victim of pickActivitiesToEvict(Array.from(memoryFallback.values()))) {
+      memoryFallback.delete(victim.id);
     }
   }
   notify();

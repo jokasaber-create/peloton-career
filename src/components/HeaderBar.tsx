@@ -22,6 +22,7 @@ interface HeaderBarProps {
 
 const NAV: { id: AppView; label: string; also?: AppView[] }[] = [
   { id: 'hub', label: 'Season', also: ['briefing', 'postrace', 'seasonreview', 'workoutresult'] },
+  { id: 'quickrace', label: 'Quick race' },
   { id: 'rider', label: 'Palmares' },
   { id: 'look', label: 'Rider' },
   { id: 'garage', label: 'Bike & skills' },

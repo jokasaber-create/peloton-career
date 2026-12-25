@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STAGES } from '../../data/stages';
-import { buildFitFilename } from '../../storage/activityStorage';
+import { buildFitFilename, pickActivitiesToEvict, RecordedActivity } from '../../storage/activityStorage';
 import { ActivityRecorder, projectStageCoords } from '../activityRecorder';
 import { encodeFitActivity, FIT_EPOCH_UNIX_SEC, fitCrc16 } from '../fitEncoder';
 import { shouldAutoSyncActivity } from '../../integrations/strava';
@@ -313,5 +313,71 @@ describe('Strava auto-sync gating', () => {
         { source: 'ble', movingSec: 120 }
       )
     ).toBe(false);
+  });
+});
+
+describe('FIT FTP override and activity eviction policy', () => {
+  it('recomputes FIT session IF and TSS consistently when meta.ftpW overrides data.ftpW', () => {
+    const startMs = Date.UTC(2026, 11, 24, 12, 0, 0);
+    const rec = new ActivityRecorder(STAGES[0].geo!, startMs, 250);
+    const dt = 1 / 60;
+    let nowMs = startMs;
+    for (let sec = 0; sec < 60; sec++) {
+      for (let tick = 0; tick < 60; tick++) {
+        rec.tick(280, 90, 160, 10, 0, 10, -sec * 10, 0, dt, nowMs);
+        nowMs += dt * 1000;
+      }
+    }
+    const data = rec.finish(nowMs);
+    expect(data.ftpW).toBe(250);
+
+    const parsed = parseFit(encodeFitActivity(data, { ftpW: 280 }));
+    expect(parsed.headerCrcValid).toBe(true);
+    expect(parsed.fileCrcValid).toBe(true);
+    const session = parsed.messages.find((m) => m.globalNum === 18)!;
+    const expectedIf = data.normalizedPowerW! / 280;
+    const expectedTss = ((data.movingSec * data.normalizedPowerW! * expectedIf) / (280 * 3600)) * 100;
+    expect(session.fields[45]).toBe(280);
+    expect(session.fields[36]).toBe(Math.round(expectedIf * 1000));
+    expect(session.fields[35]).toBe(Math.round(expectedTss * 10));
+  });
+
+  it('evicts oldest Strava-synced activities before unsynced or failed local .FIT files', () => {
+    const baseMs = Date.UTC(2026, 11, 1, 8, 0, 0);
+    const makeActivity = (id: string, offsetDays: number, stravaStatus: RecordedActivity['stravaStatus']): RecordedActivity => ({
+      id,
+      kind: 'race',
+      title: id,
+      description: '',
+      stageId: STAGES[0].id,
+      stageName: STAGES[0].name,
+      startedAtMs: baseMs + offsetDays * 86_400_000,
+      elapsedSec: 600,
+      movingSec: 600,
+      distanceM: 6000,
+      elevationGainM: 50,
+      avgWatts: 220,
+      maxWatts: 500,
+      workKj: 132,
+      zoneSeconds: [0, 0, 600, 0, 0, 0],
+      laps: [],
+      chartSeries: [],
+      source: 'ble',
+      fitBytes: new Uint8Array([1]),
+      stravaStatus,
+    });
+
+    const list: RecordedActivity[] = [
+      makeActivity('old-unsynced', 0, 'unsynced'),
+      makeActivity('old-failed', 1, 'failed'),
+      makeActivity('old-synced', 2, 'synced'),
+      makeActivity('mid-synced', 3, 'synced'),
+    ];
+    for (let i = 4; i < 32; i++) {
+      list.push(makeActivity(`recent-${i}`, i, 'unsynced'));
+    }
+
+    const evicted = pickActivitiesToEvict(list, 30);
+    expect(evicted.map((a) => a.id)).toEqual(['old-synced', 'mid-synced']);
   });
 });

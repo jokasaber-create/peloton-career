@@ -1,7 +1,14 @@
 import React from 'react';
 import type { SoundLevel } from '../../renderer/AudioEngine';
+import type { GraphicsQuality } from '../../renderer/RaceScene';
 
 const LEVELS: ReadonlyArray<readonly [SoundLevel, string]> = [['low', 'Low'], ['normal', 'Normal'], ['loud', 'Loud']];
+const GFX_LEVELS: ReadonlyArray<readonly [GraphicsQuality, string]> = [
+  ['auto', 'Auto'],
+  ['high', 'High'],
+  ['balanced', 'Balanced'],
+  ['performance', 'Fast'],
+];
 
 /** `only` keeps a key off the list where it does nothing. */
 const CONTROLS: ReadonlyArray<readonly [keys: string, what: string, cls: string, only?: 'orders' | 'race' | 'workout']> = [
@@ -30,11 +37,13 @@ export const PauseOverlay: React.FC<{
   canSavePartial?: boolean;
   soundLevel: SoundLevel;
   onSoundLevel: (level: SoundLevel) => void;
+  graphicsQuality?: GraphicsQuality;
+  onGraphicsQuality?: (q: GraphicsQuality) => void;
   fpsRef: React.RefObject<HTMLDivElement | null>;
   onResume: () => void;
   onSaveAndExit?: () => void;
   onExit: () => void;
-}> = ({ mode, showOrders, avgPowerW, liveNpW, canSavePartial = false, soundLevel, onSoundLevel, fpsRef, onResume, onSaveAndExit, onExit }) => (
+}> = ({ mode, showOrders, avgPowerW, liveNpW, canSavePartial = false, soundLevel, onSoundLevel, graphicsQuality = 'auto', onGraphicsQuality, fpsRef, onResume, onSaveAndExit, onExit }) => (
   <div className="absolute inset-0 z-40 bg-black/70 pointer-events-auto flex items-center justify-center p-4">
     <div className={`rounded-2xl bg-[#0e1522] border border-slate-700 p-6 text-center space-y-4 w-full ${showOrders ? 'max-w-[800px]' : 'max-w-[420px]'} max-h-full overflow-y-auto shadow-2xl`}>
       <h2 className="font-display text-3xl font-extrabold text-white">PAUSED</h2>
@@ -69,20 +78,39 @@ export const PauseOverlay: React.FC<{
           </div>
         )}
       </div>
-      <div className="flex items-center justify-between gap-3 max-w-[372px] mx-auto">
-        <span className="text-[15px] text-slate-300">Race sound</span>
-        <div className="flex gap-1" role="group" aria-label="Race sound">
-          {LEVELS.map(([level, name]) => (
-            <button
-              key={level}
-              onClick={() => onSoundLevel(level)}
-              aria-pressed={soundLevel === level}
-              className={`min-h-[40px] px-3.5 rounded-lg text-[15px] font-semibold border ${soundLevel === level ? 'bg-sky-400 text-slate-950 border-sky-400' : 'bg-slate-900 text-slate-300 border-slate-700'}`}
-            >
-              {name}
-            </button>
-          ))}
+      <div className="space-y-2.5 max-w-[400px] mx-auto">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[15px] text-slate-300">Race sound</span>
+          <div className="flex gap-1" role="group" aria-label="Race sound">
+            {LEVELS.map(([level, name]) => (
+              <button
+                key={level}
+                onClick={() => onSoundLevel(level)}
+                aria-pressed={soundLevel === level}
+                className={`min-h-[38px] px-3 rounded-lg text-[14px] font-semibold border ${soundLevel === level ? 'bg-sky-400 text-slate-950 border-sky-400' : 'bg-slate-900 text-slate-300 border-slate-700'}`}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
         </div>
+        {onGraphicsQuality && (
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[15px] text-slate-300">Graphics</span>
+            <div className="flex gap-1" role="group" aria-label="Graphics quality">
+              {GFX_LEVELS.map(([q, name]) => (
+                <button
+                  key={q}
+                  onClick={() => onGraphicsQuality(q)}
+                  aria-pressed={graphicsQuality === q}
+                  className={`min-h-[38px] px-2.5 rounded-lg text-[14px] font-semibold border ${graphicsQuality === q ? 'bg-yellow-400 text-slate-950 border-yellow-400' : 'bg-slate-900 text-slate-300 border-slate-700'}`}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
       <div className="space-y-2 max-w-[372px] mx-auto">
         <button onClick={onResume} className="w-full py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-bold">

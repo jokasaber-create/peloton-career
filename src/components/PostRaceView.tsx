@@ -30,6 +30,7 @@ interface PostRaceViewProps {
   onOpenTeam: () => void;
   onOpenStrava: () => void;
   onApplyCalibration?: (cal: RiderCalibration) => void;
+  isExhibition?: boolean;
 }
 
 const JERSEY: Record<NonNullable<RaceResultRecord['jerseyEarned']>, { text: string; color: string }> = {
@@ -48,13 +49,13 @@ const MARK_CLS: Record<RideMark, string> = {
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
-export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onSkipToBriefing, onOpenGarage, onOpenTeam, onOpenStrava, onApplyCalibration }) => {
+export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onSkipToBriefing, onOpenGarage, onOpenTeam, onOpenStrava, onApplyCalibration, isExhibition = false }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration, ride), [stage, results, record, career.calibration, ride]);
 
   const report = useMemo(() => buildRideReport(stage, player.position, career.calibration.power6s, ride), [stage, player.position, career.calibration.power6s, ride]);
 
-  const [showsRewards, setShowsRewards] = useState(true);
+  const [showsRewards, setShowsRewards] = useState(!isExhibition);
   useEnterKey(showsRewards ? null : onNext);
   const [activity, setActivity] = useState<RecordedActivity | null>(null);
   const [appliedPr, setAppliedPr] = useState(false);
@@ -104,7 +105,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
   const openedTier = nextTier && career.reputation >= nextReq && career.reputation - record.earnedRep < nextReq ? nextTier : null;
   const extraGoal = record.promotedToLeader ? career.seasonGoals.find((g) => g.isExtra) : undefined;
   const isLeader = record.seasonLead === 'taken' || record.seasonLead === 'kept';
-  const highlights = Boolean(openedTier) || Boolean(record.previousBest) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.leaderOffered) || Boolean(record.jerseyEarned) || isLeader;
+  const highlights = !isExhibition && (Boolean(openedTier) || Boolean(record.previousBest) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.leaderOffered) || Boolean(record.jerseyEarned) || isLeader);
 
   const facts: [string, string][] = [
     ['Time', formatTime(player.timeSec)],
@@ -112,7 +113,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
     ['Per kilo', `${(player.avgWatts / Math.max(1, career.calibration.weightKg)).toFixed(2)} W/kg`],
     ['Highest power', `${record.maxWatts} W`],
     ...(record.avgSpeedKmh !== undefined ? ([['Average speed', `${record.avgSpeedKmh.toFixed(1)} km/h`]] as [string, string][]) : []),
-    ...(record.workKj !== undefined ? ([['Work', `${record.workKj} kJ`]] as [string, string][]) : []),
+    ...(!activityId && record.workKj !== undefined ? ([['Work', `${record.workKj} kJ`]] as [string, string][]) : []),
     ...(record.avgDraftPct !== undefined && stage.format !== 'tt' ? ([['Shelter from others', `${record.avgDraftPct}%`]] as [string, string][]) : []),
   ];
 
@@ -242,7 +243,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
         </Panel>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+      <div className={cx('grid grid-cols-1 gap-5 items-start', !isExhibition && 'md:grid-cols-2 xl:grid-cols-3')}>
         <Panel title="What decided it">
           <ul className="space-y-4">
             {story.points.map((p) => (
@@ -265,52 +266,56 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
           </ul>
         </Panel>
 
-        <Panel title="The coach’s objectives">
-          <ul className="space-y-4">
-            {objectives.map((o) => (
-              <li key={o.id} className="flex gap-3">
-                <DoneMark done={o.completed} />
-                <div>
-                  <div className="font-semibold">{o.title}</div>
-                  <p className="text-meta text-mid">
-                    {o.completed
-                      ? `Done. ${formatEuro(objectiveReward(o).cash)}, ${objectiveReward(o).sp} skill points, ${objectiveReward(o).rep} reputation`
-                      : `Missed. It was worth ${formatEuro(objectiveReward(o).cash)}.`}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-5 pt-4 border-t-2 border-raised">
-            <h3 className="font-display text-lead font-bold mb-2">What you earned</h3>
-            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-              {(
-                [
-                  [stepPay.cash > 0 ? 'Prize money, race fee and challenges' : 'Prize money and race fee', formatEuro(record.earnedCash + stepPay.cash)],
-                  ['Skill points', signed(record.earnedSp + stepPay.sp)],
-                  ...(steps.length > 0 ? [[steps.length === 1 ? 'Challenge level reached' : 'Challenge levels reached', steps.map((s) => getChallenge(s.id).title).join(', ')] as const] : []),
-                  ['Reputation', signed(record.earnedRep)],
-                  ['Season points', signed(record.seasonPointsEarned ?? 0)],
-                  ['Manager’s trust', `${signed(record.trustDelta ?? 0)}, now ${career.managerTrust}`],
-                  ['Form', `${signed(record.fitnessDelta ?? 0)}, now ${Math.round(career.fitness)}`],
-                ] as const
-              ).map(([k, v]) => (
-                <React.Fragment key={k}>
-                  <dt className="text-mid">{k}</dt>
-                  <dd className="font-semibold text-right">{v}</dd>
-                </React.Fragment>
+        {!isExhibition && (
+          <Panel title="The coach’s objectives">
+            <ul className="space-y-4">
+              {objectives.map((o) => (
+                <li key={o.id} className="flex gap-3">
+                  <DoneMark done={o.completed} />
+                  <div>
+                    <div className="font-semibold">{o.title}</div>
+                    <p className="text-meta text-mid">
+                      {o.completed
+                        ? `Done. ${formatEuro(objectiveReward(o).cash)}, ${objectiveReward(o).sp} skill points, ${objectiveReward(o).rep} reputation`
+                        : `Missed. It was worth ${formatEuro(objectiveReward(o).cash)}.`}
+                    </p>
+                  </div>
+                </li>
               ))}
-            </dl>
-          </div>
-        </Panel>
+            </ul>
+            <div className="mt-5 pt-4 border-t-2 border-raised">
+              <h3 className="font-display text-lead font-bold mb-2">What you earned</h3>
+              <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+                {(
+                  [
+                    [stepPay.cash > 0 ? 'Prize money, race fee and challenges' : 'Prize money and race fee', formatEuro(record.earnedCash + stepPay.cash)],
+                    ['Skill points', signed(record.earnedSp + stepPay.sp)],
+                    ...(steps.length > 0 ? [[steps.length === 1 ? 'Challenge level reached' : 'Challenge levels reached', steps.map((s) => getChallenge(s.id).title).join(', ')] as const] : []),
+                    ['Reputation', signed(record.earnedRep)],
+                    ['Season points', signed(record.seasonPointsEarned ?? 0)],
+                    ['Manager’s trust', `${signed(record.trustDelta ?? 0)}, now ${career.managerTrust}`],
+                    ['Form', `${signed(record.fitnessDelta ?? 0)}, now ${Math.round(career.fitness)}`],
+                  ] as const
+                ).map(([k, v]) => (
+                  <React.Fragment key={k}>
+                    <dt className="text-mid">{k}</dt>
+                    <dd className="font-semibold text-right">{v}</dd>
+                  </React.Fragment>
+                ))}
+              </dl>
+            </div>
+          </Panel>
+        )}
 
-        <Panel title="Your season goals" className="md:col-span-2 xl:col-span-1">
-          {career.seasonGoals.length > 0 ? (
-            <GoalList career={career} eventId={stage.id} />
-          ) : (
-            <p className="text-mid">No goals were set for this season.</p>
-          )}
-        </Panel>
+        {!isExhibition && (
+          <Panel title="Your season goals" className="md:col-span-2 xl:col-span-1">
+            {career.seasonGoals.length > 0 ? (
+              <GoalList career={career} eventId={stage.id} />
+            ) : (
+              <p className="text-mid">No goals were set for this season.</p>
+            )}
+          </Panel>
+        )}
       </div>
 
       <Panel title="Your ride">
@@ -351,8 +356,8 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
         <ActivitySyncBar activityId={activityId} onOpenStrava={onOpenStrava} />
       </Panel>
 
-      <div className={cx('grid grid-cols-1 gap-5 items-start', gcRows.length > 0 && 'lg:grid-cols-2')}>
-        {gcRows.length > 0 && (
+      <div className={cx('grid grid-cols-1 gap-5 items-start', !isExhibition && gcRows.length > 0 && 'lg:grid-cols-2')}>
+        {!isExhibition && gcRows.length > 0 && (
           <Panel title="Overall standings" aside="Total time so far. A group gets one time, and the first three on a road stage gain 10, 6 and 4 s">
             <table className="w-full">
               <tbody>
