@@ -130,25 +130,53 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
                 </p>
               )}
               {connected && bleTrainer.hasSteering && (
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded border border-rule bg-road/60 px-3 py-2 text-meta">
-                  <span className="text-mid">Steering buttons ready</span>
-                  <div className="flex items-center gap-1.5 font-semibold" aria-live="polite">
-                    <span
-                      className={cx(
-                        'rounded px-2 py-0.5 border',
-                        bleTrainer.steerInput < 0 ? 'bg-maillot text-print border-maillot' : 'border-rule text-mid'
-                      )}
-                    >
-                      ◀ Left
+                <div className="mb-3 space-y-2 rounded border border-rule bg-road/60 px-3 py-2 text-meta">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-mid">Steering buttons ready</span>
+                    <div className="flex items-center gap-1.5 font-semibold" aria-live="polite">
+                      <span
+                        className={cx(
+                          'rounded px-2 py-0.5 border',
+                          bleTrainer.steerInput < 0 ? 'bg-maillot text-print border-maillot' : 'border-rule text-mid'
+                        )}
+                      >
+                        ◀ Left
+                      </span>
+                      <span
+                        className={cx(
+                          'rounded px-2 py-0.5 border',
+                          bleTrainer.steerInput > 0 ? 'bg-maillot text-print border-maillot' : 'border-rule text-mid'
+                        )}
+                      >
+                        Right ▶
+                      </span>
+                      <button
+                        type="button"
+                        aria-pressed={bleTrainer.invertSteering}
+                        onClick={() => bleTrainer.setInvertSteering(!bleTrainer.invertSteering)}
+                        className={cx(
+                          'rounded px-2 py-0.5 border text-[12px] cursor-pointer',
+                          bleTrainer.invertSteering
+                            ? 'border-hi bg-raised text-hi'
+                            : 'border-rule text-mid hover:border-mid hover:text-hi'
+                        )}
+                        title="Swap left and right steering buttons"
+                      >
+                        Swap L/R
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-mid">
+                    <span className="truncate font-mono" aria-live="polite">
+                      {bleTrainer.lastButtonLabel
+                        ? `Last: ${bleTrainer.lastButtonLabel}${bleTrainer.lastButtonHex ? ` (${bleTrainer.lastButtonHex})` : ''}`
+                        : 'Right top buttons: Team radio & camera.'}
                     </span>
-                    <span
-                      className={cx(
-                        'rounded px-2 py-0.5 border',
-                        bleTrainer.steerInput > 0 ? 'bg-maillot text-print border-maillot' : 'border-rule text-mid'
-                      )}
-                    >
-                      Right ▶
-                    </span>
+                    {bleTrainer.gear && (
+                      <span className="shrink-0 rounded border border-rule px-1.5 py-0.5 font-mono font-semibold text-yellow-300 tabular-nums">
+                        Gear {bleTrainer.gear.frontCount > 1 ? `${bleTrainer.gear.front}–${bleTrainer.gear.rear}` : `${bleTrainer.gear.rear}`}
+                      </span>
+                    )}
                   </div>
                 </div>
               )}

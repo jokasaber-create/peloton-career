@@ -233,7 +233,19 @@ export const RaceDock: React.FC<RaceDockProps> = ({
             )}
           </svg>
         </div>
-        <div className={`px-4 py-2 grid grid-cols-4 items-end gap-2.5 ${isFull ? 'sm:grid-cols-[1.9fr_1.1fr_1.3fr_1.2fr_0.9fr_0.9fr_1.3fr]' : isTT ? 'sm:grid-cols-[1.7fr_1fr_1.2fr_1.2fr_0.8fr_0.8fr]' : 'sm:grid-cols-[1.7fr_1fr_1.1fr_0.8fr_0.8fr]'}`}>
+        <div className={`px-4 py-2 grid grid-cols-4 items-end gap-2.5 ${
+          isFull
+            ? hud.gear
+              ? 'sm:grid-cols-[1.9fr_1.0fr_1.2fr_1.15fr_0.85fr_0.85fr_0.85fr_1.25fr]'
+              : 'sm:grid-cols-[1.9fr_1.1fr_1.3fr_1.2fr_0.9fr_0.9fr_1.3fr]'
+            : isTT
+            ? hud.gear
+              ? 'sm:grid-cols-[1.7fr_0.95fr_1.15fr_1.15fr_0.75fr_0.85fr_0.75fr]'
+              : 'sm:grid-cols-[1.7fr_1fr_1.2fr_1.2fr_0.8fr_0.8fr]'
+            : hud.gear
+            ? 'sm:grid-cols-[1.7fr_0.95fr_1.05fr_0.75fr_0.85fr_0.75fr]'
+            : 'sm:grid-cols-[1.7fr_1fr_1.1fr_0.8fr_0.8fr]'
+        }`}>
           <div className="min-w-0 overflow-hidden">
             <div className={`font-mono text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-none ${hud.isWaiting ? 'text-slate-400' : pZone.colorClass}`}>
               {hud.isWaiting ? '–' : hud.power3sW}<span className="text-lg text-slate-300 ml-0.5">W</span>
@@ -270,6 +282,14 @@ export const RaceDock: React.FC<RaceDockProps> = ({
             )
           )}
           <Reading label="rpm" value={hud.isWaiting ? '–' : `${Math.round(hud.player.cadenceRpm)}`} />
+          {hud.gear && (
+            <Reading
+              isWideOnly
+              label="gear"
+              value={hud.isWaiting ? '–' : hud.gear.frontCount > 1 ? `${hud.gear.front}–${hud.gear.rear}` : `${hud.gear.rear}`}
+              cls="text-yellow-300"
+            />
+          )}
           <Reading isWideOnly label="bpm" value={`${formatHrDisplay(hud.player.hrBpm, hud.isWaiting)}`} cls="text-rose-400" />
           {isFull && (
             <div className="hidden sm:block text-right font-mono whitespace-nowrap">

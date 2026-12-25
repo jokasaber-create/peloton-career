@@ -9,12 +9,22 @@ export const BLE_UUIDS = {
   HRS_SERVICE: 0x180d,
   HRS_MEASUREMENT: 0x2a37,
   WAHOO_BIKE_SERVICE: 'a026ee0d-0a7d-4ab3-97fa-f1500f9feb8b',
+  WAHOO_BIKE_GEAR: 'a026e03a-0a7d-4ab3-97fa-f1500f9feb8b',
   WAHOO_BIKE_BUTTONS: 'a026e03c-0a7d-4ab3-97fa-f1500f9feb8b',
   ZWIFT_CTRL_SERVICE: '00000001-19ca-4651-86e5-fa29dcdd09d1',
   ZWIFT_CTRL_ASYNC: '00000002-19ca-4651-86e5-fa29dcdd09d1',
   ZWIFT_CTRL_SYNC_RX: '00000003-19ca-4651-86e5-fa29dcdd09d1',
   ZWIFT_CTRL_SYNC_TX: '00000004-19ca-4651-86e5-fa29dcdd09d1',
 };
+
+export type BleBikeAction = 'cycle_order' | 'cycle_camera';
+
+export interface BikeGearState {
+  front: number;
+  frontCount: number;
+  rear: number;
+  rearCount: number;
+}
 
 export const WAHOO_BUTTON_BITS = {
   LEFT_BRAKE: 0x0001,
@@ -78,7 +88,30 @@ const WAHOO_BUTTON_LABEL: Readonly<Record<WahooKickrButton, string>> = {
 const ZWIFT_RIDE_ON = new Uint8Array([0x52, 0x69, 0x64, 0x65, 0x4f, 0x6e]);
 const ZWIFT_LEFT_BTN_MASK = 0x0001;
 const ZWIFT_RIGHT_BTN_MASK = 0x0004;
+const ZWIFT_A_BTN_MASK = 0x0010;
+const ZWIFT_Y_BTN_MASK = 0x0040;
 const ZWIFT_ANALOG_THRESHOLD = 25;
+
+/**
+ * Pure parser for Wahoo KICKR BIKE chosen gear notifications (a026e03a-...).
+ * Accepts 6-byte update frames (01 00 ...) and 11-byte repeat frames (07 00 ...).
+ */
+export function parseWahooKickrGear(dv: DataView): BikeGearState | null {
+  if (dv.byteLength === 4 && dv.getUint8(0) === 0x02 && dv.getUint8(1) === 0x00 && dv.getUint8(2) === 0x00 && dv.getUint8(3) === 0x00) {
+    return null;
+  }
+  const isUpdate = dv.byteLength === 6 && dv.getUint8(0) === 0x01 && dv.getUint8(1) === 0x00;
+  const isRepeat = dv.byteLength === 11 && dv.getUint8(0) === 0x07 && dv.getUint8(1) === 0x00;
+  if (!isUpdate && !isRepeat) return null;
+  const front = dv.getUint8(2) + 1;
+  const rear = dv.getUint8(3) + 1;
+  const frontCount = dv.getUint8(4);
+  const rearCount = dv.getUint8(5);
+  if (front < 1 || frontCount < 1 || front > frontCount || rear < 1 || rearCount < 1 || rear > rearCount) {
+    return null;
+  }
+  return { front, frontCount, rear, rearCount };
+}
 
 /**
  * Pure parser for Wahoo KICKR BIKE button events (a026e03c-...).
@@ -133,15 +166,22 @@ function skipWireField(dv: DataView, wireType: number, offset: number, end: numb
 
 /**
  * Pure parser for Zwift Ride / KICKR BIKE Pro controller notifications (opcode 0x23).
- * Decodes active-low digital steering buttons (field 1) and outward analog paddle tilts (field 3).
+ * Decodes active-low digital steering/action buttons (field 1) and outward analog paddle tilts (field 3).
  */
-export function parseZwiftRideSteering(dv: DataView): { left: boolean; right: boolean } | null {
+export function parseZwiftRideButtons(dv: DataView): {
+  left: boolean;
+  right: boolean;
+  orderBtn: boolean;
+  cameraBtn: boolean;
+} | null {
   if (dv.byteLength < 2 || dv.getUint8(0) !== 0x23) return null;
   let pos = 1;
   const end = dv.byteLength;
   let sawField = false;
   let left = false;
   let right = false;
+  let orderBtn = false;
+  let cameraBtn = false;
 
   while (pos < end) {
     const tag = readVarint(dv, pos, end);
@@ -158,6 +198,8 @@ export function parseZwiftRideSteering(dv: DataView): { left: boolean; right: bo
       // Active-low: bit == 0 means button is pressed
       if ((bm.value & ZWIFT_LEFT_BTN_MASK) === 0) left = true;
       if ((bm.value & ZWIFT_RIGHT_BTN_MASK) === 0) right = true;
+      if ((bm.value & ZWIFT_A_BTN_MASK) === 0) orderBtn = true;
+      if ((bm.value & ZWIFT_Y_BTN_MASK) === 0) cameraBtn = true;
     } else if (fieldNum === 3 && wireType === 2) {
       const len = readVarint(dv, pos, end);
       if (!len || len.next + len.value > end) return null;
@@ -199,7 +241,13 @@ export function parseZwiftRideSteering(dv: DataView): { left: boolean; right: bo
     }
   }
 
-  return sawField ? { left, right } : null;
+  return sawField ? { left, right, orderBtn, cameraBtn } : null;
+}
+
+/** Backwards-compatible steering projection for Zwift Ride / KICKR BIKE Pro controller packets. */
+export function parseZwiftRideSteering(dv: DataView): { left: boolean; right: boolean } | null {
+  const parsed = parseZwiftRideButtons(dv);
+  return parsed ? { left: parsed.left, right: parsed.right } : null;
 }
 
 export interface ParsedBikeData {
@@ -400,6 +448,9 @@ export class BleTrainerManager {
   hasSteering = false;
   steeringSource: 'wahoo' | 'zwift' | null = null;
   lastButtonLabel: string | null = null;
+  lastButtonHex: string | null = null;
+  gear: BikeGearState | null = null;
+  invertSteering = false;
   /** `reconnecting` while a trainer the rider chose has dropped out and is being called back. */
   link: TrainerLink = 'none';
   logs: BleFrameLog[] = [];
@@ -415,6 +466,8 @@ export class BleTrainerManager {
   private steerLeftDown = false;
   private steerRightDown = false;
   private steerAtMs = -Infinity;
+  private zwiftOrderDown = false;
+  private zwiftCameraDown = false;
   private readonly lastWahooSeq = new Map<number, number>();
 
   private trainerDevice: BleDevice | null = null;
@@ -433,6 +486,28 @@ export class BleTrainerManager {
   private readonly listeners = new Set<() => void>();
   private readonly linkListeners = new Set<() => void>();
   private readonly steerListeners = new Set<() => void>();
+  private readonly actionListeners = new Set<(action: BleBikeAction) => void>();
+
+  constructor() {
+    try {
+      this.invertSteering = typeof localStorage !== 'undefined' && localStorage.getItem('peloton_ble_invert_steer') === '1';
+    } catch {
+      this.invertSteering = false;
+    }
+  }
+
+  /** Swaps left and right BLE steering buttons (persisted in localStorage). */
+  setInvertSteering(invert: boolean): void {
+    this.invertSteering = invert;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('peloton_ble_invert_steer', invert ? '1' : '0');
+      }
+    } catch {
+      // Ignore storage failures
+    }
+    this.notifySteering();
+  }
 
   /** Watts right now. Falls to zero when the trainer goes quiet, so nobody rides on an old number. */
   get powerW(): number {
@@ -451,7 +526,8 @@ export class BleTrainerManager {
   get steerInput(): number {
     if (!this.steerLeftDown && !this.steerRightDown) return 0;
     if (performance.now() - this.steerAtMs >= STEER_STALE_MS) return 0;
-    return (this.steerRightDown ? 1 : 0) - (this.steerLeftDown ? 1 : 0);
+    const raw = (this.steerRightDown ? 1 : 0) - (this.steerLeftDown ? 1 : 0);
+    return raw === 0 ? 0 : this.invertSteering ? -raw : raw;
   }
 
   /** Enables high-frequency RX packet hex logging only while the log drawer is open. */
@@ -470,10 +546,16 @@ export class BleTrainerManager {
     return () => this.linkListeners.delete(cb);
   }
 
-  /** Fires on steering button state changes or steering availability changes. */
+  /** Fires on steering button state, gear, invert toggle, or availability changes. */
   subscribeSteering(cb: () => void): () => void {
     this.steerListeners.add(cb);
     return () => this.steerListeners.delete(cb);
+  }
+
+  /** Fires on discrete hood button actions (team radio cycle, camera cycle). */
+  subscribeBikeAction(cb: (action: BleBikeAction) => void): () => void {
+    this.actionListeners.add(cb);
+    return () => this.actionListeners.delete(cb);
   }
 
   private notify() {
@@ -486,6 +568,10 @@ export class BleTrainerManager {
 
   private notifySteering() {
     for (const cb of this.steerListeners) cb();
+  }
+
+  private emitBikeAction(action: BleBikeAction) {
+    for (const cb of this.actionListeners) cb(action);
   }
 
   isSupported(): boolean {
@@ -541,9 +627,13 @@ export class BleTrainerManager {
     this.hasSteering = false;
     this.steeringSource = null;
     this.lastButtonLabel = null;
+    this.lastButtonHex = null;
+    this.gear = null;
     this.steerLeftDown = false;
     this.steerRightDown = false;
     this.steerAtMs = -Infinity;
+    this.zwiftOrderDown = false;
+    this.zwiftCameraDown = false;
     this.lastWahooSeq.clear();
     this.pending = null;
     this.lastSent = '';
@@ -619,6 +709,15 @@ export class BleTrainerManager {
       this.hasSteering = true;
       this.steeringSource = 'wahoo';
       this.pushLog('SYS', 'WAHOO', '-', 'Wahoo KICKR BIKE steering buttons ready');
+      try {
+        const gearCh = await svc.getCharacteristic(BLE_UUIDS.WAHOO_BIKE_GEAR);
+        if (gearCh) {
+          this.listen(gearCh, (dv) => this.onWahooGear(dv));
+          await gearCh.startNotifications();
+        }
+      } catch {
+        // Gear display is optional; steering remains active
+      }
       return true;
     } catch {
       return false;
@@ -651,6 +750,25 @@ export class BleTrainerManager {
     }
   }
 
+  private onWahooGear(dv: DataView) {
+    const g = parseWahooKickrGear(dv);
+    if (!g) return;
+    if (
+      this.gear &&
+      this.gear.front === g.front &&
+      this.gear.frontCount === g.frontCount &&
+      this.gear.rear === g.rear &&
+      this.gear.rearCount === g.rearCount
+    ) {
+      return;
+    }
+    this.gear = g;
+    this.notifySteering();
+    if (this.loggingEnabled) {
+      this.pushLog('RX', 'WAHOO E03A', toHex(dv), `Gear ${g.front}-${g.rear}`);
+    }
+  }
+
   private onWahooButtons(dv: DataView) {
     const parsed = parseWahooKickrButtons(dv);
     if (!parsed) return;
@@ -668,28 +786,51 @@ export class BleTrainerManager {
     }
 
     const label = parsed.button ? WAHOO_BUTTON_LABEL[parsed.button] : `Button 0x${parsed.mask.toString(16).toUpperCase()}`;
-    if (parsed.pressed) this.lastButtonLabel = label;
+    const hex = this.loggingEnabled || parsed.pressed ? toHex(dv) : '';
+    if (parsed.pressed) {
+      this.lastButtonLabel = label;
+      this.lastButtonHex = hex;
+      if (parsed.button === 'right_top_front') this.emitBikeAction('cycle_order');
+      else if (parsed.button === 'right_top_back') this.emitBikeAction('cycle_camera');
+    }
     this.notifySteering();
 
     if (this.loggingEnabled) {
-      this.pushLog('RX', 'WAHOO E03C', toHex(dv), `${label} ${parsed.pressed ? 'down' : 'up'}`);
+      this.pushLog('RX', 'WAHOO E03C', hex, `${label} ${parsed.pressed ? 'down' : 'up'}`);
     }
   }
 
   private onZwiftController(dv: DataView) {
-    const parsed = parseZwiftRideSteering(dv);
+    const parsed = parseZwiftRideButtons(dv);
     if (!parsed) return;
-    if (parsed.left === this.steerLeftDown && parsed.right === this.steerRightDown) return;
+    const steerChanged = parsed.left !== this.steerLeftDown || parsed.right !== this.steerRightDown;
+    const orderEdge = parsed.orderBtn && !this.zwiftOrderDown;
+    const cameraEdge = parsed.cameraBtn && !this.zwiftCameraDown;
+    const actionChanged = parsed.orderBtn !== this.zwiftOrderDown || parsed.cameraBtn !== this.zwiftCameraDown;
+    if (!steerChanged && !actionChanged) return;
+
     this.steerLeftDown = parsed.left;
     this.steerRightDown = parsed.right;
-    this.steerAtMs = performance.now();
-    if (parsed.left && !parsed.right) this.lastButtonLabel = 'Steer Left';
-    else if (parsed.right && !parsed.left) this.lastButtonLabel = 'Steer Right';
+    this.zwiftOrderDown = parsed.orderBtn;
+    this.zwiftCameraDown = parsed.cameraBtn;
+    if (steerChanged) this.steerAtMs = performance.now();
+
+    const anyPressed = parsed.left || parsed.right || parsed.orderBtn || parsed.cameraBtn;
+    const hex = this.loggingEnabled || anyPressed ? toHex(dv) : '';
+    if (anyPressed) {
+      this.lastButtonHex = hex;
+      if (orderEdge) this.lastButtonLabel = 'Team Radio (A)';
+      else if (cameraEdge) this.lastButtonLabel = 'Camera (Y)';
+      else if (parsed.left && !parsed.right) this.lastButtonLabel = 'Steer Left';
+      else if (parsed.right && !parsed.left) this.lastButtonLabel = 'Steer Right';
+    }
+    if (orderEdge) this.emitBikeAction('cycle_order');
+    if (cameraEdge) this.emitBikeAction('cycle_camera');
     this.notifySteering();
 
     if (this.loggingEnabled) {
-      const desc = parsed.left && parsed.right ? 'Left + Right' : parsed.left ? 'Steer Left' : parsed.right ? 'Steer Right' : 'Released';
-      this.pushLog('RX', 'CTRL 0002', toHex(dv), desc);
+      const desc = parsed.left && parsed.right ? 'Left + Right' : parsed.left ? 'Steer Left' : parsed.right ? 'Steer Right' : orderEdge ? 'Team Radio' : cameraEdge ? 'Camera' : 'Released';
+      this.pushLog('RX', 'CTRL 0002', hex, desc);
     }
   }
 

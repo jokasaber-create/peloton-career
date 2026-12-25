@@ -782,6 +782,17 @@ export const RaceView: React.FC<RaceViewProps> = ({
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    const ORDER_CYCLE: readonly TeamOrder[] = ['sit_in', 'chase', 'leadout', 'attack'];
+    const stopBikeAction = bleTrainer.subscribeBikeAction((action) => {
+      if (ended || loadingRef.current || controlsDisabledRef.current || pausedRef.current) return;
+      if (action === 'cycle_camera') {
+        setCameraMode(sceneCtrl.cycleCameraMode());
+      } else if (action === 'cycle_order' && mode === 'race' && stage.format === 'road') {
+        const idx = ORDER_CYCLE.indexOf(teamOrderRef.current);
+        const next = ORDER_CYCLE[(idx + 1) % ORDER_CYCLE.length];
+        changeTeamOrder(next);
+      }
+    });
 
     /** A television picture above the dock on the right, when there is room for it and the action is out of sight. */
     let tvUntilSec = -1;
@@ -2132,6 +2143,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             rawPower3sW,
             avgPowerW: Math.round(wattSum / Math.max(1, wattSamples)),
             liveNpW: computeLiveNp(npFourthSum, npWindowCount),
+            gear: bleTrainer.gear,
             powerTrace: traceSnapshot,
             workKj: Math.round(totalWorkJ / 1000),
             riderCount: activeRiders.length,
@@ -2177,6 +2189,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      stopBikeAction();
       speaker.stop();
       speakerRef.current = null;
       bleTrainer.sendSimGrade(0, 100, { immediate: true }); // back to a flat road, whatever was held or climbed
