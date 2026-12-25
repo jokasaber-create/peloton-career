@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Award, ChevronLeft, ChevronRight, Flag, MapPin, Mountain, Target, X } from 'lucide-react';
 import { CareerState, StageDefinition } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getDistanceScaleFactor } from '../data/stages';
-import { bigRaceChoices } from '../engine/career';
+import { bigRaceChoices, getSeasonYear } from '../engine/career';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { planStageObjectives } from '../engine/objectives';
 import { getRiderById } from '../data/teamsAndRiders';
@@ -15,6 +16,8 @@ interface RoadbookModalProps {
   career: CareerState;
   mode: 'preview' | 'walkthrough';
   initialIndex: number;
+  /** Opened by itself before the first race of a season. */
+  isSeasonStart?: boolean;
   onClose: () => void;
   onPickBigRace: (eventId: string) => void;
   onOpenBriefing: (stage: StageDefinition) => void;
@@ -25,6 +28,7 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
   career,
   mode,
   initialIndex,
+  isSeasonStart = false,
   onClose,
   onPickBigRace,
   onOpenBriefing,
@@ -66,7 +70,8 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
     [ev.featuredRivals]
   );
 
-  return (
+  // The page around it may be moving in, and a moving parent would hold the dialog in place of the window
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
       role="dialog"
@@ -98,6 +103,11 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
         </div>
 
         <div className="p-5 space-y-4">
+          {isSeasonStart && idx === 0 && (
+            <p className="text-body">
+              <b>Welcome to the {getSeasonYear(career.seasonNumber)} season.</b> These are your {calendar.length} races. Let me take you through them before we start.
+            </p>
+          )}
           {/* Paper Roadbook Header + Profile */}
           <div className="paper on-paper p-4 sm:p-5 rounded-xl space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-meta text-print-mid">
@@ -189,7 +199,7 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
         </div>
 
         {/* Footer navigation */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-rule/60 bg-[#07161c]">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-rule/60 bg-[#07161c] sticky bottom-0">
           {mode === 'walkthrough' ? (
             <>
               <div className="flex items-center gap-1.5">
@@ -207,6 +217,11 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
                 ))}
               </div>
               <div className="flex items-center gap-2">
+                {idx < calendar.length - 1 && (
+                  <button type="button" onClick={onClose} className="btn btn-secondary !min-h-10 !px-3 text-meta">
+                    Skip tour
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={idx === 0}
@@ -256,6 +271,7 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

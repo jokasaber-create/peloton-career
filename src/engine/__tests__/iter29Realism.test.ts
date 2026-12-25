@@ -252,7 +252,8 @@ describe('Iteration 29 cycling realism & Zwift workout mechanics', () => {
 
     // Launching at >= 1.45x FTP pulls out around the leadout wheel
     ctx.playerRawWatts = career.calibration.ftp * 1.5;
-    for (let i = 0; i < 30; i++) {
+    // He moves sideways at no more than 1.25 m/s, so it takes a moment
+    for (let i = 0; i < 45; i++) {
       player.distanceM = mate.distanceM - 2.5;
       ctx.elapsedSec = 21 + i / 60;
       stepPelotonSimulation(ctx);

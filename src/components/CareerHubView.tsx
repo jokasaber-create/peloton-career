@@ -6,7 +6,7 @@ import { getDistanceScaleFactor } from '../data/stages';
 import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { FREE_RIDE_CATALOG, REHEARSAL_MINUTES, RehearsalMinutes, WORKOUT_CATALOG } from '../data/workouts';
-import { FREE_RIDE_SP_BLOCK_CAP, getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, bigRaceTip, CAMP_FORM, CAMP_RACES, CAMP_TRUST, campOffer, campTip, offDaysFor, offDaysUsed, seasonDecision } from '../engine/career';
+import { FREE_RIDE_SP_BLOCK_CAP, getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, bigRaceTip, CAMP_FORM, CAMP_RACES, CAMP_TRUST, campOffer, campTip, offDaysFor, offDaysUsed, isRoadbookTourDue, roadbookTip, seasonDecision } from '../engine/career';
 import { formAfterWorkout, formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayText, recommendDay, rehearsalFor, teamGivesText } from '../engine/condition';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { computeEquipmentStats } from '../engine/physiology';
@@ -69,7 +69,9 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const [minutes, setMinutes] = useState<RehearsalMinutes>(30);
   const [prepOpen, setPrepOpen] = useState(false);
   const [seasonModalOpen, setSeasonModalOpen] = useState(false);
-  const [roadbook, setRoadbook] = useState<{ mode: 'preview' | 'walkthrough'; index: number } | null>(null);
+  const [roadbook, setRoadbook] = useState<{ mode: 'preview' | 'walkthrough'; index: number; isSeasonStart?: boolean } | null>(() =>
+    isRoadbookTourDue(career) ? { mode: 'walkthrough', index: 0, isSeasonStart: true } : null
+  );
 
   const advice = useMemo(() => recommendDay(career, stage, minutes), [career, stage, minutes]);
   const canTrain = career.trainingDaysLeft > 0 && !career.seasonCompleted;
@@ -354,7 +356,11 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           career={career}
           mode={roadbook.mode}
           initialIndex={roadbook.index}
-          onClose={() => setRoadbook(null)}
+          isSeasonStart={roadbook.isSeasonStart}
+          onClose={() => {
+            setRoadbook(null);
+            if (roadbook.mode === 'walkthrough' && isRoadbookTourDue(career)) onSeenTip(roadbookTip(career));
+          }}
           onPickBigRace={onPickBigRace}
           onOpenBriefing={(s) => onSelectStage(s)}
         />

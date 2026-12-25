@@ -1,4 +1,5 @@
 import { CoachObjective, LiveRiderSimState } from '../../types/game';
+import { FreeRideLive } from '../../engine/career';
 import { PaceState } from '../../engine/pacing';
 import { NextAction, Situation } from '../../engine/raceHud';
 import { EnergyState, TeammateJob } from '../../engine/teamEnergy';
@@ -113,6 +114,13 @@ export interface HudState {
       pctEnd?: number;
       mode?: 'erg' | 'free';
     }>;
+  };
+  /** Set on a Free Ride, which has its own card in place of the workout one. */
+  freeRide?: FreeRideLive & {
+    elapsedSec: number;
+    cue: string;
+    /** The next optional sprint, or the one going on. */
+    sprint: { label: string; sec: number; isNow: boolean } | null;
   };
   calInfo?: {
     label: string;

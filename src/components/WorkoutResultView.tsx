@@ -38,8 +38,9 @@ export const WorkoutResultView: React.FC<{
   onNext: (to: 'hub' | 'briefing') => void;
   onOpenStrava: () => void;
 }> = ({ result, career, onNext, onOpenStrava }) => {
-  const { workout, before, rewards, freeRide, compliancePct, durationSec, inZoneSec, blocks = [] } = result;
+  const { workout, before, rewards, freeRide, compliancePct, durationSec, inZoneSec } = result;
   const isFreeRide = Boolean(workout.freeRide && freeRide);
+  const blocks = isFreeRide ? [] : result.blocks ?? []; // a Free Ride has no targets to tick off
   const key = trainedSkill(before, workout.targetSkill);
   const skill = ABILITY_META.find((a) => a.key === key)!;
   const level = career.abilities[key];

@@ -222,6 +222,15 @@ export class ActivityRecorder {
     this.cap = nextCap;
   }
 
+  /** Metres ridden and climbed so far, the same numbers the finished activity gets. */
+  get liveDistanceM(): number {
+    return this.cumDistM;
+  }
+
+  get liveAscentM(): number {
+    return this.ascentM;
+  }
+
   /** Call right before wrapping a looped workout/calibration road so GPS & altitude stay continuous. */
   markWrap(): void {
     this.pendingWrap = true;

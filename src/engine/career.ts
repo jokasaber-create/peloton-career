@@ -169,6 +169,21 @@ export function getUnlockedTier(reputation: number): TeamTier {
   return 'continental';
 }
 
+/** Marks the roadbook tour of this season as seen. */
+export const roadbookTip = (career: CareerState) => `roadbook-${career.seasonNumber}`;
+
+/** The coach opens the roadbook by himself once a season, with a contract signed and nothing raced yet. */
+export function isRoadbookTourDue(career: CareerState): boolean {
+  return (
+    career.contract !== null &&
+    !career.seasonCompleted &&
+    career.calendarIndex === 0 &&
+    Object.keys(career.calendarResults).length === 0 &&
+    career.leaderOffer !== 'open' &&
+    !career.seenTips.includes(roadbookTip(career))
+  );
+}
+
 /** Tier the rider can race next season: reputation decides, but only one step up at a time. */
 export function getNextSeasonTier(career: Pick<CareerState, 'reputation' | 'seasonTier'>): TeamTier {
   const current = TIER_ORDER.indexOf(career.seasonTier);
@@ -752,9 +767,9 @@ export function computeFreeRideRewards(
       : Math.min(100, Math.round((safeDur / Math.max(1, ch.target * 60)) * 100))
     : Math.min(100, Math.round((safeDur / Math.max(1, getWorkoutPlannedSec(workout))) * 100));
 
-  const cash = safeDur < 120 ? 0 : Math.max(40, Math.round(safeKm * 18 + (safeElev / 100) * 45 + (challengeHit ? 140 : 0)));
+  const cash = safeDur < FREE_RIDE_PAYS_FROM_SEC ? 0 : Math.max(40, Math.round(safeKm * 18 + (safeElev / 100) * 45 + (challengeHit ? 140 : 0)));
   const gain = hasPerk(career, 'trainers') ? TRAINERS_GAIN : 1;
-  const skillXp = safeDur < 120 ? 0 : Math.round(Math.min(55, safeKm * 2.5 + safeElev * 0.08 + (challengeHit ? 15 : 0)) * gain);
+  const skillXp = safeDur < FREE_RIDE_PAYS_FROM_SEC ? 0 : Math.round(Math.min(55, safeKm * 2.5 + safeElev * 0.08 + (challengeHit ? 15 : 0)) * gain);
   const skill = trainedSkill(career, workout.targetSkill);
   const leveledUp =
     career.skillXp[skill] + skillXp >= xpForNextLevel(career.abilities[skill]) && career.abilities[skill] < skillCap(career, skill);
@@ -779,6 +794,47 @@ export function computeFreeRideRewards(
     spCapRemaining: Math.max(0, spRoom - skillPoints),
     distanceKm: Number(safeKm.toFixed(1)),
     elevationGainM: Math.round(safeElev),
+  };
+}
+
+/** Riding for less than this pays nothing. */
+export const FREE_RIDE_PAYS_FROM_SEC = 120;
+
+/** Where a Free Ride stands while it is ridden. The money is exactly what finishing now would pay. */
+export interface FreeRideLive {
+  distanceKm: number;
+  elevationM: number;
+  cash: number;
+  /** Seconds until the ride starts to pay; 0 once it does. */
+  paysInSec: number;
+  challenge: { label: string; progressText: string; pct: number; isHit: boolean } | null;
+}
+
+export function freeRideLive(
+  career: CareerState,
+  workout: WorkoutDefinition,
+  distanceKm: number,
+  elevationGainM: number,
+  durationSec: number
+): FreeRideLive {
+  // The finished ride is paid for whole metres climbed
+  const elevationM = Math.round(elevationGainM);
+  const r = computeFreeRideRewards(career, workout, distanceKm, elevationM, durationSec);
+  const ch = workout.freeRideChallenge;
+  // Rounded down, so the target is never shown as reached before it is
+  const progressText = !ch
+    ? ''
+    : ch.kind === 'distance_km'
+    ? `${(Math.floor(Math.min(distanceKm, ch.target) * 10) / 10).toFixed(1)} / ${ch.target.toFixed(1)} km`
+    : ch.kind === 'elevation_m'
+    ? `${Math.min(elevationM, ch.target)} / ${ch.target} m climbed`
+    : `${Math.min(Math.floor(durationSec / 60), ch.target)} / ${ch.target} min`;
+  return {
+    distanceKm,
+    elevationM,
+    cash: r.cash,
+    paysInSec: Math.max(0, Math.ceil(FREE_RIDE_PAYS_FROM_SEC - durationSec)),
+    challenge: ch ? { label: ch.label, progressText, pct: r.challengeHit ? 100 : Math.min(99, r.completedPct), isHit: r.challengeHit } : null,
   };
 }
 

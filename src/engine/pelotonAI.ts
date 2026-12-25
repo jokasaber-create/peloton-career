@@ -1014,6 +1014,26 @@ export function helperSpeedMs(leadM: number, playerMs: number, bunchMs: number):
 /** This far behind the middle of the bunch a rider has lost it. */
 const OUT_OF_BUNCH_M = 42;
 
+/** From this length on, fully at the second one, the bunch rides an easier first part and saves itself for the end. */
+const LONG_RACE_FROM_M = 12000;
+const LONG_RACE_FULL_M = 16000;
+/** Taken off the bunch tempo of a long race while nothing happens. Gone by the time the race opens up. */
+const LONG_RACE_EASE = 0.06;
+const LONG_RACE_EASE_UNTIL = 0.65;
+const LONG_RACE_EASE_GONE = 0.8;
+
+/**
+ * What a long race takes off the bunch tempo. Only quiet riding on roads that are close to flat gets easier:
+ * the faster the race already asks the bunch to go, the less is left of it.
+ */
+export function longRaceEase(totalM: number, progress: number, tempo: number, gradePct: number): number {
+  const length = Math.max(0, Math.min(1, (totalM - LONG_RACE_FROM_M) / (LONG_RACE_FULL_M - LONG_RACE_FROM_M)));
+  const early = Math.max(0, Math.min(1, (LONG_RACE_EASE_GONE - progress) / (LONG_RACE_EASE_GONE - LONG_RACE_EASE_UNTIL)));
+  const quiet = Math.max(0, Math.min(1, (1.02 - tempo) / 0.08));
+  const flat = Math.max(0, Math.min(1, (4 - gradePct) / 2));
+  return LONG_RACE_EASE * length * early * quiet * flat;
+}
+
 /** This far ahead of the first rider in the bunch, the player has got away. */
 const CLEAR_OF_BUNCH_M = 14;
 /** Up to this far behind him, the player is one of those setting the pace. */
@@ -1203,6 +1223,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     // With the break still away, a badly organised bunch looks at each other instead of riding flat out
     const hesitation = director && director.phase === 'settled' && !isPlayerOrderedChase ? Math.max(0, -director.chaseWill, director.plot.kind === 'nobody_chases' ? 1.6 : 0) : 0;
     pelotonTempoMult = Math.max(pelotonTempoMult, 1.02 - hesitation * 0.05 + finT * 0.16 * (1 - hesitation * 0.5));
+  }
+
+  if (!isTT && !isFinale && !isChasing && !playerIsAway) {
+    pelotonTempoMult -= longRaceEase(totalDist, raceProgress, pelotonTempoMult, _sortedRiders[pelotonAnchorIdx]?.gradePct ?? 0);
   }
 
   // On Continental the hard sectors wore out the sprint trains and made a weak sprint win too often

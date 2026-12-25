@@ -31,6 +31,7 @@ const ORDER_HELP: ReadonlyArray<readonly [string, string]> = [
 
 export const PauseOverlay: React.FC<{
   mode: 'race' | 'workout' | 'calibration';
+  isFreeRide?: boolean;
   showOrders: boolean;
   avgPowerW: number;
   liveNpW: number | null;
@@ -43,7 +44,7 @@ export const PauseOverlay: React.FC<{
   onResume: () => void;
   onSaveAndExit?: () => void;
   onExit: () => void;
-}> = ({ mode, showOrders, avgPowerW, liveNpW, canSavePartial = false, soundLevel, onSoundLevel, graphicsQuality = 'auto', onGraphicsQuality, fpsRef, onResume, onSaveAndExit, onExit }) => (
+}> = ({ mode, isFreeRide = false, showOrders, avgPowerW, liveNpW, canSavePartial = false, soundLevel, onSoundLevel, graphicsQuality = 'auto', onGraphicsQuality, fpsRef, onResume, onSaveAndExit, onExit }) => (
   <div className="absolute inset-0 z-50 bg-black/70 pointer-events-auto flex items-center justify-center p-4">
     <div className={`rounded-2xl bg-[#0e1522] border border-slate-700 p-6 text-center space-y-4 w-full ${showOrders ? 'max-w-[800px]' : 'max-w-[420px]'} max-h-full overflow-y-auto shadow-2xl`}>
       <h2 className="font-display text-3xl font-extrabold text-white">PAUSED</h2>
@@ -56,7 +57,7 @@ export const PauseOverlay: React.FC<{
       <div className={showOrders ? 'grid sm:grid-cols-2 gap-3 items-start' : ''}>
         <div className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 text-left space-y-1.5 text-[15px]">
           <div className="text-[12px] font-bold uppercase tracking-wider text-slate-400 pb-0.5">Controls</div>
-          {CONTROLS.filter(([, , , only]) => !only || only === mode || (only === 'orders' && showOrders)).map(([keys, what, cls]) => (
+          {CONTROLS.filter(([, , , only]) => !only || (only === mode && !isFreeRide) || (only === 'orders' && showOrders)).map(([keys, what, cls]) => (
             <div key={what} className="flex items-center justify-between gap-2">
               <span className={`font-mono font-semibold whitespace-nowrap ${cls}`}>{keys}</span>
               <span className="text-slate-300">{what}</span>

@@ -19,7 +19,8 @@ interface RaceDockProps {
   onSteer: (dir: number) => void;
   onWatts: (watts: number) => void;
   onSprint: () => void;
-  onToggleErg: () => void;
+  /** Left out where there is no target to follow. */
+  onToggleErg?: () => void;
 }
 
 /**
@@ -91,7 +92,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
                 >
                   SPRINT
                 </button>
-                {!isRace && (
+                {!isRace && onToggleErg && (
                   <button
                     type="button"
                     onClick={onToggleErg}
