@@ -48,7 +48,10 @@ export type LeaderboardItem =
 /** Builds up to maxRows rider entries and inserts a clear split divider when a real gap opens between groups. */
 export function buildLeaderboardItems(riders: NearbyRider[], maxRows = 10): LeaderboardItem[] {
   if (riders.length === 0) return [];
-  const list = riders.slice(0, maxRows);
+  // Many chasers up the road must not push the player off the list, or leave nobody behind him
+  const playerIdx = riders.findIndex((r) => r.isPlayer);
+  const from = Math.max(0, Math.min(riders.length - maxRows, playerIdx - (maxRows - 2)));
+  const list = riders.slice(from, from + maxRows);
   const out: LeaderboardItem[] = [];
   for (let i = 0; i < list.length; i++) {
     const curr = list[i];

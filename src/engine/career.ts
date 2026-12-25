@@ -46,6 +46,8 @@ const RACE_FORM = 2;
 const WORKOUT_FORM = 6;
 const EASY_RIDE_FORM = 4;
 const LEAST_WORKOUT_FORM = 3;
+/** Average speed below which a Free Ride counts as standing still. */
+const LEAST_FREE_RIDE_KMH = 5;
 const FORM_CEILING = 100;
 /** With this much room left a workout gives its full form; closer to the ceiling it gives less. */
 const FULL_GAIN_ROOM = 40;
@@ -751,13 +753,15 @@ export function computeFreeRideRewards(
   const safeElev = Math.max(0, elevationGainM);
   const safeDur = Math.max(0, durationSec);
   const ch = workout.freeRideChallenge;
+  // Time only counts while the bike moves: standing still pays nothing
+  const isRolling = safeKm * 3600 >= safeDur * LEAST_FREE_RIDE_KMH;
   const challengeHit = ch
     ? ch.kind === 'distance_km'
       ? safeKm >= ch.target
       : ch.kind === 'elevation_m'
       ? safeElev >= ch.target
-      : safeDur >= ch.target * 60
-    : safeDur >= 600;
+      : isRolling && safeDur >= ch.target * 60
+    : isRolling && safeDur >= 600;
 
   const pct = ch
     ? ch.kind === 'distance_km'
@@ -767,7 +771,7 @@ export function computeFreeRideRewards(
       : Math.min(100, Math.round((safeDur / Math.max(1, ch.target * 60)) * 100))
     : Math.min(100, Math.round((safeDur / Math.max(1, getWorkoutPlannedSec(workout))) * 100));
 
-  const cash = safeDur < FREE_RIDE_PAYS_FROM_SEC ? 0 : Math.max(40, Math.round(safeKm * 18 + (safeElev / 100) * 45 + (challengeHit ? 140 : 0)));
+  const cash = safeDur < FREE_RIDE_PAYS_FROM_SEC ? 0 : Math.round(safeKm * 18 + (safeElev / 100) * 45 + (challengeHit ? 140 : 0));
   const gain = hasPerk(career, 'trainers') ? TRAINERS_GAIN : 1;
   const skillXp = safeDur < FREE_RIDE_PAYS_FROM_SEC ? 0 : Math.round(Math.min(55, safeKm * 2.5 + safeElev * 0.08 + (challengeHit ? 15 : 0)) * gain);
   const skill = trainedSkill(career, workout.targetSkill);
@@ -780,7 +784,7 @@ export function computeFreeRideRewards(
   const skillPoints = Math.min(rawSp, spRoom);
 
   const fitness = career.fitness ?? 62;
-  const rawFormGain = safeDur >= 1500 ? 3 : safeDur >= 720 ? 2 : safeDur >= 180 ? 1 : 0;
+  const rawFormGain = !isRolling ? 0 : safeDur >= 1500 ? 3 : safeDur >= 720 ? 2 : safeDur >= 180 ? 1 : 0;
   const fitnessDelta = Math.min(FORM_CEILING, fitness + rawFormGain) - fitness;
 
   return {

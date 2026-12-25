@@ -188,7 +188,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           <button
             type="button"
             onClick={onOpenStrava}
-            className="btn btn-secondary !px-2 sm:!px-2.5 min-[1400px]:!px-3"
+            className="max-sm:!hidden btn btn-secondary !px-2 sm:!px-2.5 min-[1400px]:!px-3"
             title={stravaConnectedName ? `Strava (${stravaConnectedName})` : 'Strava sync and .FIT downloads'}
             aria-label="Strava"
           >
@@ -269,6 +269,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                       <Home className="w-5 h-5" aria-hidden /> Title screen &amp; manage slots
                     </button>
                   )}
+                  <button type="button" className="sm:!hidden btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); onOpenStrava(); }}>
+                    <Activity className="w-5 h-5" aria-hidden /> Strava and .FIT files
+                  </button>
                   <button type="button" className="btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); onExportSave(); }}>
                     <Download className="w-5 h-5" aria-hidden /> Save a copy to a file
                   </button>

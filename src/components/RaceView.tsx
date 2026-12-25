@@ -50,7 +50,18 @@ import { RaceLeftColumn } from './race/RaceLeftColumn';
 import { RaceRightColumn } from './race/RaceRightColumn';
 import { RaceTopBar } from './race/RaceTopBar';
 import { PauseOverlay } from './race/PauseOverlay';
-import { HudState, NearbyRider, PaceHud } from './race/hudState';
+import { HudState, PaceHud } from './race/hudState';
+import {
+  FREE_SPRINT_FROM_PCT,
+  readChasers,
+  readFreeRideCue,
+  readMarkerDots,
+  readNearbyRiders,
+  readNearestAhead,
+  readRoadAhead,
+  readTeammates,
+  readWorkoutInfo,
+} from './race/hudSnapshot';
 import { createPlayerGroups, readGroups } from '../engine/groups';
 import { MessageQueue, MessageTone, RaceMessage } from '../engine/messageQueue';
 import { PaceState, paceState, PaceTarget, planCoursePacing, planSolo, terrainShiftPct } from '../engine/pacing';
@@ -96,7 +107,7 @@ import { getHudLayout } from '../utils/hudLayout';
 import { attackText, getRaceDirector, isAtSprint, MOVE_ATTACK } from '../engine/raceDirector';
 import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
-import { energyState, riderEnergyPct, shortReservePct, teammateJob } from '../engine/teamEnergy';
+import { riderEnergyPct, shortReservePct } from '../engine/teamEnergy';
 import { buildStartBoxBriefing, createStartBox, stepStartBox } from '../engine/startBox';
 import { computeLiveNp, formatRole, formatSurname, formatOrdinal, formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
@@ -173,9 +184,6 @@ function setFullView(on: boolean) {
 
 /** Why the ride stands still although nobody paused it. */
 type TrainerHold = 'pedal' | 'lost' | null;
-
-/** On a Free Ride every part is free; one harder than this is an optional sprint. */
-const FREE_SPRINT_FROM_PCT = 1.2;
 
 export const RaceView: React.FC<RaceViewProps> = ({
   mode,
@@ -561,8 +569,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let lastRawWatts = 0;
     let wasAudioFaded = false;
     const audioSampleScratch = spline.sampleAtDistance(0);
-    const playerSampleOut = spline.sampleAtDistance(0);
-    const climbSampleScratch = spline.sampleAtDistance(0);
     let hasPedalled = false;
     let ended = false;
     let skipFinish: (() => void) | null = null;
@@ -1724,7 +1730,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             (l) => l.distKm * 1000 * spline.scaleFactor > player.distanceM
           );
 
-          // Sync simulator slider readout visually on sprint / W / S / Up / Down
+          // Sync simulator slider readout on sprint and arrow keys
           if (useVirtualRef.current) {
             const syncW =
               virtualRef.current.sprintTimerSec > 0
@@ -1735,18 +1741,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             setSimWatts(syncW);
           }
 
-          // Nearest rider ahead (for dynamic draft cue)
-          let nearestAheadM: number | null = null;
-          if (mode === 'race' && stage.format === 'road') {
-            for (let i = 0; i < activeRiders.length; i++) {
-              const o = activeRiders[i];
-              if (o.isPlayer) continue;
-              const dx = o.distanceM - player.distanceM;
-              if (dx > 0.6 && dx < 14 && Math.abs(o.lateralOffsetM - player.lateralOffsetM) < 2.2) {
-                if (nearestAheadM === null || dx < nearestAheadM) nearestAheadM = dx;
-              }
-            }
-          }
+          const isRoadRace = mode === 'race' && stage.format === 'road';
+          const nearestAheadM = isRoadRace ? readNearestAhead(activeRiders, player) : null;
 
           let sprintCue: SprintCue | null = null;
           let isDropped = false;
@@ -1815,107 +1811,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
           }
 
-          // Wind relative angle arrow & label + zero-GC climb lookahead ([120, 240, 350] m ahead)
-          spline.sampleAtDistanceInto(player.distanceM, playerSampleOut);
-          let maxAheadGradePct = -999;
-          if (spline.totalLengthM - player.distanceM > 50) {
-            const maxSampleDist = Math.max(0, spline.totalLengthM - 10);
-            spline.sampleAtDistanceInto(Math.min(maxSampleDist, player.distanceM + 120), climbSampleScratch);
-            if (climbSampleScratch.gradePct > maxAheadGradePct) maxAheadGradePct = climbSampleScratch.gradePct;
-            spline.sampleAtDistanceInto(Math.min(maxSampleDist, player.distanceM + 240), climbSampleScratch);
-            if (climbSampleScratch.gradePct > maxAheadGradePct) maxAheadGradePct = climbSampleScratch.gradePct;
-            spline.sampleAtDistanceInto(Math.min(maxSampleDist, player.distanceM + 350), climbSampleScratch);
-            if (climbSampleScratch.gradePct > maxAheadGradePct) maxAheadGradePct = climbSampleScratch.gradePct;
-          }
-          const climbAheadPct =
-            maxAheadGradePct >= 3.5 &&
-            player.gradePct < 3.0 &&
-            player.distanceM < spline.totalLengthM - 50
-              ? Math.round(maxAheadGradePct * 10) / 10
-              : null;
-          const windRad = (stage.windDirectionDeg * Math.PI) / 180;
-          const relRad = windRad - playerSampleOut.headingRad;
-          const cosRel = Math.cos(relRad);
-          // 180 deg points straight down toward rider (headwind), 0 deg straight up (tailwind)
-          const windArrowDeg = Math.round(180 + (relRad * 180) / Math.PI);
-          const windRelLabel: 'HEAD' | 'TAIL' | 'CROSS' =
-            cosRel > 0.45 ? 'HEAD' : cosRel < -0.45 ? 'TAIL' : 'CROSS';
+          const { climbAheadPct, windArrowDeg, windRelLabel } = readRoadAhead(spline, stage, player);
 
           const power3sW = powerBufCount > 0 ? Math.round(powerBufSum / powerBufCount) : player.powerW;
 
-          // Zwift-style 10-row nearby riders leaderboard (top 10 if P1-P3, else 3 ahead + YOU + 6 behind)
-          const pPos = player.position;
-          const minPos = pPos <= 3 ? 1 : Math.max(1, Math.min(activeRiders.length - 9, pPos - 3));
-          const maxPos = Math.min(activeRiders.length, minPos + 9);
           const rivalId = career.rival?.riderId ?? null;
-          const nearbyRiders: NearbyRider[] = [];
-          const addedNearby = new Set<string>();
-          let pelotonBehindCount = 0;
-          for (let i = 0; i < activeRiders.length; i++) {
-            const r = activeRiders[i];
-            if (!r.isPlayer && r.groupLabel === 'Peloton' && r.distanceM < player.distanceM) {
-              pelotonBehindCount++;
-            }
-            const isRival = rivalId !== null && r.id === rivalId;
-            const relGapSec = r.gapToLeaderSec - player.gapToLeaderSec;
-            if (
-              (r.position >= minPos && r.position <= maxPos) ||
-              r.isChasePulling ||
-              (isRival && Math.abs(relGapSec) <= 30)
-            ) {
-              if (addedNearby.has(r.id)) continue;
-              addedNearby.add(r.id);
-              nearbyRiders.push({
-                id: r.id,
-                teamCode: r.teamCode,
-                lastName: formatSurname(r.name),
-                isPlayer: r.isPlayer,
-                isTeammate: r.isTeammate,
-                isPulling: !!r.isChasePulling,
-                isLeadout: r.aiIntent === 'leadout' && r.leadoutPeelSide === undefined,
-                isBreakaway: r.groupLabel === 'Breakaway',
-                isRival,
-                isStar: !!r.isStar,
-                jersey: r.jerseyOverride,
-                relGapSec,
-                distDeltaM: Math.round(player.distanceM - r.distanceM),
-                groupLabel: r.groupLabel,
-                wkg: (r.isPlayer ? power3sW : r.powerW) / Math.max(1, r.weightKg),
-                position: r.position,
-              });
-            }
-          }
-          nearbyRiders.sort((a, b) => a.position - b.position);
-          const chaserSummary: HudState['chaserSummary'] =
-            mode === 'race' &&
-            stage.format === 'road' &&
-            pelotonBehindCount > 0 &&
-            player.distanceM > stepMetrics.pelotonDist + 10
-              ? {
-                  label: 'PELOTON',
-                  distM: Math.round(player.distanceM - stepMetrics.pelotonDist),
-                  gapSec: (player.distanceM - stepMetrics.pelotonDist) / Math.max(4, stepMetrics.pelotonSpeedMs),
-                  count: pelotonBehindCount,
-                }
-              : undefined;
-
-          const teammates: HudState['teammates'] = [];
-          if (mode === 'race' && stage.format === 'road') {
-            for (let i = 0; i < activeRiders.length; i++) {
-              const r = activeRiders[i];
-              if (!r.isTeammate) continue;
-              const energyPct = Math.round(riderEnergyPct(r));
-              teammates.push({
-                id: r.id,
-                lastName: formatSurname(r.name),
-                energyPct,
-                enginePct: Math.round(r.staminaPct),
-                punchPct: Math.round(shortReservePct(r)),
-                state: energyState(energyPct),
-                job: teammateJob(r, teamOrderRef.current, i === director?.escort),
-              });
-            }
-          }
+          const nearbyRiders = readNearbyRiders(activeRiders, player, rivalId, power3sW);
+          const chaserSummary = isRoadRace ? readChasers(activeRiders, player, stepMetrics) : undefined;
+          const teammates = isRoadRace ? readTeammates(activeRiders, teamOrderRef.current, director?.escort) : [];
 
           const rawPower3sW = rawBufCount > 0 ? Math.round(rawBufSum / rawBufCount) : Math.round(lastRawWatts);
 
@@ -1929,70 +1832,20 @@ export const RaceView: React.FC<RaceViewProps> = ({
               showToast('CHALLENGE DONE', 'good', 3);
               say('Challenge done. Ride on, or stop whenever you like.', 3);
             }
-            let endSec = 0;
-            let cue = workout.intervals[workout.intervals.length - 1].cue;
-            let sprint: NonNullable<HudState['freeRide']>['sprint'] = null;
-            for (const iv of workout.intervals) {
-              const startSec = endSec;
-              endSec += iv.durationSec;
-              if (workoutCursorSec >= endSec) continue;
-              const isNow = workoutCursorSec >= startSec;
-              if (isNow) cue = iv.cue;
-              if (iv.targetFtpPct > FREE_SPRINT_FROM_PCT) {
-                sprint = { label: iv.label, sec: (isNow ? endSec : startSec) - workoutCursorSec, isNow };
-                break;
-              }
-            }
-            if (workoutCursorSec >= endSec) cue = 'Ride on for as long as you like.';
-            freeRide = { ...live, elapsedSec, cue, sprint };
+            freeRide = { ...live, elapsedSec, ...readFreeRideCue(workout, workoutCursorSec) };
           } else if (mode === 'workout' && workout) {
-            let tCursor = 0;
-            let idx = workout.intervals.length - 1;
-            for (let i = 0; i < workout.intervals.length; i++) {
-              if (workoutCursorSec < tCursor + workout.intervals[i].durationSec) {
-                idx = i;
-                break;
-              }
-              tCursor += workout.intervals[i].durationSec;
-            }
-            const iv = workout.intervals[idx];
-            const ivMode: 'erg' | 'free' = iv.mode ?? 'erg';
-            const frac = Math.max(0, Math.min(1, (workoutCursorSec - tCursor) / Math.max(1, iv.durationSec)));
-            const biasPct = workoutBiasRef.current;
-            const tw = Math.round(career.calibration.ftp * getIntervalTargetFtpPct(iv, frac) * (biasPct / 100));
-            const leftSec = Math.max(0, tCursor + iv.durationSec - workoutCursorSec);
-            const inGrace = elapsedSec - blockStartSec < 5.0 || elapsedSec - ergResumeSec < 10;
-            const nextIv = idx < workout.intervals.length - 1 ? workout.intervals[idx + 1] : null;
-            const nextMode: 'erg' | 'free' | null = nextIv ? nextIv.mode ?? 'erg' : null;
-            const nextWatts = nextIv
-              ? Math.round(career.calibration.ftp * nextIv.targetFtpPct * (biasPct / 100))
-              : null;
-            const compliancePct = getCompliancePct();
-            woInfo = {
-              label: iv.label,
-              cue: iv.cue,
-              leftSec,
-              targetWatts: tw,
-              targetCadence: iv.targetCadence,
-              idx,
-              count: workout.intervals.length,
-              compliancePct,
-              inZone:
-                inGrace ||
-                (ivMode === 'free'
-                  ? rawPower3sW >= tw * 0.85
-                  : Math.abs(rawPower3sW - tw) <= Math.max(25, tw * 0.12)),
-              progressPct: Math.min(100, (workoutCursorSec / Math.max(1, workoutPlannedSec)) * 100),
-              mode: ivMode,
-              biasPct,
-              ergEnabled: ergFollowRef.current,
-              countdown: nextIv && leftSec > 0 && leftSec <= 3.0 ? Math.ceil(leftSec) : null,
-              nextLabel: nextIv?.label ?? null,
-              nextWatts,
-              nextMode,
-              nextSec: nextIv?.durationSec ?? 0,
+            woInfo = readWorkoutInfo({
+              workout,
               intervals: workoutIntervalsSummary,
-            };
+              plannedSec: workoutPlannedSec,
+              cursorSec: workoutCursorSec,
+              ftp: career.calibration.ftp,
+              biasPct: workoutBiasRef.current,
+              rawPower3sW,
+              isInGrace: elapsedSec - blockStartSec < 5.0 || elapsedSec - ergResumeSec < 10,
+              compliancePct: getCompliancePct(),
+              isErgOn: ergFollowRef.current,
+            });
           }
 
           let calInfo;
@@ -2017,27 +1870,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             };
           }
 
-          // Prioritize breakaway -> rival -> race leader -> pack anchor (max 6 dots)
-          const markerDots: Array<{ id: string; distanceM: number; isBreakaway: boolean }> = [];
-          const addedDotIds = new Set<string>();
-          const pushDot = (r: LiveRiderSimState) => {
-            if (markerDots.length >= 6 || r.isPlayer || addedDotIds.has(r.id)) return;
-            addedDotIds.add(r.id);
-            markerDots.push({ id: r.id, distanceM: r.distanceM, isBreakaway: r.groupLabel === 'Breakaway' });
-          };
-          for (let i = 0; i < activeRiders.length; i++) {
-            if (activeRiders[i].groupLabel === 'Breakaway') pushDot(activeRiders[i]);
-          }
-          if (rivalId !== null) {
-            const rv = activeRiders.find((r) => r.id === rivalId);
-            if (rv) pushDot(rv);
-          }
-          for (let i = 0; i < activeRiders.length; i++) {
-            if (activeRiders[i].position === 1) pushDot(activeRiders[i]);
-          }
-          for (let i = 0; i < activeRiders.length; i++) {
-            if (activeRiders[i].position === 12) pushDot(activeRiders[i]);
-          }
+          const markerDots = readMarkerDots(activeRiders, rivalId);
 
           // Closing rate: player → break while bridging, otherwise peloton → break
           const playerToBreakM = stepMetrics.playerToBreakM ?? null;

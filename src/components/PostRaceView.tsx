@@ -404,7 +404,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
                 <tr>
                   <th className="py-2 px-2 font-semibold w-12">Pos.</th>
                   <th className="py-2 px-2 font-semibold">Rider</th>
-                  <th className="py-2 px-2 font-semibold">Team</th>
+                  <th className="max-sm:hidden py-2 px-2 font-semibold">Team</th>
                   <th className="py-2 px-2 font-semibold text-right">Time</th>
                   <th className="py-2 px-2 font-semibold text-right">Gap</th>
                 </tr>
@@ -417,7 +417,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
                       {r.name}
                       {r.isTeammate && <span className="text-meta text-mid"> teammate</span>}
                     </td>
-                    <td className="py-1.5 px-2">{r.teamCode}</td>
+                    <td className="max-sm:hidden py-1.5 px-2">{r.teamCode}</td>
                     <td className="py-1.5 px-2 text-right">{formatTime(r.timeSec)}</td>
                     <td className="py-1.5 px-2 text-right">{gapTo(r)}</td>
                   </tr>

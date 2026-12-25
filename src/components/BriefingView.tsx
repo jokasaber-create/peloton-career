@@ -178,8 +178,8 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
       {!career.seenTips.includes('radio') && stage.format !== 'tt' && (
         <Tip title="You can call your team on the radio">
           <p>
-            During the race, press <b className="text-hi">1</b> to sit in the bunch, <b className="text-hi">2</b> to have teammates chase a
-            breakaway, <b className="text-hi">3</b> to have a teammate bring you to the front, or lead you out in the finale, and <b className="text-hi">4</b> to send one of them on the attack. For a first race, stay on 1 and keep close to a wheel.
+            During the race, press <b className="text-hi">Q</b> to sit in the bunch, <b className="text-hi">W</b> to have teammates chase a
+            breakaway, <b className="text-hi">E</b> to have a teammate bring you to the front, or lead you out in the finale, and <b className="text-hi">R</b> to send one of them on the attack. For a first race, stay on Q and keep close to a wheel.
           </p>
         </Tip>
       )}
