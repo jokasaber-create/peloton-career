@@ -1222,18 +1222,19 @@ export const RaceView: React.FC<RaceViewProps> = ({
             let rawWatts = 0;
             let cadenceRpm = 0;
             const hrBpm = bleTrainer.hrBpm;
+            const bleSteer = controlsDisabledRef.current ? 0 : bleTrainer.steerInput;
             let steer = 0;
 
             if (!useVirtualRef.current) {
               rawWatts = bleTrainer.powerW;
               cadenceRpm = bleTrainer.cadenceRpm;
-              steer = virtualRef.current.lateralSteer;
+              steer = bleSteer !== 0 ? bleSteer : virtualRef.current.lateralSteer;
               bleSampleTicks += 1;
             } else {
               const vs = virtualRef.current.step(FIXED_DT, career.calibration.ftp, career.calibration.power6s);
               rawWatts = vs.powerW;
               cadenceRpm = vs.cadenceRpm;
-              steer = vs.lateralSteer;
+              steer = bleSteer !== 0 ? bleSteer : vs.lateralSteer;
               virtualSampleTicks += 1;
             }
 

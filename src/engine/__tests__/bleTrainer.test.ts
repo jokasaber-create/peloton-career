@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BleTrainerManager, BLE_UUIDS, parseFtmsControlResponse, trainerGrade } from '../../hardware/bleTrainer';
+import {
+  BleTrainerManager,
+  BLE_UUIDS,
+  parseFtmsControlResponse,
+  parseWahooKickrButtons,
+  parseZwiftRideSteering,
+  trainerGrade,
+} from '../../hardware/bleTrainer';
 
 const dv = (...b: number[]) => new DataView(new Uint8Array(b).buffer);
 
@@ -230,4 +237,204 @@ it('reads control answers and halves descents', () => {
   expect(parseFtmsControlResponse(dv(0x01, 0x11, 0x01))).toBeNull();
   expect(trainerGrade(8, 50)).toBe(4);
   expect(trainerGrade(-8, 50)).toBe(-2);
+});
+
+describe('Wahoo KICKR BIKE button parsing', () => {
+  it('parses left and right steering down/up events', () => {
+    expect(parseWahooKickrButtons(dv(0x20, 0x00, 0x81))).toEqual({
+      mask: 0x0020,
+      pressed: true,
+      seq: 1,
+      button: 'left_steer',
+    });
+    expect(parseWahooKickrButtons(dv(0x20, 0x00, 0x01))).toEqual({
+      mask: 0x0020,
+      pressed: false,
+      seq: 1,
+      button: 'left_steer',
+    });
+    expect(parseWahooKickrButtons(dv(0x00, 0x08, 0x82))).toEqual({
+      mask: 0x0800,
+      pressed: true,
+      seq: 2,
+      button: 'right_steer',
+    });
+    expect(parseWahooKickrButtons(dv(0x00, 0x08, 0x02))).toEqual({
+      mask: 0x0800,
+      pressed: false,
+      seq: 2,
+      button: 'right_steer',
+    });
+  });
+
+  it('ignores 14-byte FF 0F state frames and parses non-steering buttons cleanly', () => {
+    expect(parseWahooKickrButtons(dv(0xff, 0x0f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))).toBeNull();
+    expect(parseWahooKickrButtons(dv(0x02, 0x00, 0x81))?.button).toBe('left_top_front');
+    expect(parseWahooKickrButtons(dv(0x00, 0x04, 0x81))?.button).toBe('right_shift_up');
+    expect(parseWahooKickrButtons(dv(0x01, 0x00, 0x81))?.button).toBe('left_brake');
+    expect(parseWahooKickrButtons(dv(0x20, 0x00))).toBeNull();
+  });
+});
+
+describe('Zwift Ride / KICKR BIKE Pro steering parsing', () => {
+  it('decodes active-low digital steering buttons', () => {
+    expect(parseZwiftRideSteering(dv(0x23, 0x08, 0x7e))).toEqual({ left: true, right: false });
+    expect(parseZwiftRideSteering(dv(0x23, 0x08, 0x7b))).toEqual({ left: false, right: true });
+    expect(parseZwiftRideSteering(dv(0x23, 0x08, 0x7a))).toEqual({ left: true, right: true });
+    expect(parseZwiftRideSteering(dv(0x23, 0x08, 0x7f))).toEqual({ left: false, right: false });
+  });
+
+  it('decodes outward analog paddles and respects the 25 deadzone', () => {
+    // zigzag(-50) = 99 (0x63), zigzag(50) = 100 (0x64), zigzag(-20) = 39 (0x27)
+    expect(parseZwiftRideSteering(dv(0x23, 0x1a, 0x04, 0x08, 0x00, 0x10, 0x63))).toEqual({ left: true, right: false });
+    expect(parseZwiftRideSteering(dv(0x23, 0x1a, 0x04, 0x08, 0x01, 0x10, 0x64))).toEqual({ left: false, right: true });
+    expect(parseZwiftRideSteering(dv(0x23, 0x1a, 0x04, 0x08, 0x00, 0x10, 0x27))).toEqual({ left: false, right: false });
+    expect(parseZwiftRideSteering(dv(0x19, 0x08, 0x55))).toBeNull();
+  });
+});
+
+function fakeSmartBike(mode: 'wahoo' | 'zwift') {
+  const writes: Uint8Array[] = [];
+  const makeChar = () => {
+    const cbs: Array<(ev: Event) => void> = [];
+    const ch = {
+      value: undefined as DataView | undefined,
+      addEventListener: (_: string, cb: (ev: Event) => void) => void cbs.push(cb),
+      startNotifications: async () => ch,
+      writeValue: async (data: BufferSource) => {
+        writes.push(new Uint8Array(data as ArrayBuffer).slice());
+      },
+      writeValueWithoutResponse: async (data: BufferSource) => {
+        writes.push(new Uint8Array(data as ArrayBuffer).slice());
+      },
+      emit: (d: DataView) => {
+        ch.value = d;
+        for (const cb of cbs) cb({ target: ch } as unknown as Event);
+      },
+    };
+    return ch;
+  };
+  let chars: Record<string, ReturnType<typeof makeChar>> = {};
+  let onDrop = () => {};
+  const device = {
+    name: mode === 'wahoo' ? 'KICKR BIKE 1234' : 'KICKR BIKE PRO 5678',
+    addEventListener: (_: string, cb: () => void) => {
+      onDrop = cb;
+    },
+    gatt: {
+      connected: true,
+      connect: async () => {
+        chars = {
+          [String(BLE_UUIDS.FTMS_INDOOR_BIKE_DATA)]: makeChar(),
+          [String(BLE_UUIDS.FTMS_CONTROL_POINT)]: makeChar(),
+        };
+        if (mode === 'wahoo') {
+          chars[BLE_UUIDS.WAHOO_BIKE_BUTTONS] = makeChar();
+        } else {
+          chars[BLE_UUIDS.ZWIFT_CTRL_ASYNC] = makeChar();
+          chars[BLE_UUIDS.ZWIFT_CTRL_SYNC_RX] = makeChar();
+          chars[BLE_UUIDS.ZWIFT_CTRL_SYNC_TX] = makeChar();
+        }
+        return {
+          getPrimaryService: async (svcUuid: number | string) => {
+            if (svcUuid === BLE_UUIDS.FTMS_SERVICE) {
+              return {
+                getCharacteristic: async (u: number | string) => {
+                  const c = chars[String(u)];
+                  if (!c) throw new Error('missing char');
+                  return c;
+                },
+              };
+            }
+            if (mode === 'wahoo' && svcUuid === BLE_UUIDS.WAHOO_BIKE_SERVICE) {
+              return { getCharacteristic: async (u: number | string) => chars[String(u)] };
+            }
+            if (mode === 'zwift' && svcUuid === BLE_UUIDS.ZWIFT_CTRL_SERVICE) {
+              return { getCharacteristic: async (u: number | string) => chars[String(u)] };
+            }
+            throw new Error(`service ${svcUuid} not found`);
+          },
+        };
+      },
+      disconnect: () => onDrop(),
+    },
+  };
+  return { device, writes, getChar: (u: number | string) => chars[String(u)], drop: () => onDrop() };
+}
+
+describe('BleTrainerManager Wahoo & Zwift steering integration', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('handles Wahoo KICKR BIKE steering presses, simultaneous hold, stale release, disconnect, and reconnect', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    const bike = fakeSmartBike('wahoo');
+    vi.stubGlobal('navigator', { bluetooth: { requestDevice: async () => bike.device } });
+    const m = new BleTrainerManager();
+    let steerEvents = 0;
+    m.subscribeSteering(() => steerEvents++);
+
+    await m.connectSmartTrainer();
+    expect(m.hasSteering).toBe(true);
+    expect(m.steeringSource).toBe('wahoo');
+    expect(m.steerInput).toBe(0);
+
+    const btn = bike.getChar(BLE_UUIDS.WAHOO_BIKE_BUTTONS);
+    btn.emit(dv(0x20, 0x00, 0x81)); // Left down
+    expect(m.steerInput).toBe(-1);
+    expect(m.lastButtonLabel).toBe('Steer Left');
+
+    // Duplicate packet (same mask, pressed, seq) is ignored
+    const eventsBeforeDup = steerEvents;
+    btn.emit(dv(0x20, 0x00, 0x81));
+    expect(steerEvents).toBe(eventsBeforeDup);
+
+    // Simultaneous left + right cancels to 0
+    btn.emit(dv(0x00, 0x08, 0x82)); // Right down
+    expect(m.steerInput).toBe(0);
+
+    // Releasing left leaves right held
+    btn.emit(dv(0x20, 0x00, 0x01)); // Left up
+    expect(m.steerInput).toBe(1);
+
+    // Stale safety auto-releases after 6000 ms if release packet is dropped
+    await vi.advanceTimersByTimeAsync(6100);
+    expect(m.steerInput).toBe(0);
+
+    // Disconnect clears steering and reconnect restores it
+    bike.drop();
+    expect(m.hasSteering).toBe(false);
+    expect(m.steeringSource).toBeNull();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(m.link).toBe('connected');
+    expect(m.hasSteering).toBe(true);
+    expect(m.steeringSource).toBe('wahoo');
+
+    m.disconnectAll();
+  });
+
+  it('sends RideOn handshake and reads 0x23 steering on KICKR BIKE Pro', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    const bike = fakeSmartBike('zwift');
+    vi.stubGlobal('navigator', { bluetooth: { requestDevice: async () => bike.device } });
+    const m = new BleTrainerManager();
+
+    await m.connectSmartTrainer();
+    expect(m.hasSteering).toBe(true);
+    expect(m.steeringSource).toBe('zwift');
+    // Verify RideOn handshake was written
+    expect(bike.writes.some((w) => String.fromCharCode(...w) === 'RideOn')).toBe(true);
+
+    const asyncCh = bike.getChar(BLE_UUIDS.ZWIFT_CTRL_ASYNC);
+    asyncCh.emit(dv(0x23, 0x08, 0x7e));
+    expect(m.steerInput).toBe(-1);
+    asyncCh.emit(dv(0x23, 0x08, 0x7b));
+    expect(m.steerInput).toBe(1);
+    asyncCh.emit(dv(0x23, 0x08, 0x7f));
+    expect(m.steerInput).toBe(0);
+
+    m.disconnectAll();
+  });
 });

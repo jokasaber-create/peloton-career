@@ -33,9 +33,11 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
   useEffect(() => {
     if (!open) return;
     const stopLink = bleTrainer.subscribeLink(() => setTick((t) => t + 1));
+    const stopSteer = bleTrainer.subscribeSteering(() => setTick((t) => t + 1));
     const timer = window.setInterval(() => setTick((t) => t + 1), 350);
     return () => {
       stopLink();
+      stopSteer();
       window.clearInterval(timer);
     };
   }, [open]);
@@ -126,6 +128,29 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
                   <span className="font-display text-head font-extrabold tabular-nums">{bleTrainer.powerW} W</span>
                   <span className="text-mid"> {bleTrainer.cadenceRpm > 0 && `at ${bleTrainer.cadenceRpm} rpm. `}{bleTrainer.hasControlPoint ? 'It follows the hills.' : 'It only sends power, so set the resistance yourself.'}</span>
                 </p>
+              )}
+              {connected && bleTrainer.hasSteering && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded border border-rule bg-road/60 px-3 py-2 text-meta">
+                  <span className="text-mid">Steering buttons ready</span>
+                  <div className="flex items-center gap-1.5 font-semibold" aria-live="polite">
+                    <span
+                      className={cx(
+                        'rounded px-2 py-0.5 border',
+                        bleTrainer.steerInput < 0 ? 'bg-maillot text-print border-maillot' : 'border-rule text-mid'
+                      )}
+                    >
+                      ◀ Left
+                    </span>
+                    <span
+                      className={cx(
+                        'rounded px-2 py-0.5 border',
+                        bleTrainer.steerInput > 0 ? 'bg-maillot text-print border-maillot' : 'border-rule text-mid'
+                      )}
+                    >
+                      Right ▶
+                    </span>
+                  </div>
+                </div>
               )}
               <button type="button" onClick={handlePairTrainer} disabled={busy || !supported} className={cx('btn w-full', connected ? 'btn-secondary' : 'btn-primary')}>
                 {busy ? 'Connecting' : connected ? 'Connect another' : 'Connect trainer'}

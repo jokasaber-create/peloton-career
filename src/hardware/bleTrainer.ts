@@ -8,7 +8,199 @@ export const BLE_UUIDS = {
   CPS_MEASUREMENT: 0x2a63,
   HRS_SERVICE: 0x180d,
   HRS_MEASUREMENT: 0x2a37,
+  WAHOO_BIKE_SERVICE: 'a026ee0d-0a7d-4ab3-97fa-f1500f9feb8b',
+  WAHOO_BIKE_BUTTONS: 'a026e03c-0a7d-4ab3-97fa-f1500f9feb8b',
+  ZWIFT_CTRL_SERVICE: '00000001-19ca-4651-86e5-fa29dcdd09d1',
+  ZWIFT_CTRL_ASYNC: '00000002-19ca-4651-86e5-fa29dcdd09d1',
+  ZWIFT_CTRL_SYNC_RX: '00000003-19ca-4651-86e5-fa29dcdd09d1',
+  ZWIFT_CTRL_SYNC_TX: '00000004-19ca-4651-86e5-fa29dcdd09d1',
 };
+
+export const WAHOO_BUTTON_BITS = {
+  LEFT_BRAKE: 0x0001,
+  LEFT_TOP_FRONT: 0x0002,
+  LEFT_TOP_BACK: 0x0004,
+  LEFT_SHIFT_BACK: 0x0008,
+  LEFT_SHIFT_FRONT: 0x0010,
+  LEFT_STEER: 0x0020,
+  RIGHT_BRAKE: 0x0040,
+  RIGHT_TOP_BACK: 0x0080,
+  RIGHT_TOP_FRONT: 0x0100,
+  RIGHT_SHIFT_BACK: 0x0200,
+  RIGHT_SHIFT_FRONT: 0x0400,
+  RIGHT_STEER: 0x0800,
+} as const;
+
+export type WahooKickrButton =
+  | 'left_steer'
+  | 'right_steer'
+  | 'left_top_front'
+  | 'left_top_back'
+  | 'right_top_front'
+  | 'right_top_back'
+  | 'left_brake'
+  | 'right_brake'
+  | 'left_shift_up'
+  | 'left_shift_down'
+  | 'right_shift_up'
+  | 'right_shift_down';
+
+const WAHOO_BUTTON_MAP: Readonly<Record<number, WahooKickrButton>> = {
+  [WAHOO_BUTTON_BITS.LEFT_BRAKE]: 'left_brake',
+  [WAHOO_BUTTON_BITS.LEFT_TOP_FRONT]: 'left_top_front',
+  [WAHOO_BUTTON_BITS.LEFT_TOP_BACK]: 'left_top_back',
+  [WAHOO_BUTTON_BITS.LEFT_SHIFT_BACK]: 'left_shift_down',
+  [WAHOO_BUTTON_BITS.LEFT_SHIFT_FRONT]: 'left_shift_up',
+  [WAHOO_BUTTON_BITS.LEFT_STEER]: 'left_steer',
+  [WAHOO_BUTTON_BITS.RIGHT_BRAKE]: 'right_brake',
+  [WAHOO_BUTTON_BITS.RIGHT_TOP_BACK]: 'right_top_back',
+  [WAHOO_BUTTON_BITS.RIGHT_TOP_FRONT]: 'right_top_front',
+  [WAHOO_BUTTON_BITS.RIGHT_SHIFT_BACK]: 'right_shift_down',
+  [WAHOO_BUTTON_BITS.RIGHT_SHIFT_FRONT]: 'right_shift_up',
+  [WAHOO_BUTTON_BITS.RIGHT_STEER]: 'right_steer',
+};
+
+const WAHOO_BUTTON_LABEL: Readonly<Record<WahooKickrButton, string>> = {
+  left_steer: 'Steer Left',
+  right_steer: 'Steer Right',
+  left_top_front: 'Left Hood Front',
+  left_top_back: 'Left Hood Back',
+  right_top_front: 'Right Hood Front',
+  right_top_back: 'Right Hood Back',
+  left_brake: 'Left Brake',
+  right_brake: 'Right Brake',
+  left_shift_up: 'Left Shift Up',
+  left_shift_down: 'Left Shift Down',
+  right_shift_up: 'Right Shift Up',
+  right_shift_down: 'Right Shift Down',
+};
+
+const ZWIFT_RIDE_ON = new Uint8Array([0x52, 0x69, 0x64, 0x65, 0x4f, 0x6e]);
+const ZWIFT_LEFT_BTN_MASK = 0x0001;
+const ZWIFT_RIGHT_BTN_MASK = 0x0004;
+const ZWIFT_ANALOG_THRESHOLD = 25;
+
+/**
+ * Pure parser for Wahoo KICKR BIKE button events (a026e03c-...).
+ * Ignores 14-byte FF 0F cumulative state snapshots and decodes 3-byte button events.
+ */
+export function parseWahooKickrButtons(dv: DataView): {
+  mask: number;
+  pressed: boolean;
+  seq: number;
+  button: WahooKickrButton | null;
+} | null {
+  if (dv.byteLength === 14 && dv.getUint8(0) === 0xff && dv.getUint8(1) === 0x0f) {
+    return null;
+  }
+  if (dv.byteLength !== 3) return null;
+  const mask = dv.getUint16(0, true);
+  const state = dv.getUint8(2);
+  const pressed = (state & 0x80) !== 0;
+  const seq = state & 0x7f;
+  const button = WAHOO_BUTTON_MAP[mask] ?? null;
+  return { mask, pressed, seq, button };
+}
+
+function readVarint(dv: DataView, offset: number, end: number): { value: number; next: number } | null {
+  let result = 0;
+  let shift = 0;
+  let pos = offset;
+  while (pos < end) {
+    const byte = dv.getUint8(pos++);
+    result |= (byte & 0x7f) << shift;
+    if ((byte & 0x80) === 0) return { value: result >>> 0, next: pos };
+    shift += 7;
+    if (shift >= 35) return null;
+  }
+  return null;
+}
+
+function skipWireField(dv: DataView, wireType: number, offset: number, end: number): number | null {
+  if (wireType === 0) {
+    const v = readVarint(dv, offset, end);
+    return v ? v.next : null;
+  }
+  if (wireType === 1) return offset + 8 <= end ? offset + 8 : null;
+  if (wireType === 2) {
+    const len = readVarint(dv, offset, end);
+    if (!len || len.next + len.value > end) return null;
+    return len.next + len.value;
+  }
+  if (wireType === 5) return offset + 4 <= end ? offset + 4 : null;
+  return null;
+}
+
+/**
+ * Pure parser for Zwift Ride / KICKR BIKE Pro controller notifications (opcode 0x23).
+ * Decodes active-low digital steering buttons (field 1) and outward analog paddle tilts (field 3).
+ */
+export function parseZwiftRideSteering(dv: DataView): { left: boolean; right: boolean } | null {
+  if (dv.byteLength < 2 || dv.getUint8(0) !== 0x23) return null;
+  let pos = 1;
+  const end = dv.byteLength;
+  let sawField = false;
+  let left = false;
+  let right = false;
+
+  while (pos < end) {
+    const tag = readVarint(dv, pos, end);
+    if (!tag) return null;
+    pos = tag.next;
+    const fieldNum = tag.value >>> 3;
+    const wireType = tag.value & 0x07;
+
+    if (fieldNum === 1 && wireType === 0) {
+      const bm = readVarint(dv, pos, end);
+      if (!bm) return null;
+      pos = bm.next;
+      sawField = true;
+      // Active-low: bit == 0 means button is pressed
+      if ((bm.value & ZWIFT_LEFT_BTN_MASK) === 0) left = true;
+      if ((bm.value & ZWIFT_RIGHT_BTN_MASK) === 0) right = true;
+    } else if (fieldNum === 3 && wireType === 2) {
+      const len = readVarint(dv, pos, end);
+      if (!len || len.next + len.value > end) return null;
+      let inner = len.next;
+      const innerEnd = len.next + len.value;
+      pos = innerEnd;
+      sawField = true;
+      let location: number | null = null;
+      let analogVal: number | null = null;
+      while (inner < innerEnd) {
+        const iTag = readVarint(dv, inner, innerEnd);
+        if (!iTag) return null;
+        inner = iTag.next;
+        const iField = iTag.value >>> 3;
+        const iWire = iTag.value & 0x07;
+        if (iField === 1 && iWire === 0) {
+          const v = readVarint(dv, inner, innerEnd);
+          if (!v) return null;
+          inner = v.next;
+          location = v.value;
+        } else if (iField === 2 && iWire === 0) {
+          const v = readVarint(dv, inner, innerEnd);
+          if (!v) return null;
+          inner = v.next;
+          // Zigzag sint32 decode
+          analogVal = (v.value >>> 1) ^ -(v.value & 1);
+        } else {
+          const next = skipWireField(dv, iWire, inner, innerEnd);
+          if (next === null) return null;
+          inner = next;
+        }
+      }
+      if (location === 0 && analogVal !== null && analogVal <= -ZWIFT_ANALOG_THRESHOLD) left = true;
+      if (location === 1 && analogVal !== null && analogVal >= ZWIFT_ANALOG_THRESHOLD) right = true;
+    } else {
+      const next = skipWireField(dv, wireType, pos, end);
+      if (next === null) return null;
+      pos = next;
+    }
+  }
+
+  return sawField ? { left, right } : null;
+}
 
 export interface ParsedBikeData {
   speedKmh?: number;
@@ -158,16 +350,20 @@ interface BleRemoteCharacteristic {
   startNotifications: () => Promise<BleRemoteCharacteristic>;
   writeValue: (data: BufferSource) => Promise<void>;
   writeValueWithResponse?: (data: BufferSource) => Promise<void>;
+  writeValueWithoutResponse?: (data: BufferSource) => Promise<void>;
   value?: DataView;
 }
 interface BleRemoteService {
-  getCharacteristic: (uuid: number) => Promise<BleRemoteCharacteristic>;
+  getCharacteristic: (uuid: number | string) => Promise<BleRemoteCharacteristic>;
+}
+interface BleGattServer {
+  getPrimaryService: (uuid: number | string) => Promise<BleRemoteService>;
 }
 interface BleDevice {
   name?: string;
   gatt?: {
     connected: boolean;
-    connect: () => Promise<{ getPrimaryService: (uuid: number) => Promise<BleRemoteService> }>;
+    connect: () => Promise<BleGattServer>;
     disconnect: () => void;
   };
   addEventListener: (event: string, cb: () => void) => void;
@@ -190,6 +386,7 @@ export function trainerGrade(roadGradePct: number, difficultyPct: number): numbe
 const STALE_POWER_MS = 3000;
 const STALE_CADENCE_MS = 2500;
 const STALE_HR_MS = 6000;
+const STEER_STALE_MS = 6000;
 const RECONNECT_DELAYS_MS = [500, 1500, 3000, 5000, 8000, 10000, 15000, 20000];
 /** Steepest change per message, so the resistance swells into a climb instead of hitting a wall. */
 const MAX_GRADE_STEP_PCT = 1.2;
@@ -200,6 +397,9 @@ export class BleTrainerManager {
   connectedTrainerName: string | null = null;
   connectedHrName: string | null = null;
   hasControlPoint = false;
+  hasSteering = false;
+  steeringSource: 'wahoo' | 'zwift' | null = null;
+  lastButtonLabel: string | null = null;
   /** `reconnecting` while a trainer the rider chose has dropped out and is being called back. */
   link: TrainerLink = 'none';
   logs: BleFrameLog[] = [];
@@ -212,6 +412,10 @@ export class BleTrainerManager {
   private cadenceAtMs = -Infinity;
   private trainerHrAtMs = -Infinity;
   private strapAtMs = -Infinity;
+  private steerLeftDown = false;
+  private steerRightDown = false;
+  private steerAtMs = -Infinity;
+  private readonly lastWahooSeq = new Map<number, number>();
 
   private trainerDevice: BleDevice | null = null;
   private hrDevice: BleDevice | null = null;
@@ -228,6 +432,7 @@ export class BleTrainerManager {
   private loggingEnabled = false;
   private readonly listeners = new Set<() => void>();
   private readonly linkListeners = new Set<() => void>();
+  private readonly steerListeners = new Set<() => void>();
 
   /** Watts right now. Falls to zero when the trainer goes quiet, so nobody rides on an old number. */
   get powerW(): number {
@@ -241,6 +446,12 @@ export class BleTrainerManager {
     const now = performance.now();
     if (now - this.strapAtMs < STALE_HR_MS && this.strapHrBpm > 0) return this.strapHrBpm;
     return now - this.trainerHrAtMs < STALE_HR_MS ? this.trainerHrBpm : 0;
+  }
+  /** Current BLE button steering direction: -1 left, +1 right, 0 neutral (auto-releases if stale). */
+  get steerInput(): number {
+    if (!this.steerLeftDown && !this.steerRightDown) return 0;
+    if (performance.now() - this.steerAtMs >= STEER_STALE_MS) return 0;
+    return (this.steerRightDown ? 1 : 0) - (this.steerLeftDown ? 1 : 0);
   }
 
   /** Enables high-frequency RX packet hex logging only while the log drawer is open. */
@@ -259,12 +470,22 @@ export class BleTrainerManager {
     return () => this.linkListeners.delete(cb);
   }
 
+  /** Fires on steering button state changes or steering availability changes. */
+  subscribeSteering(cb: () => void): () => void {
+    this.steerListeners.add(cb);
+    return () => this.steerListeners.delete(cb);
+  }
+
   private notify() {
     for (const cb of this.listeners) cb();
   }
 
   private notifyLink() {
     for (const cb of this.linkListeners) cb();
+  }
+
+  private notifySteering() {
+    for (const cb of this.steerListeners) cb();
   }
 
   isSupported(): boolean {
@@ -283,7 +504,13 @@ export class BleTrainerManager {
     const nav = navigator as unknown as { bluetooth: { requestDevice: (opts: unknown) => Promise<BleDevice> } };
     return nav.bluetooth.requestDevice({
       filters: services.map((s) => ({ services: [s] })),
-      optionalServices: [BLE_UUIDS.FTMS_SERVICE, BLE_UUIDS.CPS_SERVICE, BLE_UUIDS.HRS_SERVICE],
+      optionalServices: [
+        BLE_UUIDS.FTMS_SERVICE,
+        BLE_UUIDS.CPS_SERVICE,
+        BLE_UUIDS.HRS_SERVICE,
+        BLE_UUIDS.WAHOO_BIKE_SERVICE,
+        BLE_UUIDS.ZWIFT_CTRL_SERVICE,
+      ],
     });
   }
 
@@ -311,6 +538,13 @@ export class BleTrainerManager {
     this.link = link;
     this.controlPoint = null;
     this.hasControlPoint = false;
+    this.hasSteering = false;
+    this.steeringSource = null;
+    this.lastButtonLabel = null;
+    this.steerLeftDown = false;
+    this.steerRightDown = false;
+    this.steerAtMs = -Infinity;
+    this.lastWahooSeq.clear();
     this.pending = null;
     this.lastSent = '';
     this.sentGradePct = null;
@@ -324,6 +558,7 @@ export class BleTrainerManager {
     if (link === 'none') this.connectedTrainerName = null;
     this.notify();
     this.notifyLink();
+    this.notifySteering();
   }
 
   private onTrainerDropped(device: BleDevice) {
@@ -356,6 +591,7 @@ export class BleTrainerManager {
     const server = await device.gatt!.connect();
     const isFtms = await this.openFtms(server);
     if (!isFtms) await this.openPowerMeter(server);
+    await this.openSteering(server);
     if (this.trainerDevice !== device) {
       device.gatt?.disconnect();
       return;
@@ -363,7 +599,98 @@ export class BleTrainerManager {
     this.link = 'connected';
     this.connectedTrainerName = device.name ?? 'Smart Trainer';
     this.notifyLink();
+    this.notifySteering();
     this.pushLog('SYS', 'BLE', '-', `Connected to ${this.connectedTrainerName}`);
+  }
+
+  private async openSteering(server: BleGattServer): Promise<void> {
+    const gotWahoo = await this.openWahooButtons(server);
+    if (gotWahoo) return;
+    await this.openZwiftController(server);
+  }
+
+  private async openWahooButtons(server: BleGattServer): Promise<boolean> {
+    try {
+      const svc = await server.getPrimaryService(BLE_UUIDS.WAHOO_BIKE_SERVICE);
+      const ch = await svc.getCharacteristic(BLE_UUIDS.WAHOO_BIKE_BUTTONS);
+      if (!ch) return false;
+      this.listen(ch, (dv) => this.onWahooButtons(dv));
+      await ch.startNotifications();
+      this.hasSteering = true;
+      this.steeringSource = 'wahoo';
+      this.pushLog('SYS', 'WAHOO', '-', 'Wahoo KICKR BIKE steering buttons ready');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async openZwiftController(server: BleGattServer): Promise<boolean> {
+    try {
+      const svc = await server.getPrimaryService(BLE_UUIDS.ZWIFT_CTRL_SERVICE);
+      const asyncCh = await svc.getCharacteristic(BLE_UUIDS.ZWIFT_CTRL_ASYNC);
+      const syncRx = await svc.getCharacteristic(BLE_UUIDS.ZWIFT_CTRL_SYNC_RX);
+      const syncTx = await svc.getCharacteristic(BLE_UUIDS.ZWIFT_CTRL_SYNC_TX);
+      if (!asyncCh || !syncRx || !syncTx) return false;
+      this.listen(syncTx, () => {});
+      this.listen(asyncCh, (dv) => this.onZwiftController(dv));
+      await syncTx.startNotifications();
+      await asyncCh.startNotifications();
+      const handshake = ZWIFT_RIDE_ON as unknown as BufferSource;
+      if (syncRx.writeValueWithoutResponse) {
+        await syncRx.writeValueWithoutResponse(handshake);
+      } else {
+        await syncRx.writeValue(handshake);
+      }
+      this.hasSteering = true;
+      this.steeringSource = 'zwift';
+      this.pushLog('SYS', 'CTRL', '-', 'Smart bike steering controller ready');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private onWahooButtons(dv: DataView) {
+    const parsed = parseWahooKickrButtons(dv);
+    if (!parsed) return;
+    const key = (parsed.mask << 1) | (parsed.pressed ? 1 : 0);
+    if (this.lastWahooSeq.get(key) === parsed.seq) return;
+    this.lastWahooSeq.set(key, parsed.seq);
+
+    const now = performance.now();
+    if (parsed.button === 'left_steer') {
+      this.steerLeftDown = parsed.pressed;
+      this.steerAtMs = now;
+    } else if (parsed.button === 'right_steer') {
+      this.steerRightDown = parsed.pressed;
+      this.steerAtMs = now;
+    }
+
+    const label = parsed.button ? WAHOO_BUTTON_LABEL[parsed.button] : `Button 0x${parsed.mask.toString(16).toUpperCase()}`;
+    if (parsed.pressed) this.lastButtonLabel = label;
+    this.notifySteering();
+
+    if (this.loggingEnabled) {
+      this.pushLog('RX', 'WAHOO E03C', toHex(dv), `${label} ${parsed.pressed ? 'down' : 'up'}`);
+    }
+  }
+
+  private onZwiftController(dv: DataView) {
+    const parsed = parseZwiftRideSteering(dv);
+    if (!parsed) return;
+    if (parsed.left === this.steerLeftDown && parsed.right === this.steerRightDown) return;
+    this.steerLeftDown = parsed.left;
+    this.steerRightDown = parsed.right;
+    this.steerAtMs = performance.now();
+    if (parsed.left && !parsed.right) this.lastButtonLabel = 'Steer Left';
+    else if (parsed.right && !parsed.left) this.lastButtonLabel = 'Steer Right';
+    this.notifySteering();
+
+    if (this.loggingEnabled) {
+      const desc = parsed.left && parsed.right ? 'Left + Right' : parsed.left ? 'Steer Left' : parsed.right ? 'Steer Right' : 'Released';
+      this.pushLog('RX', 'CTRL 0002', toHex(dv), desc);
+    }
   }
 
   private listen(ch: BleRemoteCharacteristic, onValue: (dv: DataView) => void) {
@@ -375,7 +702,7 @@ export class BleTrainerManager {
     });
   }
 
-  private async openFtms(server: { getPrimaryService: (uuid: number) => Promise<BleRemoteService> }): Promise<boolean> {
+  private async openFtms(server: BleGattServer): Promise<boolean> {
     let ftms: BleRemoteService;
     try {
       ftms = await server.getPrimaryService(BLE_UUIDS.FTMS_SERVICE);
