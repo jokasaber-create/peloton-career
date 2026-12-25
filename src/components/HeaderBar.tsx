@@ -24,13 +24,13 @@ interface HeaderBarProps {
 }
 
 const NAV: { id: AppView; label: string; also?: AppView[] }[] = [
-  { id: 'hub', label: 'Season', also: ['briefing', 'postrace', 'seasonreview', 'workoutresult'] },
-  { id: 'quickrace', label: 'Quick race' },
-  { id: 'rider', label: 'Palmares' },
-  { id: 'look', label: 'Rider' },
-  { id: 'garage', label: 'Bike & skills' },
+  { id: 'hub', label: 'Team base', also: ['briefing', 'postrace', 'seasonreview', 'workoutresult'] },
+  { id: 'garage', label: 'Bike' },
+  { id: 'skills', label: 'Skills' },
+  { id: 'look', label: 'Rider', also: ['calibration', 'calibrationresult'] },
   { id: 'contracts', label: 'Team' },
-  { id: 'calibration', label: 'Power' },
+  { id: 'rider', label: 'Palmares' },
+  { id: 'quickrace', label: 'Quick race' },
 ];
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({

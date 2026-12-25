@@ -94,6 +94,15 @@ export const uiSound = {
       tone(MAJOR[k] / 2, when[i], len, 0.12, 'square');
     });
   },
+  /** A rewarding ascending crystalline chime when earning or spending skill points. */
+  skillPoint(step = 0) {
+    const mult = 2 ** (Math.min(Math.max(0, step), 6) / 12);
+    const notes = [1046.5, 1318.51, 1567.98];
+    notes.forEach((f, i) => {
+      tone(f * mult, i * 0.055, 0.28, 0.13, 'triangle');
+      tone(f * 2 * mult, i * 0.055 + 0.015, 0.34, 0.05, 'sine');
+    });
+  },
   /** A challenge or skill level is reached. */
   unlock() {
     MAJOR.forEach((f, i) => tone(f, i * 0.07, 0.5, 0.14));

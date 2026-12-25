@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, RaceStory, RiderCalibration, StageDefinition } from '../types/game';
+import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
 import { getNextTierProgress, objectiveReward, rankTourGc } from '../engine/career';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { buildCalibration } from '../engine/physiology';
 import { buildRaceStory, buildRideReport, RideMark } from '../engine/raceStory';
+import { partPrice } from '../engine/teamPerks';
+import { canRaiseSkill } from '../engine/upgrades';
 import { getActivity, RecordedActivity } from '../storage/activityStorage';
 import { formatGap, formatOrdinal, formatTierTeam, formatTime, wholeGapSec } from '../utils/format';
 import { challengePay, getChallenge } from '../engine/challenges';
@@ -27,6 +30,7 @@ interface PostRaceViewProps {
   /** Straight to the next start, without a day of training. Missing once the season is over. */
   onSkipToBriefing?: () => void;
   onOpenGarage: () => void;
+  onOpenSkills?: () => void;
   onOpenTeam: () => void;
   onOpenStrava: () => void;
   onApplyCalibration?: (cal: RiderCalibration) => void;
@@ -49,7 +53,7 @@ const MARK_CLS: Record<RideMark, string> = {
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
-export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onSkipToBriefing, onOpenGarage, onOpenTeam, onOpenStrava, onApplyCalibration, isExhibition = false }) => {
+export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onSkipToBriefing, onOpenGarage, onOpenSkills, onOpenTeam, onOpenStrava, onApplyCalibration, isExhibition = false }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration, ride), [stage, results, record, career.calibration, ride]);
 
@@ -135,6 +139,14 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
     );
   }
 
+  const canRaiseAnySkill = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
+  const hasAffordablePart = EQUIPMENT_CATALOG.some((item) => !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item));
+  const showUpgradeStep = !isExhibition && !career.seasonCompleted && (canRaiseAnySkill || record.earnedSp > 0 || hasAffordablePart);
+  const goUpgrades = () => {
+    if ((canRaiseAnySkill || record.earnedSp > 0) && onOpenSkills) onOpenSkills();
+    else onOpenGarage();
+  };
+
   return (
     <Page>
       <section className="paper on-paper px-6 sm:px-9 py-7 grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-x-10 gap-y-6 items-end">
@@ -143,12 +155,26 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
           <h1 className="font-display text-[clamp(3.5rem,8vw,6.5rem)] leading-[0.92] font-extrabold mt-1">{story.headline}</h1>
           <p className="text-lead mt-3 max-w-[60ch]">{story.summary}</p>
         </div>
-        <div className="space-y-3">
-          <button type="button" onClick={onNext} className="btn btn-primary w-full !min-h-18 border-2 border-print">
-            {nextLabel}
-          </button>
+        <div className="space-y-2.5">
+          {showUpgradeStep ? (
+            <>
+              <button type="button" onClick={goUpgrades} className="btn btn-primary w-full !min-h-16 border-2 border-print flex-col !gap-0.5 py-2">
+                <span>Next: Upgrades &amp; Skills</span>
+                <span className="font-mono text-[12px] font-semibold opacity-80">
+                  {career.skillPoints} SP · {formatEuro(career.cash)}
+                </span>
+              </button>
+              <button type="button" onClick={onNext} className="w-full min-h-11 rounded border-2 border-print font-semibold hover:bg-paper-2 cursor-pointer">
+                {nextLabel}
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={onNext} className="btn btn-primary w-full !min-h-16 border-2 border-print">
+              {nextLabel}
+            </button>
+          )}
           {onSkipToBriefing && (
-            <button type="button" onClick={onSkipToBriefing} className="w-full min-h-12 rounded border-2 border-print font-semibold hover:bg-paper-2">
+            <button type="button" onClick={onSkipToBriefing} className="w-full min-h-10 rounded border border-print/40 text-meta font-semibold hover:bg-paper-2 cursor-pointer">
               Skip to the next briefing
             </button>
           )}

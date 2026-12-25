@@ -159,7 +159,7 @@ export const RewardScene: React.FC<{
     const list: [number, () => void][] = [[0.42, uiSound.slam]];
     if (record.position <= 3) list.push([0.62, () => uiSound.fanfare(record.position === 1)]);
     if (trophies.length > 0) list.push([SCENE_FROM + 0.25, uiSound.unlock]);
-    lines.forEach((_, i) => list.push([lineFrom + i * LINE_EVERY, () => uiSound.coin(i)]));
+    lines.forEach((line, i) => list.push([lineFrom + i * LINE_EVERY, () => (line.sp > 0 ? uiSound.skillPoint(i) : uiSound.coin(i))]));
     stones.forEach((_, i) => list.push([stonesAt + i * STONE_EVERY, uiSound.unlock]));
     return list.sort((a, b) => a[0] - b[0]);
   }, [lines, stones, record.position, stonesAt, lineFrom, trophies.length]);
@@ -337,31 +337,24 @@ export const RewardScene: React.FC<{
             </ul>
           )}
 
-          <div className="sticky bottom-0 mt-auto bg-road py-4 grid grid-cols-1 sm:grid-cols-2 gap-3 min-h-23 z-20">
+          <div className="sticky bottom-0 mt-auto bg-road py-4 grid grid-cols-1 gap-2 min-h-23 z-20">
             {isDone ? (
               <>
                 <button
                   ref={finishRef}
                   type="button"
-                  className="btn btn-primary"
+                  className="btn btn-primary w-full"
                   onClick={() => {
                     if (performance.now() < skipGuardUntilRef.current) return;
                     onReport();
                   }}
                 >
-                  See the race report
+                  Continue to Ride Report
                 </button>
                 {canUpgrade && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => {
-                      if (performance.now() < skipGuardUntilRef.current) return;
-                      (canRaiseMate ? onOpenTeam : onUpgrade)();
-                    }}
-                  >
-                    Spend it now
-                  </button>
+                  <p className="text-center text-meta text-maillot font-semibold">
+                    {canRaiseMate ? 'Teammate upgrade ready next' : 'Upgrades & Skills ready after the report'}
+                  </p>
                 )}
               </>
             ) : (

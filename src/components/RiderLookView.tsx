@@ -168,7 +168,7 @@ const FanClub: React.FC<{ career: CareerState; onBuy: (id: FanGearId) => void }>
 };
 
 /** Where the player makes the rider his own. Every choice is saved at once and shows in the races. */
-export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: RiderLook) => void; onStyle: (item: StyleItem) => void; onFanGear: (id: FanGearId) => void }> = ({ career, onChange, onStyle, onFanGear }) => {
+export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: RiderLook) => void; onStyle: (item: StyleItem) => void; onFanGear: (id: FanGearId) => void; onOpenPower?: () => void }> = ({ career, onChange, onStyle, onFanGear, onOpenPower }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const studioRef = useRef<RiderStudio | null>(null);
   const [group, setGroup] = useState<Group>('face');
@@ -256,6 +256,16 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
 
   return (
     <Page>
+      {onOpenPower && (
+        <div className="inline-flex rounded-lg border-2 border-rule bg-road/80 p-0.5 self-start" role="tablist" aria-label="Rider sections">
+          <button type="button" role="tab" aria-selected className="min-h-10 px-4 rounded-md bg-hi text-print font-semibold cursor-default">
+            Appearance &amp; Style
+          </button>
+          <button type="button" role="tab" aria-selected={false} onClick={onOpenPower} className="min-h-10 px-4 rounded-md text-mid hover:text-hi font-semibold cursor-pointer">
+            Power &amp; FTP ({career.calibration.ftp} W)
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-hero font-extrabold">{career.riderName}</h1>
         <div className="flex flex-wrap items-center gap-4">

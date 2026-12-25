@@ -1,28 +1,32 @@
 import React, { useMemo, useState } from 'react';
+import { Award, BarChart3, Bike, Compass, Dumbbell, Sparkles, Trophy, User, Users, X } from 'lucide-react';
 import { CampKind, CareerState, OffDayKind, SavingTarget, StageDefinition, WorkoutDefinition } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getDistanceScaleFactor } from '../data/stages';
-import { ABILITY_META } from '../data/equipmentAndSkills';
+import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { REHEARSAL_MINUTES, RehearsalMinutes, WORKOUT_CATALOG } from '../data/workouts';
 import { getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, bigRaceTip, CAMP_FORM, CAMP_RACES, CAMP_TRUST, campOffer, campTip, offDaysFor, offDaysUsed, seasonDecision } from '../engine/career';
 import { formAfterWorkout, formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayText, recommendDay, rehearsalFor, teamGivesText } from '../engine/condition';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
+import { computeEquipmentStats } from '../engine/physiology';
 import { raceMemory } from '../engine/raceMemory';
 import { planStageObjectives } from '../engine/objectives';
-import { CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
+import { partPrice } from '../engine/teamPerks';
 import { canRaiseSkill, spendHint, SpendHint } from '../engine/upgrades';
 import { hasOwnJob } from '../engine/roles';
 import { leadGap, sortStandings } from '../engine/seasonGoals';
 import { firstName, talentOf } from '../engine/protege';
 import { raceStakes } from '../engine/stakes';
 import { formatOrdinal, formatRole, formatSurname, formatTierLabel, formatTierTeam } from '../utils/format';
+import type { AppView } from '../App';
 import { CourseProfile } from './CourseProfile';
 import { GoalList } from './GoalList';
+import { RoadbookModal } from './RoadbookModal';
 import { SeasonRoad } from './SeasonRoad';
 import { SetupSteps } from './SetupSteps';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
-import { Change, ConditionBar, cx, Empty, formatEuro, Page, Panel, ProgressLine, Stakes, Tip, useEnterKey } from './ui';
+import { Change, ConditionBar, cx, Empty, formatEuro, Page, Panel, ProgressLine, Stakes, useEnterKey } from './ui';
 
 interface CareerHubViewProps {
   career: CareerState;
@@ -32,6 +36,8 @@ interface CareerHubViewProps {
   onOffDay: (kind: OffDayKind) => void;
   onPickBigRace: (eventId: string) => void;
   onOpenGarage: (target?: SavingTarget) => void;
+  onOpenSkills?: () => void;
+  onNavigate?: (view: AppView) => void;
   onAnswerLeaderOffer: (accept: boolean) => void;
   onSeenTip: (id: string) => void;
   onCamp: (kind: CampKind) => void;
@@ -47,6 +53,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   onOffDay,
   onPickBigRace,
   onOpenGarage,
+  onOpenSkills,
+  onNavigate,
   onAnswerLeaderOffer,
   onSeenTip,
   onCamp,
@@ -59,21 +67,27 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const raceTime = estimateMinutes(stage, career.distanceScale, career);
   const objectives = planStageObjectives(stage, career);
   const [minutes, setMinutes] = useState<RehearsalMinutes>(30);
-  const [looksAround, setLooksAround] = useState(false);
+  const [prepOpen, setPrepOpen] = useState(false);
+  const [seasonModalOpen, setSeasonModalOpen] = useState(false);
+  const [roadbook, setRoadbook] = useState<{ mode: 'preview' | 'walkthrough'; index: number } | null>(null);
+
   const advice = useMemo(() => recommendDay(career, stage, minutes), [career, stage, minutes]);
   const canTrain = career.trainingDaysLeft > 0 && !career.seasonCompleted;
   const formAfter = advice.kind === 'workout' ? formAfterWorkout(career, advice.workout) : undefined;
   const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
+  const partReady = EQUIPMENT_CATALOG.some((item) => !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item));
   const hint = useMemo(() => spendHint(career), [career]);
   const decision = seasonDecision(career);
   const progress = getNextTierProgress(career);
   const stakes = raceStakes(career, stage);
   const memory = raceMemory(career, stage.name);
   const firstRace = career.totals.races === 0;
-  const closest = CHALLENGES.map((d) => viewChallenge(d, d.value(career)))
-    .filter((c) => c.target !== null && c.value > 0)
-    .sort((a, b) => b.pct - a.pct)
-    .slice(0, 3);
+  const eqStats = useMemo(() => computeEquipmentStats(career.equipped), [career.equipped]);
+  const totalLevels = ABILITY_META.reduce((s, a) => s + career.abilities[a.key], 0);
+  const wkg = (career.calibration.ftp / Math.max(1, career.calibration.weightKg)).toFixed(2);
+  const team = getTeamById(career.teamId);
+  const sortedStandings = useMemo(() => sortStandings(career), [career]);
+  const playerRankIdx = sortedStandings.findIndex((s) => s.isPlayer);
 
   const isRehearsal = advice.kind === 'workout' && Boolean(advice.workout.rehearsalStageId);
 
@@ -82,14 +96,84 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
     else if (advice.kind === 'off') onOffDay(advice.offDay);
     else onStartWorkout(advice.workout);
   };
-  // With an offer from the team on the page there are two main buttons, so the rider has to choose
-  useEnterKey(career.seasonCompleted ? onOpenSeasonReview : career.leaderOffer === 'open' ? null : startDay);
+  useEnterKey(roadbook || prepOpen || seasonModalOpen ? null : career.seasonCompleted ? onOpenSeasonReview : career.leaderOffer === 'open' ? null : startDay);
+
+  const goSkills = () => (onOpenSkills ? onOpenSkills() : onNavigate ? onNavigate('skills') : onOpenGarage());
+  const goRoom = (view: AppView) => (onNavigate ? onNavigate(view) : onOpenGarage());
+
+  const rooms: {
+    key: string;
+    title: string;
+    subtitle: string;
+    stat: string;
+    icon: React.FC<{ className?: string; 'aria-hidden'?: boolean }>;
+    accent: string;
+    badge?: string;
+    onClick: () => void;
+  }[] = [
+    {
+      key: 'garage',
+      title: 'Bike Garage',
+      subtitle: 'Frames, wheels & setups',
+      stat: `${eqStats.bikeWeightKg.toFixed(1)} kg · ${formatEuro(career.cash)}`,
+      icon: Bike,
+      accent: 'text-sky-300 border-sky-400/35 bg-sky-500/10',
+      badge: partReady ? 'Upgrade' : undefined,
+      onClick: () => onOpenGarage(),
+    },
+    {
+      key: 'skills',
+      title: 'Skill Lab',
+      subtitle: 'Radar, tree & mastery',
+      stat: `${career.skillPoints} SP · ${totalLevels}/40 lvls`,
+      icon: Sparkles,
+      accent: 'text-maillot border-maillot/40 bg-maillot/10',
+      badge: skillReady ? 'Ready' : undefined,
+      onClick: goSkills,
+    },
+    {
+      key: 'look',
+      title: 'Rider Quarters',
+      subtitle: 'Look, style shop & FTP',
+      stat: `${career.calibration.ftp} W · ${wkg} W/kg`,
+      icon: User,
+      accent: 'text-emerald-300 border-emerald-400/35 bg-emerald-500/10',
+      onClick: () => goRoom('look'),
+    },
+    {
+      key: 'contracts',
+      title: 'Team Bus',
+      subtitle: `${team.shortName} · ${formatRole(career.role)}`,
+      stat: `Trust ${career.managerTrust}/100`,
+      icon: Users,
+      accent: 'text-indigo-300 border-indigo-400/35 bg-indigo-500/10',
+      onClick: () => goRoom('contracts'),
+    },
+    {
+      key: 'rider',
+      title: 'Trophy Room',
+      subtitle: 'Palmares & challenges',
+      stat: `${career.wins} ${career.wins === 1 ? 'win' : 'wins'} · ${career.totals.races} races`,
+      icon: Trophy,
+      accent: 'text-amber-300 border-amber-400/35 bg-amber-500/10',
+      onClick: () => goRoom('rider'),
+    },
+    {
+      key: 'standings',
+      title: 'Standings & News',
+      subtitle: 'Goals, table & headlines',
+      stat: playerRankIdx >= 0 ? `${formatOrdinal(playerRankIdx + 1)} overall` : `${career.seasonGoals.length} season goals`,
+      icon: BarChart3,
+      accent: 'text-rose-300 border-rose-400/35 bg-rose-500/10',
+      onClick: () => setSeasonModalOpen(true),
+    },
+  ];
 
   return (
     <Page>
       {firstRace && <SetupSteps current={2} />}
       {career.leaderOffer === 'open' && !career.seasonCompleted && (
-        <Panel title={`${getTeamById(career.teamId).shortName} want you as leader`}>
+        <Panel title={`${team.shortName} want you as leader`}>
           <p className="text-mid max-w-[75ch]">
             Teammates would ride for you and your race fee goes up 15%, but the coach asks for higher places and sets one more season goal. Or you stay{' '}
             {formatRole(career.role).toLowerCase()} and keep the tasks you signed for.
@@ -102,6 +186,16 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               Stay {formatRole(career.role).toLowerCase()}
             </button>
           </div>
+        </Panel>
+      )}
+
+      {decision === 'camp' && <WinterCamp career={career} onCamp={onCamp} onStayHome={() => onSeenTip(campTip(career))} />}
+      {decision === 'bigrace' && (
+        <Panel title="Pick your big race" aside="One a season">
+          <BigRaceChoices career={career} onPick={onPickBigRace} />
+          <button type="button" className="btn btn-secondary mt-4 w-full sm:w-auto" onClick={() => onSeenTip(bigRaceTip(career))}>
+            No big race this season
+          </button>
         </Panel>
       )}
 
@@ -122,14 +216,14 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             <p className="font-semibold text-print-mid">
               Race {career.calendarIndex + 1} of {calendar.length}, {event.dateLabel}
             </p>
-            <h1 className="font-display text-[clamp(2.75rem,3.9vw,4.25rem)] leading-none font-extrabold mt-1">{event.name}</h1>
+            <h1 className="font-display text-[clamp(2.5rem,3.6vw,3.9rem)] leading-none font-extrabold mt-1">{event.name}</h1>
             <p className="text-lead mt-2">
               <b>{kind.label}.</b> {kind.summary}
             </p>
             {memory && <p className="mt-2">{memory}</p>}
             {stakes && <Stakes text={stakes} />}
             <div className="mt-auto pt-3">
-              <CourseProfile stage={stage} course={course} height={112} />
+              <CourseProfile stage={stage} course={course} height={106} />
             </div>
             <dl className="mt-3 pt-3 border-t-2 border-print grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-2">
               <div>
@@ -151,31 +245,32 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           <section className="panel flex flex-col gap-3 justify-between">
             <div>
               <p className="text-mid font-semibold">
-                {canTrain ? (career.trainingDaysLeft === 1 ? 'Last day before the race' : `${career.trainingDaysLeft} days before the race`) : 'No days left to prepare'}
+                {canTrain ? (career.trainingDaysLeft === 1 ? 'Last day before the race' : `${career.trainingDaysLeft} days before the race`) : 'Race day — ready to roll'}
               </p>
               <h2 className="font-display text-head font-extrabold mt-1">{isRehearsal ? 'Rehearse this race' : advice.title}</h2>
               <p className="text-mid mt-1.5">{advice.reason}</p>
               {advice.kind === 'workout' && <WorkoutShape workout={advice.workout} className="mt-3" />}
             </div>
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <ConditionBar label="Form" value={career.fitness} after={formAfter} />
               <p className="text-meta text-mid">
                 {formatFormEffect(formEffectPct(career.fitness))}.{isRehearsal && ' Every length pays the same.'}
               </p>
             </div>
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {isRehearsal && <LengthPicker value={minutes} onPick={setMinutes} />}
               <button type="button" className="btn btn-primary w-full" onClick={startDay}>
                 {advice.kind === 'race' ? 'Race briefing' : advice.kind === 'off' ? 'Drive the course' : `Ride ${advice.workout.estMinutes} min`}
               </button>
-              {firstRace && canTrain && career.workoutLogs.length === 0 && (
-                <button type="button" className="btn btn-secondary w-full" onClick={() => onStartWorkout(rehearsalFor(career, stage))}>
-                  Ride the 30 min rehearsal first
-                </button>
-              )}
               {advice.kind !== 'race' && (
                 <button type="button" className="btn btn-secondary w-full" onClick={() => onSelectStage(stage)}>
                   Skip to race briefing
+                </button>
+              )}
+              {canTrain && (
+                <button type="button" className="btn btn-secondary w-full text-meta" onClick={() => setPrepOpen(true)}>
+                  <Dumbbell className="w-4 h-4 text-maillot" aria-hidden />
+                  <span>Training &amp; Prep Options</span>
                 </button>
               )}
             </div>
@@ -183,110 +278,186 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         </div>
       )}
 
+      {/* Visual Team Base Home Cards */}
+      <section aria-label="Team base rooms">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <span className="w-1 h-5 rounded-full bg-maillot" aria-hidden />
+            <h2 className="font-display text-title font-bold">Team base</h2>
+          </div>
+          {hint && (
+            <button type="button" onClick={() => (hint.kind === 'buy' ? onOpenGarage(hint.target) : goSkills())} className="text-meta font-semibold text-maillot hover:underline cursor-pointer">
+              {hint.kind === 'buy' ? `Saved enough for ${hint.name}` : `Unspent: ${career.skillPoints} SP · ${formatEuro(career.cash)}`}
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+          {rooms.map(({ key, title, subtitle, stat, icon: Icon, accent, badge, onClick }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={onClick}
+              className="group relative text-left rounded-xl bg-[#091c24] border border-rule/60 hover:border-maillot/75 p-4 transition-all hover:-translate-y-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_12px_24px_-16px_rgba(0,0,0,0.8)] cursor-pointer flex flex-col gap-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className={cx('w-10 h-10 rounded-xl border flex items-center justify-center shrink-0', accent)}>
+                  <Icon className="w-5 h-5" aria-hidden />
+                </span>
+                {badge && (
+                  <span className="px-2 py-0.5 rounded-full bg-maillot text-print text-[11px] font-bold uppercase tracking-wider leading-none">
+                    {badge}
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="font-display text-lead font-extrabold text-hi group-hover:text-maillot transition-colors leading-tight">
+                  {title}
+                </div>
+                <div className="text-[12.5px] text-mid leading-snug mt-0.5">{subtitle}</div>
+              </div>
+              <div className="mt-auto pt-2 border-t border-rule/35 text-[12px] font-mono font-semibold text-hi/90 tabular-nums truncate">
+                {stat}
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Interactive Season Road */}
       <section>
-        <h2 className="font-display text-title font-bold mb-3">
-          {getSeasonYear(career.seasonNumber)} season, {formatTierLabel(career.seasonTier)}
-        </h2>
-        <SeasonRoad career={career} />
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <h2 className="font-display text-title font-bold">
+            {getSeasonYear(career.seasonNumber)} season · {formatTierLabel(career.seasonTier)}
+          </h2>
+          <button
+            type="button"
+            onClick={() => setRoadbook({ mode: 'walkthrough', index: career.calendarIndex })}
+            className="btn btn-secondary !min-h-10 !px-3.5 text-meta"
+          >
+            <Compass className="w-4 h-4 text-maillot" aria-hidden />
+            <span>Coach Roadbook Tour</span>
+          </button>
+        </div>
+        <SeasonRoad
+          career={career}
+          onInspectRace={(idx) => setRoadbook({ mode: 'preview', index: idx })}
+        />
         {!firstRace && decision === null && career.leaderOffer !== 'open' && <BigRaceLater career={career} onPick={onPickBigRace} />}
       </section>
 
-      {/* One choice for the season at a time */}
-      {decision === 'camp' && <WinterCamp career={career} onCamp={onCamp} onStayHome={() => onSeenTip(campTip(career))} />}
-      {decision === 'bigrace' && (
-        <Panel title="Pick your big race" aside="One a season">
-          <BigRaceChoices career={career} onPick={onPickBigRace} />
-          <button type="button" className="btn btn-secondary mt-4 w-full sm:w-auto" onClick={() => onSeenTip(bigRaceTip(career))}>
-            No big race this season
-          </button>
-        </Panel>
+      {/* Roadbook Preview / Pre-season Walkthrough Modal */}
+      {roadbook && (
+        <RoadbookModal
+          career={career}
+          mode={roadbook.mode}
+          initialIndex={roadbook.index}
+          onClose={() => setRoadbook(null)}
+          onPickBigRace={onPickBigRace}
+          onOpenBriefing={(s) => onSelectStage(s)}
+        />
       )}
 
-      {firstRace && !looksAround && (
-        <button type="button" className="btn btn-secondary" onClick={() => setLooksAround(true)}>
-          Look around first
-        </button>
-      )}
-
-      {(!firstRace || looksAround) && (
-        <>
-          {!firstRace && canTrain && !career.seenTips.includes('form') && (
-            <Tip title="Between races you decide how to prepare" onClose={() => onSeenTip('form')}>
-              <p>
-                <b className="text-hi">Form</b> grows with every workout and race, and days off never lower it. Above 60 it makes your watts count a little more.
-              </p>
-              <p>A day off the bike helps in other ways: see the course, ride with the team or visit a sponsor.</p>
-            </Tip>
-          )}
-          {canTrain && (
-            <DayChoices career={career} stage={stage} advised={advice} minutes={minutes} onMinutes={setMinutes} onStartWorkout={onStartWorkout} onOffDay={onOffDay} />
-          )}
-
-          {hint ? (
-            <Unspent career={career} hint={hint} onOpenGarage={onOpenGarage} />
-          ) : skillReady && (
-            <button type="button" className={LINK} onClick={() => onOpenGarage()}>
-              You can afford a new skill level
-            </button>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
-            <Panel title={`What ${getTeamById(career.teamId).shortName} expects`} aside="Judged after the last race">
-              {career.seasonGoals.length > 0 ? <GoalList career={career} /> : <Empty>No goals were set for this season.</Empty>}
-              <div className="mt-5 pt-4 border-t-2 border-raised space-y-4">
-                <ConditionBar
-                  label="Manager’s trust"
-                  value={career.managerTrust}
-                  hint={
-                    career.role === 'leader'
-                      ? 'You are protected leader. Below 35 you lose that place.'
-                      : hasOwnJob(career.role)
-                        ? `You ride as ${formatRole(career.role).toLowerCase()}. From ${LEADER_TRUST}, a top-10 finish brings an offer to lead the team.`
-                        : `From ${LEADER_TRUST}, a top-10 finish makes you protected leader. Race objectives raise it.`
-                  }
-                />
-                {progress.nextTier && (
-                  <div>
-                    <div className="flex justify-between gap-3">
-                      <span className="font-semibold">Reputation</span>
-                      <span>{career.reputation} of {progress.nextReq}</span>
-                    </div>
-                    <div className="my-1.5">
-                      <ProgressLine pct={progress.pct} done={progress.pct >= 100} label={`Reputation ${career.reputation} of ${progress.nextReq}`} />
-                    </div>
-                    <p className="text-meta text-mid">
-                      {progress.pct >= 100
-                        ? `${formatTierTeam(progress.nextTier, true)} are open to you next season.`
-                        : `Opens ${formatTierTeam(progress.nextTier)} contracts next season.`}
-                    </p>
-                  </div>
-                )}
+      {/* Training & Prep Options Modal */}
+      {prepOpen && canTrain && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Training and prep options"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setPrepOpen(false);
+          }}
+        >
+          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#091c24] border-2 border-rule shadow-2xl p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-rule/50">
+              <div className="flex items-center gap-2">
+                <Dumbbell className="w-5 h-5 text-maillot" aria-hidden />
+                <h2 className="font-display text-title font-extrabold">Training &amp; prep options</h2>
               </div>
-            </Panel>
-            <Standings career={career} />
-            <News career={career} />
+              <button type="button" onClick={() => setPrepOpen(false)} aria-label="Close training options" className="p-2 rounded-lg text-mid hover:text-hi hover:bg-raised cursor-pointer">
+                <X className="w-5 h-5" aria-hidden />
+              </button>
+            </div>
+            <DayChoices
+              career={career}
+              stage={stage}
+              advised={advice}
+              minutes={minutes}
+              onMinutes={setMinutes}
+              onStartWorkout={(w) => {
+                setPrepOpen(false);
+                onStartWorkout(w);
+              }}
+              onOffDay={(k) => {
+                setPrepOpen(false);
+                onOffDay(k);
+              }}
+            />
           </div>
+        </div>
+      )}
 
-          {closest.length > 0 && (
-            <Panel title="Challenges within reach" aside="All of them are in Palmares">
-              <ul className="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-4">
-                {closest.map((c) => (
-                  <li key={c.def.id}>
-                    <div className="flex justify-between gap-3">
-                      <span className="font-semibold">{c.def.task(c.target!)}</span>
-                      <span className="text-mid whitespace-nowrap">
-                        {formatChallengeValue(c.def, c.value)} of {c.target!.toLocaleString('en-US')}
-                      </span>
+      {/* Season Goals, Standings & News Modal */}
+      {seasonModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Season goals, standings and news"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setSeasonModalOpen(false);
+          }}
+        >
+          <div className="w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#091c24] border-2 border-rule shadow-2xl p-4 sm:p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-rule/50">
+              <div className="flex items-center gap-2">
+                <Award className="w-5 h-5 text-maillot" aria-hidden />
+                <h2 className="font-display text-title font-extrabold">
+                  {getSeasonYear(career.seasonNumber)} season overview
+                </h2>
+              </div>
+              <button type="button" onClick={() => setSeasonModalOpen(false)} aria-label="Close season overview" className="p-2 rounded-lg text-mid hover:text-hi hover:bg-raised cursor-pointer">
+                <X className="w-5 h-5" aria-hidden />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
+              <Panel title={`What ${team.shortName} expects`} aside="Judged after the last race">
+                {career.seasonGoals.length > 0 ? <GoalList career={career} /> : <Empty>No goals were set for this season.</Empty>}
+                <div className="mt-5 pt-4 border-t-2 border-raised space-y-4">
+                  <ConditionBar
+                    label="Manager’s trust"
+                    value={career.managerTrust}
+                    hint={
+                      career.role === 'leader'
+                        ? 'You are protected leader. Below 35 you lose that place.'
+                        : hasOwnJob(career.role)
+                          ? `You ride as ${formatRole(career.role).toLowerCase()}. From ${LEADER_TRUST}, a top-10 finish brings an offer to lead the team.`
+                          : `From ${LEADER_TRUST}, a top-10 finish makes you protected leader. Race objectives raise it.`
+                    }
+                  />
+                  {progress.nextTier && (
+                    <div>
+                      <div className="flex justify-between gap-3">
+                        <span className="font-semibold">Reputation</span>
+                        <span>{career.reputation} of {progress.nextReq}</span>
+                      </div>
+                      <div className="my-1.5">
+                        <ProgressLine pct={progress.pct} done={progress.pct >= 100} label={`Reputation ${career.reputation} of ${progress.nextReq}`} />
+                      </div>
+                      <p className="text-meta text-mid">
+                        {progress.pct >= 100
+                          ? `${formatTierTeam(progress.nextTier, true)} are open to you next season.`
+                          : `Opens ${formatTierTeam(progress.nextTier)} contracts next season.`}
+                      </p>
                     </div>
-                    <div className="mt-1.5">
-                      <ProgressLine pct={c.pct} label={`${formatChallengeValue(c.def, c.value)} of ${c.target}`} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          )}
-        </>
+                  )}
+                </div>
+              </Panel>
+              <Standings career={career} />
+              <News career={career} />
+            </div>
+          </div>
+        </div>
       )}
     </Page>
   );

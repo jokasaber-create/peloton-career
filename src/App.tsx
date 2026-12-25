@@ -60,6 +60,7 @@ import { ContractView } from './components/ContractView';
 import { CareerHubView } from './components/CareerHubView';
 import { BriefingView } from './components/BriefingView';
 import { GarageAndSkillsView } from './components/GarageAndSkillsView';
+import { SkillsView } from './components/SkillsView';
 import { PalmaresView } from './components/PalmaresView';
 import { PostRaceView } from './components/PostRaceView';
 import { RiderLookView } from './components/RiderLookView';
@@ -76,7 +77,7 @@ import { WorkoutResult, WorkoutResultView } from './components/WorkoutResultView
 import type { StageWeather } from './data/weather';
 
 /** The screens of the game plus the career pages that only the menus know about. */
-export type AppView = ScreenView | 'welcome' | 'quickrace' | 'rider' | 'look' | 'seasonreview' | 'workoutresult' | 'calibrationresult';
+export type AppView = ScreenView | 'welcome' | 'quickrace' | 'skills' | 'rider' | 'look' | 'seasonreview' | 'workoutresult' | 'calibrationresult';
 
 interface KeptRide {
   kind: 'race' | 'workout' | 'calibration';
@@ -674,6 +675,8 @@ export function App() {
               setGarageFocus(target?.id ?? null);
               setView(target?.kind === 'teammate' ? 'contracts' : 'garage');
             }}
+            onOpenSkills={() => setView('skills')}
+            onNavigate={handleNavigate}
             onAnswerLeaderOffer={(accept) => updateCareer(answerLeaderOffer(career, accept))}
             onCamp={(kind) => {
               updateCareer(takeCamp(career, kind));
@@ -688,6 +691,7 @@ export function App() {
             career={career}
             onSaveCalibration={handleSaveCalibration}
             onStartGuidedTest={handleStartGuidedTest}
+            onOpenLook={() => setView('look')}
           />
         )}
 
@@ -715,20 +719,36 @@ export function App() {
             career={career}
             onBuy={handleBuy}
             onFit={handleFit}
-            onUpgradeAbility={handleUpgradeAbility}
             onPaint={(id) => updateCareer(buyPaint(career, id))}
             onSaveFor={(target) => updateCareer(saveFor(career, target))}
+            onSwitchPreset={handleSwitchPreset}
+            onOpenSkills={() => setView('skills')}
+          />
+        )}
+
+        {view === 'skills' && (
+          <SkillsView
+            career={career}
+            onUpgradeAbility={handleUpgradeAbility}
             onChooseType={(type) => updateCareer(chooseType(career, type))}
             onRaiseSignature={() => updateCareer(raiseSignature(career))}
-            onSwitchPreset={handleSwitchPreset}
+            onOpenGarage={() => setView('garage')}
           />
         )}
 
         {view === 'rider' && <PalmaresView career={career} onOpenStrava={() => setStravaModalOpen(true)} />}
 
-        {view === 'look' && <RiderLookView career={career} onChange={(look) => updateCareer({ ...career, look })} onStyle={(i) => updateCareer(wearStyle(career, i.slot, i.id))} onFanGear={(id) => updateCareer(buyFanGear(career, id))} />}
+        {view === 'look' && (
+          <RiderLookView
+            career={career}
+            onChange={(look) => updateCareer({ ...career, look })}
+            onStyle={(i) => updateCareer(wearStyle(career, i.slot, i.id))}
+            onFanGear={(id) => updateCareer(buyFanGear(career, id))}
+            onOpenPower={() => setView('calibration')}
+          />
+        )}
 
-        {shownView === 'seasonreview' && <SeasonReviewView career={career} onChooseType={() => setView('garage')} onStartNextSeason={handleStartNextSeason} />}
+        {shownView === 'seasonreview' && <SeasonReviewView career={career} onChooseType={() => setView('skills')} onStartNextSeason={handleStartNextSeason} />}
 
         {view === 'race' && (
           <RaceView
@@ -798,6 +818,7 @@ export function App() {
               onNext={() => setView(isExhibition ? 'quickrace' : career.seasonCompleted ? 'seasonreview' : 'hub')}
               onSkipToBriefing={isExhibition || career.seasonCompleted ? undefined : openNextBriefing}
               onOpenGarage={() => setView('garage')}
+              onOpenSkills={() => setView('skills')}
               onOpenTeam={() => setView('contracts')}
               onOpenStrava={() => setStravaModalOpen(true)}
               onApplyCalibration={(cal) => {

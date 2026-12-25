@@ -9,6 +9,7 @@ interface CalibrationViewProps {
   career: CareerState;
   onSaveCalibration: (cal: RiderCalibration, riderName: string, nationality: string) => void;
   onStartGuidedTest: () => void;
+  onOpenLook?: () => void;
 }
 
 /** Rough starting points per kilo for riders who have never measured their power. */
@@ -71,7 +72,7 @@ const PowerInput: React.FC<{
   );
 };
 
-export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSaveCalibration, onStartGuidedTest }) => {
+export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSaveCalibration, onStartGuidedTest, onOpenLook }) => {
   const isNew = !career.calibrated;
   const [riderName, setRiderName] = useState(career.riderName);
   const [nationality, setNationality] = useState(career.nationality);
@@ -90,6 +91,16 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
   return (
     <Page narrow>
       {isNew && <SetupSteps current={0} />}
+      {!isNew && onOpenLook && (
+        <div className="inline-flex rounded-lg border-2 border-rule bg-road/80 p-0.5 self-start" role="tablist" aria-label="Rider sections">
+          <button type="button" role="tab" aria-selected={false} onClick={onOpenLook} className="min-h-10 px-4 rounded-md text-mid hover:text-hi font-semibold cursor-pointer">
+            Appearance &amp; Style
+          </button>
+          <button type="button" role="tab" aria-selected className="min-h-10 px-4 rounded-md bg-hi text-print font-semibold cursor-default">
+            Power &amp; FTP ({career.calibration.ftp} W)
+          </button>
+        </div>
+      )}
       <div>
         <h1 className="font-display text-hero font-extrabold">{isNew ? 'How strong are you on the bike?' : 'Your power profile'}</h1>
         <p className="text-lead text-mid mt-1.5 max-w-[70ch]">

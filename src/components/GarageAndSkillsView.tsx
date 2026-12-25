@@ -13,7 +13,6 @@ import { computeEquipmentStats } from '../engine/physiology';
 import { RiderStudio } from '../renderer/RiderStudio';
 import { formatTime } from '../utils/format';
 import { Check } from 'lucide-react';
-import { SkillTreePanel } from './SkillTreePanel';
 import { cx, formatEuro, Page, Panel } from './ui';
 
 interface GarageAndSkillsViewProps {
@@ -22,12 +21,13 @@ interface GarageAndSkillsViewProps {
   focusId?: string | null;
   onBuy: (itemId: string) => void;
   onFit: (itemId: string, setup: BikeSetup) => void;
-  onUpgradeAbility: (key: AbilityKey) => void;
+  onUpgradeAbility?: (key: AbilityKey) => void;
   onSwitchPreset: (preset: 'aero' | 'climbing') => void;
   onPaint: (id: string | null) => void;
   onSaveFor: (target: SavingTarget) => void;
-  onChooseType: (type: RiderTypeId) => void;
-  onRaiseSignature: () => void;
+  onChooseType?: (type: RiderTypeId) => void;
+  onRaiseSignature?: () => void;
+  onOpenSkills?: () => void;
 }
 
 /** Seconds won or lost, in words that do not depend on the colour. */
@@ -43,7 +43,7 @@ const Seconds: React.FC<{ label: string; delta: number }> = ({ label, delta }) =
   );
 };
 
-export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, focusId, onBuy, onFit, onUpgradeAbility, onSwitchPreset, onPaint, onSaveFor, onChooseType, onRaiseSignature }) => {
+export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, focusId, onBuy, onFit, onSwitchPreset, onPaint, onSaveFor, onOpenSkills }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctrlRef = useRef<RiderStudio | null>(null);
   const team = getTeamById(career.teamId);
@@ -107,12 +107,6 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
     uiSound.fit();
     ctrlRef.current?.showOff(item.slot);
     canvasRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  };
-
-  const raise = (key: AbilityKey) => {
-    onUpgradeAbility(key);
-    setUpgrade({ title: '', text: '', seq: Date.now(), skill: key });
-    uiSound.unlock();
   };
 
   const paint = (id: string | null) => {
@@ -226,41 +220,33 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
           </div>
         </section>
 
-        <SkillTreePanel
-          career={career}
-          freshSkill={upgrade?.skill ? { key: upgrade.skill, seq: upgrade.seq } : null}
-          onUpgradeAbility={raise}
-          onChooseType={(type) => {
-            onChooseType(type);
-            uiSound.unlock();
-          }}
-          onRaiseSignature={() => {
-            onRaiseSignature();
-            uiSound.unlock();
-          }}
-        />
-      </div>
-
-      <section>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1 mb-4">
-          <h2 className="font-display text-head font-extrabold">Parts</h2>
-          <p className="text-lead rounded-lg bg-panel border border-rule/50 px-4 py-1.5">
-            Balance: <b className="text-maillot">{formatEuro(career.cash)}</b>
+        <section className="space-y-4">
+          <div className="panel !p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-head font-extrabold leading-none">Parts shop</h2>
+              <p className="text-meta text-mid mt-1">
+                Balance: <b className="text-maillot">{formatEuro(career.cash)}</b>
+                {hasPerk(career, 'workshop') && <span className="text-hi font-semibold"> · 20% team discount</span>}
+              </p>
+            </div>
+            {onOpenSkills && (
+              <button type="button" onClick={onOpenSkills} className="btn btn-secondary !min-h-10 !px-3.5 text-meta">
+                Skill Lab ({career.skillPoints} SP)
+              </button>
+            )}
+          </div>
+          <p className="text-mid max-w-[80ch] px-1">
+            {best
+              ? `Best speed gain right now: ${best.name} for ${formatEuro(partPrice(career, best))}.`
+              : 'Nothing new within reach improves this setup. Prize money comes from results and objectives.'}{' '}
+            Seconds compare with your current bike.
           </p>
-        </div>
-        <p className="text-mid mb-4 max-w-[80ch]">
-          {best
-            ? `Most speed for your money right now: ${best.name} for ${formatEuro(partPrice(career, best))}.`
-            : 'Nothing new within reach improves this setup. Prize money comes from results and objectives.'}{' '}
-          Seconds are compared with what is on the bike now.
-          {hasPerk(career, 'workshop') && <span className="text-hi font-semibold"> Your team’s workshop takes 20% off every part.</span>}
-        </p>
-        {older.length > 0 && (
-          <button type="button" className="btn btn-secondary mb-4" aria-expanded={showOlder} onClick={() => setShowOlder((v) => !v)}>
-            {showOlder ? 'Hide' : 'Show'} {older.length} older {older.length === 1 ? 'part' : 'parts'}
-          </button>
-        )}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
+          {older.length > 0 && (
+            <button type="button" className="btn btn-secondary" aria-expanded={showOlder} onClick={() => setShowOlder((v) => !v)}>
+              {showOlder ? 'Hide' : 'Show'} {older.length} older {older.length === 1 ? 'part' : 'parts'}
+            </button>
+          )}
+          <div className="grid grid-cols-1 gap-4 items-start">
           {EQUIPMENT_SLOTS.map(({ slot, label }) => (
             <Panel key={slot} title={label}>
               <ul className="divide-y divide-rule/45 -mt-1">
@@ -348,8 +334,9 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
               </ul>
             </Panel>
           ))}
-        </div>
-      </section>
+          </div>
+        </section>
+      </div>
     </Page>
   );
 };
