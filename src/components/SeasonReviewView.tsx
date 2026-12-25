@@ -17,7 +17,7 @@ const STEPS = [
   { place: 3, height: 'h-16', order: 'order-3' },
 ];
 
-export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason: () => void; onChooseType: () => void }> = ({ career, onStartNextSeason, onChooseType }) => {
+export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason: () => void; onChooseType: () => void; onExportSave: () => void }> = ({ career, onStartNextSeason, onChooseType, onExportSave }) => {
   const review = buildSeasonReview(career);
   const { entry } = review;
   const standings = sortStandings(career);
@@ -58,6 +58,12 @@ export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason
               <button type="button" className="btn border-2 border-print hover:bg-paper-2" onClick={onChooseType}>Choose your type</button>
             )}
           </div>
+          <p className="text-meta text-print-mid mt-4">
+            Your career is stored in this browser only.{' '}
+            <button type="button" className="font-semibold text-print underline underline-offset-4 cursor-pointer min-h-8" onClick={onExportSave}>
+              Save a copy to a file
+            </button>
+          </p>
         </div>
         {standings.length >= 3 && (
           <ol className="flex items-end gap-2" aria-label="Final top three">

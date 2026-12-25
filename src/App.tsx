@@ -527,7 +527,8 @@ export function App() {
     a.href = url;
     a.download = `peloton-career-${career.riderName.toLowerCase().replace(/\s+/g, '-')}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    // Safari reads the file a moment after the click
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     notify('A copy of your career was saved.');
   };
 
@@ -803,7 +804,7 @@ export function App() {
           />
         )}
 
-        {shownView === 'seasonreview' && <SeasonReviewView career={career} onChooseType={() => setView('skills')} onStartNextSeason={handleStartNextSeason} />}
+        {shownView === 'seasonreview' && <SeasonReviewView career={career} onChooseType={() => setView('skills')} onStartNextSeason={handleStartNextSeason} onExportSave={handleExportSave} />}
 
         {view === 'race' && (
           <RaceView
