@@ -127,15 +127,16 @@ export const ConditionBar: React.FC<{ label: string; value: number; after?: numb
 };
 
 /** Before and after in one short line, e.g. for a list of choices. */
-export const Change: React.FC<{ label: string; from: number; to: number }> = ({ label, from, to }) => {
+export const Change: React.FC<{ label: string; from: number; to: number; format?: (n: number) => string }> = ({ label, from, to, format }) => {
   const a = Math.round(from);
   const b = Math.round(to);
+  const fmt = format ?? String;
   return (
     <span className="whitespace-nowrap">
       <span className="text-mid">{label} </span>
       <span className={cx('font-semibold', b > a ? 'text-good' : b < a ? 'text-warn' : 'text-hi')}>
         {b > a ? <ArrowUp className="inline w-4 h-4 mr-1 align-[-2px]" aria-hidden /> : b < a ? <ArrowDown className="inline w-4 h-4 mr-1 align-[-2px]" aria-hidden /> : null}
-        {b === a ? `stays ${a}` : `${a} to ${b}`}
+        {b === a ? `stays ${fmt(a)}` : `${fmt(a)} to ${fmt(b)}`}
       </span>
     </span>
   );

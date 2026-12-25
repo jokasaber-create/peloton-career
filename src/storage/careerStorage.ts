@@ -88,6 +88,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     seasonTier: partial.seasonTier ?? 'continental',
     calendarIndex: typeof partial.calendarIndex === 'number' ? partial.calendarIndex : 0,
     trainingDaysLeft: typeof partial.trainingDaysLeft === 'number' ? partial.trainingDaysLeft : 2,
+    freeRideSpThisBlock: typeof partial.freeRideSpThisBlock === 'number' ? Math.max(0, partial.freeRideSpThisBlock) : 0,
     calendarResults: partial.calendarResults && typeof partial.calendarResults === 'object' ? partial.calendarResults : {},
     seasonCompleted: Boolean(partial.seasonCompleted),
     fitness: typeof partial.fitness === 'number' ? Math.max(0, Math.min(100, partial.fitness)) : 62,

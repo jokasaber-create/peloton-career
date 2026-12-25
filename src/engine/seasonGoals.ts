@@ -117,12 +117,12 @@ export function generateSeasonGoals(
   const orders = (n: number) => make('coach_orders', n, `Do the job in ${n} races`, 'A race counts when you complete one of the coach’s objectives.', 1);
   switch (role) {
     case 'domestique':
-      return [orders(4), teamPodiums(), top10s(1)];
+      return [orders(4), teamPodiums(), rank(20)];
     case 'breakaway':
       return [orders(topLevel ? 3 : 4), podium(), rank(15)];
     case 'sprinter':
     case 'climber':
-      return [top10s(topLevel ? 2 : 3), podium(), orders(topLevel ? 3 : 4)];
+      return [top10s(topLevel ? 2 : 3), podium(), rank(topLevel ? 15 : 12)];
   }
   if (tier === 'worldtour') return [top10s(2), teamPodiums(), rank(15)];
   if (tier === 'proteam') return [top10s(3), teamPodiums(), rank(15)];

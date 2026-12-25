@@ -1,7 +1,7 @@
 import React from 'react';
 import { CareerState, WorkoutDefinition } from '../types/game';
 import { ABILITY_META, MAX_ABILITY } from '../data/equipmentAndSkills';
-import { WorkoutRewards } from '../engine/career';
+import { FREE_RIDE_SP_BLOCK_CAP, FreeRideRewards, WorkoutRewards } from '../engine/career';
 import { RiddenBlock } from '../engine/blockLog';
 import { skillCap, trainedSkill } from '../engine/riderType';
 import { xpForNextLevel } from '../engine/upgrades';
@@ -13,12 +13,13 @@ import { ChallengeStone } from './ChallengeStone';
 import { ActivitySyncBar } from './ActivitySyncBar';
 import { RideTelemetryPanel } from './RideTelemetryPanel';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
-import { Change, DoneMark, Page, Panel, ProgressLine, useEnterKey } from './ui';
+import { Change, DoneMark, formatEuro, Page, Panel, ProgressLine, useEnterKey } from './ui';
 
 export interface WorkoutResult {
   workout: WorkoutDefinition;
   before: CareerState;
   rewards: WorkoutRewards;
+  freeRide?: FreeRideRewards;
   avgWatts: number;
   compliancePct: number;
   durationSec: number;
@@ -37,14 +38,15 @@ export const WorkoutResultView: React.FC<{
   onNext: (to: 'hub' | 'briefing') => void;
   onOpenStrava: () => void;
 }> = ({ result, career, onNext, onOpenStrava }) => {
-  const { workout, before, rewards, compliancePct, durationSec, inZoneSec, blocks = [] } = result;
+  const { workout, before, rewards, freeRide, compliancePct, durationSec, inZoneSec, blocks = [] } = result;
+  const isFreeRide = Boolean(workout.freeRide && freeRide);
   const key = trainedSkill(before, workout.targetSkill);
   const skill = ABILITY_META.find((a) => a.key === key)!;
   const level = career.abilities[key];
   const cap = skillCap(career, key);
   const xp = career.skillXp[key];
   const need = xpForNextLevel(level);
-  const isDone = rewards.completedPct >= 99;
+  const isDone = isFreeRide || rewards.completedPct >= 99;
   const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
   const event = calendar[Math.min(calendar.length - 1, career.calendarIndex)];
   const advice = recommendDay(career, buildStageFromCalendarEvent(event));
@@ -52,25 +54,38 @@ export const WorkoutResultView: React.FC<{
   const isRaceNext = career.trainingDaysLeft <= 0;
   const next = isRaceNext ? event.name : advice.kind === 'workout' ? advice.workout.name : advice.kind === 'off' ? advice.title.toLowerCase() : event.name;
 
-  const goOn = () => onNext(isRaceNext ? 'briefing' : 'hub');
+  const goOn = () => onNext(isFreeRide ? 'hub' : isRaceNext ? 'briefing' : 'hub');
   useEnterKey(goOn);
 
   return (
     <Page narrow>
       <section className="paper on-paper px-6 sm:px-9 py-7 grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-x-10 gap-y-6 items-end">
         <div>
-          <p className="font-semibold text-print-mid">{workout.name}</p>
+          <p className="font-semibold text-print-mid">{isFreeRide ? `Free Ride · ${workout.name}` : workout.name}</p>
           <h1 className="font-display text-hero font-extrabold mt-1">
-            {isDone ? 'Workout done' : `Stopped at ${rewards.completedPct}%`}
+            {isFreeRide ? 'Free Ride done' : isDone ? 'Workout done' : `Stopped at ${rewards.completedPct}%`}
           </h1>
           <p className="text-lead mt-3 max-w-[60ch]">
-            {isDone ? verdict(compliancePct) : 'You keep the share you rode. The day is used either way.'}
+            {isFreeRide
+              ? `No prep day used. You banked ${formatEuro(freeRide!.cash)} from ${freeRide!.distanceKm.toFixed(1)} km and ${freeRide!.elevationGainM} m of climbing.${
+                  freeRide!.challengeHit && workout.freeRideChallenge ? ` Challenge complete: ${workout.freeRideChallenge.label}.` : ''
+                }`
+              : isDone
+              ? verdict(compliancePct)
+              : 'You keep the share you rode. The day is used either way.'}
           </p>
           <p className="text-lead mt-1"><b>Next: {next}.</b></p>
         </div>
-        <button type="button" onClick={goOn} className="btn btn-primary w-full !min-h-18 border-2 border-print">
-          {isRaceNext ? 'Race briefing' : 'Plan the next day'}
-        </button>
+        <div className="space-y-2">
+          <button type="button" onClick={goOn} className="btn btn-primary w-full !min-h-18 border-2 border-print">
+            {isFreeRide ? 'Back to Team Base' : isRaceNext ? 'Race briefing' : 'Plan the next day'}
+          </button>
+          {isFreeRide && isRaceNext && (
+            <button type="button" onClick={() => onNext('briefing')} className="btn btn-secondary w-full border-2 border-print/40">
+              Race briefing
+            </button>
+          )}
+        </div>
       </section>
 
       {blocks.length > 0 && (
@@ -89,24 +104,53 @@ export const WorkoutResultView: React.FC<{
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
-        <Panel title="How you rode it">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="font-semibold">{isDone ? 'On target' : 'On target while you rode'}</span>
-            <span className="font-display text-title font-bold">{Math.round(compliancePct)}%</span>
-          </div>
-          <div className="my-1.5">
-            <ProgressLine pct={compliancePct} done={compliancePct >= 85} label={`${Math.round(compliancePct)}% on target`} />
-          </div>
-          <p className="text-meta text-mid">
-            {formatTime(inZoneSec ?? (durationSec * compliancePct) / 100)} of {formatTime(durationSec)}. You averaged {Math.round(result.avgWatts)} W.
-          </p>
-        </Panel>
+        {isFreeRide ? (
+          <Panel title="Ride summary">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className="text-meta text-mid">Distance</div>
+                <div className="font-display text-title font-bold tabular-nums">{freeRide!.distanceKm.toFixed(1)} km</div>
+              </div>
+              <div>
+                <div className="text-meta text-mid">Climbing</div>
+                <div className="font-display text-title font-bold tabular-nums">{freeRide!.elevationGainM} m</div>
+              </div>
+            </div>
+            <p className="text-meta text-mid mt-2">
+              {formatTime(durationSec)}. You averaged {Math.round(result.avgWatts)} W.
+            </p>
+            {workout.freeRideChallenge && (
+              <p className={`text-meta font-semibold mt-2 ${freeRide!.challengeHit ? 'text-good' : 'text-mid'}`}>
+                {freeRide!.challengeHit ? `Challenge hit: ${workout.freeRideChallenge.label}` : `Challenge target: ${workout.freeRideChallenge.label} (${freeRide!.completedPct}%)`}
+              </p>
+            )}
+          </Panel>
+        ) : (
+          <Panel title="How you rode it">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-semibold">{isDone ? 'On target' : 'On target while you rode'}</span>
+              <span className="font-display text-title font-bold">{Math.round(compliancePct)}%</span>
+            </div>
+            <div className="my-1.5">
+              <ProgressLine pct={compliancePct} done={compliancePct >= 85} label={`${Math.round(compliancePct)}% on target`} />
+            </div>
+            <p className="text-meta text-mid">
+              {formatTime(inZoneSec ?? (durationSec * compliancePct) / 100)} of {formatTime(durationSec)}. You averaged {Math.round(result.avgWatts)} W.
+            </p>
+          </Panel>
+        )}
 
         <Panel title="What it changed">
           <div className="space-y-1.5">
+            {isFreeRide && <div><Change label="Cash" from={before.cash} to={career.cash} format={formatEuro} /></div>}
             <div><Change label="Form" from={before.fitness} to={career.fitness} /></div>
             <div><Change label="Skill points" from={before.skillPoints} to={career.skillPoints} /></div>
           </div>
+          {isFreeRide && (
+            <p className="text-meta text-mid mt-2">
+              {freeRide!.spCapRemaining} / {FREE_RIDE_SP_BLOCK_CAP} bonus SP left before next race.
+            </p>
+          )}
         </Panel>
 
         <Panel title={`${skill.shortName} skill`}>

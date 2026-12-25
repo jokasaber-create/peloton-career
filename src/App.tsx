@@ -25,8 +25,10 @@ import {
   applyOffDay,
   pickBigRace,
   applyWorkoutCompletion,
+  applyFreeRideCompletion,
   BikeSetup,
   computeWorkoutRewards,
+  FreeRideRewards,
   createInitialCareer,
   fitToSetup,
   purchaseEquipment,
@@ -254,7 +256,7 @@ export function App() {
   };
 
   const handleStartWorkout = (workout: WorkoutDefinition) => {
-    if ((career.trainingDaysLeft ?? 0) <= 0) {
+    if (!workout.freeRide && (career.trainingDaysLeft ?? 0) <= 0) {
       notify('No days left. It is race day.');
       return;
     }
@@ -266,9 +268,13 @@ export function App() {
       vo2: 'ardennes-vejle-hills',
     };
     setActiveWorkout(workout);
-    const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
-    const nextStage = buildStageFromCalendarEvent(calendar[Math.min(calendar.length - 1, career.calendarIndex)]);
-    setSelectedStage(workout.rehearsalStageId === nextStage.id ? nextStage : getStageById(stageByCategory[workout.category] ?? 'ardennes-vejle-hills'));
+    if (workout.freeRide) {
+      setSelectedStage(getStageById(workout.id === 'free-ride-hill-hunter' ? 'ardennes-vejle-hills' : 'nordic-coastal-classic'));
+    } else {
+      const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+      const nextStage = buildStageFromCalendarEvent(calendar[Math.min(calendar.length - 1, career.calendarIndex)]);
+      setSelectedStage(workout.rehearsalStageId === nextStage.id ? nextStage : getStageById(stageByCategory[workout.category] ?? 'ardennes-vejle-hills'));
+    }
     setQuickRace((prev) => (prev.active ? { ...prev, active: false } : prev));
     setRaceMode('workout');
     setView('race');
@@ -436,6 +442,39 @@ export function App() {
   ) => {
     if (!activeWorkout) {
       setView('hub');
+      return;
+    }
+    if (activeWorkout.freeRide) {
+      const distanceKm = recorded?.data?.distanceM
+        ? recorded.data.distanceM / 1000
+        : (avgWatts / 220) * (durationSec / 3600) * 30;
+      const elevationGainM = Math.round(recorded?.data?.ascentM ?? 0);
+      const { career: next, rewards: freeRide } = applyFreeRideCompletion(
+        career,
+        activeWorkout,
+        avgWatts,
+        durationSec,
+        distanceKm,
+        elevationGainM
+      );
+      updateCareer(next);
+      const activityId = persistRecordedRide('workout', selectedStage, recorded, {
+        workout: activeWorkout,
+        compliancePct: freeRide.completedPct,
+      });
+      setWorkoutResult({
+        workout: activeWorkout,
+        before: career,
+        rewards: freeRide,
+        freeRide,
+        avgWatts,
+        compliancePct: freeRide.completedPct,
+        durationSec,
+        inZoneSec,
+        blocks,
+        activityId,
+      });
+      setView('workoutresult');
       return;
     }
     const rewards = computeWorkoutRewards(career, activeWorkout, compliancePct, durationSec);

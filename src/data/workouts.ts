@@ -279,3 +279,72 @@ export function lastRoundIdx(intervals: WorkoutInterval[]): number {
   const lastRound = work[work.length - 1].iv.round;
   return (lastRound === undefined ? work[work.length - 1] : work.find(({ iv }) => iv.round === lastRound)!).i;
 }
+
+/** Unlimited low-pressure free rides and mini-challenges between races (never lock ERG or consume a prep day). */
+export const FREE_RIDE_CATALOG: WorkoutDefinition[] = [
+  {
+    id: 'free-ride-open',
+    name: 'Open Free Ride',
+    subtitle: 'Ride at your own pace',
+    category: 'recovery',
+    targetSkill: 'enduranceTank',
+    skillXp: 25,
+    estMinutes: 20,
+    description: 'No ERG targets, no pressure. Spin Z1–Z2 or test your legs and earn € per km and metre climbed.',
+    freeRide: true,
+    intervals: [
+      { id: 'fr-open', label: 'Free Ride', durationSec: 1200, targetFtpPct: 0.62, targetCadence: 88, mode: 'free', cue: 'Ride any power you like. Stop whenever you want.' },
+    ],
+  },
+  {
+    id: 'free-ride-coffee-10k',
+    name: 'Coffee Spin — 10 km',
+    subtitle: 'Distance challenge',
+    category: 'recovery',
+    targetSkill: 'enduranceTank',
+    skillXp: 30,
+    estMinutes: 18,
+    description: 'Easy coastal roll. Cover 10 km at any effort to earn the bonus payout and skill XP.',
+    freeRide: true,
+    freeRideChallenge: { kind: 'distance_km', target: 10, label: 'Ride 10 km' },
+    intervals: [
+      { id: 'fr-10k', label: 'Coffee Spin', durationSec: 1080, targetFtpPct: 0.6, targetCadence: 86, mode: 'free', cue: 'Keep it relaxed and roll through 10 km.' },
+    ],
+  },
+  {
+    id: 'free-ride-hill-hunter',
+    name: 'Hill Hunter — 150 m Climb',
+    subtitle: 'Climbing challenge',
+    category: 'vo2',
+    targetSkill: 'climbingEfficiency',
+    skillXp: 35,
+    estMinutes: 20,
+    description: 'Free-ride the Ardennes hills at your own tempo and bank 150 m of elevation gain.',
+    freeRide: true,
+    freeRideChallenge: { kind: 'elevation_m', target: 150, label: 'Climb 150 m' },
+    intervals: [
+      { id: 'fr-climb', label: 'Hill Hunter', durationSec: 1200, targetFtpPct: 0.72, targetCadence: 82, mode: 'free', cue: 'Find your climbing rhythm. Collect 150 m up.' },
+    ],
+  },
+  {
+    id: 'free-ride-town-sprints',
+    name: 'Town-Sign Sprints',
+    subtitle: '12 min spin + 3 sprints',
+    category: 'sprint',
+    targetSkill: 'sprintExplosiveness',
+    skillXp: 32,
+    estMinutes: 12,
+    description: 'Easy social pace broken up by three fun optional sprints whenever you feel snappy.',
+    freeRide: true,
+    freeRideChallenge: { kind: 'steady_min', target: 12, label: '12 min spin with 3 free sprints' },
+    intervals: [
+      { id: 'fr-s0', label: 'Easy Spin', durationSec: 180, targetFtpPct: 0.58, targetCadence: 88, mode: 'free', cue: 'Warm up easy.' },
+      { id: 'fr-sp1', label: 'Town Sign 1', durationSec: 20, targetFtpPct: 1.4, targetCadence: 108, mode: 'free', cue: 'Optional sprint for the sign!' },
+      { id: 'fr-s1', label: 'Easy Roll', durationSec: 160, targetFtpPct: 0.58, targetCadence: 86, mode: 'free', cue: 'Recover and chat.' },
+      { id: 'fr-sp2', label: 'Town Sign 2', durationSec: 20, targetFtpPct: 1.4, targetCadence: 108, mode: 'free', cue: 'Second sign — snap if you like!' },
+      { id: 'fr-s2', label: 'Easy Roll', durationSec: 160, targetFtpPct: 0.58, targetCadence: 86, mode: 'free', cue: 'Breathe easy.' },
+      { id: 'fr-sp3', label: 'Town Sign 3', durationSec: 20, targetFtpPct: 1.45, targetCadence: 110, mode: 'free', cue: 'Final town sign!' },
+      { id: 'fr-s3', label: 'Cool Roll', durationSec: 160, targetFtpPct: 0.52, targetCadence: 84, mode: 'free', cue: 'Spin home easy.' },
+    ],
+  },
+];

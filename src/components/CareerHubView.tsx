@@ -5,8 +5,8 @@ import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCa
 import { getDistanceScaleFactor } from '../data/stages';
 import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
-import { REHEARSAL_MINUTES, RehearsalMinutes, WORKOUT_CATALOG } from '../data/workouts';
-import { getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, bigRaceTip, CAMP_FORM, CAMP_RACES, CAMP_TRUST, campOffer, campTip, offDaysFor, offDaysUsed, seasonDecision } from '../engine/career';
+import { FREE_RIDE_CATALOG, REHEARSAL_MINUTES, RehearsalMinutes, WORKOUT_CATALOG } from '../data/workouts';
+import { FREE_RIDE_SP_BLOCK_CAP, getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, bigRaceTip, CAMP_FORM, CAMP_RACES, CAMP_TRUST, campOffer, campTip, offDaysFor, offDaysUsed, seasonDecision } from '../engine/career';
 import { formAfterWorkout, formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayText, recommendDay, rehearsalFor, teamGivesText } from '../engine/condition';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { computeEquipmentStats } from '../engine/physiology';
@@ -267,10 +267,13 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                   Skip to race briefing
                 </button>
               )}
-              {canTrain && (
+              {!career.seasonCompleted && (
                 <button type="button" className="btn btn-secondary w-full text-meta" onClick={() => setPrepOpen(true)}>
                   <Dumbbell className="w-4 h-4 text-maillot" aria-hidden />
-                  <span>Training &amp; Prep Options</span>
+                  <span>Free Ride &amp; Training</span>
+                  <span className="ml-auto text-[11px] font-mono text-mid tabular-nums">
+                    {canTrain ? `${career.trainingDaysLeft} prep ${career.trainingDaysLeft === 1 ? 'day' : 'days'}` : 'Unlimited'}
+                  </span>
                 </button>
               )}
             </div>
@@ -357,42 +360,92 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         />
       )}
 
-      {/* Training & Prep Options Modal */}
-      {prepOpen && canTrain && (
+      {/* Free Ride & Training Options Modal */}
+      {prepOpen && !career.seasonCompleted && (
         <div
           className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Training and prep options"
+          aria-label="Free Ride and training options"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setPrepOpen(false);
           }}
         >
-          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#091c24] border-2 border-rule shadow-2xl p-4 sm:p-5 space-y-3">
+          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#091c24] border-2 border-rule shadow-2xl p-4 sm:p-5 space-y-5">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-rule/50">
               <div className="flex items-center gap-2">
                 <Dumbbell className="w-5 h-5 text-maillot" aria-hidden />
-                <h2 className="font-display text-title font-extrabold">Training &amp; prep options</h2>
+                <h2 className="font-display text-title font-extrabold">Free Ride &amp; training</h2>
               </div>
               <button type="button" onClick={() => setPrepOpen(false)} aria-label="Close training options" className="p-2 rounded-lg text-mid hover:text-hi hover:bg-raised cursor-pointer">
                 <X className="w-5 h-5" aria-hidden />
               </button>
             </div>
-            <DayChoices
-              career={career}
-              stage={stage}
-              advised={advice}
-              minutes={minutes}
-              onMinutes={setMinutes}
-              onStartWorkout={(w) => {
-                setPrepOpen(false);
-                onStartWorkout(w);
-              }}
-              onOffDay={(k) => {
-                setPrepOpen(false);
-                onOffDay(k);
-              }}
-            />
+
+            <section className="space-y-3" aria-label="Free Ride and challenges">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-lead font-extrabold text-hi">Free Ride &amp; Challenges</h3>
+                  <p className="text-meta text-mid">Unlimited · does not use a prep day · earns € per km &amp; climbing m</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-raised border border-rule/60 text-[12px] font-mono font-semibold text-maillot tabular-nums">
+                  {Math.max(0, FREE_RIDE_SP_BLOCK_CAP - (career.freeRideSpThisBlock ?? 0))} / {FREE_RIDE_SP_BLOCK_CAP} bonus SP left before next race
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {FREE_RIDE_CATALOG.map((w) => (
+                  <div key={w.id} className="rounded-xl bg-[#0d2630] border border-rule/50 p-3.5 flex flex-col gap-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-display font-bold text-hi leading-tight">{w.name}</div>
+                        <div className="text-[12.5px] text-mid mt-0.5">{w.description}</div>
+                      </div>
+                      <span className="shrink-0 text-[11px] font-mono text-mid tabular-nums">~{w.estMinutes} min</span>
+                    </div>
+                    {w.freeRideChallenge && (
+                      <div className="inline-flex self-start items-center gap-1.5 px-2 py-0.5 rounded bg-maillot/15 border border-maillot/40 text-maillot text-[11px] font-semibold">
+                        <Award className="w-3.5 h-3.5" aria-hidden />
+                        <span>{w.freeRideChallenge.label} (+€140 bonus)</span>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-primary !min-h-10 !px-3.5 text-meta mt-auto w-full"
+                      onClick={() => {
+                        setPrepOpen(false);
+                        onStartWorkout(w);
+                      }}
+                    >
+                      Ride now
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <div className="border-t border-rule/40 pt-4">
+              {canTrain ? (
+                <DayChoices
+                  career={career}
+                  stage={stage}
+                  advised={advice}
+                  minutes={minutes}
+                  onMinutes={setMinutes}
+                  onStartWorkout={(w) => {
+                    setPrepOpen(false);
+                    onStartWorkout(w);
+                  }}
+                  onOffDay={(k) => {
+                    setPrepOpen(false);
+                    onOffDay(k);
+                  }}
+                />
+              ) : (
+                <p className="text-meta text-mid">
+                  All structured prep days used for this race block — you can still Free Ride as much as you like or head straight to the Race Briefing.
+                </p>
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -240,6 +240,7 @@ export interface ContractOffer {
   agreedRoles?: { role: RiderRole; feeMult: number; winBonusPct: number }[]; // roles the team has said yes to
   hasBudgetFee?: boolean; // the fee already holds what a big budget adds
   signedRole?: RiderRole; // the role agreed at signing, to return to if the leader place is lost
+  withdrawn?: boolean; // true if the team pulled its offer during aggressive pay negotiation
 }
 
 export interface WorkoutInterval {
@@ -265,6 +266,8 @@ export interface WorkoutDefinition {
   description: string;
   intervals: WorkoutInterval[];
   rehearsalStageId?: string; // a rehearsal is ridden on the road of this race
+  freeRide?: boolean; // unlimited between races, does not consume trainingDaysLeft
+  freeRideChallenge?: { kind: 'distance_km' | 'elevation_m' | 'steady_min'; target: number; label: string };
 }
 
 export interface RaceResultEntry {
@@ -472,6 +475,10 @@ export interface WorkoutLogRecord {
   compliancePct: number;
   skillXpGained: number;
   durationSec: number;
+  cashEarned?: number;
+  distanceKm?: number;
+  elevationGainM?: number;
+  freeRide?: boolean;
 }
 
 /** What the player has done in one race over the years. */
@@ -535,6 +542,7 @@ export interface CareerState {
   seasonTier: TeamTier;
   calendarIndex: number;
   trainingDaysLeft: number;
+  freeRideSpThisBlock?: number;
   calendarResults: Record<string, CalendarRaceResult>;
   seasonCompleted: boolean;
   calibrated: boolean;

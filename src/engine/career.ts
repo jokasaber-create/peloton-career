@@ -35,8 +35,11 @@ import { demandFor, leaderGoal, seasonLeadChange, seasonLeaderId, sortStandings 
 import { BUDGET_FEE, hasPerk, LOYAL_YEARS, partPrice, perkOf, TRAINERS_GAIN } from './teamPerks';
 import { xpForNextLevel } from './upgrades';
 import { skillCap, trainedSkill } from './riderType';
-import { hasOwnJob } from './roles';
+import { hasOwnJob, teamOpenRoles } from './roles';
 import { formatRole, wholeGapSec } from '../utils/format';
+
+/** Max bonus SP earnable via unlimited Free Rides between two career races. */
+export const FREE_RIDE_SP_BLOCK_CAP = 6;
 
 /** Riding only ever adds form, and days off the bike take none away. */
 const RACE_FORM = 2;
@@ -81,6 +84,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     seasonTier: 'continental',
     calendarIndex: 0,
     trainingDaysLeft: 2,
+    freeRideSpThisBlock: 0,
     calendarResults: {},
     seasonCompleted: false,
     calibrated: false,
@@ -209,14 +213,18 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
       const team = teams.find((t) => t.id === id) ?? getTeamById(id);
       if (!team) continue;
       const eligible = career.reputation >= team.minReputation;
+      const openRoles = teamOpenRoles(team.id);
+      const defaultRole: RiderRole = openRoles.includes('free_role')
+        ? 'free_role'
+        : openRoles.find((r) => r !== 'domestique') ?? openRoles[0] ?? 'domestique';
       const role: RiderRole =
         !eligible
           ? 'domestique'
           : tier === 'continental' && (career.reputation > 90 || standing.provenLeader)
           ? 'leader'
-          : tier === 'proteam' && career.reputation > 260
+          : tier === 'proteam' && career.reputation > 260 && openRoles.includes('breakaway')
           ? 'breakaway'
-          : 'free_role';
+          : defaultRole;
       offers.push({
         id: `offer-${team.id}-s${career.seasonNumber}`,
         teamId: team.id,
@@ -308,6 +316,105 @@ export function negotiateContractOffer(
     },
     accepted: false,
     message: `${team.shortName} wants to see more results before handing you team leadership.`,
+  };
+}
+
+/**
+ * Risk-aware pay negotiation: modest +10% (low risk) or bold +24% (high risk of offer withdrawal).
+ * When `canWithdraw` is false (last available offer), a failed bold push trims pay instead of soft-locking.
+ */
+export function negotiatePayWithRisk(
+  offer: ContractOffer,
+  level: 'modest' | 'bold',
+  reputation: number,
+  managerTrust = 55,
+  canWithdraw = true,
+  roll = Math.random()
+): { offer: ContractOffer; accepted: boolean; withdrawn: boolean; message: string } {
+  const team = getTeamById(offer.teamId);
+  if (offer.withdrawn) {
+    return { offer, accepted: false, withdrawn: true, message: `${team.shortName} has already pulled this offer.` };
+  }
+  if (offer.negotiatedBonus) {
+    return { offer, accepted: false, withdrawn: false, message: 'Pay terms are already closed on this offer.' };
+  }
+  const margin = reputation - team.minReputation;
+  const leverage = margin + (managerTrust - 55) * 0.6;
+
+  if (level === 'modest') {
+    const ok = leverage >= 10 || (team.tier === 'continental' && roll < 0.72);
+    if (ok) {
+      return {
+        offer: {
+          ...offer,
+          winBonusPct: offer.winBonusPct + 10,
+          salaryPerRace: Math.round(offer.salaryPerRace * 1.1),
+          bonusRaisePct: (offer.bonusRaisePct ?? 0) + 10,
+          negotiatedBonus: true,
+          negotiated: Boolean(offer.negotiatedRole),
+          acceptedCounter: true,
+        },
+        accepted: true,
+        withdrawn: false,
+        message: `${team.shortName} accepted! +10% race fee and +10% win bonus.`,
+      };
+    }
+    return {
+      offer: {
+        ...offer,
+        negotiatedBonus: true,
+        negotiated: Boolean(offer.negotiatedRole),
+        acceptedCounter: false,
+      },
+      accepted: false,
+      withdrawn: false,
+      message: `${team.shortName} held firm: earn more reputation before asking for extra pay.`,
+    };
+  }
+
+  // Bold (+24% fee, +20% win bonus) — high risk
+  const boldOk = leverage >= 45 || (team.tier === 'continental' && leverage >= 15 && roll < 0.45);
+  if (boldOk) {
+    return {
+      offer: {
+        ...offer,
+        winBonusPct: offer.winBonusPct + 20,
+        salaryPerRace: Math.round(offer.salaryPerRace * 1.24),
+        bonusRaisePct: (offer.bonusRaisePct ?? 0) + 20,
+        negotiatedBonus: true,
+        negotiated: Boolean(offer.negotiatedRole),
+        acceptedCounter: true,
+      },
+      accepted: true,
+      withdrawn: false,
+      message: `${team.shortName} met your big demand! +24% race fee and +20% win bonus.`,
+    };
+  }
+  if (canWithdraw && (leverage < 20 || roll >= 0.35)) {
+    return {
+      offer: {
+        ...offer,
+        withdrawn: true,
+        negotiatedBonus: true,
+        negotiated: true,
+        acceptedCounter: false,
+      },
+      accepted: false,
+      withdrawn: true,
+      message: `${team.shortName} pulled their offer off the table — you pushed too hard. Look at another squad.`,
+    };
+  }
+  return {
+    offer: {
+      ...offer,
+      salaryPerRace: Math.round(offer.salaryPerRace * 0.95),
+      negotiatedBonus: true,
+      negotiated: Boolean(offer.negotiatedRole),
+      acceptedCounter: false,
+    },
+    accepted: false,
+    withdrawn: false,
+    message: `${team.shortName} rejected your hardball demand and trimmed the fee by 5%.`,
   };
 }
 
@@ -603,6 +710,122 @@ export function applyWorkoutCompletion(
       workoutLogs: [log, ...career.workoutLogs].slice(0, 40),
       totals: { ...career.totals, workouts: career.totals.workouts + 1 },
     })).career,
+  };
+}
+
+export interface FreeRideRewards extends WorkoutRewards {
+  cash: number;
+  challengeHit: boolean;
+  spCapRemaining: number;
+  distanceKm: number;
+  elevationGainM: number;
+}
+
+/**
+ * Rewards for unlimited Free Rides between races.
+ * Pays € per km & climbing, skill XP, gentle form bump, and bonus SP up to FREE_RIDE_SP_BLOCK_CAP per race block.
+ */
+export function computeFreeRideRewards(
+  career: CareerState,
+  workout: WorkoutDefinition,
+  distanceKm: number,
+  elevationGainM: number,
+  durationSec: number
+): FreeRideRewards {
+  const safeKm = Math.max(0, distanceKm);
+  const safeElev = Math.max(0, elevationGainM);
+  const safeDur = Math.max(0, durationSec);
+  const ch = workout.freeRideChallenge;
+  const challengeHit = ch
+    ? ch.kind === 'distance_km'
+      ? safeKm >= ch.target
+      : ch.kind === 'elevation_m'
+      ? safeElev >= ch.target
+      : safeDur >= ch.target * 60
+    : safeDur >= 600;
+
+  const pct = ch
+    ? ch.kind === 'distance_km'
+      ? Math.min(100, Math.round((safeKm / Math.max(0.1, ch.target)) * 100))
+      : ch.kind === 'elevation_m'
+      ? Math.min(100, Math.round((safeElev / Math.max(1, ch.target)) * 100))
+      : Math.min(100, Math.round((safeDur / Math.max(1, ch.target * 60)) * 100))
+    : Math.min(100, Math.round((safeDur / Math.max(1, getWorkoutPlannedSec(workout))) * 100));
+
+  const cash = safeDur < 120 ? 0 : Math.max(40, Math.round(safeKm * 18 + (safeElev / 100) * 45 + (challengeHit ? 140 : 0)));
+  const gain = hasPerk(career, 'trainers') ? TRAINERS_GAIN : 1;
+  const skillXp = safeDur < 120 ? 0 : Math.round(Math.min(55, safeKm * 2.5 + safeElev * 0.08 + (challengeHit ? 15 : 0)) * gain);
+  const skill = trainedSkill(career, workout.targetSkill);
+  const leveledUp =
+    career.skillXp[skill] + skillXp >= xpForNextLevel(career.abilities[skill]) && career.abilities[skill] < skillCap(career, skill);
+
+  const rawSp = safeDur < 180 ? 0 : Math.min(3, Math.floor(safeKm / 5) + (challengeHit ? 1 : 0));
+  const usedSp = career.freeRideSpThisBlock ?? 0;
+  const spRoom = Math.max(0, FREE_RIDE_SP_BLOCK_CAP - usedSp);
+  const skillPoints = Math.min(rawSp, spRoom);
+
+  const fitness = career.fitness ?? 62;
+  const rawFormGain = safeDur >= 1500 ? 3 : safeDur >= 720 ? 2 : safeDur >= 180 ? 1 : 0;
+  const fitnessDelta = Math.min(FORM_CEILING, fitness + rawFormGain) - fitness;
+
+  return {
+    completedPct: pct,
+    skillXp,
+    skillPoints,
+    cash,
+    fitnessDelta,
+    leveledUp,
+    challengeHit,
+    spCapRemaining: Math.max(0, spRoom - skillPoints),
+    distanceKm: Number(safeKm.toFixed(1)),
+    elevationGainM: Math.round(safeElev),
+  };
+}
+
+/** Applies a completed Free Ride without consuming any race preparation day. */
+export function applyFreeRideCompletion(
+  career: CareerState,
+  workout: WorkoutDefinition,
+  avgWatts: number,
+  durationSec: number,
+  distanceKm: number,
+  elevationGainM: number
+): { career: CareerState; log: WorkoutLogRecord; rewards: FreeRideRewards } {
+  const rewards = computeFreeRideRewards(career, workout, distanceKm, elevationGainM, durationSec);
+  const skill = trainedSkill(career, workout.targetSkill);
+  const nextLevel = career.abilities[skill] + (rewards.leveledUp ? 1 : 0);
+  const remXp = career.skillXp[skill] + rewards.skillXp - (rewards.leveledUp ? xpForNextLevel(career.abilities[skill]) : 0);
+
+  const log: WorkoutLogRecord = {
+    id: `fr-${Date.now()}`,
+    date: new Date().toISOString(),
+    workoutId: workout.id,
+    workoutName: workout.name,
+    targetSkill: workout.targetSkill,
+    avgWatts: Math.round(avgWatts),
+    compliancePct: rewards.completedPct,
+    skillXpGained: rewards.skillXp,
+    durationSec: Math.round(durationSec),
+    cashEarned: rewards.cash,
+    distanceKm: rewards.distanceKm,
+    elevationGainM: rewards.elevationGainM,
+    freeRide: true,
+  };
+
+  return {
+    log,
+    rewards,
+    career: withAchievements({
+      ...career,
+      cash: career.cash + rewards.cash,
+      fitness: (career.fitness ?? 62) + rewards.fitnessDelta,
+      skillPoints: career.skillPoints + rewards.skillPoints,
+      freeRideSpThisBlock: (career.freeRideSpThisBlock ?? 0) + rewards.skillPoints,
+      abilities: { ...career.abilities, [skill]: nextLevel },
+      skillXp: { ...career.skillXp, [skill]: remXp },
+      workoutLogs: [log, ...career.workoutLogs].slice(0, 40),
+      totals: { ...career.totals, workouts: career.totals.workouts + 1 },
+    }).career,
   };
 }
 
@@ -999,6 +1222,7 @@ export function applyRaceCompletion(
     seasonDay: career.seasonDay + 1,
     calendarIndex: nextCalIdx,
     trainingDaysLeft: prepDaysFor(career, nextSeasonDone ? undefined : cal[nextCalIdx].id),
+    freeRideSpThisBlock: 0,
     calendarResults: nextCalResults,
     seasonCompleted: nextSeasonDone,
     role: nextRole,
@@ -1038,6 +1262,7 @@ export function startNextSeason(finished: CareerState): CareerState {
     contract: null, // last season's deal has run out, so a new one must be signed
     calendarIndex: 0,
     trainingDaysLeft: 2,
+    freeRideSpThisBlock: 0,
     calendarResults: {},
     seasonCompleted: false,
     seasonStandings: {},
