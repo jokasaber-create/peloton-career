@@ -31,7 +31,6 @@ interface PostRaceViewProps {
   onSkipToBriefing?: () => void;
   onOpenGarage: () => void;
   onOpenSkills?: () => void;
-  onOpenTeam: () => void;
   onOpenStrava: () => void;
   onApplyCalibration?: (cal: RiderCalibration) => void;
   isExhibition?: boolean;
@@ -53,7 +52,7 @@ const MARK_CLS: Record<RideMark, string> = {
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
-export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onSkipToBriefing, onOpenGarage, onOpenSkills, onOpenTeam, onOpenStrava, onApplyCalibration, isExhibition = false }) => {
+export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onSkipToBriefing, onOpenGarage, onOpenSkills, onOpenStrava, onApplyCalibration, isExhibition = false }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration, ride), [stage, results, record, career.calibration, ride]);
 
@@ -129,8 +128,6 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
           setShowsRewards(false);
           window.scrollTo(0, 0);
         }}
-        onUpgrade={onOpenGarage}
-        onOpenTeam={onOpenTeam}
       />
     );
   }

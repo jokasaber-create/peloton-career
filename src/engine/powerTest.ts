@@ -109,13 +109,10 @@ export function rpe7FtpFactor(blockSec: number): number | null {
   return 0.98 + ((1.04 - 0.98) * (blockSec - ESTIMATE_FROM_SEC)) / (FULL_BLOCK_SEC - ESTIMATE_FROM_SEC);
 }
 
-/** Alias kept for any callers referencing the previous name. */
-export const twentyMinFactor = rpe7FtpFactor;
-
 /** What the calibration ride produces when stopped now. */
 export function powerTestResult(
   test: { peak6sW: number; blockSec: number; blockAvgW: number },
-  before: Pick<RiderCalibration, 'power20m' | 'power6s' | 'weightKg'>
+  before: RiderCalibration
 ): PowerTestResult {
   const factor = test.blockAvgW > 0 ? rpe7FtpFactor(test.blockSec) : null;
   if (factor === null) {
@@ -123,7 +120,7 @@ export function powerTestResult(
   }
   const twentyMin: 'measured' | 'estimated' = test.blockSec >= FULL_BLOCK_SEC - 0.5 ? 'measured' : 'estimated';
   const estFtp = Math.round(test.blockAvgW * factor);
-  const calibration = buildCalibrationFromFtp(estFtp, before.weightKg);
+  const calibration = buildCalibrationFromFtp(estFtp, before.weightKg, before);
   const buttonText =
     twentyMin === 'measured'
       ? `Save conservative FTP ${calibration.ftp} W`

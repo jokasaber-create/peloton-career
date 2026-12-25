@@ -21,7 +21,7 @@ import {
 } from '../types/game';
 import { DEFAULT_LOOK } from '../data/riderLook';
 import { DEFAULT_STYLE } from '../data/style';
-import { getTeamById, getTeamsByTier, TEAMS_2026 } from '../data/teamsAndRiders';
+import { getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
 import { ABILITY_META, getEquipmentById } from '../data/equipmentAndSkills';
 import { TDF_MINI_TOUR_STAGES } from '../data/stages';
 import { buildStageFromCalendarEvent, CalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';

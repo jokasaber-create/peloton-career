@@ -15,7 +15,7 @@ import {
   PowerTestRecorder,
   powerTestResult,
   readPowerTest,
-  twentyMinFactor,
+  rpe7FtpFactor,
 } from '../powerTest';
 import { getRaceDirector, MOVE_NONE } from '../raceDirector';
 import { createNextActionInput, isLooseOnRoad, locateRider, NextActionInput, pickNextAction, RoadSpot, spotPlayer } from '../raceHud';
@@ -26,7 +26,7 @@ const DT = 1 / 60;
 const act = (input: Partial<NextActionInput>) => pickNextAction({ ...createNextActionInput(), ...input });
 
 describe('power test', () => {
-  const before = { power20m: 265, power6s: 960, weightKg: 74 };
+  const before = createInitialCareer().calibration;
   /** Rides the 11-min calibration ride up to a moment: 3m easy warm-up, then `blockW` during the steady block. */
   const ride = (untilSec: number, blockW: number) => {
     const rec = new PowerTestRecorder();
@@ -48,7 +48,7 @@ describe('power test', () => {
     const five = ride(blockFrom + 300.1, 220);
     expect(five).toMatchObject({ twentyMin: 'estimated', calibration: { ftp: 216 } });
     expect(five.buttonText).toBe('Save estimated FTP 216 W');
-    expect(twentyMinFactor(390)).toBeCloseTo(1.01, 3);
+    expect(rpe7FtpFactor(390)).toBeCloseTo(1.01, 3);
     const full = ride(POWER_TEST_SEC, 220);
     expect(full).toMatchObject({
       twentyMin: 'measured',

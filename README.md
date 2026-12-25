@@ -8,9 +8,9 @@ Singleplayer 3D cycling career mode built with Three.js, React, TypeScript, and 
 - **Team radio (`1` Sit In, `2` Chase, `3` Leadout, `4` Attack):** every teammate has limited energy, and spending it early costs you later.
 - **Coaching on screen:** one clear cue at a time, pacing targets for climbs and time trials, and a sprint coach.
 - **Career:** contracts, season goals, a rival, training days, equipment, skills, personal bests, milestones and season reviews.
-- **Balanced around you:** 20-minute and 6-second power, entered by hand or measured in a guided test.
+- **Balanced around you:** your FTP, entered by hand or measured in an 11-minute test, and a sprint level learned from your real sprints.
 - **Smart trainers over Web Bluetooth:** FTMS (`0x1826`) with grade simulation and ERG workouts, cycling power (`0x1818`) and heart rate (`0x180D`). Lost connections pause the race and reconnect.
-- **Keyboard simulator:** `W/S` watts, `Space` sprint, `A/D` steer, `C` camera, `P` pause.
+- **Keyboard simulator:** `↑/↓` watts, `Space` sprint, `A/D` steer, `C` camera, `P` pause.
 
 ## Run Locally
 ```bash

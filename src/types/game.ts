@@ -33,6 +33,8 @@ export interface RiderCalibration {
   wPrimeMax: number; // J
   maxHr: number;    // bpm
   calibratedAt: string;
+  /** The sprint was read off real sprints, so a new FTP leaves it alone. */
+  sprintLearned?: boolean;
 }
 
 export type AbilityKey =

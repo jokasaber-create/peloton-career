@@ -72,7 +72,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
   const [ftp, setFtp] = useState(career.calibration.ftp);
   const [weightKg, setWeightKg] = useState(career.calibration.weightKg);
 
-  const preview = useMemo(() => buildCalibrationFromFtp(ftp, weightKg), [ftp, weightKg]);
+  const preview = useMemo(() => buildCalibrationFromFtp(ftp, weightKg, career.calibration), [ftp, weightKg, career.calibration]);
   const ref = useMemo(() => referenceTimes(preview, career.equipped, career.abilities), [preview, career.equipped, career.abilities]);
 
   const save = () => onSaveCalibration(preview, riderName.trim() || 'Alex Mercer', nationality);

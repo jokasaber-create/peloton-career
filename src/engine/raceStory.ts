@@ -44,7 +44,7 @@ function placeOnCourse(stage: StoryStage, record: RaceResultRecord, distM: numbe
 }
 
 /** What the player did, as logged during the ride. Most decisive first. */
-function rideMoments(ride: RideLog, place: number, wasAlone: boolean): StoryPoint[] {
+function rideMoments(ride: RideLog, wasAlone: boolean): StoryPoint[] {
   const out: StoryPoint[] = [];
   if (ride.timeInBreakSec >= IN_BREAK_SEC) {
     // Riding alone there are no turns to take
@@ -107,7 +107,7 @@ function soloWinPoints(stage: StoryStage, results: RaceResultEntry[], record: Ra
           ? `They sprinted for second place, ${secs(wholeGapSec(second.timeSec, player.timeSec))} after you.`
           : `${second.name} was the closest, ${secs(wholeGapSec(second.timeSec, player.timeSec))} back.`,
     },
-    ...(ride ? rideMoments(ride, 1, true) : []),
+    ...(ride ? rideMoments(ride, true) : []),
     effortPoint(player, ftp),
   ];
 }
@@ -125,7 +125,7 @@ function droppedPoints(
 ): StoryPoint[] {
   const lostAt = ride?.contactLostAtM;
   const share = Math.round((player.avgWatts / Math.max(1, calibration.ftp)) * 100);
-  const early = ride ? rideMoments(ride, player.position, true) : [];
+  const early = ride ? rideMoments(ride, true) : [];
   return [
     {
       title: 'You lost contact',
@@ -252,7 +252,7 @@ export function buildRaceStory(
     });
   }
 
-  if (ride) points.unshift(...rideMoments(ride, player.position, false));
+  if (ride) points.unshift(...rideMoments(ride, false));
   return { headline, summary, points: points.slice(0, 4) };
 }
 

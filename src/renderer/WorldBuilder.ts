@@ -593,7 +593,6 @@ export async function buildRaceWorld(
 
     for (let c = 0; c < terrainCols; c++) {
       const lat = Math.sign(crossOffsets[c]) * Math.min(Math.abs(crossOffsets[c]), reach(d, crossOffsets[c]));
-      const absLat = Math.abs(lat);
       const tp = s.position.clone().addScaledVector(s.right, lat);
       tp.y += computeTerrainOffsetY(stage.biome, lat, d, s.position.y);
 

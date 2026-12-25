@@ -13,13 +13,13 @@ const GFX_LEVELS: ReadonlyArray<readonly [GraphicsQuality, string]> = [
 /** `only` keeps a key off the list where it does nothing. */
 const CONTROLS: ReadonlyArray<readonly [keys: string, what: string, cls: string, only?: 'orders' | 'race' | 'workout']> = [
   ['A / D · ◀ / ▶', 'Steer', 'text-yellow-300'],
-  ['1 / 2 / 3 / 4', 'Team radio', 'text-sky-300', 'orders'],
+  ['Q W E R · 1-4', 'Team radio', 'text-sky-300', 'orders'],
   ['[ / ] · E', 'Easier, harder / ERG', 'text-emerald-300', 'workout'],
   ['H', 'More / less on screen', 'text-yellow-300', 'race'],
   ['C / F', 'Camera / Frames per second', 'text-slate-200'],
   ['V', 'Coach voice on / off', 'text-sky-300'],
   ['P / Esc', 'Pause', 'text-slate-200'],
-  ['W / S / Space', 'Keyboard power, sprint', 'text-emerald-300'],
+  ['↑ / ↓ / Space', 'Keyboard power, sprint', 'text-emerald-300'],
 ];
 
 const ORDER_HELP: ReadonlyArray<readonly [string, string]> = [

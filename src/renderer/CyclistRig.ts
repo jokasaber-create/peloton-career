@@ -451,7 +451,6 @@ export class CyclistRig {
   private pole = new THREE.Vector3();
   private side = new THREE.Vector3();
   private raised = new THREE.Vector3();
-  private quat = new THREE.Quaternion();
 
   constructor({ kit, bibNumber, jersey = 'none', bikeColor, rimDepthMm, helmetColor, look, style = DEFAULT_STYLE, cuffs = false, label = '', isPlayer = false, isTimeTrial = false, isShowpiece = false }: RigOptions) {
     const parts = riderParts().near;

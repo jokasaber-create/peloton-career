@@ -45,7 +45,7 @@ export function adviseFtpAdjustment(params: {
         direction: 'up',
         currentFtp,
         suggestedFtp: raisedFtp,
-        calibration: buildCalibrationFromFtp(raisedFtp, career.calibration.weightKg),
+        calibration: buildCalibrationFromFtp(raisedFtp, career.calibration.weightKg, career.calibration),
         headline: 'Stronger than your profile suggests',
         reason,
         ctaLabel: `Raise FTP to ${raisedFtp} W`,
@@ -71,7 +71,7 @@ export function adviseFtpAdjustment(params: {
           direction: 'down',
           currentFtp,
           suggestedFtp,
-          calibration: buildCalibrationFromFtp(suggestedFtp, career.calibration.weightKg),
+          calibration: buildCalibrationFromFtp(suggestedFtp, career.calibration.weightKg, career.calibration),
           headline: 'Want to ease your FTP slightly?',
           reason: hardDropped
             ? `You pushed ${Math.round(record.avgWatts)} W and still lost ${Math.round(record.gapSec)}s to the bunch. Lowering FTP from ${currentFtp} to ${suggestedFtp} W will keep races closer and more fun.`

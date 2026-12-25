@@ -8,7 +8,6 @@ import {
   LiveRiderSimState,
   RaceResultEntry,
   RaceStory,
-  RiderCalibration,
   StageDefinition,
   TeamOrder,
   WorkoutDefinition,
@@ -38,7 +37,6 @@ import {
   WHEEL_FROM_M,
 } from '../engine/sprintCoach';
 import {
-  buildCalibration,
   computeAbilityMultipliers,
   computeEquipmentStats,
 } from '../engine/physiology';
@@ -100,7 +98,7 @@ import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { energyState, riderEnergyPct, shortReservePct, teammateJob } from '../engine/teamEnergy';
 import { buildStartBoxBriefing, createStartBox, stepStartBox } from '../engine/startBox';
-import { computeLiveNp, formatClockGap, formatRole, formatSurname, formatOrdinal, formatTierLabel } from '../utils/format';
+import { computeLiveNp, formatRole, formatSurname, formatOrdinal, formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
 
@@ -222,7 +220,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const loadTip = React.useMemo(() => {
     if (isFreeRide) return 'Tip: There is no clock and no target. Ride as long as you like, then finish to bank your euros.';
     if (mode === 'workout') return 'Tip: Press [ and ] to tweak ERG bias ±5%, or E to switch between ERG and Slope mode.';
-    if (mode === 'calibration') return 'Tip: Pace the 20-minute block evenly. Your smart trainer drops resistance before each sprint.';
+    if (mode === 'calibration') return 'Tip: Keep the 8-minute block even and comfortably hard. You should have something left at the end.';
     if (stage.format === 'tt') return 'Tip: Aero tuck on fast descents and stay close to your target watts on every rise.';
     const tips = [
       'Tip: Sit inside the draft to save 30–40% of your power on flat roads.',
@@ -774,12 +772,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
         adjustWorkoutBias(5);
       } else if (mode === 'workout' && !isFreeRide && k === 'e') {
         setErgFollow((f) => !f);
-      } else if (mode === 'race' && stage.format === 'road') {
+      } else if (mode === 'race' && stage.format === 'road' && !e.repeat) {
         if (k === '1' || k === 'q') changeTeamOrder('sit_in');
         else if (k === '2' || k === 'w') changeTeamOrder('chase');
         else if (k === '3' || k === 'e') changeTeamOrder('leadout');
         else if (k === '4' || k === 'r') changeTeamOrder('attack');
       }
+      // In a road race W is a team order, so the watts are on the arrows
+      if (mode === 'race' && stage.format === 'road' && (k === 'w' || k === 's')) return;
       virtualRef.current.onKeyDown(e);
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -1086,7 +1086,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       if (mode === 'race' && breakawayFormed) {
         const gapTxt = `${Math.round(initBreakGapSec)} seconds`;
         if (objectives.some((o) => o.type === 'chase_breakaway')) {
-          sayRadio(`${initBreakRiders.length} riders are already away with ${gapTxt}. 2 Chase brings them back`);
+          sayRadio(`${initBreakRiders.length} riders are already away with ${gapTxt}. Call Chase to bring them back`);
         } else {
           sayRadio(`${initBreakRiders.length} riders are already away with ${gapTxt}. ${objectives.some((o) => o.type === 'breakaway_time' || o.type === 'join_attack') ? 'Look for the next attack' : 'Stay sheltered'}`);
         }

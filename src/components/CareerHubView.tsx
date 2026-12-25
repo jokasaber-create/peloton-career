@@ -13,7 +13,7 @@ import { computeEquipmentStats } from '../engine/physiology';
 import { raceMemory } from '../engine/raceMemory';
 import { planStageObjectives } from '../engine/objectives';
 import { partPrice } from '../engine/teamPerks';
-import { canRaiseSkill, spendHint, SpendHint } from '../engine/upgrades';
+import { canRaiseSkill, spendHint } from '../engine/upgrades';
 import { hasOwnJob } from '../engine/roles';
 import { leadGap, sortStandings } from '../engine/seasonGoals';
 import { firstName, talentOf } from '../engine/protege';
@@ -519,38 +519,6 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         </div>
       )}
     </Page>
-  );
-};
-
-/** What the rider is sitting on, in seconds, or the thing he saved for once he can pay for it. */
-const Unspent: React.FC<{ career: CareerState; hint: NonNullable<SpendHint>; onOpenGarage: (target?: SavingTarget) => void }> = ({ career, hint, onOpenGarage }) => {
-  if (hint.kind === 'buy') {
-    return (
-      <div className="panel !py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <p>
-          <b>You have saved enough for {hint.name}.</b> It costs {formatEuro(hint.price)}, and you have {formatEuro(career.cash)}.
-        </p>
-        <button type="button" className="btn btn-secondary" onClick={() => onOpenGarage(hint.target)}>
-          Go and buy it
-        </button>
-      </div>
-    );
-  }
-  const { plan } = hint;
-  const money = [plan.parts > 0 && formatEuro(career.cash), plan.skills > 0 && `${career.skillPoints} skill points`].filter(Boolean).join(' and ');
-  const seconds = [
-    plan.flatSec >= 1 && `${Math.round(plan.flatSec)} s over 10 km flat`,
-    plan.climbSec >= 1 && `${Math.round(plan.climbSec)} s up a 5 km climb`,
-  ].filter(Boolean).join(' and ');
-  return (
-    <div className="panel !py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <p>
-        <b>Unspent: {money}.</b> Spent well, that is worth {seconds}.
-      </p>
-      <button type="button" className="btn btn-secondary" onClick={() => onOpenGarage()}>
-        Go and spend it
-      </button>
-    </div>
   );
 };
 

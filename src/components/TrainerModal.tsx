@@ -200,7 +200,7 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
               </button>
               <button type="button" aria-pressed={useVirtualTrainer || !connected} onClick={() => onToggleVirtual(true)} className={choice(useVirtualTrainer || !connected)}>
                 <span className="font-semibold block">The keyboard</span>
-                <span className="text-meta text-mid">W and S change watts, Space sprints, A and D steer.</span>
+                <span className="text-meta text-mid">The up and down arrows change watts, Space sprints, A and D steer.</span>
               </button>
             </div>
           </Panel>

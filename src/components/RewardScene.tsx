@@ -46,9 +46,7 @@ export const RewardScene: React.FC<{
   record: RaceResultRecord;
   summary: string;
   onReport: () => void;
-  onUpgrade: () => void;
-  onOpenTeam: () => void;
-}> = ({ stage, career, objectives, record, summary, onReport, onUpgrade, onOpenTeam }) => {
+}> = ({ stage, career, objectives, record, summary, onReport }) => {
   const team = getTeamById(career.teamId);
   const lines = useMemo(() => earnings(career, objectives, record), [career, objectives, record]);
   const steps = record.challengeSteps ?? [];

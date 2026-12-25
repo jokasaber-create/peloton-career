@@ -42,7 +42,7 @@ const WORK_TASKS = new Set(['breakaway_time', 'join_attack', 'pull_front']);
 
 /** For riders without a trainer. The same keys as in the race. */
 const KEYS: [string[], string][] = [
-  [['W', 'S'], 'power'],
+  [['↑', '↓'], 'power'],
   [['Space'], 'sprint'],
   [['A', 'D'], 'steer'],
   [['P'], 'pause'],

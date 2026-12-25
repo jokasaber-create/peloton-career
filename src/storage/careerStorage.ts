@@ -325,6 +325,8 @@ export class LocalCareerStorage implements CareerStorageAdapter {
   }
 
   async listSlots(): Promise<CareerSlotSummary[]> {
+    // Ask the browser not to clear the careers when the disk runs full
+    if (typeof navigator !== 'undefined') void navigator.storage?.persist?.().catch(() => false);
     await this.ensureMigrated();
     return Promise.all(CAREER_SLOT_IDS.map((slotId) => this.readSlotMeta(slotId)));
   }

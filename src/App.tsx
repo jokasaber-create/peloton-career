@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AbilityKey,
   CareerState,
@@ -28,7 +28,6 @@ import {
   applyFreeRideCompletion,
   BikeSetup,
   computeWorkoutRewards,
-  FreeRideRewards,
   createInitialCareer,
   fitToSetup,
   purchaseEquipment,
@@ -39,6 +38,7 @@ import {
   upgradeAbility,
 } from './engine/career';
 import { getTeamById } from './data/teamsAndRiders';
+import { learnSprint } from './engine/physiology';
 import { getEquipmentById } from './data/equipmentAndSkills';
 import {
   CAREER_SLOT_IDS,
@@ -71,6 +71,7 @@ import { PowerTestResult } from './engine/powerTest';
 import { RiddenBlock } from './engine/blockLog';
 import { PowerTestResultView, PowerTestSummary } from './components/PowerTestResultView';
 import { SeasonReviewView } from './components/SeasonReviewView';
+import { formatEuro } from './components/ui';
 import { StravaModal } from './components/StravaModal';
 import { TrainerModal } from './components/TrainerModal';
 import { WelcomeView } from './components/WelcomeView';
@@ -82,6 +83,7 @@ import type { StageWeather } from './data/weather';
 export type AppView = ScreenView | 'welcome' | 'quickrace' | 'skills' | 'rider' | 'look' | 'seasonreview' | 'workoutresult' | 'calibrationresult';
 
 interface KeptRide {
+  slotId?: CareerSlotId;
   kind: 'race' | 'workout' | 'calibration';
   stage: StageDefinition;
   workout?: WorkoutDefinition;
@@ -152,7 +154,15 @@ export function App() {
     if (!hydrated) return;
     void ridesInProgress.read<KeptRide>().then((kept) => {
       if (!kept?.ride?.data || !kept.stage) return;
-      persistRecordedRide(kept.kind, kept.stage, kept.ride, { workout: kept.workout, ftp: kept.ride.data.ftpW, isCutShort: true });
+      const { data } = kept.ride;
+      persistRecordedRide(kept.kind, kept.stage, kept.ride, { workout: kept.workout, ftp: data.ftpW, isCutShort: true });
+      // A Free Ride may stop anywhere, so what was ridden still pays
+      if (kept.workout?.freeRide && kept.slotId === activeSlotId) {
+        const { career: next, rewards } = applyFreeRideCompletion(career, kept.workout, data.avgWatts, data.elapsedSec, data.distanceM / 1000, Math.round(data.ascentM));
+        updateCareer(next);
+        notify(`Your Free Ride was cut short. ${formatEuro(rewards.cash)} for ${rewards.distanceKm.toFixed(1)} km is in the bank.`);
+        return;
+      }
       notify(`Your ride on ${kept.stage.name} was cut short. The ${Math.round(kept.ride.data.elapsedSec / 60)} minutes are saved in your rides.`);
     });
   }, [hydrated]);
@@ -383,6 +393,9 @@ export function App() {
     recorded?: RecordedRidePayload
   ) => {
     const ride = rideSummary?.story;
+    // Watts from the keyboard say nothing about the legs
+    const learned = career.calibrated && ride && recorded?.source === 'ble' ? learnSprint(career.calibration, ride) : null;
+    if (learned) notify(`Your sprint level is now ${learned.power6s} W, from your real sprint. The field follows.`);
     if (quickRace.active) {
       const player = results.find((r) => r.isPlayer) ?? results[0];
       const record: RaceResultRecord = {
@@ -407,6 +420,7 @@ export function App() {
         avgDraftPct: rideSummary?.avgDraftPct,
         frontKm: rideSummary?.frontKm,
       };
+      if (learned) updateCareer({ ...career, calibration: learned });
       const activityId = persistRecordedRide('race', selectedStage, recorded, { record });
       setPostRaceData({ stage: selectedStage, results, objectives: [], record, ride, activityId, isExhibition: true });
       setView('postrace');
@@ -426,6 +440,7 @@ export function App() {
       }
     );
     if (!next.seenTips.includes('radio') && selectedStage.format !== 'tt') next.seenTips = [...next.seenTips, 'radio'];
+    if (learned) next.calibration = learned;
     updateCareer(next);
     const activityId = persistRecordedRide('race', selectedStage, recorded, { record, objectives });
     setPostRaceData({ stage: selectedStage, results, objectives, record, ride, activityId, isExhibition: false });
@@ -802,7 +817,7 @@ export function App() {
               void ridesInProgress.clear();
               setView(quickRace.active ? 'quickrace' : 'hub');
             }}
-            onKeepRide={(ride) => void ridesInProgress.keep({ kind: raceMode, stage: selectedStage, workout: activeWorkout, ride } satisfies KeptRide)}
+            onKeepRide={(ride) => void ridesInProgress.keep({ slotId: activeSlotId, kind: raceMode, stage: selectedStage, workout: activeWorkout, ride } satisfies KeptRide)}
             onOpenTrainer={() => setTrainerModalOpen(true)}
             onFinishRace={handleFinishRace}
             onFinishWorkout={handleFinishWorkout}
@@ -858,7 +873,6 @@ export function App() {
               onSkipToBriefing={isExhibition || career.seasonCompleted ? undefined : openNextBriefing}
               onOpenGarage={() => setView('garage')}
               onOpenSkills={() => setView('skills')}
-              onOpenTeam={() => setView('contracts')}
               onOpenStrava={() => setStravaModalOpen(true)}
               onApplyCalibration={(cal) => {
                 updateCareer(applyCalibration(career, cal));

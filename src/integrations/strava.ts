@@ -142,7 +142,7 @@ export function formatRideForStrava(opts: {
     title: 'Peloton Career — Power Test',
     description: [
       ...(opts.ftp ? [`FTP: ${opts.ftp} W`] : []),
-      'Guided 6-second & 20-minute power test',
+      'Guided 11-minute power test',
       sourceNote,
     ].join(' | '),
   };

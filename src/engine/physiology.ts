@@ -1,4 +1,4 @@
-import { EquippedLoadout, RiderAbilities, RiderCalibration } from '../types/game';
+import { EquippedLoadout, RiderAbilities, RaceStory, RiderCalibration } from '../types/game';
 import { FULL_STEP_ABILITY, getEquipmentById } from '../data/equipmentAndSkills';
 
 export interface DerivedEquipmentStats {
@@ -11,13 +11,14 @@ export interface DerivedEquipmentStats {
 }
 
 export const DEFAULT_SPRINT_TO_FTP = 3.4;
+const MIN_SPRINT_TO_FTP = 2;
 
-/** Computes RiderCalibration strictly from FTP and weight (kg), deriving internal AI sprint baseline. */
-export function buildCalibrationFromFtp(ftp: number, weightKg: number): RiderCalibration {
+/** Computes RiderCalibration from FTP and weight (kg). The sprint is an estimate until `before` has learned the real one. */
+export function buildCalibrationFromFtp(ftp: number, weightKg: number, before?: RiderCalibration): RiderCalibration {
   const safeFtp = Math.max(75, Math.min(550, Math.round(ftp)));
   const safeWeight = Math.max(42, Math.min(130, Number(weightKg.toFixed(1))));
   const power20m = Math.round(safeFtp / 0.95);
-  const power6s = Math.round(safeFtp * DEFAULT_SPRINT_TO_FTP);
+  const power6s = before?.sprintLearned ? Math.max(before.power6s, Math.round(safeFtp * MIN_SPRINT_TO_FTP)) : Math.round(safeFtp * DEFAULT_SPRINT_TO_FTP);
   const wPrimeMax = Math.round(Math.max(13000, Math.min(28000, 260 * safeWeight)));
 
   return {
@@ -28,7 +29,34 @@ export function buildCalibrationFromFtp(ftp: number, weightKg: number): RiderCal
     wPrimeMax,
     maxHr: 192,
     calibratedAt: new Date().toISOString(),
+    ...(before?.sprintLearned ? { sprintLearned: true } : {}),
   };
+}
+
+/** A sprint at the end of a race reaches about this share of a fresh one. */
+const RACE_SPRINT_SHARE = 0.92;
+/** One race moves the level this far down, so a lazy sprint does little. Up it goes at once: those watts were real. */
+const SPRINT_LEARN_DOWN = 0.4;
+/** Differences below this are noise. */
+const SPRINT_LEARN_FROM = 0.04;
+
+/**
+ * The sprint field is scaled to the sprint of the player, who only enters an FTP. So the level follows what he really
+ * does on a trainer. Null when the ride says nothing new.
+ */
+export function learnSprint(
+  cal: RiderCalibration,
+  ride: Pick<RaceStory, 'peak6sW' | 'sprintPeak6sW' | 'sprintOpenedAtM'>
+): RiderCalibration | null {
+  let next = cal.power6s;
+  if (ride.peak6sW > cal.power6s * (1 + SPRINT_LEARN_FROM)) {
+    next = Math.min(2200, ride.peak6sW);
+  } else if (ride.sprintOpenedAtM !== null && ride.sprintPeak6sW) {
+    const shown = Math.max(cal.ftp * MIN_SPRINT_TO_FTP, ride.peak6sW, ride.sprintPeak6sW / RACE_SPRINT_SHARE);
+    if (shown < cal.power6s * (1 - SPRINT_LEARN_FROM)) next = cal.power6s + (shown - cal.power6s) * SPRINT_LEARN_DOWN;
+  }
+  next = Math.round(next);
+  return next === cal.power6s ? null : { ...cal, power6s: next, sprintLearned: true };
 }
 
 /** Computes RiderCalibration strictly from 20-min power, max 6-sec power, and weight (kg). */
