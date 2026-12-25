@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowUp, Camera, Pause, Play, Radio, Sliders, Volume2, VolumeX, Wind, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowUp, Camera, Menu, Pause, Play, Radio, Sliders, Volume2, VolumeX, Wind, X } from 'lucide-react';
 import { CameraMode, StageDefinition } from '../../types/game';
 import { formatClockGap, formatWindKmh } from '../../utils/format';
 import { ElevationProfile } from '../ElevationProfile';
@@ -36,62 +36,131 @@ export function nearestThree(riders: NearbyRider[]): NearbyRider[] {
 export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
   hud, stage, scaleFactor, isRace, showNearby, isFull, cameraMode, muted, coachVoice, paused, showLiveFps, liveFpsRef,
   onCamera, onMute, onCoachVoice, onOpenTrainer, onPause, onExit,
-}) => (
+}) => {
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setToolsOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setToolsOpen(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [toolsOpen]);
+
+  return (
   <>
-    <div className="flex items-center gap-1.5">
+    <div
+      ref={menuRef}
+      className={`relative flex items-center gap-1.5 transition-opacity duration-200 ${
+        toolsOpen || paused ? 'opacity-100' : 'opacity-45 hover:opacity-100 focus-within:opacity-100'
+      }`}
+    >
       {showLiveFps && (
         <div
           ref={liveFpsRef}
           title="Live frame rate (press F to hide)"
-          className="hidden sm:block px-2 py-1 rounded-lg bg-slate-950/88 border border-slate-800 text-[11px] font-mono text-slate-400 tabular-nums"
+          className="hidden sm:block px-2 py-1 rounded-lg bg-slate-950/92 border border-slate-800 text-[11px] font-mono text-slate-400 tabular-nums"
         >
           – FPS
         </div>
       )}
       <button
-        onClick={onCamera}
-        className="px-2.5 py-1.5 rounded-lg bg-slate-950/92 border border-slate-700 text-xs font-semibold text-white hover:border-yellow-400 flex items-center gap-1"
-        title="Switch Camera (C)"
-      >
-        <Camera className="w-3.5 h-3.5 text-yellow-400" />
-        <span className="uppercase">{cameraMode}</span>
-      </button>
-      <button
-        onClick={onMute}
-        className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200 hover:border-yellow-400"
-        title="Mute / Unmute"
-      >
-        {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-      </button>
-      <button
-        onClick={onCoachVoice}
-        aria-pressed={coachVoice}
-        className={`p-2 rounded-lg bg-slate-950/80 border ${coachVoice ? 'border-sky-400/70 text-sky-300' : 'border-slate-700 text-slate-500'} hover:border-sky-400`}
-        title={`Coach voice ${coachVoice ? 'on' : 'off'} (V)`}
-      >
-        <Radio className="w-3.5 h-3.5" />
-      </button>
-      <button
-        onClick={onOpenTrainer}
-        className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200 hover:border-sky-400"
-        title="Trainer Settings"
-      >
-        <Sliders className="w-3.5 h-3.5" />
-      </button>
-      <button
+        type="button"
         onClick={onPause}
-        className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200 hover:border-yellow-400"
+        className="p-2 rounded-lg bg-slate-950/90 border border-slate-700 text-slate-200 hover:border-yellow-400 cursor-pointer"
         title="Pause (P)"
+        aria-label={paused ? 'Resume' : 'Pause'}
       >
-        {paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+        {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
       </button>
       <button
-        onClick={onExit}
-        className="p-2 rounded-lg bg-slate-950/80 border border-rose-500/40 text-rose-300 hover:bg-rose-500/20"
-        title="Exit Stage"
+        type="button"
+        aria-expanded={toolsOpen}
+        aria-label="Race controls menu"
+        onClick={() => setToolsOpen((o) => !o)}
+        className={`p-2 rounded-lg bg-slate-950/90 border text-slate-200 cursor-pointer ${
+          toolsOpen ? 'border-yellow-400 text-yellow-300' : 'border-slate-700 hover:border-yellow-400'
+        }`}
+        title="Race controls (Camera, Audio, Trainer, Exit)"
       >
-        <X className="w-3.5 h-3.5" />
+        <Menu className="w-4 h-4" />
       </button>
+
+      {toolsOpen && (
+        <div className="absolute right-0 top-full mt-2 z-40 w-52 rounded-xl bg-slate-950/95 border border-slate-700 p-1.5 shadow-2xl space-y-1">
+          <button
+            type="button"
+            onClick={onCamera}
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-800 text-xs font-semibold text-white flex items-center justify-between gap-2 cursor-pointer"
+            title="Switch Camera (C)"
+          >
+            <span className="flex items-center gap-2">
+              <Camera className="w-3.5 h-3.5 text-yellow-400" />
+              Camera
+            </span>
+            <span className="uppercase font-mono text-[11px] text-slate-300">{cameraMode}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onMute}
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-800 text-xs font-semibold text-slate-200 flex items-center justify-between gap-2 cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              {muted ? <VolumeX className="w-3.5 h-3.5 text-slate-400" /> : <Volume2 className="w-3.5 h-3.5 text-emerald-400" />}
+              Sound
+            </span>
+            <span className="font-mono text-[11px] text-slate-400">{muted ? 'Muted' : 'On'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onCoachVoice}
+            aria-pressed={coachVoice}
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-800 text-xs font-semibold text-slate-200 flex items-center justify-between gap-2 cursor-pointer"
+            title="Coach voice (V)"
+          >
+            <span className="flex items-center gap-2">
+              <Radio className={`w-3.5 h-3.5 ${coachVoice ? 'text-sky-400' : 'text-slate-500'}`} />
+              Coach voice
+            </span>
+            <span className={`font-mono text-[11px] ${coachVoice ? 'text-sky-300' : 'text-slate-500'}`}>
+              {coachVoice ? 'On' : 'Off'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setToolsOpen(false);
+              onOpenTrainer();
+            }}
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-800 text-xs font-semibold text-slate-200 flex items-center gap-2 cursor-pointer"
+          >
+            <Sliders className="w-3.5 h-3.5 text-sky-400" />
+            Trainer settings
+          </button>
+          <div className="pt-1 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={() => {
+                setToolsOpen(false);
+                onExit();
+              }}
+              className="w-full px-2.5 py-2 rounded-lg hover:bg-rose-500/20 text-xs font-semibold text-rose-300 flex items-center gap-2 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              Exit stage
+            </button>
+          </div>
+        </div>
+      )}
     </div>
 
     {isRace && (
@@ -221,4 +290,5 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
       </>
     )}
   </>
-);
+  );
+};

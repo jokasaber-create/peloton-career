@@ -1,4 +1,4 @@
-import { CoachObjective } from '../types/game';
+import { CoachObjective, RiderRole } from '../types/game';
 import { possessive, type SprintCue } from './sprintCoach';
 import type { CoachRead } from './raceReader';
 import type { CrackNews } from './crackWatch';
@@ -12,6 +12,21 @@ const noCode = (name: string) => name.replace(/\s*\(\w+\)/g, '');
 
 export type TeamNames = (code: string) => string | undefined;
 
+const RESULT_OBJECTIVE_TYPES = new Set<CoachObjective['type']>([
+  'finish_top',
+  'sprint_top',
+  'kom_top',
+  'beat_rival',
+  'finish_gap',
+]);
+
+/** True when the rider is protecting legs for a result rather than doing helper pulls on the front. */
+export function isResultFocusedRace(objectives: readonly CoachObjective[], role?: RiderRole): boolean {
+  if (role === 'leader') return true;
+  const primary = objectives.find((o) => o.kind === 'primary') ?? objectives[0];
+  return Boolean(primary && RESULT_OBJECTIVE_TYPES.has(primary.type));
+}
+
 const seconds = (n: string) => `${n} ${n === '1' ? 'second' : 'seconds'}`;
 
 /** News about the bunch and the break, of no use to a rider who has lost them. */
@@ -19,7 +34,7 @@ export const isBunchNews = (text: string) =>
   (/^(BREAK ESTABLISHED|The break is caught)/.test(text) && !text.includes('You are in it')) || /^(Our team|\w+) (closes it down|drives the chase|sets a hard pace|controls|lines up)/.test(text) || text.endsWith('It could stay away');
 
 /** Turns a radio text on the screen into something a person would say. Null when it is not worth interrupting for. */
-export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridging = false, wantsAway = false): string | null {
+export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridging = false, wantsAway = false, isResultFocused = false): string | null {
   const team = (code: string) => teamName(code) ?? 'another team';
   let m: RegExpMatchArray | null;
   if ((m = text.match(/^(.+!) He (?:is (\d+) s (ahead of|behind)|has the same time as) you overall$/)))
@@ -66,7 +81,11 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridg
   if ((m = text.match(/^(.+?) drops back for you/))) return `${m[1]} is waiting for you. Ride your own tempo and take his wheel.`;
   if (text.startsWith('You are back in the bunch')) return 'You are back. Well done. Now hide and recover.';
   if ((m = text.match(/^(.+?) brings you up\. Take his wheel$/))) return `${m[1]} is coming past you. Get on his wheel.`;
-  if (text.startsWith('They want you to take')) return 'They want you to pull through.';
+  if (text.startsWith('They want you to take')) {
+    return isResultFocused
+      ? 'They are looking at you in the break, but save your legs if you can.'
+      : 'They want you to pull through.';
+  }
   if ((m = text.match(/^Crosswind on the (.+?)\./))) return 'Crosswind coming up. Move to the front now, before it splits.';
   if (text.startsWith('This is the moment for the train')) return 'This is the moment. Send the train to the front!';
   if (text.startsWith('Your turn')) return 'Now! Go, go, go!';
@@ -93,12 +112,16 @@ const BRIEF: Partial<Record<CoachObjective['type'], (o: CoachObjective) => strin
 };
 
 /** The last words before the flag drops. */
-export function spokenBriefing(objectives: CoachObjective[], firstName: string, roll = 0): string {
-  const parts = objectives.map((o) => BRIEF[o.type]?.(o)).filter((x) => x !== undefined) as string[];
+export function spokenBriefing(objectives: CoachObjective[], firstName: string, roll = 0, role?: RiderRole): string {
+  const resultFocused = isResultFocusedRace(objectives, role);
+  const filtered = resultFocused ? objectives.filter((o) => o.type !== 'pull_front') : objectives;
+  const parts = filtered.map((o) => BRIEF[o.type]?.(o)).filter((x) => x !== undefined) as string[];
   const hello = at([`Okay ${firstName}, radio check.`, `Good luck today, ${firstName}.`, `Right ${firstName}, here we go.`], roll);
-  if (parts.length === 0) return `${hello} Ride your own race.`;
+  const leadIntro = role === 'leader' ? ' You are our leader today. Stay sheltered, let the boys work, and ' : ' ';
+  if (parts.length === 0) return role === 'leader' ? `${hello} You are our leader today. Stay sheltered and save your legs for the finish.` : `${hello} Ride your own race.`;
   const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
-  return `${hello} ${cap(parts[0]!)}.${parts[1] ? ` And if you can, ${parts[1]}.` : ''}`;
+  const firstPart = role === 'leader' ? parts[0]! : cap(parts[0]!);
+  return `${hello}${leadIntro}${firstPart}.${parts[1] ? ` And if you can, ${parts[1]}.` : ''}`;
 }
 
 /** News meant for the player himself, which has to be heard whatever was said just before. */
@@ -108,10 +131,13 @@ export const isPersonalNews = (text: string) => /drops back for you|brings you u
 export const MISSED_LINE = 'That one got away. Forget it, the race goes on.';
 
 /** Past the middle of the race the coach reminds the rider of a job he can still do. */
-export function spokenReminder(o: CoachObjective): string | null {
+export function spokenReminder(o: CoachObjective, allObjectives?: readonly CoachObjective[], role?: RiderRole): string | null {
   if (o.completed || o.isSettled) return null;
   const left = Math.max(0, Math.round((o.targetValue * (1 - o.progress)) / 5) * 5);
-  if (o.type === 'pull_front') return left > 0 ? `We still need ${left} seconds from you on the front.` : null;
+  if (o.type === 'pull_front') {
+    if (isResultFocusedRace(allObjectives ?? [o], role)) return null;
+    return left > 0 ? `We still need ${left} seconds from you on the front.` : null;
+  }
   if (o.type === 'breakaway_time') return o.progress > 0 ? `Good work so far. Try to get clear once more.` : 'Remember, I want you up the road today. Look for the right moment.';
   if (o.type === 'join_attack') return 'Stay near the front, so you can go with the next attack.';
   if (o.type === 'protect_captain' && /ahead|behind/.test(o.currentDisplay ?? '')) return `Where are you? Find ${o.rivalName ?? 'the captain'} and stay close.`;

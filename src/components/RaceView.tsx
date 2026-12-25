@@ -86,7 +86,7 @@ import { hasTrain } from '../engine/rivalTrains';
 import { sectorText, TT_ORDER_FROM_SEC, TtDuel } from '../engine/ttDuel';
 import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../engine/activityRecorder';
 import { CrackWatch } from '../engine/crackWatch';
-import { coachRead, crackLine, isBunchNews, isPersonalNews, MISSED_LINE, SESSION_DONE, spokenBlock, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
+import { coachRead, crackLine, isBunchNews, isPersonalNews, isResultFocusedRace, MISSED_LINE, SESSION_DONE, spokenBlock, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
 import { placeLine, welcomeLine, winnerLine } from '../engine/announcer';
 import { getStageWeather, StageWeather, WEATHER_LABEL } from '../data/weather';
 import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
@@ -219,7 +219,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     if (stage.format === 'tt') return 'Tip: Aero tuck on fast descents and stay close to your target watts on every rise.';
     const tips = [
       'Tip: Sit inside the draft to save 30–40% of your power on flat roads.',
-      'Tip: Use team radio 1 Sit In, 2 Chase, 3 Move up / Leadout, and 4 Attack.',
+      'Tip: Use team radio 1/Q Sit In, 2/W Chase, 3/E Move up / Leadout, and 4/R Attack.',
       'Tip: Press C to cycle cameras (Chase, Peloton, Heli, Moto, First-Person).',
       'Tip: On crosswind sectors, move into the front 15 before the echelons split.',
     ];
@@ -647,7 +647,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       if (isPlayerDropped && isBunchNews(text)) return;
       // In the sprint only the sprint counts
       if (priority < 5 && (sprintCoach.cue === 'go' || sprintCoach.cue === 'keep_pushing' || sprintCoach.cue === 'to_the_line')) return;
-      say(spokenRadio(text, (code) => teamNames.get(code), Math.random(), wasOnBridge, wantsAway()), priority >= 5 ? 5 : kind === 'info' && priority < 3 && !isPersonalNews(text) ? 2 : 3);
+      say(spokenRadio(text, (code) => teamNames.get(code), Math.random(), wasOnBridge, wantsAway(), isResultFocusedRace(objectives, career.role)), priority >= 5 ? 5 : kind === 'info' && priority < 3 && !isPersonalNews(text) ? 2 : 3);
     };
     const resetOrder = () => {
       if (teamOrderRef.current === 'sit_in') return;
@@ -758,10 +758,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
       } else if (mode === 'workout' && k === 'e') {
         setErgFollow((f) => !f);
       } else if (mode === 'race' && stage.format === 'road') {
-        if (k === '1') changeTeamOrder('sit_in');
-        else if (k === '2') changeTeamOrder('chase');
-        else if (k === '3') changeTeamOrder('leadout');
-        else if (k === '4') changeTeamOrder('attack');
+        if (k === '1' || k === 'q') changeTeamOrder('sit_in');
+        else if (k === '2' || k === 'w') changeTeamOrder('chase');
+        else if (k === '3' || k === 'e') changeTeamOrder('leadout');
+        else if (k === '4' || k === 'r') changeTeamOrder('attack');
       }
       virtualRef.current.onKeyDown(e);
     };
@@ -1439,7 +1439,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               const toGoM = spline.totalLengthM - player.distanceM;
               if (!hasBriefed && elapsedSec > 1.5) {
                 hasBriefed = true;
-                say(spokenBriefing(objectives, career.riderName.split(' ')[0], Math.random()), 3);
+                say(spokenBriefing(objectives, career.riderName.split(' ')[0], Math.random(), career.role), 3);
               }
               if (!calledThreeKm && spline.totalLengthM > 4500 && toGoM <= 3000 && stage.format === 'road') {
                 calledThreeKm = true;
@@ -1454,7 +1454,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               }
               if (!hasReminded && !isPlayerDropped && Math.abs(player.distanceM - stepMetrics.pelotonDist) < 40 && player.distanceM > spline.totalLengthM * 0.55 && player.distanceM < spline.totalLengthM * 0.8 && toGoM > 1200 && Math.abs(toGoM - 3000) > 300) {
                 hasReminded = true;
-                say(objectives.map(spokenReminder).find((x) => x !== null) ?? null, 3);
+                say(objectives.map((o) => spokenReminder(o, objectives, career.role)).find((x) => x !== null) ?? null, 3);
               }
               if (!hasWarnedPlace && objectiveTick % 6 === 0) {
                 const job = objectives.find((o) => o.type === 'place_at' && !o.isSettled);
@@ -2060,7 +2060,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
             readerInput.isInFrontHalf = player.distanceM >= stepMetrics.pelotonDist;
             readerInput.isWorking =
               teamOrderRef.current === 'chase' || teamOrderRef.current === 'leadout' ||
-              objectives.some((o) => !o.completed && (o.type === 'pull_front' || (o.type === 'chase_breakaway' && stepMetrics.isBreakEstablished === true)));
+              objectives.some(
+                (o) =>
+                  !o.completed &&
+                  ((o.type === 'pull_front' && !isResultFocusedRace(objectives, career.role)) ||
+                    (o.type === 'chase_breakaway' && stepMetrics.isBreakEstablished === true))
+              );
             readerInput.draft = player.draftFactor;
             readerInput.draftSavedW = player.draftWattsSaved;
             readerInput.powerW = power3sW;

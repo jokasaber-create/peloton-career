@@ -145,6 +145,14 @@ function jobObjectives(
     extra = (isHilly ? komTop(komTarget(stage, true, distanceFactor)) : sprintTop(5)) ?? sprintTop(5) ?? finish(tops.free, 'If the break stays away, finish it off.');
   }
 
+  // Keep captain/result races clearly separated from helper pulling jobs.
+  if (
+    (main.type === 'finish_top' || main.type === 'sprint_top' || main.type === 'kom_top') &&
+    extra.type === 'pull_front'
+  ) {
+    extra = stay(60) ?? chase();
+  }
+
   const mult = tierScaleRewards(stage.tier);
   const reward = (sp: number, cash: number, rep: number) => ({
     rewardSp: Math.round(sp * mult), rewardCash: Math.round(cash * mult), rewardRep: Math.round(rep * mult), progress: 0, completed: false,
@@ -453,7 +461,17 @@ export function evaluateObjectives(
       const t = player.breakawayTimeSec ?? 0;
       next.progress = Math.min(1, t / obj.targetValue);
       next.completed = t >= obj.targetValue;
-      next.currentDisplay = `${Math.floor(Math.min(t, obj.targetValue))} of ${obj.targetValue} s`;
+      const behindM = breakawayContext?.behindBunchM;
+      if (next.completed) {
+        next.currentDisplay = `${obj.targetValue} of ${obj.targetValue} s`;
+      } else if (behindM !== undefined && behindM <= -14) {
+        next.currentDisplay = `${Math.floor(t)} of ${obj.targetValue} s · Clear`;
+      } else if (behindM !== undefined && behindM < 0) {
+        const needM = Math.max(1, Math.ceil(14 + behindM));
+        next.currentDisplay = `${Math.floor(t)} of ${obj.targetValue} s (+${needM} m to clear)`;
+      } else {
+        next.currentDisplay = `${Math.floor(t)} of ${obj.targetValue} s`;
+      }
     } else if (obj.type === 'pull_front') {
       const t = player.frontTimeSec ?? 0;
       next.progress = Math.min(1, t / obj.targetValue);

@@ -105,6 +105,7 @@ export function boxedSpeedMs(aheadM: number, sideM: number, wheelMs: number): nu
 const _train: number[] = [];
 let _passDir = 0;
 let _passBlockerId: string | null = null;
+let _draftTargetId: string | null = null;
 
 /** Points at the finish line of a road stage, by finishing position. */
 const FINISH_POINTS = [50, 30, 20, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1];
@@ -515,7 +516,7 @@ interface ClimbField {
   giveUpBelow: number;
 }
 const CLIMB_FIELD: Record<TeamTier, ClimbField> = {
-  continental: { rampFromPct: 1.5, alpinePct: 1.022, hillsPct: 0.99, refRating: 70, skillPct: 0.011, topAbove: 69, topPct: 0.004, giveUpBelow: 69 },
+  continental: { rampFromPct: 1.5, alpinePct: 0.96, hillsPct: 0.94, refRating: 70, skillPct: 0.011, topAbove: 69, topPct: 0.004, giveUpBelow: 69 },
   proteam: { rampFromPct: 2.5, alpinePct: 0.985, hillsPct: 1.0, refRating: 75, skillPct: 0.01, topAbove: 76, topPct: 0.007, giveUpBelow: 66 },
   worldtour: { rampFromPct: 2.5, alpinePct: 0.915, hillsPct: 0.97, refRating: 74, skillPct: 0.003, topAbove: 82, topPct: 0.01, giveUpBelow: 68 },
 };
@@ -631,7 +632,7 @@ const LEADOUT_FRESH_CLEAR_M = 12;
 /** Share of the usual effort to bring the player forward that is left in empty legs. */
 const LEADOUT_TIRED_PUSH = 0.15;
 /** Extra shelter behind a train with fresh legs: several men in line instead of one. */
-const LEADOUT_SHELTER = 0.16;
+const LEADOUT_SHELTER = 0.10;
 /** A fast train strings the bunch out: this much is taken off the run at the sprint of those behind it. */
 const LEADOUT_HOLDS_BUNCH = 0.12;
 const SPRINTER_MOVE_UP = 0.3;
@@ -1014,7 +1015,7 @@ export function helperSpeedMs(leadM: number, playerMs: number, bunchMs: number):
 const OUT_OF_BUNCH_M = 42;
 
 /** This far ahead of the first rider in the bunch, the player has got away. */
-const CLEAR_OF_BUNCH_M = 25;
+const CLEAR_OF_BUNCH_M = 14;
 /** Up to this far behind him, the player is one of those setting the pace. */
 const ON_THE_FRONT_M = 4;
 /** With less shelter than this he takes the wind himself. */
@@ -1213,6 +1214,18 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     else if (raceProgress > PAVE_SPLIT_FROM) pelotonTempoMult = Math.max(pelotonTempoMult, PAVE_SPLIT_TEMPO);
   } else if (stage.crosswindSectors && pelotonDist > stage.crosswindSectors[0].fromKm * 1000 * spline.scaleFactor) {
     pelotonTempoMult = Math.max(pelotonTempoMult, SPLIT_TEMPO);
+  }
+
+  if (!isTT && !isFinale && !isChasing && totalDist < 12000 && stage.tier === 'continental') {
+    pelotonTempoMult -= 0.04;
+  }
+  if (
+    !isTT &&
+    !justCrossedLine &&
+    stage.tier === 'continental' &&
+    ((!stage.profile && (stage.biome === 'boulevard' || stage.biome === 'coastal')) || stage.id === 'canal-cobbles')
+  ) {
+    pelotonTempoMult = Math.max(pelotonTempoMult, 0.87);
   }
 
   if (
@@ -1492,6 +1505,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         _passDir = 0;
         _passBlockerId = null;
       }
+      if (elapsedSec < 0.05 || ctx.playerLateralSteer !== 0) {
+        _draftTargetId = null;
+      }
       // Pull out around blockers at >= 1.25x FTP (sprint animation & boost remain aligned at > 1.35x FTP)
       const isSurging = ctx.playerRawWatts >= calibration.ftp * 1.25;
       const inLeadoutZone = teamOrder === 'leadout' && totalDist - r.distanceM < LEADOUT_RUN_IN_M;
@@ -1499,6 +1515,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       // Manual steering always wins; on high-power sprint surge, pull out around blockers with hysteresis (holding leadout wheel unless >= 1.45x FTP)
       if (!isTT && ctx.playerLateralSteer === 0) {
         if (isSurging) {
+          _draftTargetId = null;
           let leadoutMate: LiveRiderSimState | null = null;
           const guide = director && director.escort >= 0 ? riders[director.escort] : null;
           if (guide && ctx.playerRawWatts < calibration.ftp * 1.45 && guide.distanceM - r.distanceM > 0.8 && guide.distanceM - r.distanceM < 8) {
@@ -1556,14 +1573,14 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
               _passDir = passDir;
               if (passDir !== 0) {
                 const targetLane = Math.max(-3.25, Math.min(3.25, blocker.lateralOffsetM + passDir * 1.35));
-                r.targetLateralM += (targetLane - r.targetLateralM) * Math.min(1, dtSec * 4.2);
+                r.targetLateralM += (targetLane - r.targetLateralM) * Math.min(1, dtSec * 3.0);
               }
             } else {
               _passBlockerId = null;
             }
           }
         } else {
-          // Natural wheel-following auto-draft assist when cruising inside the pack
+          // Natural wheel-following auto-draft assist with hysteresis to prevent wheel ping-ponging
           let bestTarget: LiveRiderSimState | null = null;
           let bestScore = Infinity;
           for (let j = 0; j < riders.length; j++) {
@@ -1577,14 +1594,16 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
               break;
             }
             if (dy > 2.5) continue;
-            const score = dx + dy * 2.5 + Math.max(0, 1.6 - dx) * 4;
+            const stickBonus = o.id === _draftTargetId ? -1.6 : 0;
+            const score = dx + dy * 2.5 + Math.max(0, 1.6 - dx) * 4 + stickBonus;
             if (score < bestScore) {
               bestScore = score;
               bestTarget = o;
             }
           }
+          _draftTargetId = bestTarget ? bestTarget.id : null;
           if (bestTarget) {
-            const followRate = pelotonPaceLabel !== 'Steady' ? 2.6 : 2.0;
+            const followRate = pelotonPaceLabel !== 'Steady' ? 1.65 : 1.25;
             const draftGoalLat = Math.max(-3.15, Math.min(3.15, bestTarget.lateralOffsetM + crosswindShiftM));
             r.targetLateralM += (draftGoalLat - r.targetLateralM) * Math.min(1, dtSec * followRate);
           }
@@ -1594,10 +1613,11 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       }
 
       r.targetLateralM = Math.max(-3.25, Math.min(3.25, r.targetLateralM));
-      r.lateralOffsetM = Math.max(
-        -3.25,
-        Math.min(3.25, r.lateralOffsetM + (r.targetLateralM - r.lateralOffsetM) * Math.min(1, dtSec * 4.5))
-      );
+      const playerLatDelta =
+        ctx.playerLateralSteer === 0
+          ? Math.max(-1.25 * dtSec, Math.min(1.25 * dtSec, (r.targetLateralM - r.lateralOffsetM) * Math.min(1, dtSec * 2.8)))
+          : (r.targetLateralM - r.lateralOffsetM) * Math.min(1, dtSec * 4.5);
+      r.lateralOffsetM = Math.max(-3.25, Math.min(3.25, r.lateralOffsetM + playerLatDelta));
 
       if (teamOrder === 'leadout' && totalDist - r.distanceM < LEADOUT_RUN_IN_M) {
         for (let j = 0; j < riders.length; j++) {
@@ -1605,7 +1625,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           if (_leadoutSlots[j] < 0 || m.leadoutPeelSide !== undefined || m.leadoutLegs === undefined) continue;
           const dx = m.distanceM - r.distanceM;
           if (dx < 1 || dx > 6 || Math.abs(m.lateralOffsetM - r.lateralOffsetM) > 1) continue;
-          r.draftFactor = Math.min(0.58, r.draftFactor + LEADOUT_SHELTER * m.leadoutLegs);
+          r.draftFactor = Math.min(0.50, r.draftFactor + LEADOUT_SHELTER * m.leadoutLegs);
           break;
         }
       }
@@ -2177,7 +2197,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       if (!isTT) {
         // Organic seeded staggered lanes with smooth high-speed / steep-climb echelon narrowing
         const baseLane = laneHash(r.bibNumber) * 2 - 1; // -1..+1
-        const weave = Math.sin(elapsedSec * 0.22 + r.bibNumber * 2.13) * 0.22;
+        const weave = Math.sin(elapsedSec * 0.10 + r.bibNumber * 2.13) * 0.07;
         const speedNarrow = pelotonSpeedMs > 12.6 ? Math.max(0.38, 1 - (pelotonSpeedMs - 12.6) * 0.14) : 1.0;
         const climbNarrow = grade > 6.0 ? Math.max(0.45, 1 - (grade - 6.0) * 0.11) : 1.0;
         const widthScale = Math.min(speedNarrow, climbNarrow);
@@ -2225,7 +2245,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             desiredLat = baseLane * 0.65 * widthScale;
           }
         } else if (intent === 'sprint' || intent === 'attack') {
-          desiredLat = (baseLane >= 0 ? 1.55 : -1.55) * Math.max(0.7, widthScale) + Math.sin(elapsedSec * 0.4 + r.bibNumber) * 0.35;
+          desiredLat = (baseLane >= 0 ? 1.55 : -1.55) * Math.max(0.7, widthScale) + Math.sin(elapsedSec * 0.4 + r.bibNumber) * 0.14;
         }
         for (let j = 0; j < riders.length; j++) {
           const dx = _distM[j] - r.distanceM;
@@ -2234,14 +2254,16 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           if (dy >= 0.85 || dy <= -0.85) continue;
           const o = riders[j];
           const isOwnLine = (isBreakPacelineRider && o.isBreakawayRider) || (isOffBack && _distM[j] < pelotonDist - OFF_BACK_M) || (isLeadoutTrainRider && o.isTeammate && !o.isStar) || (isTrainRider && o.teamId === r.teamId);
-          const push = isOwnLine ? 0.08 : 0.52;
+          const push = isOwnLine ? 0.06 : 0.24;
           desiredLat += dy >= 0 ? push : -push;
         }
         r.targetLateralM = Math.max(-3.05, Math.min(3.05, desiredLat));
-        r.lateralOffsetM = Math.max(
-          -3.05,
-          Math.min(3.05, r.lateralOffsetM + (r.targetLateralM - r.lateralOffsetM) * Math.min(1, dtSec * 1.8))
+        const maxAiLatStep = 0.85 * dtSec;
+        const aiLatDelta = Math.max(
+          -maxAiLatStep,
+          Math.min(maxAiLatStep, (r.targetLateralM - r.lateralOffsetM) * Math.min(1, dtSec * 1.15))
         );
+        r.lateralOffsetM = Math.max(-3.05, Math.min(3.05, r.lateralOffsetM + aiLatDelta));
       }
     }
 

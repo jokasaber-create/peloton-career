@@ -111,18 +111,18 @@ function wheelShelter(dx: number, dy: number): number {
   const distScore = dx <= 5.0 ? 1.0 - (Math.abs(dx - 2.6) / 5.5) * 0.18 : Math.max(0, 1.0 - (dx - 5.0) / 13.5);
   const behind = Math.min(1, (dx - OVERLAP_M) / (ON_WHEEL_M - OVERLAP_M));
   const latScore = dy <= 0.6 ? 1.0 : Math.max(0, 1.0 - (dy - 0.6) / 1.0);
-  return distScore * behind * latScore * 0.40;
+  return distScore * behind * latScore * 0.36;
 }
 
 /** What a second and third rider ahead add when none of them is straight in front. */
 const SIDE_SHELTER = 0.35;
 
 function shelterToDraft(best: number, sum: number, nearbyCount: number, skillBonusAdd: number): number {
-  const bestDraft = Math.min(0.4, best + (sum - best) * SIDE_SHELTER);
+  const bestDraft = Math.min(0.36, best + (sum - best) * SIDE_SHELTER);
   if (bestDraft <= 0.04) return 0;
   // Riders all around shelter more than one wheel does; ramp smoothly so partial draft never snaps to 14%
-  const packBonus = Math.min(0.10, Math.max(0, nearbyCount - 1) * 0.016) * Math.min(1, bestDraft / 0.25);
-  return Math.max(0, Math.min(0.54, bestDraft + packBonus + skillBonusAdd * (bestDraft / 0.40)));
+  const packBonus = Math.min(0.085, Math.max(0, nearbyCount - 1) * 0.016) * Math.min(1, bestDraft / 0.25);
+  return Math.max(0, Math.min(0.49, bestDraft + packBonus + skillBonusAdd * (bestDraft / 0.36)));
 }
 
 export function stepRiderPhysics(input: PhysicsStepInput): PhysicsStepOutput {

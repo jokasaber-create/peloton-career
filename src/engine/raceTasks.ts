@@ -121,6 +121,7 @@ const EXTRA_ROLE: Record<keyof typeof MAIN, Weights> = {
 const CLASH: ReadonlyArray<readonly [TaskKey, TaskKey]> = [
   ['finish', 'gap'], ['away', 'join'], ['away', 'chase'], ['away', 'stay'], ['away', 'save'], ['away', 'pull'], ['pull', 'save'],
   ['join', 'save'], ['join', 'stay'], ['finish', 'best_mate'], ['rival', 'gap'], ['away', 'place'],
+  ['finish', 'pull'], ['sprint', 'pull'], ['kom', 'pull'], ['rival', 'pull'], ['gap', 'pull'],
 ];
 const clashes = (a: TaskKey, b: TaskKey) => a === b || CLASH.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 

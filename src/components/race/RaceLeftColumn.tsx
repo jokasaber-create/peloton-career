@@ -16,11 +16,11 @@ const ENERGY_BAR_CLS: Record<EnergyState, string> = {
   EMPTY: 'bg-rose-500',
 };
 
-const ORDERS: ReadonlyArray<readonly [TeamOrder, string, string]> = [
-  ['sit_in', 'Sit In', 'bg-sky-400 text-slate-950'],
-  ['chase', 'Chase', 'bg-emerald-400 text-slate-950'],
-  ['leadout', 'Leadout', 'bg-yellow-400 text-slate-950'],
-  ['attack', 'Attack', 'bg-orange-400 text-slate-950'],
+const ORDERS: ReadonlyArray<readonly [TeamOrder, string, string, string]> = [
+  ['sit_in', 'Sit In', 'Q', 'bg-sky-400 text-slate-950'],
+  ['chase', 'Chase', 'W', 'bg-emerald-400 text-slate-950'],
+  ['leadout', 'Leadout', 'E', 'bg-yellow-400 text-slate-950'],
+  ['attack', 'Attack', 'R', 'bg-orange-400 text-slate-950'],
 ];
 
 const ACTIVE_JOBS = new Set(['PULLING', 'IN BREAK', 'LEADOUT', 'ATTACKING', 'HELPING YOU', 'BRINGS YOU UP']);
@@ -98,15 +98,20 @@ const TeamPanel: React.FC<{
   return (
     <div className="rounded-xl bg-slate-950/92 border border-slate-800 p-2 shadow-lg space-y-1.5 tabular-nums">
       <div className="flex items-center gap-1">
-        {ORDERS.map(([ord, label, activeCls], i) => (
+        {ORDERS.map(([ord, label, altKey, activeCls], i) => (
           <button
             key={ord}
+            type="button"
+            title={`${ord === 'leadout' && isMoveUp ? 'Move up' : label} (${i + 1} or ${altKey})`}
             onClick={() => onOrder(ord)}
-            className={`min-h-8 px-2 py-1 rounded-md text-[15px] font-bold whitespace-nowrap ${
+            className={`min-h-8 px-2 py-1 rounded-md text-[14px] font-bold whitespace-nowrap flex items-center gap-1 ${
               order === ord ? activeCls : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            {i + 1} {ord === 'leadout' && isMoveUp ? 'Move up' : label}
+            <span className={`font-mono text-[11px] ${order === ord ? 'text-slate-900/75' : 'text-slate-400'}`}>
+              {i + 1}/{altKey}
+            </span>
+            <span>{ord === 'leadout' && isMoveUp ? 'Move up' : label}</span>
           </button>
         ))}
       </div>
