@@ -1625,7 +1625,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         }
 
         // Push HUD React snapshot at ~6 Hz (zero inner-loop sorts/filters!)
-        if (now - lastUiPush > 160) {
+        if (!skipPausedRender && now - lastUiPush > 160) {
           lastUiPush = now;
           if (!ended) nameWinner();
           const nextLineObj = stage.lines.find(
@@ -2468,41 +2468,41 @@ export const RaceView: React.FC<RaceViewProps> = ({
             />
           </div>
         )}
-
-        {paused && !loading && (
-          <PauseOverlay
-            mode={mode}
-            avgPowerW={hud?.avgPowerW ?? 0}
-            liveNpW={hud?.liveNpW ?? null}
-            showOrders={mode === 'race' && stage.format === 'road'}
-            canSavePartial={
-              (mode === 'workout' && (hud?.elapsedSec ?? 0) >= 60) ||
-              (mode === 'calibration' && (hud?.elapsedSec ?? 0) >= 60)
-            }
-            soundLevel={soundLevel}
-            onSoundLevel={(level) => {
-              setSoundLevel(level);
-              saveSoundLevel(level);
-              audioRef.current?.setLevel(level);
-            }}
-            graphicsQuality={graphicsQuality}
-            onGraphicsQuality={(q: GraphicsQuality) => {
-              setGraphicsQuality(q);
-              saveGraphicsQuality(q);
-              sceneRef.current?.setQuality(q);
-              pausedFrameRenderedRef.current = false;
-            }}
-            fpsRef={fpsElRef}
-            onResume={() => setPaused(false)}
-            onSaveAndExit={() => {
-              setPaused(false);
-              if (mode === 'workout') finishWorkoutNowRef.current?.();
-              else finishCalNowRef.current?.();
-            }}
-            onExit={onExit}
-          />
-        )}
       </div>
+
+      {paused && !loading && (
+        <PauseOverlay
+          mode={mode}
+          avgPowerW={hud?.avgPowerW ?? 0}
+          liveNpW={hud?.liveNpW ?? null}
+          showOrders={mode === 'race' && stage.format === 'road'}
+          canSavePartial={
+            (mode === 'workout' && (hud?.elapsedSec ?? 0) >= 60) ||
+            (mode === 'calibration' && (hud?.elapsedSec ?? 0) >= 60)
+          }
+          soundLevel={soundLevel}
+          onSoundLevel={(level) => {
+            setSoundLevel(level);
+            saveSoundLevel(level);
+            audioRef.current?.setLevel(level);
+          }}
+          graphicsQuality={graphicsQuality}
+          onGraphicsQuality={(q: GraphicsQuality) => {
+            setGraphicsQuality(q);
+            saveGraphicsQuality(q);
+            sceneRef.current?.setQuality(q);
+            pausedFrameRenderedRef.current = false;
+          }}
+          fpsRef={fpsElRef}
+          onResume={() => setPaused(false)}
+          onSaveAndExit={() => {
+            setPaused(false);
+            if (mode === 'workout') finishWorkoutNowRef.current?.();
+            else finishCalNowRef.current?.();
+          }}
+          onExit={onExit}
+        />
+      )}
     </div>
   );
 };
