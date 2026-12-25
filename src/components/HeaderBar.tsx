@@ -79,22 +79,22 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             type="button"
             onClick={() => onNavigate(item.id)}
             aria-current={active ? 'page' : undefined}
-            className={cx(
-              'min-h-12 px-2.5 xl:px-3.5 font-semibold whitespace-nowrap border-b-4 border-t-4 border-t-transparent',
-              active ? 'border-b-maillot text-hi' : 'border-b-transparent text-mid hover:text-hi hover:border-b-rule'
-            )}
-          >
-            {item.label}
-          </button>
-        );
-      })}
+              className={cx(
+                'min-h-12 px-2 xl:px-2.5 min-[1400px]:px-3.5 text-[15px] min-[1400px]:text-base font-semibold whitespace-nowrap border-b-4 border-t-4 border-t-transparent',
+                active ? 'border-b-maillot text-hi' : 'border-b-transparent text-mid hover:text-hi hover:border-b-rule'
+              )}
+            >
+              {item.label}
+            </button>
+          );
+        })}
     </nav>
   );
 
   return (
     <header className="sticky top-0 z-30 bg-road border-b-2 border-raised">
-      <div className="max-w-[1480px] mx-auto px-4 sm:px-7 min-h-17 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+      <div className="max-w-[1480px] mx-auto px-3 sm:px-5 min-[1400px]:px-7 min-h-17 flex items-center justify-between gap-2 min-[1400px]:gap-3">
+        <div className="flex items-center gap-2 min-w-0 shrink-0">
           {settingUp ? (
             <button type="button" onClick={onOpenWelcome} className="font-display text-title font-extrabold hover:text-maillot whitespace-nowrap">
               Peloton Career
@@ -103,8 +103,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <>
               <TeamBadge team={team} />
               <div className="leading-tight whitespace-nowrap">
-                <div className="font-display text-lead font-bold leading-none max-w-44 truncate">{career.riderName}</div>
-                <div className="text-meta text-mid max-w-44 truncate">{career.contract ? team.shortName : 'No contract'}</div>
+                <div className="font-display text-lead font-bold leading-none max-w-40 min-[1400px]:max-w-44 truncate">{career.riderName}</div>
+                <div className="text-meta text-mid max-w-40 min-[1400px]:max-w-44 truncate">{career.contract ? team.shortName : 'No contract'}</div>
               </div>
             </>
           )}
@@ -112,7 +112,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
         <div className="hidden lg:block">{nav}</div>
 
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 min-[1400px]:gap-3 shrink-0">
           {!settingUp && (
             <div className="hidden sm:flex lg:hidden min-[1400px]:flex gap-4 text-meta whitespace-nowrap">
               <span><b className="text-body">{formatEuro(career.cash)}</b></span>
@@ -122,20 +122,20 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           <button
             type="button"
             onClick={onOpenStrava}
-            className="btn btn-secondary !px-3"
+            className="btn btn-secondary !px-2.5 min-[1400px]:!px-3"
             title={stravaConnectedName ? `Strava (${stravaConnectedName})` : 'Strava sync and .FIT downloads'}
           >
             <Activity className={cx('w-5 h-5', stravaConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
             <span className="hidden sm:inline max-w-28 truncate">Strava</span>
           </button>
-          <button type="button" onClick={onOpenTrainer} className="btn btn-secondary !px-3" title="Trainer and heart rate">
+          <button type="button" onClick={onOpenTrainer} className="btn btn-secondary !px-2.5 min-[1400px]:!px-3" title="Trainer and heart rate">
             <Bluetooth className={cx('w-5 h-5', bleConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
-            <span className="hidden sm:inline max-w-36 truncate">{bleConnectedName ?? 'Trainer'}</span>
+            <span className="hidden sm:inline max-w-28 min-[1400px]:max-w-36 truncate">{bleConnectedName ?? 'Trainer'}</span>
           </button>
           <div className="relative" ref={menuRef}>
             <button
               type="button"
-              className="btn btn-secondary !px-3"
+              className="btn btn-secondary !px-2.5 min-[1400px]:!px-3"
               aria-label="Save file menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((o) => !o)}

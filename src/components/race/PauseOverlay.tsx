@@ -44,7 +44,7 @@ export const PauseOverlay: React.FC<{
   onSaveAndExit?: () => void;
   onExit: () => void;
 }> = ({ mode, showOrders, avgPowerW, liveNpW, canSavePartial = false, soundLevel, onSoundLevel, graphicsQuality = 'auto', onGraphicsQuality, fpsRef, onResume, onSaveAndExit, onExit }) => (
-  <div className="absolute inset-0 z-40 bg-black/70 pointer-events-auto flex items-center justify-center p-4">
+  <div className="absolute inset-0 z-50 bg-black/70 pointer-events-auto flex items-center justify-center p-4">
     <div className={`rounded-2xl bg-[#0e1522] border border-slate-700 p-6 text-center space-y-4 w-full ${showOrders ? 'max-w-[800px]' : 'max-w-[420px]'} max-h-full overflow-y-auto shadow-2xl`}>
       <h2 className="font-display text-3xl font-extrabold text-white">PAUSED</h2>
       {avgPowerW > 0 && (
@@ -85,9 +85,10 @@ export const PauseOverlay: React.FC<{
             {LEVELS.map(([level, name]) => (
               <button
                 key={level}
+                type="button"
                 onClick={() => onSoundLevel(level)}
                 aria-pressed={soundLevel === level}
-                className={`min-h-[38px] px-3 rounded-lg text-[14px] font-semibold border ${soundLevel === level ? 'bg-sky-400 text-slate-950 border-sky-400' : 'bg-slate-900 text-slate-300 border-slate-700'}`}
+                className={`min-h-[38px] px-3 rounded-lg text-[14px] font-semibold border cursor-pointer ${soundLevel === level ? 'bg-sky-400 text-slate-950 border-sky-400' : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'}`}
               >
                 {name}
               </button>
@@ -101,9 +102,10 @@ export const PauseOverlay: React.FC<{
               {GFX_LEVELS.map(([q, name]) => (
                 <button
                   key={q}
+                  type="button"
                   onClick={() => onGraphicsQuality(q)}
                   aria-pressed={graphicsQuality === q}
-                  className={`min-h-[38px] px-2.5 rounded-lg text-[14px] font-semibold border ${graphicsQuality === q ? 'bg-yellow-400 text-slate-950 border-yellow-400' : 'bg-slate-900 text-slate-300 border-slate-700'}`}
+                  className={`min-h-[38px] px-2.5 rounded-lg text-[14px] font-semibold border cursor-pointer ${graphicsQuality === q ? 'bg-yellow-400 text-slate-950 border-yellow-400' : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'}`}
                 >
                   {name}
                 </button>
@@ -113,18 +115,19 @@ export const PauseOverlay: React.FC<{
         )}
       </div>
       <div className="space-y-2 max-w-[372px] mx-auto">
-        <button onClick={onResume} className="w-full py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-bold">
+        <button type="button" onClick={onResume} className="w-full py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-bold cursor-pointer">
           Ride on
         </button>
         {canSavePartial && onSaveAndExit && (
           <button
+            type="button"
             onClick={onSaveAndExit}
-            className="w-full py-2.5 rounded-xl bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-400/50 hover:bg-emerald-500/30"
+            className="w-full py-2.5 rounded-xl bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-400/50 hover:bg-emerald-500/30 cursor-pointer"
           >
             Finish and save
           </button>
         )}
-        <button onClick={onExit} className="w-full py-2.5 rounded-xl bg-slate-800 text-rose-300 font-semibold border border-slate-700">
+        <button type="button" onClick={onExit} className="w-full py-2.5 rounded-xl bg-slate-800 text-rose-300 font-semibold border border-slate-700 cursor-pointer">
           {canSavePartial ? 'Leave without saving' : mode === 'race' ? 'Leave the race' : 'Leave'}
         </button>
       </div>
