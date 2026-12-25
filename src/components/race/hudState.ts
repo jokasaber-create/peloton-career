@@ -130,4 +130,15 @@ export interface HudState {
     finishText: string | null;
     canSave: boolean;
   };
+  startBox?: {
+    leftSec: number;
+    totalSec: number;
+    stageName: string;
+    roleLabel: string;
+    bullets: string[];
+    radioLine: string;
+    countdown: number | null;
+    warmUpWatts: number;
+    warmUpRpm: number;
+  };
 }

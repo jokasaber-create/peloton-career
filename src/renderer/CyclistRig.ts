@@ -172,13 +172,71 @@ const WHEELS = ['black', 'tan', 'letters', 'colour'];
 const CHAINS = ['steel', 'gold', 'oil'];
 const SOCKS = ['plain', 'hoops', 'dots', 'argyle'];
 
-/** Where the hands go when he wins, from the shoulder: out, up, forward. Then which way the elbow points. */
-const VICTORY: Record<RiderStyle['victory'], { to: [number, number, number]; pole: [number, number, number]; turn: number; right?: boolean }> = {
-  arms: { to: [0.23, 0.42, -0.12], pole: [1.05, -0.6, 0.2], turn: 1.5 },
-  wide: { to: [0.52, 0.12, -0.05], pole: [0.3, -1, 0.2], turn: 0.2 },
-  fist: { to: [0.06, 0.5, -0.2], pole: [1, -0.3, 0.1], turn: 1.5, right: true },
-  point: { to: [-0.13, 0.55, -0.1], pole: [1, -0.2, 0], turn: 1.6 },
-  flex: { to: [0.2, 0.27, -0.12], pole: [1, -0.25, 0.1], turn: 1.4 },
+/** Where the hands go when he wins, from the shoulder: out, up, forward. Then elbow pole, hand turn, lean & head motion. */
+interface VictoryPose {
+  toR: [number, number, number];
+  toL?: [number, number, number];
+  poleR: [number, number, number];
+  poleL?: [number, number, number];
+  turnR: number;
+  turnL?: number;
+  rightOnly?: boolean;
+  lean: number;
+  headPitch?: number;
+  headYaw?: number;
+  pumpFreq?: number;
+  pumpAmp?: number;
+}
+
+const VICTORY: Record<RiderStyle['victory'], VictoryPose> = {
+  arms: { toR: [0.23, 0.42, -0.12], poleR: [1.05, -0.6, 0.2], turnR: 1.5, lean: 0.22 },
+  wide: { toR: [0.54, 0.14, -0.05], poleR: [0.3, -1, 0.2], turnR: 0.2, lean: 0.18, headPitch: 0.18 },
+  fist: { toR: [0.06, 0.5, -0.2], poleR: [1, -0.3, 0.1], turnR: 1.5, rightOnly: true, lean: 0.55, pumpFreq: 10, pumpAmp: 0.045 },
+  point: { toR: [-0.1, 0.56, -0.1], poleR: [1, -0.2, 0], turnR: 1.65, lean: 0.16, headPitch: 0.24 },
+  shush: {
+    toR: [-0.14, 0.17, -0.24],
+    toL: [0.36, -0.16, -0.12],
+    poleR: [0.95, -0.35, -0.2],
+    poleL: [0.7, -0.8, 0.1],
+    turnR: 1.15,
+    turnL: -0.2,
+    lean: 0.3,
+    headPitch: -0.04,
+    headYaw: 0.22,
+    pumpFreq: 5,
+    pumpAmp: 0.015,
+  },
+  bow: {
+    toR: [0.46, -0.05, -0.08],
+    poleR: [0.65, -0.85, 0.2],
+    turnR: 0.4,
+    lean: 0.88,
+    headPitch: -0.34,
+    pumpFreq: 3.2,
+    pumpAmp: 0.03,
+  },
+  flex: {
+    toR: [0.22, 0.28, -0.12],
+    poleR: [1.15, 0.05, 0.08],
+    turnR: 1.75,
+    lean: 0.2,
+    headPitch: 0.12,
+    pumpFreq: 6,
+    pumpAmp: 0.02,
+  },
+  salute: {
+    toR: [-0.07, 0.29, -0.17],
+    toL: [0.48, 0.08, -0.05],
+    poleR: [1.05, -0.1, 0.05],
+    poleL: [0.45, -0.9, 0.2],
+    turnR: 1.25,
+    turnL: 0.3,
+    lean: 0.18,
+    headPitch: 0.1,
+    headYaw: -0.12,
+    pumpFreq: 2.5,
+    pumpAmp: 0.006,
+  },
 };
 
 function styleLens(mat: THREE.MeshStandardMaterial, look: RiderLook) {
@@ -639,7 +697,8 @@ export class CyclistRig {
     // Down on the extensions, except uphill out of the saddle, in a sprint and when he sits up
     const isAero = !this.isOver && !this.celebrating && isAeroPosition(this.isTimeTrial, effort, speedMs, this.gradePct);
     this.aero += ((isAero ? 1 : 0) - this.aero) * Math.min(1, dtSec * 3);
-    const leanTo = isAero ? 1.27 : this.celebrating ? (this.style.victory === 'fist' ? 0.55 : 0.22) : this.isOver ? 0.6 : isTuck ? 1.2 : effort === 'sprint' ? 1.13 : effort === 'standing' ? 0.84 : REST_LEAN;
+    const v = VICTORY[this.style.victory];
+    const leanTo = isAero ? 1.27 : this.celebrating ? v.lean : this.isOver ? 0.6 : isTuck ? 1.2 : effort === 'sprint' ? 1.13 : effort === 'standing' ? 0.84 : REST_LEAN;
     this.lean += (leanTo - this.lean) * ease;
     const off = this.bodyPivot.position;
     off.y += ((isUp ? 0.085 : 0) + turn * turn * (isUp ? 0.012 : 0) - off.y) * ease;
@@ -663,9 +722,11 @@ export class CyclistRig {
     b.head.position.copy(b.neck.position).add(this.a);
     // Small habits: a glance to the side now and then, eyes on the road otherwise
     const glance = Math.sin(this.lifeSec * 0.31 + this.lifePhase) * Math.sin(this.lifeSec * 0.83 + this.lifePhase * 2.7);
+    const headPitch = v.headPitch ?? 0.12;
+    const headYaw = v.headYaw ?? 0;
     b.head.rotation.set(
-      Math.sin(this.lifeSec * 0.5 + this.lifePhase) * 0.035 - (effort === 'sprint' ? 0.16 : 0.03) - this.tired * 0.15 + this.armsUp * 0.12,
-      effort === 'sprint' ? 0 : Math.sign(glance) * Math.max(0, Math.abs(glance) - 0.55) * 1.4,
+      Math.sin(this.lifeSec * 0.5 + this.lifePhase) * 0.035 - (effort === 'sprint' ? 0.16 : 0.03) - this.tired * 0.15 + this.armsUp * headPitch,
+      effort === 'sprint' ? 0 : Math.sign(glance) * Math.max(0, Math.abs(glance) - 0.55) * 1.4 * (1 - this.armsUp) + this.armsUp * headYaw,
       turn * (isUp ? 0.05 : 0.014)
     );
 
@@ -707,9 +768,14 @@ export class CyclistRig {
     to.x = s * ON_HOODS.x;
     if (this.aero > 0.001) to.lerp(this.raised.set(s * ON_EXTENSIONS.x, ON_EXTENSIONS.y - off.y, ON_EXTENSIONS.z - off.z), this.aero);
     const v = VICTORY[this.style.victory];
-    const up = v.right && s === -1 ? 0 : this.armsUp;
+    const up = v.rightOnly && s === -1 ? 0 : this.armsUp;
+    const vTo = s === -1 && v.toL ? v.toL : v.toR;
+    const vPole = s === -1 && v.poleL ? v.poleL : v.poleR;
+    const vTurn = s === -1 && v.turnL !== undefined ? v.turnL : v.turnR;
+    const pumpFreq = v.pumpFreq ?? 7;
+    const pumpAmp = v.pumpAmp ?? 0.025;
     // A small pump, so nobody freezes on the line
-    if (up > 0.001) to.lerp(this.raised.set(from.x + s * v.to[0], from.y + v.to[1] + Math.sin(this.lifeSec * 7) * 0.025, from.z + v.to[2]), up);
+    if (up > 0.001) to.lerp(this.raised.set(from.x + s * vTo[0], from.y + vTo[1] + Math.sin(this.lifeSec * pumpFreq) * pumpAmp, from.z + vTo[2]), up);
     const reach = UPPER_ARM + FOREARM - 0.004;
     const d = from.distanceTo(to);
     if (d > reach) {
@@ -717,9 +783,9 @@ export class CyclistRig {
       if (up > 0.5) to.sub(from).multiplyScalar(reach / d).add(from);
       else from.lerp(to, 1 - reach / d);
     }
-    const mid = bend(this.c, from, to, UPPER_ARM, FOREARM, this.pole.set(s * ((0.55 - 0.45 * this.aero) + (v.pole[0] - 0.55) * up), -0.6 + (v.pole[1] + 0.6) * up, 0.5 + (v.pole[2] - 0.5) * up));
+    const mid = bend(this.c, from, to, UPPER_ARM, FOREARM, this.pole.set(s * ((0.55 - 0.45 * this.aero) + (vPole[0] - 0.55) * up), -0.6 + (vPole[1] + 0.6) * up, 0.5 + (vPole[2] - 0.5) * up));
     this.aimArm(upper, fore, from, mid, to);
     hand.position.copy(to);
-    hand.rotation.set(-0.42 * this.inDrops + up * v.turn, 0, -s * up * 0.3);
+    hand.rotation.set(-0.42 * this.inDrops + up * vTurn, 0, -s * up * 0.3);
   }
 }

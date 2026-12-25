@@ -11,12 +11,13 @@ import { hasGoldCuffs } from '../engine/seasonGoals';
 import { RiderStudio, StudioView } from '../renderer/RiderStudio';
 import { cx, DoneMark, formatEuro, Page, ProgressLine } from './ui';
 
-type Group = 'face' | 'body' | 'kit' | 'shop' | 'fans';
+type Group = 'face' | 'body' | 'kit' | 'celebrations' | 'shop' | 'fans';
 
 const GROUPS: { id: Group; label: string; view: StudioView }[] = [
   { id: 'face', label: 'Face and hair', view: 'face' },
   { id: 'body', label: 'Body', view: 'all' },
   { id: 'kit', label: 'Clothes', view: 'all' },
+  { id: 'celebrations', label: 'Celebrations', view: 'win' },
   { id: 'shop', label: 'Style shop', view: 'all' },
   { id: 'fans', label: 'Fan club', view: 'all' },
 ];
@@ -84,7 +85,7 @@ const StyleShop: React.FC<{
     <p className="text-mid">
       Hold the pointer over something to try it on. None of it makes you faster. You have <b className="text-hi">{formatEuro(career.cash)}</b>.
     </p>
-    {STYLE_SLOTS.map(({ slot, label }) => (
+    {STYLE_SLOTS.filter((s) => s.slot !== 'victory').map(({ slot, label }) => (
       <fieldset key={slot}>
         <legend className="font-semibold mb-2">{label}</legend>
         <div className="grid grid-cols-2 gap-2">
@@ -118,6 +119,55 @@ const StyleShop: React.FC<{
         </div>
       </fieldset>
     ))}
+  </div>
+);
+
+const CelebrationsShop: React.FC<{
+  career: CareerState;
+  onTry: (item: StyleItem | null) => void;
+  onPick: (item: StyleItem) => void;
+}> = ({ career, onTry, onPick }) => (
+  <div className="space-y-4" onMouseLeave={() => onTry(null)}>
+    <p className="text-mid">
+      Plays live in 3D when you win or finish on the podium. Hover any move to preview it. You have <b className="text-hi">{formatEuro(career.cash)}</b>.
+    </p>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      {STYLE_ITEMS.filter((i) => i.slot === 'victory').map((i) => {
+        const isOn = career.style.victory === i.id;
+        const owned = ownsStyle(career, i);
+        const lock = owned ? null : styleLock(career, i);
+        const isShort = !owned && !lock && career.cash < i.price;
+        return (
+          <button
+            key={i.id}
+            type="button"
+            aria-pressed={isOn}
+            aria-disabled={Boolean(lock) || isShort}
+            onMouseEnter={() => onTry(i)}
+            onFocus={() => onTry(i)}
+            onClick={() => (lock || isShort ? onTry(i) : onPick(i))}
+            className={cx(
+              'rounded-lg border-2 px-3.5 py-3 text-left leading-snug transition-colors flex flex-col gap-1',
+              isOn ? 'bg-raised border-maillot' : 'border-raised hover:border-mid',
+              (lock || isShort) ? 'cursor-default' : 'cursor-pointer'
+            )}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <span className="font-display font-bold text-hi">{i.name}</span>
+              <span className={cx('text-[12px] font-semibold shrink-0', isOn ? 'text-good' : owned ? 'text-mid' : lock || isShort ? 'text-mid' : 'text-maillot')}>
+                {isOn ? 'Equipped' : owned ? 'Equip' : lock ? formatEuro(i.price) : `Buy ${formatEuro(i.price)}`}
+              </span>
+            </div>
+            {i.flavor && <span className="text-[12.5px] text-mid">{i.flavor}</span>}
+            {!owned && (lock || isShort) && (
+              <span className="text-[11.5px] text-warn mt-0.5">
+                {lock ? `Unlock: ${lock}` : `${formatEuro(i.price - career.cash)} short`}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
   </div>
 );
 
@@ -210,14 +260,18 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
   useEffect(() => studioRef.current?.setLook(look, hasHelmet), [look, hasHelmet]);
   useEffect(() => studioRef.current?.setView(view), [view]);
   useEffect(() => studioRef.current?.setStyle(style), [style]);
-  useEffect(() => studioRef.current?.setCelebrating(tried?.slot === 'victory'), [tried]);
+  useEffect(() => studioRef.current?.setCelebrating(group === 'celebrations' || tried?.slot === 'victory'), [group, tried]);
 
   const tryOn = (item: StyleItem | null) => {
     setTried(item);
     if (item) setView(SLOT_VIEW[item.slot]);
+    else if (group === 'celebrations') setView('win');
   };
   const pick = (item: StyleItem) => {
-    if (!ownsStyle(career, item)) uiSound.fit();
+    if (!ownsStyle(career, item)) {
+      if (item.slot === 'victory') uiSound.skillPoint(2);
+      else uiSound.fit();
+    }
     onStyle(item);
     setView(SLOT_VIEW[item.slot]);
   };
@@ -325,14 +379,14 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
         </section>
 
         <section className="panel">
-          <div role="group" aria-label="What to change" className="grid grid-cols-3 sm:grid-cols-5 gap-1 rounded-md bg-road p-1 mb-6">
+          <div role="group" aria-label="What to change" className="grid grid-cols-2 sm:grid-cols-3 gap-1 rounded-md bg-road p-1 mb-6">
             {GROUPS.map((g) => (
               <button
                 key={g.id}
                 type="button"
                 aria-pressed={group === g.id}
                 onClick={() => open(g.id)}
-                className={cx('min-h-12 px-1.5 rounded font-semibold leading-tight', group === g.id ? 'bg-hi text-print' : 'text-mid hover:text-hi')}
+                className={cx('min-h-11 px-2 rounded font-semibold leading-tight text-sm', group === g.id ? 'bg-hi text-print' : 'text-mid hover:text-hi')}
               >
                 {g.label}
               </button>
@@ -398,6 +452,7 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
               </>
             )}
 
+            {group === 'celebrations' && <CelebrationsShop career={career} onTry={tryOn} onPick={pick} />}
             {group === 'shop' && <StyleShop career={career} onTry={tryOn} onPick={pick} />}
             {group === 'fans' && (
               <FanClub

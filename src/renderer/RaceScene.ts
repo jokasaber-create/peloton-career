@@ -148,7 +148,7 @@ export class RaceSceneController {
   private tapeSec = 0;
   private replaySec: number | null = null;
 
-  private finish: { t: number; won: boolean; confetti: Confetti | null } | null = null;
+  private finish: { t: number; won: boolean; celebrate: boolean; confetti: Confetti | null } | null = null;
 
   /** The first man over the line gets a moment with his arms in the air, when it is not the player. */
   private winnerRig: CyclistRig | null = null;
@@ -237,8 +237,8 @@ export class RaceSceneController {
     this.camera.updateProjectionMatrix();
   }
 
-  startFinishMoment(won: boolean) {
-    this.finish = { t: 0, won, confetti: null };
+  startFinishMoment(won: boolean, celebrate = won) {
+    this.finish = { t: 0, won, celebrate, confetti: null };
   }
 
   /** Fast enough to draw a second picture. */
@@ -845,8 +845,8 @@ export class RaceSceneController {
     if (this.finish && playerRig) {
       const f = this.finish;
       f.t += realDt;
+      if (f.celebrate) playerRig.celebrating = true;
       if (f.won) {
-        playerRig.celebrating = true;
         if (!f.confetti) f.confetti = new Confetti(this.scene, playerRig.root.position);
         f.confetti.update(f.t);
       }

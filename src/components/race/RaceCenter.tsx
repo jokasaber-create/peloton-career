@@ -263,6 +263,70 @@ const WorkoutCard: React.FC<{
   );
 };
 
+const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb }) => {
+  const isCounting = sb.countdown !== null;
+  const pct = Math.max(0, Math.min(100, ((sb.totalSec - sb.leftSec) / Math.max(1, sb.totalSec)) * 100));
+  return (
+    <div className="w-full max-w-xl rounded-2xl pointer-events-auto bg-slate-950/95 border-2 border-yellow-400/70 p-4 shadow-2xl space-y-3">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="text-[12px] font-bold uppercase tracking-widest text-yellow-400">
+            Start box · Rolling neutral
+          </div>
+          <div className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight truncate mt-0.5">
+            {sb.stageName}
+          </div>
+          <span className="inline-flex mt-1.5 px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 text-xs font-semibold">
+            {sb.roleLabel}
+          </span>
+        </div>
+        <div className="text-right font-mono tabular-nums shrink-0">
+          {isCounting ? (
+            <div className="text-6xl leading-none font-extrabold text-yellow-400">{sb.countdown}</div>
+          ) : (
+            <div className="text-4xl leading-none font-extrabold text-white">{formatTime(sb.leftSec)}</div>
+          )}
+          <div className="text-[11px] font-sans uppercase tracking-wider text-slate-400 mt-1">
+            {isCounting ? 'Flag drops' : 'Until flag drop'}
+          </div>
+        </div>
+      </div>
+
+      <div className="h-2 rounded-full bg-slate-800 overflow-hidden" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-full bg-yellow-400 transition-[width] duration-150" style={{ width: `${pct}%` }} />
+      </div>
+
+      <div className="rounded-xl bg-slate-900 border border-sky-400/35 px-3 py-2 flex items-start gap-2 text-sm text-sky-100">
+        <Radio className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" aria-hidden />
+        <span>{sb.radioLine}</span>
+      </div>
+
+      {sb.bullets.length > 0 && (
+        <ul className="space-y-1 text-sm text-slate-200">
+          {sb.bullets.map((line, i) => (
+            <li key={i} className="flex items-start gap-2">
+              <span className="text-yellow-400 font-bold leading-snug">•</span>
+              <span>{line}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+        <div className="flex items-center gap-3 font-mono tabular-nums">
+          <span>
+            <b className="text-white text-sm">{sb.warmUpWatts}</b> W
+          </span>
+          <span>
+            <b className="text-white text-sm">{sb.warmUpRpm}</b> rpm
+          </span>
+        </div>
+        <span>Spin your legs &amp; steer with A/D or Kickr buttons · Race starts automatically</span>
+      </div>
+    </div>
+  );
+};
+
 interface RaceCenterProps {
   hud: HudState | null;
   isRace: boolean;
@@ -280,6 +344,7 @@ export const RaceCenter: React.FC<RaceCenterProps> = ({
   hud, isRace, isRoad, message, onFinishWorkout, onFinishCalibration, onWorkoutBias, onWorkoutSkip, onToggleErg,
 }) => (
   <>
+    {hud?.startBox && <StartBoxCard sb={hud.startBox} />}
     {hud?.woInfo && (
       <WorkoutCard
         wo={hud.woInfo}
@@ -293,21 +358,21 @@ export const RaceCenter: React.FC<RaceCenterProps> = ({
     )}
     {hud?.calInfo && <PowerTestCard cal={hud.calInfo} onFinish={onFinishCalibration} />}
 
-    {isRace && hud && <Countdown hud={hud} />}
-    {isRace && hud?.situation && (
+    {!hud?.startBox && isRace && hud && <Countdown hud={hud} />}
+    {!hud?.startBox && isRace && hud?.situation && (
       <div className={`${PILL} text-sm sm:text-base flex flex-wrap items-center justify-center gap-x-3 max-sm:whitespace-normal max-sm:rounded-2xl text-center ${SITUATION_CLS[hud.situation.tone]}`}>
         <span>{hud.situation.lead}</span>
         {hud.situation.detail && <span className="opacity-85 font-semibold">{hud.situation.detail}</span>}
       </div>
     )}
-    {isRoad && hud && !hud.situation && hud.breakawayCount > 0 && <BreakPill hud={hud} />}
-    {isRoad && hud && !hud.situation && !hud.isPlayerInBreak && hud.playerToBreakM !== null && (
+    {!hud?.startBox && isRoad && hud && !hud.situation && hud.breakawayCount > 0 && <BreakPill hud={hud} />}
+    {!hud?.startBox && isRoad && hud && !hud.situation && !hud.isPlayerInBreak && hud.playerToBreakM !== null && (
       <div className={`${PILL} text-sm flex items-center gap-2 border-yellow-400/50 bg-slate-950/92 text-yellow-300`}>
         <span>YOU ▶ BREAK {Math.round(hud.playerToBreakM)} m</span>
         {hud.closingSecPerKm !== null && <span className="text-white">{formatClosingRate(hud.closingSecPerKm)}</span>}
       </div>
     )}
-    {hud?.action && (
+    {!hud?.startBox && hud?.action && (
       <div
         className={`px-6 py-1.5 rounded-2xl border-2 shadow-2xl font-display font-extrabold tracking-wide leading-none max-w-full whitespace-nowrap max-sm:whitespace-normal text-center flex flex-wrap items-baseline justify-center gap-x-3 ${
           ACTION_CLS[hud.action.tone]

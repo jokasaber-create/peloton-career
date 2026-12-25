@@ -98,7 +98,8 @@ import { attackText, getRaceDirector, isAtSprint, MOVE_ATTACK } from '../engine/
 import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { energyState, riderEnergyPct, shortReservePct, teammateJob } from '../engine/teamEnergy';
-import { computeLiveNp, formatClockGap, formatSurname, formatOrdinal, formatTierLabel } from '../utils/format';
+import { buildStartBoxBriefing, createStartBox, stepStartBox } from '../engine/startBox';
+import { computeLiveNp, formatClockGap, formatRole, formatSurname, formatOrdinal, formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
 
@@ -576,6 +577,16 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const teamNames = new Map(TEAMS_2026.map((t) => [t.code, t.shortName]));
     const climbCalls = mode === 'race' && stage.format === 'road' ? findClimbs(spline).map((c) => ({ ...c, isCalled: false })) : [];
     let hasBriefed = false;
+    const startBox = createStartBox(mode === 'race' && stage.format === 'road');
+    const startBoxBrief = buildStartBoxBriefing(
+      stage,
+      objectives,
+      career.riderName.split(' ')[0],
+      career.role,
+      Math.random()
+    );
+    let startBoxRadioLine = startBoxBrief.intro;
+    let startBoxLastGradeSec = -1;
     let calledThreeKm = false;
     let calledTrain = false;
     // Nobody lines up a train for a wall
@@ -864,8 +875,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
         }, !!director?.isFlat),
       };
       const recorded = buildRecordedPayload();
-      // Hold the moment on the line before the results
-      sceneCtrl.startFinishMoment(playerObj.position === 1);
+      // Hold the moment on the line before the results (play celebration on wins and road podiums)
+      sceneCtrl.startFinishMoment(playerObj.position === 1, playerObj.position <= 3 && stage.format === 'road');
       setFinishPlace(playerObj.position);
       if (playerObj.position === 1) speaker.announce(winnerLine(playerObj.name, teamNames.get(playerObj.teamCode)));
       else {
@@ -1090,8 +1101,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
         // A real rider needs a moment to clip in, and must never be moved by watts nobody pushes
         if (!useVirtualRef.current && !ended) {
-          const next: TrainerHold = bleTrainer.link !== 'connected' ? 'lost' : !hasPedalled && bleTrainer.powerW < 25 ? 'pedal' : null;
-          if (next === null) hasPedalled = true;
+          if (bleTrainer.powerW >= 25) hasPedalled = true;
+          const next: TrainerHold =
+            bleTrainer.link !== 'connected'
+              ? 'lost'
+              : !startBox.active && !hasPedalled && bleTrainer.powerW < 25
+              ? 'pedal'
+              : null;
+          if (next === null && !startBox.active) hasPedalled = true;
           if (next !== holdRef.current) {
             holdRef.current = next;
             setHold(next);
@@ -1127,6 +1144,61 @@ export const RaceView: React.FC<RaceViewProps> = ({
           accumulator = Math.min(0.08, accumulator + frameDt);
           while (accumulator >= FIXED_DT) {
             accumulator -= FIXED_DT;
+            if (startBox.active) {
+              const sb = stepStartBox(startBox, FIXED_DT);
+              let rawWatts = 0;
+              let cadenceRpm = 0;
+              const bleSteer = controlsDisabledRef.current ? 0 : bleTrainer.steerInput;
+              let steer = 0;
+              if (!useVirtualRef.current) {
+                rawWatts = bleTrainer.powerW;
+                cadenceRpm = bleTrainer.cadenceRpm;
+                steer = bleSteer !== 0 ? bleSteer : virtualRef.current.lateralSteer;
+                if (Math.floor(startBox.leftSec) !== startBoxLastGradeSec) {
+                  startBoxLastGradeSec = Math.floor(startBox.leftSec);
+                  bleTrainer.sendSimGrade(0, 100);
+                }
+              } else {
+                const vs = virtualRef.current.step(FIXED_DT, career.calibration.ftp, career.calibration.power6s);
+                rawWatts = vs.powerW;
+                cadenceRpm = vs.cadenceRpm;
+                steer = bleSteer !== 0 ? bleSteer : vs.lateralSteer;
+              }
+              lastRawWatts = rawWatts;
+              player.powerW = rawWatts;
+              player.cadenceRpm = cadenceRpm;
+              const spinRpm = cadenceRpm > 5 ? cadenceRpm : rawWatts > 15 ? Math.min(95, 55 + rawWatts * 0.12) : 0;
+              player.prevCrankAngleRad = player.crankAngleRad;
+              player.crankAngleRad = (player.crankAngleRad + ((spinRpm / 60) * Math.PI * 2) * FIXED_DT) % (Math.PI * 2);
+              player.prevLateralOffsetM = player.lateralOffsetM;
+              player.lateralOffsetM = Math.max(-3.2, Math.min(3.2, player.lateralOffsetM + steer * 1.8 * FIXED_DT));
+              const aiCrankStep = ((75 / 60) * Math.PI * 2) * FIXED_DT;
+              for (let ri = 0; ri < activeRiders.length; ri++) {
+                const ar = activeRiders[ri];
+                if (ar.isPlayer) continue;
+                ar.prevCrankAngleRad = ar.crankAngleRad;
+                ar.crankAngleRad = (ar.crankAngleRad + aiCrankStep) % (Math.PI * 2);
+              }
+              if (sb.triggerIntro) {
+                startBoxRadioLine = startBoxBrief.intro;
+                say(startBoxBrief.intro, 4, true);
+                audio.playRadio('info');
+              }
+              if (sb.triggerTactic) {
+                startBoxRadioLine = startBoxBrief.tactic;
+                say(startBoxBrief.tactic, 3, true);
+                audio.playRadio('info');
+              }
+              if (sb.countdownBeep !== null) audio.playCountdownTick(false);
+              if (sb.flagDropped) {
+                hasBriefed = true;
+                audio.playCountdownTick(true);
+                audio.playBeep(980, 0.35, 0.28);
+                say('Flag is down! Racing!', 5, true);
+                showToast('FLAG DROPPED — RACING!', 'good', 2);
+              }
+              continue;
+            }
             elapsedSec += FIXED_DT;
             workoutCursorSec += FIXED_DT;
             simWallMs += FIXED_DT * 1000;
@@ -2077,15 +2149,15 @@ export const RaceView: React.FC<RaceViewProps> = ({
               stepMetrics.isBreakEstablished && director.isBreakAnnounced && !stepMetrics.isPlayerInBreak && stepMetrics.breakawayCount > 0
                 ? stepMetrics.breakawayGapSec
                 : null;
-            const windCue = reader.windCue(readerInput);
-            const read = reader.read(readerInput);
+            const windCue = startBox.active ? null : reader.windCue(readerInput);
+            const read = startBox.active ? null : reader.read(readerInput);
             if (read) {
               const line = coachRead(read);
               messages.push(line.screen, 'radio', elapsedSec, 1, 7);
               audio.playRadio('info');
               speaker.say(line.spoken, 2);
             }
-            const crack = crackWatch?.update(elapsedSec);
+            const crack = startBox.active ? null : crackWatch?.update(elapsedSec);
             if (crack) {
               const line = crackLine(crack, career.role === 'sprinter');
               reader.noteMessage(elapsedSec);
@@ -2094,7 +2166,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               say(line.spoken, 3);
               if (crack.kind === 'dropped') story.moment(player.distanceM, `${crack.names.join(' and ')} dropped, you stayed`, 2);
             }
-            action = cueHold.update(nextAction ?? windCue, elapsedSec, pace !== null, isDropped);
+            action = startBox.active ? null : cueHold.update(nextAction ?? windCue, elapsedSec, pace !== null, isDropped);
 
             // The moments to read back after the race
             const isInBreakNow = !!stepMetrics.isPlayerInBreak && director.isPlayerBreakAnnounced;
@@ -2179,6 +2251,19 @@ export const RaceView: React.FC<RaceViewProps> = ({
             pace,
             woInfo,
             calInfo,
+            startBox: startBox.active
+              ? {
+                  leftSec: startBox.leftSec,
+                  totalSec: startBox.totalSec,
+                  stageName: stage.name,
+                  roleLabel: career.role ? formatRole(career.role) : 'Free role',
+                  bullets: startBoxBrief.bullets,
+                  radioLine: startBoxRadioLine,
+                  countdown: startBox.leftSec > 0 && startBox.leftSec <= 5 ? Math.ceil(startBox.leftSec) : null,
+                  warmUpWatts: Math.round(lastRawWatts),
+                  warmUpRpm: Math.round(player.cadenceRpm),
+                }
+              : undefined,
           });
         }
       };

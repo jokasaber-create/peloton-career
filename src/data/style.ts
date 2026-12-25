@@ -9,7 +9,7 @@ export interface RiderStyle {
   chain: 'steel' | 'gold' | 'oil';
   socks: 'plain' | 'hoops' | 'dots' | 'argyle';
   frames: 'black' | 'white' | 'gold';
-  victory: 'arms' | 'wide' | 'fist' | 'point' | 'flex';
+  victory: 'arms' | 'fist' | 'wide' | 'point' | 'shush' | 'bow' | 'flex' | 'salute';
 }
 
 export type StyleSlot = keyof RiderStyle;
@@ -23,12 +23,13 @@ export interface StyleItem {
   id: string;
   name: string;
   price: number;
+  flavor?: string;
   /** Not for sale before this challenge level is done. */
   needs?: { challenge: ChallengeId; level: number };
 }
 
-const item = (slot: StyleSlot, id: string, name: string, price: number, challenge?: ChallengeId, level = 1): StyleItem => ({
-  slot, id, name, price, ...(challenge ? { needs: { challenge, level } } : {}),
+const item = (slot: StyleSlot, id: string, name: string, price: number, challenge?: ChallengeId, level = 1, flavor?: string): StyleItem => ({
+  slot, id, name, price, ...(flavor ? { flavor } : {}), ...(challenge ? { needs: { challenge, level } } : {}),
 });
 
 export const STYLE_ITEMS: StyleItem[] = [
@@ -60,18 +61,21 @@ export const STYLE_ITEMS: StyleItem[] = [
   item('frames', 'black', 'Black', 0),
   item('frames', 'white', 'White', 200),
   item('frames', 'gold', 'Gold', 1500, 'top10s', 1),
-  item('victory', 'arms', 'Arms in the air', 0),
-  item('victory', 'fist', 'One fist', 600),
-  item('victory', 'wide', 'Take off', 800),
-  item('victory', 'point', 'To the sky', 1200),
-  item('victory', 'flex', 'Strongman', 2500, 'wins', 1),
+  item('victory', 'arms', 'Hands High', 0, undefined, 1, 'Classic two-arm victory salute.'),
+  item('victory', 'fist', 'One-Arm Fist Pump', 500, undefined, 1, 'Punch the air while keeping one hand on the bars.'),
+  item('victory', 'wide', 'Aero Plane', 800, undefined, 1, 'Spread both arms wide and soar over the line.'),
+  item('victory', 'point', 'Point to the Sky', 1100, undefined, 1, 'Double skyward salute for the cameras.'),
+  item('victory', 'shush', 'Calm Down / Shush', 1400, undefined, 1, 'Quiet the crowd with an icy gesture.'),
+  item('victory', 'bow', 'The Aero Bow', 1800, undefined, 1, 'Sweep your arms out and bow to the fans.'),
+  item('victory', 'flex', 'Double Biceps Flex', 2400, 'wins', 1, 'Unmistakable strongman flex at the line.'),
+  item('victory', 'salute', 'Champion’s Salute', 3200, 'podiums', 1, 'Crisp brow salute while sweeping the left arm wide.'),
 ];
 
 export const STYLE_SLOTS: { slot: StyleSlot; label: string; group: 'rider' | 'bike' }[] = [
   { slot: 'helmet', label: 'Helmet', group: 'rider' },
   { slot: 'frames', label: 'Glasses frame', group: 'rider' },
   { slot: 'socks', label: 'Socks', group: 'rider' },
-  { slot: 'victory', label: 'When you win', group: 'rider' },
+  { slot: 'victory', label: 'Celebrations', group: 'rider' },
   { slot: 'finish', label: 'Frame finish', group: 'bike' },
   { slot: 'pattern', label: 'Frame pattern', group: 'bike' },
   { slot: 'wheels', label: 'Wheels', group: 'bike' },
