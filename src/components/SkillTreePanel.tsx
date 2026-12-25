@@ -38,9 +38,9 @@ const SkillRadarChart: React.FC<{
   hoveredKey: AbilityKey | null;
   onHover: (key: AbilityKey | null) => void;
 }> = ({ career, hoveredKey, onHover }) => {
-  const cxPt = 130;
+  const cxPt = 150;
   const cyPt = 104;
-  const radius = 68;
+  const radius = 60;
   const axes = ABILITY_META;
 
   const pointAt = (index: number, level: number) => {
@@ -63,8 +63,8 @@ const SkillRadarChart: React.FC<{
 
   return (
     <svg
-      viewBox="0 0 260 206"
-      className="w-full max-w-[260px] h-auto block mx-auto select-none"
+      viewBox="0 0 300 206"
+      className="w-full max-w-[300px] h-auto block mx-auto select-none"
       role="img"
       aria-label="Five-axis rider skill radar chart"
     >
@@ -128,7 +128,7 @@ const SkillRadarChart: React.FC<{
       {axes.map((ab, i) => {
         const lvl = career.abilities[ab.key];
         const pt = pointAt(i, lvl);
-        const lbl = pointAt(i, MAX_ABILITY + 2.3);
+        const lbl = pointAt(i, MAX_ABILITY + 2.2);
         const active = hoveredKey === ab.key;
         const cap = skillCap(career, ab.key);
         const isMastery = cap === MAX_ABILITY;
@@ -208,9 +208,9 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
       }
     >
       {/* Top Rider Profile Hub: 5-axis radar + SP economy */}
-      <div className="grid grid-cols-1 sm:grid-cols-[1.05fr_0.95fr] gap-4 items-center rounded-xl bg-road/75 border border-rule/50 p-3.5 mb-5">
+      <div className="grid grid-cols-1 sm:grid-cols-[1.08fr_0.92fr] gap-4 items-center rounded-xl bg-road/75 border border-rule/50 p-3.5 mb-5">
         <SkillRadarChart career={career} hoveredKey={hoveredKey} onHover={setHoveredKey} />
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 min-w-0">
           <div className="rounded-xl bg-[#0a1d24] border border-maillot/45 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,210,26,0.16)]">
             <div className="text-[12px] font-semibold uppercase tracking-wider text-mid">
               Skill points available
@@ -221,16 +221,16 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-lg bg-[#0a1d24] border border-rule/50 px-3 py-2">
+            <div className="rounded-lg bg-[#0a1d24] border border-rule/50 px-3 py-2 min-w-0">
               <div className="text-[12px] text-mid">Total levels</div>
               <div className="font-display text-lead font-bold text-hi tabular-nums">
                 {totalLevels} <span className="text-meta text-mid font-normal">/ {maxTotal}</span>
               </div>
             </div>
-            <div className="rounded-lg bg-[#0a1d24] border border-rule/50 px-3 py-2">
+            <div className="rounded-lg bg-[#0a1d24] border border-rule/50 px-3 py-2 min-w-0" title={activeType ? `${activeType.name} (+${sigPct}%)` : 'Opens after Season 1'}>
               <div className="text-[12px] text-mid">Specialty</div>
-              <div className="font-display text-lead font-bold text-hi truncate">
-                {activeType ? `${activeType.name} +${sigPct}%` : 'Season 2+'}
+              <div className="font-display text-[17px] leading-snug font-bold text-hi whitespace-nowrap truncate">
+                {activeType ? `${activeType.name} +${sigPct}%` : 'After S1'}
               </div>
             </div>
           </div>
