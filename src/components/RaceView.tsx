@@ -50,6 +50,7 @@ import { RaceCenter } from './race/RaceCenter';
 import { RaceDock } from './race/RaceDock';
 import { RaceLeftColumn } from './race/RaceLeftColumn';
 import { RaceRightColumn } from './race/RaceRightColumn';
+import { RaceTopBar } from './race/RaceTopBar';
 import { PauseOverlay } from './race/PauseOverlay';
 import { HudState, NearbyRider, PaceHud } from './race/hudState';
 import { createPlayerGroups, readGroups } from '../engine/groups';
@@ -1835,22 +1836,28 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
           const power3sW = powerBufCount > 0 ? Math.round(powerBufSum / powerBufCount) : player.powerW;
 
-          // Zwift-style 5-row nearby riders mini-leaderboard (2 ahead, YOU, 2 behind + pulling mates + nearby rival)
+          // Zwift-style 10-row nearby riders leaderboard (top 10 if P1-P3, else 3 ahead + YOU + 6 behind)
           const pPos = player.position;
-          const minPos = Math.max(1, Math.min(activeRiders.length - 4, pPos - 2));
-          const maxPos = Math.min(activeRiders.length, minPos + 4);
+          const minPos = pPos <= 3 ? 1 : Math.max(1, Math.min(activeRiders.length - 9, pPos - 3));
+          const maxPos = Math.min(activeRiders.length, minPos + 9);
           const rivalId = career.rival?.riderId ?? null;
           const nearbyRiders: NearbyRider[] = [];
+          const addedNearby = new Set<string>();
+          let pelotonBehindCount = 0;
           for (let i = 0; i < activeRiders.length; i++) {
             const r = activeRiders[i];
+            if (!r.isPlayer && r.groupLabel === 'Peloton' && r.distanceM < player.distanceM) {
+              pelotonBehindCount++;
+            }
             const isRival = rivalId !== null && r.id === rivalId;
             const relGapSec = r.gapToLeaderSec - player.gapToLeaderSec;
-            // Teammates pulling in 2 Chase are usually well up the road, so list them even outside the 5-row window
             if (
               (r.position >= minPos && r.position <= maxPos) ||
               r.isChasePulling ||
               (isRival && Math.abs(relGapSec) <= 30)
             ) {
+              if (addedNearby.has(r.id)) continue;
+              addedNearby.add(r.id);
               nearbyRiders.push({
                 id: r.id,
                 teamCode: r.teamCode,
@@ -1864,12 +1871,26 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 isStar: !!r.isStar,
                 jersey: r.jerseyOverride,
                 relGapSec,
+                distDeltaM: Math.round(player.distanceM - r.distanceM),
+                groupLabel: r.groupLabel,
                 wkg: (r.isPlayer ? power3sW : r.powerW) / Math.max(1, r.weightKg),
                 position: r.position,
               });
             }
           }
           nearbyRiders.sort((a, b) => a.position - b.position);
+          const chaserSummary: HudState['chaserSummary'] =
+            mode === 'race' &&
+            stage.format === 'road' &&
+            pelotonBehindCount > 0 &&
+            player.distanceM > stepMetrics.pelotonDist + 10
+              ? {
+                  label: 'PELOTON',
+                  distM: Math.round(player.distanceM - stepMetrics.pelotonDist),
+                  gapSec: (player.distanceM - stepMetrics.pelotonDist) / Math.max(4, stepMetrics.pelotonSpeedMs),
+                  count: pelotonBehindCount,
+                }
+              : undefined;
 
           const teammates: HudState['teammates'] = [];
           if (mode === 'race' && stage.format === 'road') {
@@ -2264,6 +2285,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   warmUpRpm: Math.round(player.cadenceRpm),
                 }
               : undefined,
+            chaserSummary,
           });
         }
       };
@@ -2390,7 +2412,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 <span>{WEATHER_LABEL[weatherOverride ?? getStageWeather(stage, career.seasonNumber)]}</span>
               </div>
               <h1 className="font-display text-[clamp(2.25rem,5vw,3.5rem)] leading-[0.96] font-extrabold mt-1">
-                {mode === 'workout' && workout ? workout.name : mode === 'calibration' ? '20-Min & 6-Sec Power Test' : stage.name}
+                {mode === 'workout' && workout ? workout.name : mode === 'calibration' ? '11-Min Calibration Ride' : stage.name}
               </h1>
               {mode === 'race' && loadCourse && (
                 <>
@@ -2428,7 +2450,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               )}
               {mode === 'calibration' && (
                 <p className="text-lead text-print-mid mt-2">
-                  Easy warm-up, two 6-second max sprints, recovery spin, then a steady 20-minute effort.
+                  3-minute easy warm-up followed by 8 minutes comfortably hard (7/10 RPE) — leaves legs fresh to race.
                 </p>
               )}
             </div>
@@ -2464,41 +2486,55 @@ export const RaceView: React.FC<RaceViewProps> = ({
             ref={(el) => {
               hudPanelElsRef.current[1] = el;
             }}
-            className={`absolute left-1/2 -translate-x-1/2 z-20 w-full flex flex-col items-center gap-1.5 px-4 ${
-              mode === 'race' ? 'top-4 max-w-[min(600px,calc(100%-680px))]' : `max-w-[560px] ${hudLayout.narrow ? 'top-24 max-sm:top-40' : 'top-4'}`
+            className={`absolute left-1/2 -translate-x-1/2 z-20 w-full flex flex-col items-center gap-1.5 px-3 ${
+              mode === 'race' ? 'top-3 max-w-[min(560px,calc(100%-640px))]' : `max-w-[540px] ${hudLayout.narrow ? 'top-24 max-sm:top-40' : 'top-3'}`
             }`}
           >
+            {hud && !hud.startBox && (
+              <RaceTopBar
+                hud={hud}
+                mode={mode}
+                title={mode === 'workout' ? workout?.name ?? '' : '11-Min Calibration'}
+                isTT={stage.format === 'tt' && mode === 'race'}
+              />
+            )}
             {centerColumn}
           </div>
         )}
 
-        {/* Top Left: Broadcast Position & Gaps + Coach Objectives */}
+        {/* Top Left: Zwift-style Power Box, Zone Bar, Draft/Steer, Objectives & Team Orders */}
         {!loading && hud && (
           <div
             ref={(el) => {
               hudPanelElsRef.current[0] = el;
             }}
-            className="absolute top-4 max-sm:top-16 left-4 z-20 flex flex-col gap-2.5 w-max max-w-[340px] pointer-events-auto"
+            className="absolute top-3 max-sm:top-16 left-3 z-20 flex flex-col gap-2 w-max pointer-events-auto"
           >
             <RaceLeftColumn
               hud={hud}
+              stage={stage}
               mode={mode}
-              title={mode === 'workout' ? workout?.name ?? '' : 'Power test'}
+              title={mode === 'workout' ? workout?.name ?? '' : '11-Min Calibration'}
+              ftp={career.calibration.ftp}
+              weightKg={career.calibration.weightKg}
+              abilities={career.abilities}
               isCompact={hudLayout.narrow}
               isFull={isFull}
               teamOrder={teamOrder}
+              steerDisabled={paused || controlsDisabled}
               onOrder={changeTeamOrder}
+              onSteer={(dir) => virtualRef.current.setPointerSteer(dir)}
             />
           </div>
         )}
 
-        {/* Top Right: Elevation Profile & Controls */}
+        {/* Top Right: Controls, Elevation Profile & 10-Rider Leaderboard */}
         {!loading && hud && (
           <div
             ref={(el) => {
               hudPanelElsRef.current[2] = el;
             }}
-            className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2 pointer-events-auto"
+            className="absolute top-3 right-3 z-20 flex flex-col items-end gap-2 pointer-events-auto"
           >
             <RaceRightColumn
               hud={hud}

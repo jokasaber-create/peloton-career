@@ -148,7 +148,7 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
             </ul>
           )}
           <p className="text-meta text-mid mt-3 tabular-nums">
-            Your profile: FTP {career.calibration.ftp} W ({(career.calibration.ftp / Math.max(1, career.calibration.weightKg)).toFixed(2)} W/kg), {career.calibration.power6s} W for 6 seconds, {career.calibration.power20m} W for 20 minutes.
+            Your profile: FTP {career.calibration.ftp} W ({(career.calibration.ftp / Math.max(1, career.calibration.weightKg)).toFixed(2)} W/kg · {career.calibration.weightKg} kg).
           </p>
         </Panel>
       </div>

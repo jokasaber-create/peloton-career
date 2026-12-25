@@ -10,6 +10,27 @@ export interface DerivedEquipmentStats {
   helmetColorHex: string;
 }
 
+export const DEFAULT_SPRINT_TO_FTP = 3.4;
+
+/** Computes RiderCalibration strictly from FTP and weight (kg), deriving internal AI sprint baseline. */
+export function buildCalibrationFromFtp(ftp: number, weightKg: number): RiderCalibration {
+  const safeFtp = Math.max(75, Math.min(550, Math.round(ftp)));
+  const safeWeight = Math.max(42, Math.min(130, Number(weightKg.toFixed(1))));
+  const power20m = Math.round(safeFtp / 0.95);
+  const power6s = Math.round(safeFtp * DEFAULT_SPRINT_TO_FTP);
+  const wPrimeMax = Math.round(Math.max(13000, Math.min(28000, 260 * safeWeight)));
+
+  return {
+    power20m,
+    power6s,
+    weightKg: safeWeight,
+    ftp: safeFtp,
+    wPrimeMax,
+    maxHr: 192,
+    calibratedAt: new Date().toISOString(),
+  };
+}
+
 /** Computes RiderCalibration strictly from 20-min power, max 6-sec power, and weight (kg). */
 export function buildCalibration(power20m: number, power6s: number, weightKg: number): RiderCalibration {
   const safe20m = Math.max(80, Math.min(600, Math.round(power20m)));

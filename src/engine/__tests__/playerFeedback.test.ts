@@ -27,42 +27,37 @@ const act = (input: Partial<NextActionInput>) => pickNextAction({ ...createNextA
 
 describe('power test', () => {
   const before = { power20m: 265, power6s: 960, weightKg: 74 };
-  /** Rides the whole programme up to a moment: easy, 1010 W sprints, then `blockW` in the long block. */
-  const ride = (untilSec: number, blockW: number, sprintW = 1010) => {
+  /** Rides the 11-min calibration ride up to a moment: 3m easy warm-up, then `blockW` during the steady block. */
+  const ride = (untilSec: number, blockW: number) => {
     const rec = new PowerTestRecorder();
     const moment = createPowerTestMoment();
     for (let i = 0; i < Math.round(untilSec * 60); i++) {
       const { phase } = readPowerTest(i * DT, moment);
-      rec.tick(phase.kind === 'sprint' ? sprintW : phase.kind === 'steady' ? blockW : 140, phase.kind, DT);
+      rec.tick(phase.kind === 'steady' ? blockW : 140, phase.kind, DT);
     }
     return powerTestResult(rec, before);
   };
-  const blockFrom = POWER_TEST_SEC - 1200;
+  const blockFrom = POWER_TEST_SEC - 480;
 
-  it('keeps the old 20 min power when the long block has barely begun', () => {
-    const r = ride(blockFrom + 15, 320);
-    expect(r.calibration).toMatchObject({ power20m: 265, power6s: 1010, ftp: 252 });
-    expect(r.buttonText).toBe('Save sprint 1010 W, keep 20 min power');
-    expect(ride(blockFrom + 479, 320).calibration!.power20m).toBe(265);
+  it('keeps the old profile before 5 minutes of steady riding', () => {
+    expect(ride(60, 0)).toMatchObject({ calibration: null, buttonText: 'End test, nothing new to save' });
+    expect(ride(blockFrom + 299, 240)).toMatchObject({ calibration: null, twentyMin: 'kept' });
   });
 
-  it('estimates carefully from 8 minutes on and measures over the full 20', () => {
-    const eight = ride(blockFrom + 480.1, 300);
-    expect(eight).toMatchObject({ twentyMin: 'estimated', calibration: { power20m: 285 } });
-    expect(eight.buttonText).toBe('Save sprint 1010 W and estimated 20 min power 285 W');
-    expect(twentyMinFactor(840)).toBeCloseTo(0.975, 3);
-    expect(ride(POWER_TEST_SEC, 300)).toMatchObject({
-      twentyMin: 'measured', calibration: { power20m: 300 }, buttonText: 'Save sprint 1010 W and 20 min power 300 W',
+  it('estimates conservatively from 5 minutes on and over the full 8-minute RPE 7 block', () => {
+    const five = ride(blockFrom + 300.1, 220);
+    expect(five).toMatchObject({ twentyMin: 'estimated', calibration: { ftp: 216 } });
+    expect(five.buttonText).toBe('Save estimated FTP 216 W');
+    expect(twentyMinFactor(390)).toBeCloseTo(1.01, 3);
+    const full = ride(POWER_TEST_SEC, 220);
+    expect(full).toMatchObject({
+      twentyMin: 'measured',
+      calibration: { ftp: 229 },
+      buttonText: 'Save conservative FTP 229 W',
     });
   });
 
-  it('saves nothing without a real sprint, and never a peak from a second or two', () => {
-    expect(ride(60, 0)).toMatchObject({ calibration: null, buttonText: 'End test, nothing new to save' });
-    expect(ride(200, 0, 200).calibration).toBeNull();
-    expect(ride(122, 0).calibration?.power6s ?? 0).toBeLessThan(500);
-  });
-
-  it('counts down from five before both sprints and the long block, and only there', () => {
+  it('counts down from five only before the steady RPE 7 block and has no sprint phases', () => {
     const m = createPowerTestMoment();
     let endSec = 0;
     POWER_TEST_PHASES.forEach((p, i) => {
@@ -72,9 +67,11 @@ describe('power test', () => {
       expect(counted).toEqual(next && next.kind !== 'easy' ? [5, 4, 3, 2, 1] : [null, null, null, null, null]);
       if (p.durationSec > 6) expect(readPowerTest(endSec - 5.5, m).countdown).toBeNull();
     });
-    expect(readPowerTest(118, m)).toMatchObject({ selfPaced: true });
+    expect(readPowerTest(178, m)).toMatchObject({ selfPaced: true });
     expect(readPowerTest(60, m)).toMatchObject({ selfPaced: false });
-    expect(POWER_TEST_PHASES.filter((p) => p.kind !== 'easy')).toHaveLength(3);
+    expect(POWER_TEST_PHASES.filter((p) => p.kind === 'sprint')).toHaveLength(0);
+    expect(POWER_TEST_PHASES.filter((p) => p.kind !== 'easy')).toHaveLength(1);
+    expect(POWER_TEST_SEC).toBe(660);
   });
 });
 

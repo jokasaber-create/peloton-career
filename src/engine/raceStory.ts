@@ -325,7 +325,7 @@ export function buildRideReport(
         const off = Math.round(ride.sprintOpenedAtM - ride.goAtM);
         const hits = (Math.abs(off) <= GO_CLOSE_M ? 1 : 0) + (share >= SPRINT_SHARE_PCT ? 1 : 0);
         const when = Math.abs(off) <= GO_CLOSE_M ? 'Opened on the GO' : off > 0 ? `Opened ${off} m before the GO` : `Opened ${-off} m after the GO`;
-        rows.push({ title: 'Sprint', mark: hits === 2 ? 'Strong' : hits === 1 ? 'Fair' : 'Costly', text: `${when}, at ${share}% of your 6-second power.` });
+        rows.push({ title: 'Sprint', mark: hits === 2 ? 'Strong' : hits === 1 ? 'Fair' : 'Costly', text: `${when}, hitting ${Math.round(ride.sprintPeak6sW ?? 0)} W.` });
       }
     }
   }

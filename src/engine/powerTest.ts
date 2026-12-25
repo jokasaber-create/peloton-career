@@ -1,5 +1,5 @@
 import { RiderCalibration } from '../types/game';
-import { buildCalibration } from './physiology';
+import { buildCalibrationFromFtp } from './physiology';
 
 export interface PowerTestPhase {
   label: string;
@@ -10,28 +10,33 @@ export interface PowerTestPhase {
 }
 
 export const POWER_TEST_PHASES: readonly PowerTestPhase[] = [
-  { label: 'Easy warm-up', kind: 'easy', durationSec: 120, targetPct: 0.58, cue: 'Spin smoothly and warm up your legs.' },
-  { label: 'Sprint 1', kind: 'sprint', durationSec: 6, targetPct: 2.6, cue: 'All out! Everything you have for 6 seconds.' },
-  { label: 'Recovery', kind: 'easy', durationSec: 90, targetPct: 0.5, cue: 'Spin easily. One more sprint is coming.' },
-  { label: 'Sprint 2', kind: 'sprint', durationSec: 6, targetPct: 2.6, cue: 'All out! Beat your first sprint.' },
-  { label: 'Recovery', kind: 'easy', durationSec: 120, targetPct: 0.52, cue: 'Deep breaths. The 20 minutes come next.' },
-  { label: '20 minutes', kind: 'steady', durationSec: 1200, targetPct: 1.04, cue: 'As hard as you can keep even for the full 20 minutes.' },
+  {
+    label: 'Easy warm-up',
+    kind: 'easy',
+    durationSec: 180,
+    targetPct: 0.55,
+    cue: 'Spin smoothly at an easy conversational pace.',
+  },
+  {
+    label: 'Steady RPE 7 effort',
+    kind: 'steady',
+    durationSec: 480,
+    targetPct: 0.88,
+    cue: 'Comfortably hard (7/10 RPE) — steady breathing, short sentences only. Do not go all-out.',
+  },
 ];
 
 export const POWER_TEST_SEC = POWER_TEST_PHASES.reduce((sum, p) => sum + p.durationSec, 0);
-export const FULL_BLOCK_SEC = 1200;
-/** Stopped earlier than this, the long block says nothing about 20 minutes. */
-export const ESTIMATE_FROM_SEC = 480;
-const ESTIMATE_FACTOR = 0.95;
+export const FULL_BLOCK_SEC = 480;
+/** Stopped earlier than 5 minutes, the steady effort is too short to estimate FTP. */
+export const ESTIMATE_FROM_SEC = 300;
 const COUNTDOWN_SEC = 5;
-/** Below this share of the 20 min power a peak was no sprint. */
-const SPRINT_MIN_RATIO = 1.4;
 
 export interface PowerTestMoment {
   idx: number;
   phase: PowerTestPhase;
   leftSec: number;
-  /** 5 to 1 in the last seconds before a hard block, null otherwise. */
+  /** 5 to 1 in the last seconds before the steady block, null otherwise. */
   countdown: number | null;
   /** The rider sets the power here. The trainer lets go with the countdown, or the test would measure its own target. */
   selfPaced: boolean;
@@ -72,7 +77,6 @@ export class PowerTestRecorder {
     this.bufSum += powerW;
     this.bufIdx = (this.bufIdx + 1) % this.buf.length;
     if (kind === 'sprint') this.hasSprinted = true;
-    // A peak is only a peak over the full six seconds
     if (this.hasSprinted && this.bufCount === this.buf.length) this.peak6sW = Math.max(this.peak6sW, this.bufSum / this.bufCount);
     if (kind === 'steady') {
       this.blockSum += powerW * dtSec;
@@ -94,32 +98,35 @@ export interface PowerTestResult {
   buttonText: string;
 }
 
-/** Share of a shorter steady effort that would last 20 minutes; null when it was too short to tell. */
-export function twentyMinFactor(blockSec: number): number | null {
-  if (blockSec >= FULL_BLOCK_SEC - 0.5) return 1;
+/**
+ * Conservative multiplier from an 8-minute RPE 7/10 steady effort to FTP.
+ * Intentionally slightly cautious (1.04 at 8 min, 0.98 at 5 min) so newer riders
+ * do not start with an overly punishing race field.
+ */
+export function rpe7FtpFactor(blockSec: number): number | null {
   if (blockSec < ESTIMATE_FROM_SEC) return null;
-  return ESTIMATE_FACTOR + ((1 - ESTIMATE_FACTOR) * (blockSec - ESTIMATE_FROM_SEC)) / (FULL_BLOCK_SEC - ESTIMATE_FROM_SEC);
+  if (blockSec >= FULL_BLOCK_SEC - 0.5) return 1.04;
+  return 0.98 + ((1.04 - 0.98) * (blockSec - ESTIMATE_FROM_SEC)) / (FULL_BLOCK_SEC - ESTIMATE_FROM_SEC);
 }
 
-/** What the test is worth when it ends now. The 20 min power comes from the full block, or from an estimate that says so. */
+/** Alias kept for any callers referencing the previous name. */
+export const twentyMinFactor = rpe7FtpFactor;
+
+/** What the calibration ride produces when stopped now. */
 export function powerTestResult(
   test: { peak6sW: number; blockSec: number; blockAvgW: number },
   before: Pick<RiderCalibration, 'power20m' | 'power6s' | 'weightKg'>
 ): PowerTestResult {
-  const factor = test.blockAvgW > 0 ? twentyMinFactor(test.blockSec) : null;
-  const twentyMin = factor === null ? 'kept' : factor === 1 ? 'measured' : 'estimated';
-  const power20m = factor === null ? before.power20m : test.blockAvgW * factor;
-  const sprint = test.peak6sW >= power20m * SPRINT_MIN_RATIO ? 'measured' : 'kept';
-  if (twentyMin === 'kept' && sprint === 'kept') {
-    return { calibration: null, twentyMin, sprint, buttonText: 'End test, nothing new to save' };
+  const factor = test.blockAvgW > 0 ? rpe7FtpFactor(test.blockSec) : null;
+  if (factor === null) {
+    return { calibration: null, twentyMin: 'kept', sprint: 'kept', buttonText: 'End test, nothing new to save' };
   }
-  const calibration = buildCalibration(power20m, sprint === 'measured' ? test.peak6sW : before.power6s, before.weightKg);
-  const long = twentyMin === 'estimated' ? `estimated 20 min power ${calibration.power20m} W` : `20 min power ${calibration.power20m} W`;
+  const twentyMin: 'measured' | 'estimated' = test.blockSec >= FULL_BLOCK_SEC - 0.5 ? 'measured' : 'estimated';
+  const estFtp = Math.round(test.blockAvgW * factor);
+  const calibration = buildCalibrationFromFtp(estFtp, before.weightKg);
   const buttonText =
-    twentyMin === 'kept'
-      ? `Save sprint ${calibration.power6s} W, keep 20 min power`
-      : calibration.power6s === before.power6s
-      ? `Save ${long}, keep sprint`
-      : `Save sprint ${calibration.power6s} W and ${long}`;
-  return { calibration, twentyMin, sprint, buttonText };
+    twentyMin === 'measured'
+      ? `Save conservative FTP ${calibration.ftp} W`
+      : `Save estimated FTP ${calibration.ftp} W`;
+  return { calibration, twentyMin, sprint: 'kept', buttonText };
 }

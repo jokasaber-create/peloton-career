@@ -16,6 +16,8 @@ export interface NearbyRider {
   isStar?: boolean;
   jersey?: 'none' | 'yellow' | 'green' | 'polka' | 'leader';
   relGapSec: number;
+  distDeltaM: number;
+  groupLabel: LiveRiderSimState['groupLabel'];
   wkg: number;
   position: number;
 }
@@ -140,5 +142,11 @@ export interface HudState {
     countdown: number | null;
     warmUpWatts: number;
     warmUpRpm: number;
+  };
+  chaserSummary?: {
+    label: string;
+    gapSec: number;
+    distM: number;
+    count: number;
   };
 }

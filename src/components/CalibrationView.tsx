@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CareerState, RiderCalibration } from '../types/game';
 import { referenceTimes } from '../engine/courseInsight';
-import { buildCalibration, classifyRiderArchetype } from '../engine/physiology';
+import { buildCalibrationFromFtp } from '../engine/physiology';
 import { SetupSteps } from './SetupSteps';
 import { Page, Panel, useEnterKey } from './ui';
 
@@ -11,13 +11,6 @@ interface CalibrationViewProps {
   onStartGuidedTest: () => void;
   onOpenLook?: () => void;
 }
-
-/** Rough starting points per kilo for riders who have never measured their power. */
-const ESTIMATES = [
-  { label: 'I ride now and then', perKg20: 2.3, perKg6: 9 },
-  { label: 'I train every week', perKg20: 3.1, perKg6: 11.5 },
-  { label: 'I race or train hard', perKg20: 4, perKg6: 14 },
-];
 
 const NATIONS = ['DEN', 'NOR', 'SWE', 'BEL', 'NED', 'FRA', 'GBR', 'GER', 'ESP', 'ITA', 'SLO', 'USA'];
 
@@ -76,13 +69,10 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
   const isNew = !career.calibrated;
   const [riderName, setRiderName] = useState(career.riderName);
   const [nationality, setNationality] = useState(career.nationality);
-  const [power20m, setPower20m] = useState(career.calibration.power20m);
   const [ftp, setFtp] = useState(career.calibration.ftp);
-  const [power6s, setPower6s] = useState(career.calibration.power6s);
   const [weightKg, setWeightKg] = useState(career.calibration.weightKg);
 
-  const preview = useMemo(() => buildCalibration(power20m, power6s, weightKg), [power20m, power6s, weightKg]);
-  const archetype = classifyRiderArchetype(preview);
+  const preview = useMemo(() => buildCalibrationFromFtp(ftp, weightKg), [ftp, weightKg]);
   const ref = useMemo(() => referenceTimes(preview, career.equipped, career.abilities), [preview, career.equipped, career.abilities]);
 
   const save = () => onSaveCalibration(preview, riderName.trim() || 'Alex Mercer', nationality);
@@ -104,12 +94,12 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
       <div>
         <h1 className="font-display text-hero font-extrabold">{isNew ? 'How strong are you on the bike?' : 'Your power profile'}</h1>
         <p className="text-lead text-mid mt-1.5 max-w-[70ch]">
-          The whole field is set to your level, so these numbers decide how hard the racing is. {isNew ? 'You can change them at any time.' : 'Update them when you get stronger.'}
+          The race field scales to your FTP so every climb and finish stays competitive. {isNew ? 'You can adjust it anytime — and the game will suggest tweaks after races.' : 'Update it whenever your fitness changes.'}
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-5 items-start">
-        <Panel className="space-y-4">
+        <Panel className="space-y-5">
           <div className="grid grid-cols-[1fr_7.5rem] gap-3">
             <div>
               <label htmlFor="rider-name" className="font-display text-lead font-bold block mb-1">Rider name</label>
@@ -125,44 +115,26 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
 
           <PowerInput id="weight" label="Weight" help="Decides how fast you climb." unit="kg" value={weightKg} min={42} max={130} step={0.5} onChange={setWeightKg} />
 
-          <div className="pt-3 border-t-2 border-raised">
-            <h2 className="font-semibold text-meta text-mid">Not sure about your power? Start from an estimate</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-2">
-              {ESTIMATES.map((e) => (
-                <button
-                  key={e.label}
-                  type="button"
-                  className="btn btn-secondary !min-h-11 !px-3 text-meta"
-                  onClick={() => {
-                    const p20 = Math.round((e.perKg20 * weightKg) / 5) * 5;
-                    setPower20m(p20);
-                    setFtp(Math.round(p20 * 0.95));
-                    setPower6s(Math.round((e.perKg6 * weightKg) / 10) * 10);
-                  }}
-                >
-                  {e.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <PowerInput id="ftp" label="FTP" help="Your sustainable 1-hour power. Sets the race field to your level." unit="W" value={ftp} min={75} max={550} onChange={setFtp} />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-            <PowerInput id="ftp" label="FTP" help="1-hour sustainable." unit="W" value={ftp} min={76} max={522} onChange={(v) => { setFtp(v); setPower20m(Math.round(v / 0.95)); }} />
-            <PowerInput id="p20" label="Best 20 minutes" help="All-out 20m avg." unit="W" value={power20m} min={80} max={550} onChange={(v) => { setPower20m(v); setFtp(Math.round(v * 0.95)); }} />
-          </div>
-          <PowerInput id="p6" label="Best 6 seconds" help="Your all-out sprint." unit="W" value={power6s} min={200} max={2000} step={10} onChange={setPower6s} />
+          <p className="text-meta text-mid">
+            Not sure what your FTP is?{' '}
+            <button type="button" onClick={onStartGuidedTest} className="text-maillot font-semibold underline underline-offset-4 cursor-pointer">
+              Take the 11-min calibration ride
+            </button>{' '}
+            instead — it stays comfortably hard so your legs are still fresh to race.
+          </p>
 
           <button type="button" className="btn btn-primary w-full" onClick={save}>
-            {isNew ? 'Save and choose a team' : 'Save power profile'}
+            {isNew ? 'Save and choose a team' : 'Save FTP'}
           </button>
         </Panel>
 
         <div className="space-y-4">
-          <Panel title={archetype.label}>
-            <p className="text-mid">{archetype.description}</p>
-            <dl className="mt-3 space-y-2.5">
+          <Panel title="Your riding profile">
+            <dl className="space-y-2.5">
               {[
-                ['FTP, the power you could hold for an hour', `${preview.ftp} W`],
+                ['FTP', `${preview.ftp} W`],
                 ['FTP per kilo', `${(preview.ftp / preview.weightKg).toFixed(2)} W/kg`],
                 ['Alone on a flat road at FTP', `${(36000 / ref.flatSec).toFixed(1)} km/h`],
                 ['On an 8% climb at FTP', `${(18000 / ref.climbSec).toFixed(1)} km/h`],
@@ -174,10 +146,12 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
               ))}
             </dl>
           </Panel>
-          <Panel title="Measure it on the trainer">
-            <p className="text-mid">A guided ride of 26 minutes: warm up, two sprints, then 20 minutes as hard as you can keep even.</p>
+          <Panel title="Don't know your FTP?">
+            <p className="text-mid">
+              Ride a gentle 11-minute calibration: 3 minutes easy warm-up, then 8 minutes comfortably hard (7/10 RPE — not all-out). We estimate your FTP conservatively so your first race feels great.
+            </p>
             <button type="button" className="btn btn-secondary w-full mt-3" onClick={onStartGuidedTest}>
-              Ride the power test
+              Take 11-min calibration ride
             </button>
           </Panel>
         </div>

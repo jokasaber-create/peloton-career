@@ -3,7 +3,7 @@ import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, RaceSto
 import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
 import { getNextTierProgress, objectiveReward, rankTourGc } from '../engine/career';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
-import { buildCalibration } from '../engine/physiology';
+import { adviseFtpAdjustment } from '../engine/ftpAdvisor';
 import { buildRaceStory, buildRideReport, RideMark } from '../engine/raceStory';
 import { partPrice } from '../engine/teamPerks';
 import { canRaiseSkill } from '../engine/upgrades';
@@ -78,22 +78,18 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
     };
   }, [activityId]);
 
-  const new20mW =
-    activity?.source === 'ble' && ride && ride.best20mSec >= 1199 && ride.best20mW > career.calibration.power20m
-      ? Math.round(ride.best20mW)
-      : null;
-  const new6sW =
-    activity?.source === 'ble' && ride && ride.peak6sW > career.calibration.power6s
-      ? Math.round(ride.peak6sW)
-      : null;
-  const proposedCal =
-    new20mW !== null || new6sW !== null
-      ? buildCalibration(
-          new20mW ?? career.calibration.power20m,
-          new6sW ?? career.calibration.power6s,
-          career.calibration.weightKg
-        )
-      : null;
+  const ftpAdvice = useMemo(
+    () =>
+      adviseFtpAdjustment({
+        career,
+        stage,
+        record,
+        ride,
+        isBle: activity?.source === 'ble',
+        isExhibition,
+      }),
+    [career, stage, record, ride, activity?.source, isExhibition]
+  );
 
   // Whole-second times and gaps that add up in the table
   const gapTo = (r: RaceResultEntry) => (r === results[0] ? '' : formatGap(wholeGapSec(r.timeSec, results[0].timeSec)));
@@ -353,28 +349,32 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             </div>
           ))}
         </dl>
-        {proposedCal && onApplyCalibration && (
-          <div className="mt-4 rounded border-2 border-good/60 bg-good/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        {ftpAdvice && onApplyCalibration && (
+          <div
+            className={`mt-4 rounded border-2 px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${
+              ftpAdvice.direction === 'up'
+                ? 'border-good/60 bg-good/10'
+                : 'border-warn/60 bg-warn/10'
+            }`}
+          >
             <div className="text-meta">
-              <div className="font-semibold text-good">
-                {appliedPr ? 'Power profile updated' : 'You have never put out this much power before'}
+              <div className={`font-semibold ${ftpAdvice.direction === 'up' ? 'text-good' : 'text-warn'}`}>
+                {appliedPr
+                  ? `FTP updated to ${ftpAdvice.suggestedFtp} W`
+                  : ftpAdvice.headline}
               </div>
-              <p className="text-mid tabular-nums">
-                {new20mW !== null ? `20-min ${career.calibration.power20m} → ${new20mW} W (FTP ${career.calibration.ftp} → ${proposedCal.ftp} W)` : ''}
-                {new20mW !== null && new6sW !== null ? ' · ' : ''}
-                {new6sW !== null ? `6-sec ${career.calibration.power6s} → ${new6sW} W` : ''}
-              </p>
+              <p className="text-mid tabular-nums">{ftpAdvice.reason}</p>
             </div>
             <button
               type="button"
               disabled={appliedPr}
               onClick={() => {
-                onApplyCalibration(proposedCal);
+                onApplyCalibration(ftpAdvice.calibration);
                 setAppliedPr(true);
               }}
               className="btn btn-primary !px-4 disabled:opacity-60"
             >
-              {appliedPr ? 'Applied' : 'Update profile'}
+              {appliedPr ? 'Applied' : ftpAdvice.ctaLabel}
             </button>
           </div>
         )}

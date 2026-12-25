@@ -35,8 +35,7 @@ export const PowerTestResultView: React.FC<PowerTestResultViewProps> = ({
   const wkgBefore = before.ftp / Math.max(1, before.weightKg);
   const wkgAfter = after.ftp / Math.max(1, after.weightKg);
   const changed = testRes.calibration !== null;
-  const twentyBadge = BADGE_META[testRes.twentyMin];
-  const sprintBadge = BADGE_META[testRes.sprint];
+  const testBadge = BADGE_META[testRes.twentyMin];
   const continueLabel = career.contract ? 'Back to season' : 'Continue to contracts';
 
   const rows: Array<{
@@ -49,7 +48,7 @@ export const PowerTestResultView: React.FC<PowerTestResultViewProps> = ({
       label: 'FTP',
       from: `${before.ftp} W`,
       to: `${after.ftp} W`,
-      badge: twentyBadge,
+      badge: testBadge,
     },
     {
       label: 'FTP per kilo',
@@ -57,21 +56,9 @@ export const PowerTestResultView: React.FC<PowerTestResultViewProps> = ({
       to: `${wkgAfter.toFixed(2)} W/kg`,
     },
     {
-      label: '20-min power',
-      from: `${before.power20m} W`,
-      to: `${after.power20m} W`,
-      badge: twentyBadge,
-    },
-    {
-      label: '6-sec sprint',
-      from: `${before.power6s} W`,
-      to: `${after.power6s} W`,
-      badge: sprintBadge,
-    },
-    {
-      label: "W' capacity",
-      from: `${(before.wPrimeMax / 1000).toFixed(1)} kJ`,
-      to: `${(after.wPrimeMax / 1000).toFixed(1)} kJ`,
+      label: 'Weight',
+      from: `${before.weightKg} kg`,
+      to: `${after.weightKg} kg`,
     },
   ];
 
@@ -79,14 +66,14 @@ export const PowerTestResultView: React.FC<PowerTestResultViewProps> = ({
     <Page narrow>
       <section className="paper on-paper px-6 sm:px-9 py-7 grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-x-10 gap-y-6 items-end">
         <div>
-          <p className="font-semibold text-print-mid">Guided power test</p>
+          <p className="font-semibold text-print-mid">11-min calibration ride</p>
           <h1 className="font-display text-hero font-extrabold mt-1">
-            {changed ? `FTP ${after.ftp} W` : 'Test saved'}
+            {changed ? `FTP ${after.ftp} W` : 'Ride saved'}
           </h1>
           <p className="text-lead mt-3 max-w-[60ch]">
             {changed
-              ? 'Your rider profile has been updated from this test. Future race pacing and workout targets now use these numbers.'
-              : 'Stopped before a new sprint or 20-minute mark was recorded, so your previous profile stays unchanged. Your ride file is still saved below.'}
+              ? 'Calculated conservatively from your steady 7/10 effort so your opening races feel balanced and fun. You can adjust FTP anytime under Rider → Power & FTP.'
+              : 'Stopped before 5 minutes of the steady effort were completed, so your previous FTP stays unchanged. Your ride file is still saved below.'}
           </p>
         </div>
         <button

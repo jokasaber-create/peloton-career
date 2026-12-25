@@ -77,21 +77,16 @@ const PowerTestCard: React.FC<{ cal: NonNullable<HudState['calInfo']>; onFinish:
             {isCounting ? `${cal.nextLabel} starts in` : cal.cue}
           </div>
           {cal.kind === 'steady' && (
-            <div className="mt-1 text-[13px] text-slate-400">Suggestion: start around {cal.targetWatts} W, then ride by feel.</div>
+            <div className="mt-1 text-[13px] text-slate-400">Target feel: 7/10 RPE — comfortably hard, not all-out.</div>
           )}
         </div>
         <div className="text-right font-mono tabular-nums shrink-0">
           {isCounting ? (
             <div className="text-8xl leading-none font-extrabold text-yellow-400">{cal.countdown}</div>
-          ) : cal.kind === 'sprint' ? (
-            <>
-              <div className="text-7xl leading-none font-extrabold text-emerald-400">MAX</div>
-              <div className="mt-1 text-xl font-bold text-white">{Math.ceil(cal.leftSec)} s left</div>
-            </>
           ) : cal.kind === 'steady' ? (
             <>
               <div className="text-[13px] font-sans text-slate-300">Your average</div>
-              <div className="text-7xl leading-none font-extrabold text-orange-400">
+              <div className="text-6xl leading-none font-extrabold text-orange-400">
                 {cal.blockAvgW}
                 <span className="text-2xl ml-1">W</span>
               </div>
@@ -105,16 +100,15 @@ const PowerTestCard: React.FC<{ cal: NonNullable<HudState['calInfo']>; onFinish:
           )}
         </div>
       </div>
-      <div className="mt-2 flex items-center justify-between gap-3 text-[13px]">
-        <span className="text-emerald-400 font-mono whitespace-nowrap">Best 6 s: {cal.peak6s > 0 ? `${cal.peak6s} W` : '–'}</span>
-        {cal.finishText && !isCounting && cal.kind !== 'sprint' && (
+      <div className="mt-2 flex items-center justify-end gap-3 text-[13px]">
+        {cal.finishText && !isCounting && (
           <button onClick={onFinish} className="text-yellow-300 hover:underline font-semibold text-right">
             {cal.finishText}
           </button>
         )}
       </div>
       {cal.kind === 'steady' && cal.blockSec < ESTIMATE_FROM_SEC && (
-        <div className="mt-1 text-[13px] text-slate-400 text-right">From {ESTIMATE_FROM_SEC / 60} minutes on you can stop early and save an estimate.</div>
+        <div className="mt-1 text-[13px] text-slate-400 text-right">From {ESTIMATE_FROM_SEC / 60} minutes on you can stop early and save a conservative estimate.</div>
       )}
     </div>
   );

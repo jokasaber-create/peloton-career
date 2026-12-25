@@ -1,9 +1,10 @@
 import React, { useRef } from 'react';
 import { Check, Target } from 'lucide-react';
-import { CoachObjective, TeamOrder } from '../../types/game';
+import { CoachObjective, RiderAbilities, StageDefinition, TeamOrder } from '../../types/game';
 import { escortUntilM } from '../../engine/pelotonAI';
 import { EnergyState } from '../../engine/teamEnergy';
-import { formatClockGap, formatKm, formatTime } from '../../utils/format';
+import { formatHrDisplay, getPowerZone } from '../../utils/format';
+import { isAeroPosition } from '../../renderer/riderPose';
 import { HudState, TeammateRow } from './hudState';
 
 /** In here only the sprint counts, so everything about the day as a whole steps aside. */
@@ -23,17 +24,190 @@ const ORDERS: ReadonlyArray<readonly [TeamOrder, string, string, string]> = [
   ['attack', 'Attack', 'R', 'bg-orange-400 text-slate-950'],
 ];
 
+const ZONE_SEGMENTS: ReadonlyArray<{ label: string; maxRatio: number; color: string }> = [
+  { label: 'Z1', maxRatio: 0.56, color: '#94a3b8' },
+  { label: 'Z2', maxRatio: 0.76, color: '#38bdf8' },
+  { label: 'Z3', maxRatio: 0.91, color: '#34d399' },
+  { label: 'Z4', maxRatio: 1.06, color: '#facc15' },
+  { label: 'Z5', maxRatio: 1.21, color: '#fb923c' },
+  { label: 'Z6', maxRatio: Infinity, color: '#f43f5e' },
+];
+
 const ACTIVE_JOBS = new Set(['PULLING', 'IN BREAK', 'LEADOUT', 'ATTACKING', 'HELPING YOU', 'BRINGS YOU UP']);
 
-/** The bonus has the screen for this long at the start and each time it moves on. */
 const BONUS_SHOW_SEC = 10;
 
-/** Only the job that counts, and the bonus for a moment when something happens to it. */
+const SteerButton: React.FC<{ dir: -1 | 1; disabled: boolean; onSteer: (dir: number) => void }> = ({ dir, disabled, onSteer }) => (
+  <button
+    type="button"
+    aria-label={dir < 0 ? 'Steer left' : 'Steer right'}
+    title={dir < 0 ? 'Hold to steer left (A)' : 'Hold to steer right (D)'}
+    disabled={disabled}
+    onPointerDown={() => onSteer(dir)}
+    onPointerUp={() => onSteer(0)}
+    onPointerLeave={() => onSteer(0)}
+    onPointerCancel={() => onSteer(0)}
+    className="w-8 h-7 rounded-md bg-slate-950/92 border border-slate-700 hover:bg-slate-700 active:bg-sky-400 active:text-slate-950 disabled:opacity-40 text-xs font-bold text-slate-200 select-none touch-none shrink-0 cursor-pointer"
+  >
+    {dir < 0 ? '◀' : '▶'}
+  </button>
+);
+
+const PowerBox: React.FC<{
+  hud: HudState;
+  stage: StageDefinition;
+  ftp: number;
+  weightKg: number;
+  abilities: RiderAbilities;
+  isFull: boolean;
+}> = ({ hud, stage, ftp, weightKg, abilities, isFull }) => {
+  const pZone = getPowerZone(hud.power3sW, ftp);
+  const ratio = hud.power3sW / Math.max(1, ftp);
+  const activeSegIdx = Math.max(0, ZONE_SEGMENTS.findIndex((s) => ratio < s.maxRatio));
+  const rideBadge =
+    hud.player.effortState === 'tuck'
+      ? { label: 'TUCK', cls: 'bg-indigo-500/25 border-indigo-400/50 text-indigo-200' }
+      : hud.player.effortState === 'sprint' && abilities.sprintExplosiveness > 1
+      ? { label: 'SPRINT+', cls: 'bg-emerald-500/25 border-emerald-400/50 text-emerald-200' }
+      : hud.player.effortState === 'sprint'
+      ? { label: 'SPRINT', cls: 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' }
+      : hud.player.gradePct >= 4.0 && abilities.climbingEfficiency > 1
+      ? { label: 'CLIMB+', cls: 'bg-rose-500/25 border-rose-400/50 text-rose-200' }
+      : hud.player.effortState === 'standing'
+      ? { label: 'STAND', cls: 'bg-amber-500/20 border-amber-400/40 text-amber-200' }
+      : isAeroPosition(stage.format === 'tt', hud.player.effortState, hud.player.speedMs, hud.player.gradePct)
+      ? { label: 'AERO', cls: 'bg-indigo-500/20 border-indigo-400/40 text-indigo-200' }
+      : null;
+
+  const trace = hud.powerTrace;
+  const maxTraceW = Math.max(ftp * 1.45, 250, ...trace, hud.woInfo?.targetWatts ?? 0);
+
+  return (
+    <div className="rounded-2xl bg-slate-950/92 border border-slate-700/80 shadow-2xl overflow-hidden tabular-nums w-full">
+      <div className="px-3 pt-2.5 pb-2 space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-baseline gap-1 min-w-0">
+            <span className={`font-mono text-5xl font-extrabold leading-none tracking-tight ${hud.isWaiting ? 'text-slate-400' : pZone.colorClass}`}>
+              {hud.isWaiting ? '–' : hud.power3sW}
+            </span>
+            <span className="font-mono text-sm font-bold text-slate-400">W</span>
+          </div>
+          <div className="flex flex-col items-end gap-1 shrink-0 pt-0.5">
+            {!hud.isWaiting && rideBadge && (
+              <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold tracking-wider leading-none ${rideBadge.cls}`}>
+                {rideBadge.label}
+              </span>
+            )}
+            <span className="text-[11px] font-mono font-bold text-slate-300 leading-none">
+              {hud.isWaiting ? '–' : `${Math.round(ratio * 100)}% FTP`}
+            </span>
+          </div>
+        </div>
+
+        {/* Zwift-style 6-segment power zone bar */}
+        <div className="flex gap-0.5 h-1.5" aria-hidden>
+          {ZONE_SEGMENTS.map((seg, i) => (
+            <div
+              key={seg.label}
+              className="flex-1 rounded-full transition-opacity"
+              style={{
+                backgroundColor: seg.color,
+                opacity: !hud.isWaiting && i === activeSegIdx ? 1 : !hud.isWaiting && i < activeSegIdx ? 0.55 : 0.2,
+              }}
+            />
+          ))}
+        </div>
+
+        {/* Compact 2x2 metrics grid */}
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-slate-200">
+          <div className="flex items-baseline justify-between gap-1">
+            <span className="font-mono text-lg font-bold leading-none text-white">
+              {hud.isWaiting ? '–' : Math.round(hud.player.cadenceRpm)}
+            </span>
+            <span className="text-[10px] font-bold uppercase text-slate-400">RPM</span>
+          </div>
+          <div className="flex items-baseline justify-between gap-1">
+            <span className="font-mono text-lg font-bold leading-none text-rose-400">
+              {formatHrDisplay(hud.player.hrBpm, hud.isWaiting)}
+            </span>
+            <span className="text-[10px] font-bold uppercase text-slate-400">BPM</span>
+          </div>
+          <div className="flex items-baseline justify-between gap-1" title={hud.liveNpW !== null ? `NP ${hud.liveNpW} W` : undefined}>
+            <span className="font-mono text-base font-bold leading-none text-slate-200">
+              {hud.isWaiting && hud.avgPowerW === 0 ? '–' : hud.avgPowerW}
+            </span>
+            <span className="text-[10px] font-bold uppercase text-slate-400">
+              {isFull && hud.liveNpW !== null ? `AVG/${hud.liveNpW}` : 'AVG W'}
+            </span>
+          </div>
+          <div className="flex items-baseline justify-between gap-1">
+            <span className="font-mono text-base font-bold leading-none text-sky-300">
+              {hud.isWaiting ? '–' : (hud.power3sW / Math.max(1, weightKg)).toFixed(1)}
+            </span>
+            <span className="text-[10px] font-bold uppercase text-slate-400">W/KG</span>
+          </div>
+        </div>
+
+        {hud.gear && (
+          <div className="pt-1 border-t border-slate-800 flex items-center justify-between text-[11px] font-mono">
+            <span className="text-slate-400 uppercase font-bold">Gear</span>
+            <span className="text-yellow-300 font-bold">
+              {hud.isWaiting ? '–' : hud.gear.frontCount > 1 ? `${hud.gear.front}–${hud.gear.rear}` : `${hud.gear.rear}`}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Slim 60s power-zone sparkline ribbon */}
+      <div className="w-full h-4 bg-slate-900/95 border-t border-slate-800/90 px-1 flex items-end" aria-hidden>
+        <svg viewBox="0 0 360 20" preserveAspectRatio="none" className="w-full h-full block">
+          {trace.map((w, i) => {
+            const slot = 60 - trace.length + i;
+            const barH = Math.max(2, Math.min(20, Math.round((w / maxTraceW) * 19)));
+            return (
+              <rect
+                key={i}
+                x={slot * 6 + 0.5}
+                y={20 - barH}
+                width={5}
+                height={barH}
+                rx={0.5}
+                fill={getPowerZone(w, ftp).hexColor}
+              />
+            );
+          })}
+          <line
+            x1={0}
+            y1={20 - Math.min(19, Math.round((ftp / maxTraceW) * 19))}
+            x2={360}
+            y2={20 - Math.min(19, Math.round((ftp / maxTraceW) * 19))}
+            stroke="#f8fafc"
+            strokeWidth={0.7}
+            strokeDasharray="3 3"
+            opacity={0.45}
+          />
+          {hud.woInfo && hud.woInfo.mode !== 'free' && hud.woInfo.targetWatts > 0 && (
+            <line
+              x1={0}
+              y1={20 - Math.min(19, Math.round((hud.woInfo.targetWatts / maxTraceW) * 19))}
+              x2={360}
+              y2={20 - Math.min(19, Math.round((hud.woInfo.targetWatts / maxTraceW) * 19))}
+              stroke="#34d399"
+              strokeWidth={1.1}
+              strokeDasharray="4 2"
+              opacity={0.95}
+            />
+          )}
+        </svg>
+      </div>
+    </div>
+  );
+};
+
 const MainObjective: React.FC<{ objectives: CoachObjective[]; elapsedSec: number }> = ({ objectives, elapsedSec }) => {
   const seen = useRef(new Map<string, { step: string; untilSec: number }>());
   const main = objectives.find((o) => o.kind === 'primary' && !o.completed) ?? objectives.find((o) => !o.completed);
   const shown = objectives.filter((o) => {
-    // Quarter steps, or a job counted in seconds would never leave the screen again
     const step = `${o.completed}|${Math.floor(o.progress * 4)}`;
     const last = seen.current.get(o.id);
     if (last?.step !== step) seen.current.set(o.id, { step, untilSec: elapsedSec + BONUS_SHOW_SEC });
@@ -41,14 +215,16 @@ const MainObjective: React.FC<{ objectives: CoachObjective[]; elapsedSec: number
   });
   if (shown.length === 0) return null;
   return (
-    <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-3 py-2 space-y-2">
+    <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-3 py-2 space-y-1.5 w-full">
       {shown.map((o) => (
-        <div key={o.id} className="text-lg leading-snug">
+        <div key={o.id} className="text-sm leading-snug">
           <div className={`font-semibold flex items-start gap-1.5 ${o.completed ? 'text-emerald-300' : 'text-white'}`}>
-            {o.completed ? <Check className="w-5 h-5 mt-0.5 shrink-0" /> : <Target className="w-5 h-5 mt-0.5 shrink-0 text-yellow-400" />}
+            {o.completed ? <Check className="w-4 h-4 mt-0.5 shrink-0" /> : <Target className="w-4 h-4 mt-0.5 shrink-0 text-yellow-400" />}
             <span>{o.title}</span>
           </div>
-          {!o.completed && <div className="pl-6.5 text-slate-300 tabular-nums">{o.currentDisplay}</div>}
+          {!o.completed && o.currentDisplay && (
+            <div className="pl-5.5 text-xs text-slate-300 tabular-nums">{o.currentDisplay}</div>
+          )}
         </div>
       ))}
     </div>
@@ -59,15 +235,15 @@ const Objectives: React.FC<{ objectives: CoachObjective[] }> = ({ objectives }) 
   const open = objectives.filter((o) => !o.completed);
   const doneCount = objectives.length - open.length;
   return (
-    <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-2.5 py-2 space-y-1.5">
+    <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-2.5 py-2 space-y-1.5 w-full">
       {open.map((o) => (
         <div key={o.id} className="space-y-1">
-          <div className="flex items-center justify-between gap-3 text-base">
+          <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-white flex items-center gap-1 min-w-0">
               <Target className="w-3 h-3 shrink-0 text-yellow-400" />
               <span className="truncate">{o.title}</span>
             </span>
-            <span className="font-mono text-sm text-slate-300 shrink-0 whitespace-nowrap">{o.currentDisplay}</span>
+            <span className="font-mono text-[11px] text-slate-300 shrink-0 whitespace-nowrap">{o.currentDisplay}</span>
           </div>
           <div className="h-1 rounded-full bg-slate-800 overflow-hidden">
             <div className="h-full bg-yellow-400 transition-all" style={{ width: `${Math.round(o.progress * 100)}%` }} />
@@ -75,7 +251,7 @@ const Objectives: React.FC<{ objectives: CoachObjective[] }> = ({ objectives }) 
         </div>
       ))}
       {doneCount > 0 && (
-        <div className="flex items-center gap-1 text-[12px] font-semibold text-emerald-300">
+        <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
           <Check className="w-3.5 h-3.5" />
           {open.length === 0 ? 'All objectives done' : `${doneCount} done`}
         </div>
@@ -92,52 +268,49 @@ const TeamPanel: React.FC<{
   isFull: boolean;
   isMoveUp: boolean;
 }> = ({ order, onOrder, mates, isCompact, isFull, isMoveUp }) => {
-  // Only those with a job get a line; the full view shows them all, or one bar each on a small screen
   const rows = isCompact || !isFull ? mates.filter((m) => ACTIVE_JOBS.has(m.job)) : mates;
   const idle = isCompact && isFull ? mates.filter((m) => !ACTIVE_JOBS.has(m.job)) : [];
   return (
-    <div className="rounded-xl bg-slate-950/92 border border-slate-800 p-2 shadow-lg space-y-1.5 tabular-nums">
-      <div className="flex items-center gap-1">
+    <div className="rounded-xl bg-slate-950/92 border border-slate-800 p-1.5 shadow-lg space-y-1.5 tabular-nums w-full">
+      <div className="grid grid-cols-2 gap-1">
         {ORDERS.map(([ord, label, altKey, activeCls], i) => (
           <button
             key={ord}
             type="button"
             title={`${ord === 'leadout' && isMoveUp ? 'Move up' : label} (${i + 1} or ${altKey})`}
             onClick={() => onOrder(ord)}
-            className={`min-h-8 px-2 py-1 rounded-md text-[14px] font-bold whitespace-nowrap flex items-center gap-1 ${
+            className={`min-h-7 px-2 py-0.5 rounded-md text-[12px] font-bold whitespace-nowrap flex items-center gap-1 cursor-pointer ${
               order === ord ? activeCls : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            <span className={`font-mono text-[11px] ${order === ord ? 'text-slate-900/75' : 'text-slate-400'}`}>
-              {i + 1}/{altKey}
+            <span className={`font-mono text-[10px] ${order === ord ? 'text-slate-900/75' : 'text-slate-400'}`}>
+              {altKey}
             </span>
-            <span>{ord === 'leadout' && isMoveUp ? 'Move up' : label}</span>
+            <span className="truncate">{ord === 'leadout' && isMoveUp ? 'Move up' : label}</span>
           </button>
         ))}
       </div>
       {rows.map((m) => (
-        <div key={m.id} className="flex items-center gap-2 whitespace-nowrap text-base leading-tight">
-          <span className="w-[108px] truncate font-semibold text-sky-200">{m.lastName}</span>
-          <span className="flex-1 min-w-[60px] space-y-[3px]" title={`Engine ${m.enginePct}%, punch ${m.punchPct}%`}>
-            <span className="block h-[6px] rounded-full bg-slate-800 overflow-hidden">
+        <div key={m.id} className="flex items-center gap-1.5 whitespace-nowrap text-xs leading-tight px-0.5">
+          <span className="w-[74px] truncate font-semibold text-sky-200">{m.lastName}</span>
+          <span className="flex-1 min-w-[44px] space-y-[2px]" title={`Engine ${m.enginePct}%, punch ${m.punchPct}%`}>
+            <span className="block h-[5px] rounded-full bg-slate-800 overflow-hidden">
               <span className={`block h-full rounded-full ${ENERGY_BAR_CLS[m.state]}`} style={{ width: `${m.enginePct}%` }} />
             </span>
-            <span className="block h-[4px] rounded-full bg-slate-800 overflow-hidden">
+            <span className="block h-[3px] rounded-full bg-slate-800 overflow-hidden">
               <span className={`block h-full rounded-full ${m.punchPct < 25 ? 'bg-rose-400' : 'bg-violet-400'}`} style={{ width: `${m.punchPct}%` }} />
             </span>
           </span>
-          <span
-            className={`w-[104px] text-right text-[13px] font-bold ${ACTIVE_JOBS.has(m.job) ? 'text-white' : 'text-slate-400'}`}
-          >
+          <span className={`text-right text-[10px] font-bold ${ACTIVE_JOBS.has(m.job) ? 'text-white' : 'text-slate-400'}`}>
             {m.job}
           </span>
         </div>
       ))}
       {idle.length > 0 && (
-        <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-          <span>Resting</span>
+        <div className="flex items-center gap-1 text-[10px] text-slate-400 px-0.5">
+          <span>Rest</span>
           {idle.map((m) => (
-            <span key={m.id} className="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+            <span key={m.id} className="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden">
               <span className={`block h-full ${ENERGY_BAR_CLS[m.state]}`} style={{ width: `${m.energyPct}%` }} />
             </span>
           ))}
@@ -149,73 +322,93 @@ const TeamPanel: React.FC<{
 
 interface RaceLeftColumnProps {
   hud: HudState;
+  stage: StageDefinition;
   mode: 'race' | 'workout' | 'calibration';
   title: string;
+  ftp: number;
+  weightKg: number;
+  abilities: RiderAbilities;
   isCompact: boolean;
   isFull: boolean;
   teamOrder: TeamOrder;
+  steerDisabled: boolean;
   onOrder: (order: TeamOrder) => void;
+  onSteer: (dir: number) => void;
 }
 
-export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({ hud, mode, title, isCompact, isFull, teamOrder, onOrder }) => {
-  if (mode !== 'race') {
-    return (
-      <div className="rounded-xl bg-slate-950/92 border border-slate-700/70 p-3 tabular-nums shadow-xl">
-        <span className="text-base text-emerald-400 block font-semibold">{title}</span>
-        <span className="font-mono text-4xl font-bold text-white">{formatTime(hud.elapsedSec)}</span>
-      </div>
-    );
-  }
+export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
+  hud,
+  stage,
+  mode,
+  ftp,
+  weightKg,
+  abilities,
+  isCompact,
+  isFull,
+  teamOrder,
+  steerDisabled,
+  onOrder,
+  onSteer,
+}) => {
+  const isRace = mode === 'race';
   const leftM = Math.max(0, hud.distanceTotalM - hud.player.distanceM);
-  // The pill in the middle of the screen gives the gap to the break already
-  const isGapOnPill = !hud.situation && hud.breakawayCount > 0;
-  const isSprintFocus = leftM < SPRINT_FOCUS_M;
+  const isSprintFocus = isRace && leftM < SPRINT_FOCUS_M;
+  const showDraftPill =
+    isRace &&
+    !hud.isWaiting &&
+    !hud.startBox &&
+    (stage.format === 'road' || hud.player.effortState === 'tuck' || hud.player.surface === 'cobbles');
+
   return (
-    <>
-      <div className="rounded-xl bg-slate-950/92 border border-slate-700/70 p-3 tabular-nums shadow-xl min-w-[250px]">
-        <div className="flex items-end justify-between gap-4">
-          <div className="font-display font-extrabold text-yellow-400 text-5xl leading-[0.85]">
-            P{hud.player.position}
-            <span className="font-sans font-normal text-base text-slate-300 ml-1">/ {hud.riderCount}</span>
+    <div className="w-[264px] sm:w-[276px] flex flex-col gap-2">
+      <PowerBox hud={hud} stage={stage} ftp={ftp} weightKg={weightKg} abilities={abilities} isFull={isFull} />
+
+      {showDraftPill && (
+        <div className="flex items-center gap-1.5 w-full">
+          {stage.format === 'road' && <SteerButton dir={-1} disabled={steerDisabled} onSteer={onSteer} />}
+          <div
+            className={`flex-1 min-w-0 text-center px-2 py-1 rounded-md border text-[11px] font-mono font-extrabold tracking-wide shadow-md truncate tabular-nums ${
+              hud.player.effortState === 'tuck'
+                ? 'bg-indigo-500/92 border-indigo-200 text-white'
+                : hud.player.draftFactor >= 0.25
+                ? 'bg-sky-500/90 border-sky-200 text-slate-950'
+                : hud.player.draftFactor >= 0.1
+                ? 'bg-sky-900/92 border-sky-400/70 text-sky-200'
+                : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
+                ? 'bg-amber-400/92 border-amber-200 text-slate-950'
+                : 'bg-slate-950/92 border-slate-700/80 text-slate-300'
+            }`}
+          >
+            {hud.player.effortState === 'tuck'
+              ? 'TUCK -22% DRAG'
+              : hud.player.draftFactor >= 0.25
+              ? `DRAFT -${hud.player.draftWattsSaved} W`
+              : hud.player.draftFactor >= 0.1
+              ? `HALF DRAFT -${hud.player.draftWattsSaved} W`
+              : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
+              ? `CLOSE GAP ${hud.nearestAheadM.toFixed(1)}m`
+              : stage.format === 'tt'
+              ? 'SOLO TT'
+              : 'IN THE WIND'}
+            {hud.player.surface === 'cobbles' ? ' · COBBLES' : ''}
           </div>
-          <div className="text-right">
-            <span className="text-base text-slate-300 block leading-none mb-1">To finish</span>
-            <span
-              className={`font-mono text-[40px] font-bold leading-none ${
-                leftM < 300 ? 'text-rose-400' : leftM < 999.5 ? 'text-yellow-400' : 'text-white'
-              }`}
-            >
-              {leftM < 999.5 ? Math.round(leftM) : formatKm(leftM)}
-              <span className="text-base text-slate-300 ml-0.5">{leftM < 999.5 ? 'm' : 'km'}</span>
-            </span>
-          </div>
+          {stage.format === 'road' && <SteerButton dir={1} disabled={steerDisabled} onSteer={onSteer} />}
         </div>
-        <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-base font-mono whitespace-nowrap">
-          <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">
-            {hud.player.groupLabel === 'Peloton' && hud.pelotonPaceLabel
-              ? `Peloton · ${hud.pelotonPaceLabel}`
-              : hud.player.groupLabel}
-          </span>
-          {(isFull || !isGapOnPill) && (
-            <span className="text-yellow-300 text-xl font-extrabold leading-none">
-              {formatClockGap(Math.abs(hud.player.gapToLeaderSec), hud.player.gapToLeaderSec < 0 ? '-' : '+')}
-            </span>
-          )}
-          <span className="text-slate-300">{formatTime(hud.elapsedSec)}</span>
-        </div>
-        {hud.nextLineLabel && hud.nextLineType !== 'flamme' && (
-          <div className="mt-1.5 text-base text-emerald-300 font-semibold flex items-center justify-between gap-3">
-            <span className="truncate">Next: {hud.nextLineLabel}</span>
-            <span className="font-mono whitespace-nowrap">
-              {hud.nextLineDistM < 999.5 ? `${Math.max(0, Math.round(hud.nextLineDistM))} m` : `${formatKm(hud.nextLineDistM)} km`}
-            </span>
-          </div>
-        )}
-      </div>
-      {!isSprintFocus && hud.objectives.length > 0 && (isFull ? <Objectives objectives={hud.objectives} /> : <MainObjective objectives={hud.objectives} elapsedSec={hud.elapsedSec} />)}
-      {!isSprintFocus && hud.teammates.length > 0 && (
-        <TeamPanel order={teamOrder} onOrder={onOrder} mates={hud.teammates} isCompact={isCompact} isFull={isFull} isMoveUp={leftM > escortUntilM(hud.distanceTotalM)} />
       )}
-    </>
+
+      {isRace && !hud.startBox && !isSprintFocus && hud.objectives.length > 0 && (
+        isFull ? <Objectives objectives={hud.objectives} /> : <MainObjective objectives={hud.objectives} elapsedSec={hud.elapsedSec} />
+      )}
+      {isRace && !hud.startBox && !isSprintFocus && hud.teammates.length > 0 && (
+        <TeamPanel
+          order={teamOrder}
+          onOrder={onOrder}
+          mates={hud.teammates}
+          isCompact={isCompact}
+          isFull={isFull}
+          isMoveUp={leftM > escortUntilM(hud.distanceTotalM)}
+        />
+      )}
+    </div>
   );
 };
