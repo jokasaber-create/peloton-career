@@ -71,8 +71,11 @@ interface PanelProps {
 export const Panel: React.FC<PanelProps> = ({ title, aside, className, children }) => (
   <section className={cx('panel', className)}>
     {title && (
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-3">
-        <h2 className="font-display text-title font-bold">{title}</h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-4 pb-2.5 border-b border-rule/45">
+        <h2 className="font-display text-title font-bold flex items-center gap-2.5">
+          <span className="w-1.5 h-5 rounded-full bg-maillot/85 shrink-0" aria-hidden />
+          <span>{title}</span>
+        </h2>
         {aside && <div className="text-meta text-mid">{aside}</div>}
       </div>
     )}
@@ -106,11 +109,11 @@ export const ConditionBar: React.FC<{ label: string; value: number; after?: numb
         </span>
       </div>
       <div
-        className="mt-1 h-3 rounded-sm bg-road relative overflow-hidden"
+        className="mt-1.5 h-3 rounded-full bg-road/90 ring-1 ring-inset ring-rule/40 relative overflow-hidden"
         role="img"
         aria-label={`${label} ${now} of 100${then !== now ? `, changes to ${then}` : ''}`}
       >
-        <div className={cx('absolute inset-y-0 left-0', tone)} style={{ width: `${low}%` }} />
+        <div className={cx('absolute inset-y-0 left-0 rounded-full', tone)} style={{ width: `${low}%` }} />
         {then !== now && (
           <div
             className={cx('absolute inset-y-0', then > now ? 'bar-gain' : 'bar-loss')}
@@ -139,8 +142,8 @@ export const Change: React.FC<{ label: string; from: number; to: number }> = ({ 
 };
 
 export const ProgressLine: React.FC<{ pct: number; done?: boolean; label: string }> = ({ pct, done, label }) => (
-  <div className="h-2 rounded-sm bg-road overflow-hidden" role="img" aria-label={label}>
-    <div className={cx('h-full', done ? 'bg-good' : 'bg-mid')} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+  <div className="h-2.5 rounded-full bg-road/90 ring-1 ring-inset ring-rule/40 overflow-hidden" role="img" aria-label={label}>
+    <div className={cx('h-full rounded-full transition-[width] duration-300', done ? 'bg-good' : 'bg-maillot/80')} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
   </div>
 );
 
@@ -162,7 +165,7 @@ export const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 
 /** One short explanation at the moment it is needed. Goes away for good once read. */
 export const Tip: React.FC<{ title: string; onClose?: () => void; children: React.ReactNode }> = ({ title, onClose, children }) => (
-  <aside className="rounded-md border-2 border-maillot/70 px-5 py-4 flex flex-wrap items-start gap-x-8 gap-y-3">
+  <aside className="rounded-xl bg-panel/85 border-2 border-maillot/65 px-5 py-4 flex flex-wrap items-start gap-x-8 gap-y-3 shadow-lg">
     <div className="flex-1 min-w-72">
       <h2 className="font-display text-title font-bold">{title}</h2>
       <div className="text-mid max-w-[75ch] mt-1 space-y-1">{children}</div>
@@ -181,7 +184,7 @@ export const Stakes: React.FC<{ text: string }> = ({ text }) => (
 );
 
 export const Page: React.FC<{ children: React.ReactNode; narrow?: boolean }> = ({ children, narrow }) => (
-  <div className={cx('mx-auto px-5 sm:px-8 py-7 space-y-7', narrow ? 'max-w-[1120px]' : 'max-w-[1480px]')}>{children}</div>
+  <div className={cx('menu-enter mx-auto px-5 sm:px-8 py-7 space-y-7', narrow ? 'max-w-[1120px]' : 'max-w-[1480px]')}>{children}</div>
 );
 
 /** Escape goes one step back, unless it is needed to close a dialog or menu. */

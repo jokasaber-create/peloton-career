@@ -23,27 +23,49 @@ const Profile: React.FC<{ type: RiderTypeId; className?: string }> = ({ type, cl
 );
 
 const TypeCard: React.FC<{ def: RiderTypeDef; note?: string; isCurrent?: boolean; action: string; onPick: () => void }> = ({ def, note, isCurrent, action, onPick }) => (
-  <li className="rounded-md border-2 border-raised bg-road p-3.5 flex flex-col">
+  <li className="rounded-xl border-2 border-rule/60 bg-[#0a1e26] hover:border-maillot/75 p-4 flex flex-col transition-[border-color,box-shadow] hover:shadow-[0_10px_24px_-10px_rgba(255,210,26,0.2)]">
     <Profile type={def.id} className="h-10 w-30" />
     <div className="font-display text-title font-bold mt-2">{def.name}</div>
     <p className="text-meta text-mid">{def.text}</p>
-    <p className="text-meta mt-2"><b>{def.skills.map(skillName).join(' and ')}</b> up to level 8.</p>
-    <p className="text-meta mt-1 mb-3">Your power counts {pct(1)} more {def.where}.</p>
+    <p className="text-meta mt-2">
+      <b className="text-maillot">{def.skills.map(skillName).join(' + ')}</b> up to level 8.
+    </p>
+    <p className="text-meta mt-1 mb-3 text-hi/90">Your power counts {pct(1)} more {def.where}.</p>
     {note && <p className="text-meta text-good mb-2">{note}</p>}
-    <button type="button" className="btn btn-secondary mt-auto w-full" disabled={isCurrent} onClick={onPick}>
+    <button type="button" className={cx('btn mt-auto w-full', isCurrent ? 'btn-secondary' : 'btn-primary !min-h-12 !text-lead')} disabled={isCurrent} onClick={onPick}>
       {isCurrent ? 'Your type now' : action}
     </button>
   </li>
 );
 
-/** Top of the skills panel: four cards until the rider has a type, then one banner with his signature. */
+/** Top of the skills panel: 4-archetype preview in Season 1, picker from winter before Season 2, then signature banner. */
 export const RiderTypePanel: React.FC<{ career: CareerState; onChoose: (type: RiderTypeId) => void; onRaiseSignature: () => void }> = ({ career, onChoose, onRaiseSignature }) => {
   const [isChanging, setIsChanging] = useState(false);
   const { specialty } = career;
 
   if (!specialty) {
-    if (!canChooseType(career))
-      return <p className="text-mid mb-3">Every skill goes to level 5. After your first season you choose what kind of rider you are, and two of them can go to 8.</p>;
+    if (!canChooseType(career)) {
+      return (
+        <section className="mb-5 rounded-xl border border-rule/60 bg-road/70 p-3.5" aria-label="Pro specialization preview">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2.5">
+            <h3 className="font-display text-lead font-bold text-hi">Pro Specialization</h3>
+            <span className="text-[12px] font-semibold uppercase tracking-wide text-maillot">Unlocks after Season 1</span>
+          </div>
+          <p className="text-[13px] text-mid mb-3">
+            Every skill goes to level 5 now. After your first season you pick one archetype to push two branches to level 8.
+          </p>
+          <ul className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {RIDER_TYPES.map((d) => (
+              <li key={d.id} className="rounded-lg border border-rule/45 bg-[#0a1d24] px-2.5 py-2 flex flex-col">
+                <Profile type={d.id} className="h-7 w-full" />
+                <div className="font-display text-[17px] font-bold leading-tight mt-1 text-hi">{d.name}</div>
+                <div className="text-[11.5px] text-mid leading-snug mt-0.5">{d.skills.map(skillName).join(' · ')}</div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      );
+    }
     return (
       <section className="mb-5" aria-labelledby="rider-type">
         <h3 id="rider-type" className="font-display text-title font-bold leading-tight">What kind of rider are you? Two skills can go all the way.</h3>

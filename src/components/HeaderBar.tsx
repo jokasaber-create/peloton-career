@@ -92,7 +92,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   );
 
   return (
-    <header className="sticky top-0 z-30 bg-road border-b-2 border-raised">
+    <header className="sticky top-0 z-30 bg-[#081920] border-b border-rule/60 shadow-[0_10px_28px_-10px_rgba(0,0,0,0.65)]">
+      <div className="h-[2px] w-full bg-gradient-to-r from-maillot via-maillot/40 to-transparent" aria-hidden />
       <div className="max-w-[1480px] mx-auto px-3 sm:px-5 min-[1400px]:px-7 min-h-17 flex items-center justify-between gap-2 min-[1400px]:gap-3">
         <div className="flex items-center gap-2 min-w-0 shrink-0">
           {settingUp ? (
