@@ -225,6 +225,8 @@ export class RaceSceneController {
       this.tvEnabled = true;
       this.renderer.shadowMap.enabled = true;
     }
+    // Without this the last shadows drawn would stay lying on the road
+    if (this.world) this.world.sunLight.castShadow = this.shadowsEnabled;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.resize(this.renderer.domElement.clientWidth || 1280, this.renderer.domElement.clientHeight || 720);
   }

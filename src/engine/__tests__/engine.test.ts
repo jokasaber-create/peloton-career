@@ -12,7 +12,8 @@ import {
 import { computeDraftFactor, stepRiderPhysics } from '../physics';
 import { CourseSpline } from '../CourseSpline';
 import { getStageById } from '../../data/stages';
-import { buildStartList, PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { buildStartList } from '../startList';
 import {
   applyRaceCompletion,
   applyOffDay,

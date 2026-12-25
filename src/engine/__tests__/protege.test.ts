@@ -5,7 +5,7 @@ import { careerStorage } from '../../storage/careerStorage';
 import { CareerState, RaceResultEntry } from '../../types/game';
 import { applyRaceCompletion, createInitialCareer, startMiniTour } from '../career';
 import { CourseSpline } from '../CourseSpline';
-import { buildStartList } from '../pelotonAI';
+import { buildStartList } from '../startList';
 import { pickProtege, raiseProtege, TALENTS } from '../protege';
 import { getRaceDirector } from '../raceDirector';
 import { moneyTarget, saveFor } from '../upgrades';

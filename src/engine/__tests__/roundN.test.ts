@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
 import { createInitialCareer } from '../career';
 import { CourseSpline } from '../CourseSpline';
-import { boxedSpeedMs, buildStartList } from '../pelotonAI';
+import { boxedSpeedMs } from '../pelotonAI';
+import { buildStartList } from '../startList';
 import { getRaceDirector, isAtSprint } from '../raceDirector';
 
 describe('coming through a packed bunch', () => {

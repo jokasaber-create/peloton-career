@@ -21,7 +21,7 @@ import { compareSetups, estimateMinutes, referenceTimes } from '../courseInsight
 import { planStageObjectives } from '../objectives';
 import { ACHIEVEMENTS, updatePersonalBests } from '../palmares';
 import { CourseSpline } from '../CourseSpline';
-import { buildStartList, selectStartListEntries } from '../pelotonAI';
+import { buildStartList, selectStartListEntries } from '../startList';
 import { getRaceDirector } from '../raceDirector';
 import { WORKOUT_CATALOG } from '../../data/workouts';
 import { buildRaceStory } from '../raceStory';

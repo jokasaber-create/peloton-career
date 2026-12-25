@@ -7,7 +7,7 @@ import * as Career from '../career';
 import { planStageObjectives } from '../objectives';
 import { raceMemory } from '../raceMemory';
 import { earnings } from '../rewardLines';
-import { selectStartListEntries } from '../pelotonAI';
+import { selectStartListEntries } from '../startList';
 
 const sign = (c: CareerState = Career.createInitialCareer('Test Rider', 'DEN')) => {
   const offer = Career.generateContractOffers(c).find((o) => o.minReputation <= c.reputation)!;

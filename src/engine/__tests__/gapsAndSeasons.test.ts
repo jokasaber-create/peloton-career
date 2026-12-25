@@ -19,7 +19,8 @@ import { CourseSpline } from '../CourseSpline';
 import { GapClock } from '../gapClock';
 import { GapTrend } from '../gapTrend';
 import { generateStageObjectives, planStageObjectives } from '../objectives';
-import { buildStartList, PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { buildStartList } from '../startList';
 import { computeAbilityMultipliers, computeEquipmentStats } from '../physiology';
 import { buildRaceResults } from '../raceResults';
 

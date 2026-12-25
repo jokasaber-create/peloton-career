@@ -1,7 +1,7 @@
 import { CareerState, RaceResultEntry, RivalMeeting, RivalState } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getTeamById } from '../data/teamsAndRiders';
-import { selectStartListEntries } from './pelotonAI';
+import { selectStartListEntries } from './startList';
 
 /** Races of the season to wait for, so one lucky or bad day does not choose the rival. */
 const RACES_BEFORE_PICK = 2;

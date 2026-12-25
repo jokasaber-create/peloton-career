@@ -21,6 +21,7 @@ import {
   applyCalibration,
   answerLeaderOffer,
   applyContract,
+  keepOfferTalks,
   applyRaceCompletion,
   applyOffDay,
   pickBigRace,
@@ -750,7 +751,7 @@ export function App() {
         )}
 
         {shownView === 'contracts' && (
-          <ContractView career={career} onSignContract={handleSignContract}
+          <ContractView career={career} onSignContract={handleSignContract} onNegotiated={(offer) => updateCareer(keepOfferTalks(career, offer))}
             protegeActions={{ onPick: (id) => updateCareer(pickProtege(career, id)), onRaise: () => updateCareer(raiseProtege(career)), onSaveFor: (target) => updateCareer(saveFor(career, target)) }} />
         )}
 

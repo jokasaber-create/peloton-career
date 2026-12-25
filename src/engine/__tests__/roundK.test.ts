@@ -7,7 +7,7 @@ import { careerStorage } from '../../storage/careerStorage';
 import { CareerState, RaceResultEntry, SeasonHistoryEntry, TeamTier } from '../../types/game';
 import * as Career from '../career';
 import { recommendDay } from '../condition';
-import { getTourJerseyForRider, selectStartListEntries } from '../pelotonAI';
+import { getTourJerseyForRider, selectStartListEntries } from '../startList';
 import { roleStance } from '../roles';
 import { hasGoldCuffs, leadGap, seasonLeaderId } from '../seasonGoals';
 import { raceStakes } from '../stakes';

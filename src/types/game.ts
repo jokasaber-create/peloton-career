@@ -560,6 +560,7 @@ export interface CareerState {
   raceRecords: Record<string, RaceRecord>; // by race name
   tourRecord: TourRecord | null; // null before the first finished Tour, and never guessed for old saves
   savingFor: SavingTarget | null;
+  offerTalks?: Record<string, ContractOffer>; // offers the rider has negotiated on and not signed, by offer id
   protege: Protege | null;
   titleHolder: { riderId: string; tier: TeamTier; seasonNumber: number } | null; // who won last season, and where
   camp: { seasonNumber: number; kind: CampKind } | null; // the last winter camp

@@ -7,7 +7,8 @@ import { getCourse, getRaceKind } from '../courseInsight';
 import { CourseSpline } from '../CourseSpline';
 import { planStageObjectives } from '../objectives';
 import { findClimbs } from '../pacing';
-import { buildStartList, PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { buildStartList } from '../startList';
 import { computeAbilityMultipliers, computeEquipmentStats } from '../physiology';
 import { getRaceDirector } from '../raceDirector';
 

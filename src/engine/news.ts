@@ -10,7 +10,7 @@ import {
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getRiderById, getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
 import { formatOrdinal, formatSeconds, formatSurname, wholeGapSec } from '../utils/format';
-import { selectStartListEntries } from './pelotonAI';
+import { selectStartListEntries } from './startList';
 import { getSeasonRank } from './seasonGoals';
 
 const MAX_NEWS = 30;

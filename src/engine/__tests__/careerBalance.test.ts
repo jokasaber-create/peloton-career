@@ -11,7 +11,7 @@ import { getCourse, getRaceKind, planRider, RACE_KIND_TEXT, racePlan, referenceT
 import { CourseSpline } from '../CourseSpline';
 import { planStageObjectives } from '../objectives';
 import { findClimbs, planClimb, planTimeTrial } from '../pacing';
-import { selectStartListEntries } from '../pelotonAI';
+import { selectStartListEntries } from '../startList';
 import { buildRaceStory } from '../raceStory';
 import { isOneSided } from '../rival';
 import { isGoalMet, isGoalSecure } from '../seasonGoals';

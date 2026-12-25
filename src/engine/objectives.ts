@@ -1,7 +1,7 @@
 import { CoachObjective, LiveRiderSimState, RiderRole, StageDefinition, TeamTier } from '../types/game';
 import { getDistanceScaleFactor, getStageHazards } from '../data/stages';
 import { getRiderById } from '../data/teamsAndRiders';
-import { selectStartListEntries } from './pelotonAI';
+import { selectStartListEntries } from './startList';
 import { komTarget, planVariedObjectives, TaskCareer, TT_TOP } from './raceTasks';
 
 type ObjectiveRival = Pick<

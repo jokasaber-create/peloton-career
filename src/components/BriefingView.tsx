@@ -4,7 +4,7 @@ import { CareerState, DistanceScale, StageDefinition } from '../types/game';
 import { getDistanceScaleFactor } from '../data/stages';
 import { getEquipmentById } from '../data/equipmentAndSkills';
 import { getRiderById, getTeamById } from '../data/teamsAndRiders';
-import { getTourJerseyForRider, selectStartListEntries } from '../engine/pelotonAI';
+import { getTourJerseyForRider, selectStartListEntries } from '../engine/startList';
 import { formatFormEffect, formEffectPct } from '../engine/condition';
 import { compareSetups, estimateMinutes, getCourse, getRaceKind, planRider, RACE_KIND_TEXT, racePlan } from '../engine/courseInsight';
 import { objectiveReward, racePrep } from '../engine/career';

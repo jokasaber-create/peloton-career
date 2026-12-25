@@ -259,8 +259,19 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
       });
     }
   }
-  return offers;
+  // What was said at the table stands, also after a look at another page
+  return offers.map((o) => career.offerTalks?.[o.id] ?? o);
 }
+
+/** Keeps the outcome of a negotiation until a contract is signed. */
+export const keepOfferTalks = (career: CareerState, offer: ContractOffer): CareerState => ({
+  ...career,
+  offerTalks: { ...career.offerTalks, [offer.id]: offer },
+});
+
+/** How far a manager trusts the rider at the negotiating table. Only his own manager knows what he is worth. */
+export const trustAtTable = (career: Pick<CareerState, 'teamId' | 'managerTrust'>, teamId: string): number =>
+  career.teamId === teamId ? career.managerTrust : NEW_TEAM_TRUST;
 
 /**
  * Simple realistic negotiation counter-offer: push for a higher role or bonus.
@@ -448,6 +459,7 @@ export function applyContract(career: CareerState, offer: ContractOffer): Career
     role: offer.role,
     managerTrust: isFreshSeason && offer.teamId !== career.teamId ? NEW_TEAM_TRUST : career.managerTrust,
     contract: { ...offer, signedRole: offer.role },
+    offerTalks: undefined,
     leaderOffer: 'none',
     seasonTier: isFreshSeason ? team.tier : career.seasonTier,
     seasonStartReputation: isFreshSeason ? career.reputation : career.seasonStartReputation,

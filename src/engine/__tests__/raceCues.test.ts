@@ -6,7 +6,8 @@ import { createInitialCareer } from '../career';
 import { CourseSpline } from '../CourseSpline';
 import { createPlayerGroups, readGroups } from '../groups';
 import { planCoursePacing, planStagePacing } from '../pacing';
-import { buildStartList, paveRaceSectors, PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { paveRaceSectors, PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { buildStartList } from '../startList';
 import { computeAbilityMultipliers, computeEquipmentStats } from '../physiology';
 import { attackText, getRaceDirector } from '../raceDirector';
 import {

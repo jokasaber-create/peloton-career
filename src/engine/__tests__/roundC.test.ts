@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LiveRiderSimState, RaceStory } from '../../types/game';
-import { ttPacingMult } from '../pelotonAI';
+import { ttPacingMult } from '../startList';
 import { createNextActionInput, pickNextAction } from '../raceHud';
 import { createReaderInput, isAttackOutOfReach, RaceReader, ReaderInput } from '../raceReader';
 import { buildRideReport } from '../raceStory';

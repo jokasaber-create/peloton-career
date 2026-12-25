@@ -5,7 +5,8 @@ import { CareerState, LiveRiderSimState, MiniTourState, TeamOrder, TeamTier } fr
 import { getHudLayout, isUnderHud } from '../../utils/hudLayout';
 import { applyRaceCompletion, createInitialCareer, rankTourGc, startMiniTour, startNextSeason } from '../career';
 import { CourseSpline } from '../CourseSpline';
-import { buildStartList, PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { buildStartList } from '../startList';
 import { buildCalibration, computeAbilityMultipliers, computeEquipmentStats } from '../physiology';
 
 const DT = 1 / 60;

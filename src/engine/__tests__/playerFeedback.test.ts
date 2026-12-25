@@ -6,7 +6,8 @@ import { applyWorkoutCompletion, createInitialCareer } from '../career';
 import { recommendDay } from '../condition';
 import { CourseSpline } from '../CourseSpline';
 import { ChaserHold, CueHold } from '../cueHold';
-import { buildStartList, PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
+import { buildStartList } from '../startList';
 import { computeAbilityMultipliers, computeEquipmentStats } from '../physiology';
 import {
   createPowerTestMoment,

@@ -1,6 +1,6 @@
 import { CareerState, ContractOffer, RiderRole } from '../types/game';
 import { getRidersByTeam, getTeamById } from '../data/teamsAndRiders';
-import { negotiateContractOffer } from './career';
+import { negotiateContractOffer, trustAtTable } from './career';
 import { LOYAL_YEARS, yearsWith } from './teamPerks';
 
 /** The jobs a rider can ask for when signing, from the most to the least shared. */
@@ -62,7 +62,7 @@ const CLEAR_MARGIN = 40;
 
 export type RoleStance = 'open' | 'likely' | 'unproven' | 'unlikely';
 
-type Applicant = Pick<CareerState, 'calibration' | 'abilities' | 'totals' | 'reputation' | 'managerTrust'> & Partial<Pick<CareerState, 'seasonHistory'>>;
+type Applicant = Pick<CareerState, 'calibration' | 'abilities' | 'totals' | 'reputation' | 'teamId' | 'managerTrust'> & Partial<Pick<CareerState, 'seasonHistory'>>;
 
 /** Whether the numbers or results point to this job. */
 export function suitsRole(career: Pick<Applicant, 'calibration' | 'abilities' | 'totals'>, role: 'sprinter' | 'climber'): boolean {
@@ -102,7 +102,7 @@ export function roleStance(career: Applicant, offer: ContractOffer, role: RiderR
   if (yearsWith({ seasonHistory: career.seasonHistory ?? [] }, offer.teamId) >= LOYAL_YEARS) {
     return { stance: 'likely', reason: 'You have been here long enough to lead.' };
   }
-  const wouldAgree = negotiateContractOffer({ ...offer, negotiatedRole: false }, 'leader_role', career.reputation, career.managerTrust).accepted;
+  const wouldAgree = negotiateContractOffer({ ...offer, negotiatedRole: false }, 'leader_role', career.reputation, trustAtTable(career, offer.teamId)).accepted;
   return wouldAgree
     ? { stance: 'likely', reason: 'Your reputation is good enough to lead this team.' }
     : { stance: 'unlikely', reason: 'They want to see more results before the team rides for you.' };

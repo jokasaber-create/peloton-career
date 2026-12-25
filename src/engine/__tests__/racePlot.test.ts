@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
 import { createInitialCareer } from '../career';
 import { CourseSpline } from '../CourseSpline';
-import { buildStartList } from '../pelotonAI';
+import { buildStartList } from '../startList';
 import { getRaceDirector } from '../raceDirector';
 import { dayForm, drawPlot } from '../racePlot';
 

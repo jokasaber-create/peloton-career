@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CareerState, ContractOffer, Protege, RiderRole } from '../types/game';
-import { generateContractOffers, getSeasonYear, negotiatePayWithRisk } from '../engine/career';
+import { generateContractOffers, getSeasonYear, negotiatePayWithRisk, trustAtTable } from '../engine/career';
 import { goalReputation } from '../engine/careerDepth';
 import { demandFor, generateSeasonGoals } from '../engine/seasonGoals';
 import { CONTRACT_ROLES, isRoleSettled, requestRole, ROLE_TEXT, roleStance, teamOpenRoles } from '../engine/roles';
@@ -18,11 +18,13 @@ import { cx, formatEuro, Page, Panel, TeamBadge } from './ui';
 interface ContractViewProps {
   protegeActions: ProtegeActions;
   career: CareerState;
+  /** An offer that was changed at the table, to be kept until one is signed. */
+  onNegotiated: (offer: ContractOffer) => void;
   onSignContract: (offer: ContractOffer) => void;
 }
 
-export const ContractView: React.FC<ContractViewProps> = ({ career, onSignContract, protegeActions }) =>
-  career.contract ? <SignedContract protegeActions={protegeActions} career={career} contract={career.contract} /> : <Offers career={career} onSignContract={onSignContract} />;
+export const ContractView: React.FC<ContractViewProps> = ({ career, onNegotiated, onSignContract, protegeActions }) =>
+  career.contract ? <SignedContract protegeActions={protegeActions} career={career} contract={career.contract} /> : <Offers career={career} onNegotiated={onNegotiated} onSignContract={onSignContract} />;
 
 const Squad: React.FC<{ teamId: string; protege?: Protege | null }> = ({ teamId, protege }) => (
   <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
@@ -191,16 +193,14 @@ const RoleTalks: React.FC<{
   );
 };
 
-const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOffer) => void }> = ({ career, onSignContract }) => {
-  const initial = useMemo(() => generateContractOffers(career), [career]);
-  const [offers, setOffers] = useState<ContractOffer[]>(initial);
-  const [selectedId, setSelectedId] = useState(() => (initial.find((o) => career.reputation >= o.minReputation) ?? initial[0]).id);
+const Offers: React.FC<{
+  career: CareerState;
+  onNegotiated: (offer: ContractOffer) => void;
+  onSignContract: (offer: ContractOffer) => void;
+}> = ({ career, onNegotiated, onSignContract }) => {
+  const offers = useMemo(() => generateContractOffers(career), [career]);
+  const [selectedId, setSelectedId] = useState(() => (offers.find((o) => career.reputation >= o.minReputation && !o.withdrawn) ?? offers[0]).id);
   const [answers, setAnswers] = useState<Record<string, { accepted: boolean; message: string }>>({});
-
-  useEffect(() => {
-    setOffers(initial);
-    setAnswers({});
-  }, [initial]);
 
   const isOpen = (o: ContractOffer) => career.reputation >= o.minReputation;
   const open = offers.filter(isOpen);
@@ -217,7 +217,7 @@ const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOf
   const payAnswer = answers[`${offer.id}-pay`];
 
   const settle = (topic: 'role' | 'pay', res: { offer: ContractOffer; accepted: boolean; message: string }) => {
-    setOffers((prev) => prev.map((o) => (o.id === offer.id ? res.offer : o)));
+    onNegotiated(res.offer);
     setAnswers((a) => ({ ...a, [`${offer.id}-${topic}`]: { accepted: res.accepted, message: res.message } }));
   };
 
@@ -319,7 +319,7 @@ const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOf
                       type="button"
                       className="btn btn-secondary text-meta"
                       disabled={locked}
-                      onClick={() => settle('pay', negotiatePayWithRisk(offer, 'modest', career.reputation, career.managerTrust, canWithdraw))}
+                      onClick={() => settle('pay', negotiatePayWithRisk(offer, 'modest', career.reputation, trustAtTable(career, team.id), canWithdraw))}
                     >
                       {offer.withdrawn ? 'Offer withdrawn' : offer.negotiatedBonus ? 'Pay is settled' : 'Ask +10% pay (Low risk)'}
                     </button>
@@ -327,7 +327,7 @@ const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOf
                       <button
                         type="button"
                         className="btn btn-secondary text-meta border-warn/70 text-warn hover:bg-warn/10"
-                        onClick={() => settle('pay', negotiatePayWithRisk(offer, 'bold', career.reputation, career.managerTrust, canWithdraw))}
+                        onClick={() => settle('pay', negotiatePayWithRisk(offer, 'bold', career.reputation, trustAtTable(career, team.id), canWithdraw))}
                       >
                         Push +24% pay (High risk)
                       </button>

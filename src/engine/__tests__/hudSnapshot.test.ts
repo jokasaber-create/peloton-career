@@ -14,7 +14,8 @@ import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seaso
 import { LiveRiderSimState, WorkoutDefinition } from '../../types/game';
 import { computeFreeRideRewards, createInitialCareer } from '../career';
 import { CourseSpline } from '../CourseSpline';
-import { buildStartList, PelotonStepMetrics } from '../pelotonAI';
+import { PelotonStepMetrics } from '../pelotonAI';
+import { buildStartList } from '../startList';
 
 const stage = buildStageFromCalendarEvent(getSeasonCalendar('continental')[0]);
 const spline = new CourseSpline(stage, 1);
