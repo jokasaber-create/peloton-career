@@ -2,9 +2,21 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Activity, Bluetooth, Download, Home, Menu, RotateCcw, Upload } from 'lucide-react';
 import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
+import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
+import { canRaiseSkill } from '../engine/upgrades';
+import { partPrice } from '../engine/teamPerks';
 import type { AppView } from '../App';
 import { CareerSlotId, CareerSlotSummary, slotLabel } from '../storage/careerStorage';
 import { cx, formatEuro, TeamBadge } from './ui';
+
+/** Returns whether the player can afford at least one unowned bike upgrade or skill upgrade. */
+export function getUpgradeIndicators(career: CareerState): { bikeReady: boolean; skillReady: boolean } {
+  const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
+  const bikeReady = EQUIPMENT_CATALOG.some(
+    (item) => !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item)
+  );
+  return { bikeReady, skillReady };
+}
 
 interface HeaderBarProps {
   career: CareerState;
@@ -57,6 +69,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
   // Before the first contract there is nowhere else to go
   const settingUp = !career.calibrated || (!career.contract && career.seasonNumber === 1);
+  const { bikeReady, skillReady } = getUpgradeIndicators(career);
 
   useEffect(() => {
     if (!menuOpen) {
@@ -79,21 +92,38 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     <nav aria-label="Main" className="flex gap-0.5 xl:gap-1 overflow-x-auto">
       {NAV.map((item) => {
         const active = activeView === item.id || item.also?.includes(activeView);
+        const hasDot = (item.id === 'garage' && bikeReady) || (item.id === 'skills' && skillReady);
+        const dotTitle =
+          item.id === 'garage' && bikeReady
+            ? 'Bike upgrade available'
+            : item.id === 'skills' && skillReady
+            ? 'Skill upgrade available'
+            : undefined;
         return (
           <button
             key={item.id}
             type="button"
             onClick={() => onNavigate(item.id)}
             aria-current={active ? 'page' : undefined}
-              className={cx(
-                'min-h-12 px-2 xl:px-2.5 min-[1400px]:px-3.5 text-[15px] min-[1400px]:text-base font-semibold whitespace-nowrap border-b-4 border-t-4 border-t-transparent',
-                active ? 'border-b-maillot text-hi' : 'border-b-transparent text-mid hover:text-hi hover:border-b-rule'
-              )}
-            >
-              {item.label}
-            </button>
-          );
-        })}
+            title={dotTitle}
+            className={cx(
+              'min-h-12 px-2 xl:px-2.5 min-[1400px]:px-3.5 text-[15px] min-[1400px]:text-base font-semibold whitespace-nowrap border-b-4 border-t-4 border-t-transparent inline-flex items-center gap-1.5',
+              active ? 'border-b-maillot text-hi' : 'border-b-transparent text-mid hover:text-hi hover:border-b-rule'
+            )}
+          >
+            <span>{item.label}</span>
+            {hasDot && (
+              <span
+                className={cx(
+                  'w-2 h-2 rounded-full shrink-0',
+                  item.id === 'garage' ? 'bg-good' : 'bg-maillot'
+                )}
+                aria-label={dotTitle}
+              />
+            )}
+          </button>
+        );
+      })}
     </nav>
   );
 
@@ -110,8 +140,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <>
               <TeamBadge team={team} />
               <div className="leading-tight whitespace-nowrap">
-                <div className="font-display text-lead font-bold leading-none max-w-40 min-[1400px]:max-w-44 truncate">{career.riderName}</div>
-                <div className="text-meta text-mid max-w-40 min-[1400px]:max-w-44 truncate">{career.contract ? team.shortName : 'No contract'}</div>
+                <div className="font-display text-lead font-bold leading-none max-w-36 min-[1400px]:max-w-44 truncate">{career.riderName}</div>
+                <div className="text-meta text-mid max-w-36 min-[1400px]:max-w-44 truncate">{career.contract ? team.shortName : 'No contract'}</div>
               </div>
             </>
           )}
@@ -119,11 +149,40 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
         <div className="hidden lg:block">{nav}</div>
 
-        <div className="flex items-center gap-1.5 min-[1400px]:gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 min-[1400px]:gap-2.5 shrink-0">
           {!settingUp && (
-            <div className="hidden sm:flex lg:hidden min-[1400px]:flex gap-4 text-meta whitespace-nowrap">
-              <span><b className="text-body">{formatEuro(career.cash)}</b></span>
-              <span><b className="text-body">{career.skillPoints}</b> <span className="text-mid">SP</span></span>
+            <div
+              className="flex items-center rounded-lg border border-rule/75 bg-[#0d252f] overflow-hidden text-[13px] font-mono tabular-nums whitespace-nowrap shadow-sm"
+              role="group"
+              aria-label="Cash and skill points"
+            >
+              <button
+                type="button"
+                onClick={() => onNavigate('garage')}
+                title={bikeReady ? 'Bike upgrade affordable — open Bike Garage' : 'Cash — open Bike Garage'}
+                className={cx(
+                  'min-h-9 px-2.5 flex items-center gap-1.5 hover:bg-raised/80 transition-colors cursor-pointer',
+                  bikeReady ? 'text-good font-bold' : 'text-hi font-semibold'
+                )}
+              >
+                {bikeReady && <span className="w-2 h-2 rounded-full bg-good shrink-0" aria-hidden />}
+                <span>{formatEuro(career.cash)}</span>
+              </button>
+              <span className="w-px h-5 bg-rule/55 shrink-0" aria-hidden />
+              <button
+                type="button"
+                onClick={() => onNavigate('skills')}
+                title={skillReady ? 'Skill upgrade ready — open Skill Lab' : 'Skill points — open Skill Lab'}
+                className={cx(
+                  'min-h-9 px-2.5 flex items-center gap-1.5 hover:bg-raised/80 transition-colors cursor-pointer',
+                  skillReady ? 'text-maillot font-bold' : 'text-hi font-semibold'
+                )}
+              >
+                {skillReady && <span className="w-2 h-2 rounded-full bg-maillot shrink-0" aria-hidden />}
+                <span>
+                  {career.skillPoints} <span className={skillReady ? 'text-maillot/85 text-[11px]' : 'text-mid text-[11px]'}>SP</span>
+                </span>
+              </button>
             </div>
           )}
           <button
@@ -131,13 +190,14 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             onClick={onOpenStrava}
             className="btn btn-secondary !px-2.5 min-[1400px]:!px-3"
             title={stravaConnectedName ? `Strava (${stravaConnectedName})` : 'Strava sync and .FIT downloads'}
+            aria-label="Strava"
           >
             <Activity className={cx('w-5 h-5', stravaConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
-            <span className="hidden sm:inline max-w-28 truncate">Strava</span>
+            <span className="hidden min-[1360px]:inline max-w-28 truncate">Strava</span>
           </button>
           <button type="button" onClick={onOpenTrainer} className="btn btn-secondary !px-2.5 min-[1400px]:!px-3" title="Trainer and heart rate">
             <Bluetooth className={cx('w-5 h-5', bleConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
-            <span className="hidden sm:inline max-w-28 min-[1400px]:max-w-36 truncate">{bleConnectedName ?? 'Trainer'}</span>
+            <span className="hidden sm:inline max-w-24 min-[1400px]:max-w-36 truncate">{bleConnectedName ?? 'Trainer'}</span>
           </button>
           <div className="relative" ref={menuRef}>
             <button
