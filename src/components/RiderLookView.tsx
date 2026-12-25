@@ -172,13 +172,20 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const studioRef = useRef<RiderStudio | null>(null);
   const [group, setGroup] = useState<Group>('face');
-  const [view, setView] = useState<StudioView>('face');
-  const [hasHelmet, setHasHelmet] = useState(false);
+  const [view, setView] = useState<StudioView>('all');
+  const [hasHelmet, setHasHelmet] = useState(true);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [tried, setTried] = useState<StyleItem | null>(null);
   const { look } = career;
   const style = useMemo<RiderStyle>(() => (tried ? { ...career.style, [tried.slot]: tried.id } : career.style), [career.style, tried]);
   const team = getTeamById(career.teamId);
   const gear = computeEquipmentStats(career.equipped);
+
+  useEffect(() => {
+    if (!confirmReset) return;
+    const t = window.setTimeout(() => setConfirmReset(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [confirmReset]);
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -191,7 +198,7 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
       look,
       style: career.style,
       cuffs: hasGoldCuffs(career),
-      view: 'face',
+      view: 'all',
     });
     studioRef.current = studio;
     return () => {
@@ -251,9 +258,29 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
     <Page>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-hero font-extrabold">{career.riderName}</h1>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-center gap-4">
           <button type="button" className="btn btn-secondary" onClick={surprise}>Surprise me</button>
-          <button type="button" className="btn btn-secondary" onClick={() => onChange(DEFAULT_LOOK)}>Start over</button>
+          <span className="h-7 w-px bg-raised hidden sm:block" aria-hidden />
+          {confirmReset ? (
+            <button
+              type="button"
+              className="btn btn-secondary border-bad text-bad"
+              onClick={() => {
+                setConfirmReset(false);
+                onChange(DEFAULT_LOOK);
+              }}
+            >
+              Confirm reset?
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="text-meta font-semibold text-mid hover:text-bad underline underline-offset-4 min-h-11 px-2"
+              onClick={() => setConfirmReset(true)}
+            >
+              Reset look
+            </button>
+          )}
         </div>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-5 items-start">

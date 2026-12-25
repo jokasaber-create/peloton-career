@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, Bluetooth, Download, Menu, Upload } from 'lucide-react';
+import { Activity, Bluetooth, Download, Home, Menu, RotateCcw, Upload } from 'lucide-react';
 import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import type { AppView } from '../App';
@@ -12,6 +12,8 @@ interface HeaderBarProps {
   stravaConnectedName: string | null;
   toast: string | null;
   onNavigate: (view: AppView) => void;
+  onOpenWelcome?: () => void;
+  onNewCareer?: () => void;
   onOpenTrainer: () => void;
   onOpenStrava: () => void;
   onExportSave: () => void;
@@ -22,7 +24,7 @@ const NAV: { id: AppView; label: string; also?: AppView[] }[] = [
   { id: 'hub', label: 'Season', also: ['briefing', 'postrace', 'seasonreview', 'workoutresult'] },
   { id: 'rider', label: 'Palmares' },
   { id: 'look', label: 'Rider' },
-  { id: 'garage', label: 'Bike and skills' },
+  { id: 'garage', label: 'Bike & skills' },
   { id: 'contracts', label: 'Team' },
   { id: 'calibration', label: 'Power' },
 ];
@@ -34,6 +36,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   stravaConnectedName,
   toast,
   onNavigate,
+  onOpenWelcome,
+  onNewCareer,
   onOpenTrainer,
   onOpenStrava,
   onExportSave,
@@ -43,11 +47,15 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   // Before the first contract there is nowhere else to go
   const settingUp = !career.calibrated || (!career.contract && career.seasonNumber === 1);
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen) {
+      setConfirmReset(false);
+      return;
+    }
     const onDown = (e: MouseEvent) => {
       if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
     };
@@ -61,7 +69,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   }, [menuOpen]);
 
   const nav = !settingUp && (
-    <nav aria-label="Main" className="flex gap-1 overflow-x-auto">
+    <nav aria-label="Main" className="flex gap-0.5 xl:gap-1 overflow-x-auto">
       {NAV.map((item) => {
         const active = activeView === item.id || item.also?.includes(activeView);
         return (
@@ -71,7 +79,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             onClick={() => onNavigate(item.id)}
             aria-current={active ? 'page' : undefined}
             className={cx(
-              'min-h-12 px-3.5 font-semibold whitespace-nowrap border-b-4 border-t-4 border-t-transparent',
+              'min-h-12 px-2.5 xl:px-3.5 font-semibold whitespace-nowrap border-b-4 border-t-4 border-t-transparent',
               active ? 'border-b-maillot text-hi' : 'border-b-transparent text-mid hover:text-hi hover:border-b-rule'
             )}
           >
@@ -84,16 +92,18 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
   return (
     <header className="sticky top-0 z-30 bg-road border-b-2 border-raised">
-      <div className="max-w-[1480px] mx-auto px-5 sm:px-8 min-h-17 flex items-center justify-between gap-3 sm:gap-5">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="max-w-[1480px] mx-auto px-4 sm:px-7 min-h-17 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           {settingUp ? (
-            <span className="font-display text-title font-extrabold">Peloton Career</span>
+            <button type="button" onClick={onOpenWelcome} className="font-display text-title font-extrabold hover:text-maillot whitespace-nowrap">
+              Peloton Career
+            </button>
           ) : (
             <>
               <TeamBadge team={team} />
-              <div className="leading-tight min-w-0 whitespace-nowrap">
-                <div className="font-display text-lead font-bold leading-none truncate">{career.riderName}</div>
-                <div className="text-meta text-mid truncate">{career.contract ? team.shortName : 'No contract'}</div>
+              <div className="leading-tight whitespace-nowrap">
+                <div className="font-display text-lead font-bold leading-none max-w-44 truncate">{career.riderName}</div>
+                <div className="text-meta text-mid max-w-44 truncate">{career.contract ? team.shortName : 'No contract'}</div>
               </div>
             </>
           )}
@@ -101,25 +111,25 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
         <div className="hidden lg:block">{nav}</div>
 
-        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {!settingUp && (
             <div className="hidden sm:flex lg:hidden min-[1400px]:flex gap-4 text-meta whitespace-nowrap">
               <span><b className="text-body">{formatEuro(career.cash)}</b></span>
-              <span><b className="text-body">{career.skillPoints}</b> <span className="text-mid">skill points</span></span>
+              <span><b className="text-body">{career.skillPoints}</b> <span className="text-mid">SP</span></span>
             </div>
           )}
           <button
             type="button"
             onClick={onOpenStrava}
-            className="btn btn-secondary"
+            className="btn btn-secondary !px-3"
             title={stravaConnectedName ? `Strava (${stravaConnectedName})` : 'Strava sync and .FIT downloads'}
           >
             <Activity className={cx('w-5 h-5', stravaConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
-            <span className="hidden sm:inline max-w-32 truncate">Strava</span>
+            <span className="hidden sm:inline max-w-28 truncate">Strava</span>
           </button>
-          <button type="button" onClick={onOpenTrainer} className="btn btn-secondary" title="Trainer and heart rate">
+          <button type="button" onClick={onOpenTrainer} className="btn btn-secondary !px-3" title="Trainer and heart rate">
             <Bluetooth className={cx('w-5 h-5', bleConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
-            <span className="hidden sm:inline max-w-40 truncate">{bleConnectedName ?? 'Trainer'}</span>
+            <span className="hidden sm:inline max-w-36 truncate">{bleConnectedName ?? 'Trainer'}</span>
           </button>
           <div className="relative" ref={menuRef}>
             <button
@@ -132,14 +142,44 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               <Menu className="w-5 h-5" aria-hidden />
             </button>
             {menuOpen && (
-              <div className="absolute right-0 top-full mt-2 w-80 rounded-md bg-raised border-2 border-rule p-3 space-y-2 z-40">
+              <div className="absolute right-0 top-full mt-2 w-80 rounded-md bg-raised border-2 border-rule p-3 space-y-2 z-40 shadow-2xl">
                 <p className="text-meta text-mid px-1">Your career is saved in this browser after every step. Keep a copy if you change computer.</p>
+                {onOpenWelcome && (
+                  <button type="button" className="btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); onOpenWelcome(); }}>
+                    <Home className="w-5 h-5" aria-hidden /> Title screen
+                  </button>
+                )}
                 <button type="button" className="btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); onExportSave(); }}>
                   <Download className="w-5 h-5" aria-hidden /> Save a copy to a file
                 </button>
                 <button type="button" className="btn btn-secondary w-full !justify-start" onClick={() => { setMenuOpen(false); fileRef.current?.click(); }}>
                   <Upload className="w-5 h-5" aria-hidden /> Load a career from a file
                 </button>
+                {onNewCareer && (
+                  <div className="pt-2 border-t border-rule/60">
+                    {confirmReset ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary w-full !justify-start border-bad text-bad"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setConfirmReset(false);
+                          onNewCareer();
+                        }}
+                      >
+                        <RotateCcw className="w-5 h-5" aria-hidden /> Confirm: wipe &amp; start over
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-secondary w-full !justify-start text-mid hover:text-bad"
+                        onClick={() => setConfirmReset(true)}
+                      >
+                        <RotateCcw className="w-5 h-5" aria-hidden /> Start new career
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -158,10 +198,14 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
       </div>
       {nav && <div className="lg:hidden px-3 border-t border-raised">{nav}</div>}
-      {/* Hangs from the header into the page margin, so it never sits on a button. Clicks go through it. */}
-      <div className="absolute top-full inset-x-0 flex justify-center px-5 pointer-events-none" role="status" aria-live="polite">
-        {toast && <div className="px-5 py-1.5 rounded-b-md bg-hi text-print font-semibold text-center">{toast}</div>}
-      </div>
+      {/* Positioned neatly beneath the header without clipping its border or blocking clicks. */}
+      {toast && (
+        <div className="fixed top-20 inset-x-0 z-50 flex justify-center px-5 pointer-events-none" role="status" aria-live="polite">
+          <div className="px-5 py-2 rounded-md bg-hi text-print font-semibold text-center shadow-2xl border-2 border-print/15 max-w-xl">
+            {toast}
+          </div>
+        </div>
+      )}
     </header>
   );
 };

@@ -11,7 +11,7 @@ export type StudioView = 'all' | 'face' | 'body' | 'legs' | 'bars' | 'frame' | '
 /** Where the camera looks (height, forward) and how close it comes, in metres from the rider. */
 const VIEWS: Record<StudioView, { y: number; z: number; dist: number; angle: number | null }> = {
   all: { y: 0.8, z: 0, dist: 4.5, angle: null },
-  face: { y: 1.43, z: -0.32, dist: 1.0, angle: -1.95 },
+  face: { y: 1.43, z: -0.32, dist: 1.25, angle: -1.95 },
   body: { y: 1.16, z: -0.08, dist: 2.3, angle: 1.05 },
   legs: { y: 0.44, z: 0.08, dist: 2.2, angle: -1.0 },
   bars: { y: 0.93, z: -0.45, dist: 1.5, angle: -1.75 },
@@ -40,7 +40,7 @@ export class RiderStudio {
   private camera = new THREE.PerspectiveCamera(27, 1, 0.05, 40);
   private rig: CyclistRig | null = null;
   private raf = 0;
-  private angle = 0.65;
+  private angle = -1.35;
   private turnTo: number | null = null;
   private tilt = 0.17;
   private dragging = false;

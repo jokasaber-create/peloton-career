@@ -63,10 +63,11 @@ import { PowerTestResultView, PowerTestSummary } from './components/PowerTestRes
 import { SeasonReviewView } from './components/SeasonReviewView';
 import { StravaModal } from './components/StravaModal';
 import { TrainerModal } from './components/TrainerModal';
+import { WelcomeView } from './components/WelcomeView';
 import { WorkoutResult, WorkoutResultView } from './components/WorkoutResultView';
 
 /** The screens of the game plus the career pages that only the menus know about. */
-export type AppView = ScreenView | 'rider' | 'look' | 'seasonreview' | 'workoutresult' | 'calibrationresult';
+export type AppView = ScreenView | 'welcome' | 'rider' | 'look' | 'seasonreview' | 'workoutresult' | 'calibrationresult';
 
 interface KeptRide {
   kind: 'race' | 'workout' | 'calibration';
@@ -113,7 +114,7 @@ export function App() {
       setCareer(loaded);
       setHydrated(true);
       if (!loaded.calibrated) {
-        setView('calibration');
+        setView('welcome');
       }
     });
   }, []);
@@ -427,6 +428,17 @@ export function App() {
     reader.readAsText(file);
   };
 
+  const handleNewCareer = () => {
+    careerStorage.reset().then((fresh) => {
+      setCareer(fresh);
+      setPostRaceData(null);
+      setWorkoutResult(null);
+      setCalibrationResult(null);
+      setView('calibration');
+      notify('Started a new career.');
+    }).catch(() => {});
+  };
+
   if (!hydrated) {
     return (
       <div className="menus min-h-screen flex items-center justify-center font-display text-head font-extrabold">
@@ -437,7 +449,7 @@ export function App() {
 
   return (
     <div className={view === 'race' ? 'min-h-screen bg-[#090d14] text-slate-100 flex flex-col' : 'menus min-h-screen flex flex-col'}>
-      {view !== 'race' && (
+      {view !== 'race' && view !== 'welcome' && (
         <HeaderBar
           career={career}
           activeView={shownView}
@@ -445,6 +457,8 @@ export function App() {
           stravaConnectedName={stravaName}
           toast={toast}
           onNavigate={handleNavigate}
+          onOpenWelcome={() => setView('welcome')}
+          onNewCareer={handleNewCareer}
           onOpenTrainer={() => setTrainerModalOpen(true)}
           onOpenStrava={() => setStravaModalOpen(true)}
           onExportSave={handleExportSave}
@@ -453,6 +467,18 @@ export function App() {
       )}
 
       <main className="flex-1">
+        {view === 'welcome' && (
+          <WelcomeView
+            career={career}
+            bleConnectedName={bleName}
+            onStartCareer={() => setView('calibration')}
+            onContinueCareer={() => setView(needsContract ? 'contracts' : 'hub')}
+            onNewCareer={handleNewCareer}
+            onOpenTrainer={() => setTrainerModalOpen(true)}
+            onImportSave={handleImportSave}
+          />
+        )}
+
         {shownView === 'hub' && (
           <CareerHubView
             career={career}

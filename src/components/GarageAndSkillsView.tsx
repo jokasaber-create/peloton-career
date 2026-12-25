@@ -256,7 +256,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                       disabled={isMax || short > 0}
                       className={cx('btn shrink-0 min-w-28 sm:min-w-32', isMax || short > 0 ? 'btn-secondary' : 'bg-hi text-print hover:bg-maillot')}
                     >
-                      {isMax ? (lvl >= MAX_ABILITY ? 'Complete' : career.specialty ? `Full at ${OPEN_CAP}` : 'Needs a type') : short > 0 ? `${short} short` : `Raise for ${cost}`}
+                      {isMax ? (lvl >= MAX_ABILITY ? 'Complete' : career.specialty ? `Full at ${OPEN_CAP}` : 'Needs a type') : short > 0 ? `${short} SP short` : `Raise · ${cost} SP`}
                     </button>
                   </div>
                 </li>

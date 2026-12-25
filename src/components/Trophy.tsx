@@ -30,9 +30,27 @@ export const TrophySvg: React.FC<{ id: TrophyId; grade: TrophyGrade | null; clas
   const uid = useId().replace(/:/g, '');
   if (!grade)
     return (
-      <svg viewBox="0 0 120 150" className={className} aria-hidden fill="none" stroke="var(--color-mid)" strokeWidth="1.5" strokeDasharray="4 4" strokeLinejoin="round" opacity="0.65">
-        {BODY[id].map((d) => <path key={d} d={d} />)}
-        <path d="M34 120 H86 L92 146 H28 Z" />
+      <svg viewBox="0 0 120 150" className={className} aria-hidden>
+        <defs>
+          <linearGradient id={`${uid}lm`} x1="0" x2="1" y1="0" y2="0.3">
+            <stop offset="0" stopColor="#0f2027" />
+            <stop offset="0.35" stopColor="#26434e" />
+            <stop offset="0.55" stopColor="#1b323b" />
+            <stop offset="1" stopColor="#0c191e" />
+          </linearGradient>
+          <linearGradient id={`${uid}lb`} x1="0" x2="1">
+            <stop offset="0" stopColor="#0d1519" />
+            <stop offset="0.4" stopColor="#22323a" />
+            <stop offset="1" stopColor="#0d1519" />
+          </linearGradient>
+        </defs>
+        {[...BODY[id]].reverse().map((d) => (
+          <path key={d} d={d} fill={`url(#${uid}lm)`} stroke="#365764" strokeWidth="1.2" strokeLinejoin="round" />
+        ))}
+        <path d={CUT[id]} fill="none" stroke="#4c707d" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" opacity="0.28" />
+        <path d="M36 118 H84 L86 124 H34 Z" fill="#1b323b" stroke="#365764" strokeWidth="0.8" />
+        <path d="M34 124 H86 L92 148 H28 Z" fill={`url(#${uid}lb)`} stroke="#28424d" strokeWidth="0.8" />
+        <rect x="42" y="130" width="36" height="11" rx="1.5" fill="#162930" stroke="#365764" strokeWidth="0.8" />
       </svg>
     );
   const [hi, mid, low, deep] = METAL[grade];

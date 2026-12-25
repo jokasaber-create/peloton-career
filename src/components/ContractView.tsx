@@ -315,11 +315,11 @@ const Offers: React.FC<{ career: CareerState; onSignContract: (offer: ContractOf
               ))}
             </ul>
           </div>
-          <div>
+          <div className="scroll-mb-28">
             <h3 className="font-display text-lead font-bold mb-2">Teammates</h3>
             <Squad teamId={team.id} />
           </div>
-          <div className="sticky bottom-0 -mx-[1.375rem] -mb-5 px-[1.375rem] py-3 bg-panel border-t-2 border-raised rounded-b-md">
+          <div className="pt-4 mt-2 border-t-2 border-raised">
             <button type="button" className="btn btn-primary w-full" onClick={() => onSignContract(offer)}>
               Sign with {team.shortName} {asRole(offer.role)}
             </button>

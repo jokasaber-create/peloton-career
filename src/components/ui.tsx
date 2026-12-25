@@ -13,17 +13,53 @@ export function letteringOn(hex: string): string {
   return lum > 140 ? '#12262c' : '#ffffff';
 }
 
-export const TeamBadge: React.FC<{ team: Team; large?: boolean }> = ({ team, large }) => (
-  <span
-    className={cx(
-      'inline-flex items-center justify-center shrink-0 rounded font-display font-bold border-b-4',
-      large ? 'w-18 h-12 text-2xl' : 'w-14 h-8 text-lg'
-    )}
-    style={{ backgroundColor: team.kit.primary, color: letteringOn(team.kit.primary), borderColor: team.kit.accent }}
-  >
-    {team.code}
-  </span>
-);
+export const TeamBadge: React.FC<{ team: Team; large?: boolean }> = ({ team, large }) => {
+  const { primary, secondary, accent } = team.kit;
+  const ink = letteringOn(primary);
+  return (
+    <span
+      className={cx(
+        'inline-flex items-center justify-center shrink-0 relative select-none',
+        large ? 'w-16 h-14' : 'w-12 h-10'
+      )}
+      aria-label={team.shortName}
+      title={team.name}
+    >
+      <svg viewBox="0 0 64 56" className="w-full h-full block" aria-hidden>
+        {/* Jersey body + sleeves */}
+        <path
+          d="M21 5 L8 12 L2 25 L13 30 L17 21 L17 51 C17 52.5 18 53 19.5 53 L44.5 53 C46 53 47 52.5 47 51 L47 21 L51 30 L62 25 L56 12 L43 5 C40 9.5 24 9.5 21 5 Z"
+          fill={primary}
+          stroke={secondary}
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        {/* Chest stripe */}
+        <rect x="18" y="29" width="28" height="6" fill={secondary} opacity="0.92" />
+        <rect x="18" y="35" width="28" height="2.8" fill={accent} />
+        {/* Sleeve cuffs */}
+        <path d="M2 25 L13 30 L14.8 26.2 L3.8 21.2 Z" fill={accent} />
+        <path d="M62 25 L51 30 L49.2 26.2 L60.2 21.2 Z" fill={accent} />
+        {/* Collar */}
+        <path d="M21.5 5.4 C24.5 10.6 39.5 10.6 42.5 5.4" fill="none" stroke={accent} strokeWidth="2.5" strokeLinecap="round" />
+        {/* Team code */}
+        <text
+          x="32"
+          y="23"
+          textAnchor="middle"
+          dominantBaseline="middle"
+          fill={ink}
+          fontFamily="var(--font-display)"
+          fontWeight="800"
+          fontSize="13.5"
+          letterSpacing="0.5"
+        >
+          {team.code}
+        </text>
+      </svg>
+    </span>
+  );
+};
 
 interface PanelProps {
   title?: string;

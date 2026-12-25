@@ -88,16 +88,19 @@ import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../e
 import { CrackWatch } from '../engine/crackWatch';
 import { coachRead, crackLine, isBunchNews, isPersonalNews, MISSED_LINE, SESSION_DONE, spokenBlock, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
 import { placeLine, welcomeLine, winnerLine } from '../engine/announcer';
-import { getStageWeather } from '../data/weather';
+import { getStageWeather, WEATHER_LABEL } from '../data/weather';
 import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
 import { TEAMS_2026 } from '../data/teamsAndRiders';
 import { findClimbs } from '../engine/pacing';
+import { getCourse } from '../engine/courseInsight';
 import { getHudLayout } from '../utils/hudLayout';
 import { attackText, getRaceDirector, isAtSprint, MOVE_ATTACK } from '../engine/raceDirector';
 import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { energyState, riderEnergyPct, shortReservePct, teammateJob } from '../engine/teamEnergy';
-import { computeLiveNp, formatClockGap, formatSurname, formatOrdinal } from '../utils/format';
+import { computeLiveNp, formatClockGap, formatSurname, formatOrdinal, formatTierLabel } from '../utils/format';
+import { CourseProfile } from './CourseProfile';
+import { WorkoutProfileSvg } from './WorkoutProfileSvg';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
 const isCapturedRaceKey = (key: string) => key === ' ' || key.startsWith('Arrow');
@@ -197,6 +200,28 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const [loadLabel, setLoadLabel] = useState('Initializing 3D world...');
   const [paused, setPaused] = useState(false);
   const [finishPlace, setFinishPlace] = useState<number | null>(null);
+  const scaleFactorForLoad = mode === 'race' ? getDistanceScaleFactor(career.distanceScale) : 1;
+  const loadCourse = React.useMemo(
+    () => (loading && mode === 'race' ? getCourse(stage, scaleFactorForLoad) : null),
+    [loading, mode, stage, scaleFactorForLoad]
+  );
+  const loadObjective = React.useMemo(
+    () => (loading && mode === 'race' ? planStageObjectives(stage, career)[0] : null),
+    [loading, mode, stage, career.role, career.teamId, career.distanceScale]
+  );
+  const loadTip = React.useMemo(() => {
+    if (mode === 'workout') return 'Tip: Press [ and ] to tweak ERG bias ±5%, or E to switch between ERG and Slope mode.';
+    if (mode === 'calibration') return 'Tip: Pace the 20-minute block evenly. Your smart trainer drops resistance before each sprint.';
+    if (stage.format === 'tt') return 'Tip: Aero tuck on fast descents and stay close to your target watts on every rise.';
+    const tips = [
+      'Tip: Sit inside the draft to save 30–40% of your power on flat roads.',
+      'Tip: Use team radio 1 Sit In, 2 Chase, 3 Move up / Leadout, and 4 Attack.',
+      'Tip: Press C to cycle cameras (Chase, Peloton, Heli, Moto, First-Person).',
+      'Tip: On crosswind sectors, move into the front 15 before the echelons split.',
+    ];
+    return tips[stage.name.length % tips.length];
+  }, [mode, stage.format, stage.name]);
+
   const [muted, setMuted] = useState(isSoundMuted);
   const [coachVoice, setCoachVoice] = useState(isCoachVoiceOn);
   const speakerRef = useRef<CoachSpeaker | null>(null);
@@ -2228,22 +2253,77 @@ export const RaceView: React.FC<RaceViewProps> = ({
         </div>
       )}
 
-      {/* Loading Overlay */}
+      {/* Broadcast Stage Loading Card */}
       {loading && (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#090d14] gap-5 px-6">
-          <div className="font-display text-4xl font-extrabold text-white tracking-wider">
-            {stage.name.toUpperCase()}
-          </div>
-          <div className="w-full max-w-md space-y-2">
-            <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-yellow-400 to-emerald-400 transition-all duration-200"
-                style={{ width: `${loadPct}%` }}
-              />
+        <div className="menus absolute inset-0 z-50 flex items-center justify-center bg-road px-5 py-6">
+          <div className="w-full max-w-3xl space-y-5">
+            <div className="paper on-paper px-6 sm:px-8 py-6 shadow-2xl">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-meta font-semibold text-print-mid">
+                <span>
+                  {mode === 'workout'
+                    ? 'Structured Workout'
+                    : mode === 'calibration'
+                    ? 'Guided Power Test'
+                    : `${formatTierLabel(stage.tier)} · ${stage.region}`}
+                </span>
+                <span>{WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)]}</span>
+              </div>
+              <h1 className="font-display text-[clamp(2.25rem,5vw,3.5rem)] leading-[0.96] font-extrabold mt-1">
+                {mode === 'workout' && workout ? workout.name : mode === 'calibration' ? '20-Min & 6-Sec Power Test' : stage.name}
+              </h1>
+              {mode === 'race' && loadCourse && (
+                <>
+                  <div className="mt-4">
+                    <CourseProfile stage={stage} course={loadCourse} height={124} />
+                  </div>
+                  <dl className="mt-3 pt-3 border-t-2 border-print grid grid-cols-3 gap-4">
+                    <div>
+                      <dt className="text-meta text-print-mid">Distance</dt>
+                      <dd className="font-display text-title font-bold">{(stage.baseDistanceKm * scaleFactorForLoad).toFixed(1)} km</dd>
+                    </div>
+                    <div>
+                      <dt className="text-meta text-print-mid">Climbing</dt>
+                      <dd className="font-display text-title font-bold">{Math.round(stage.elevationGainM * scaleFactorForLoad)} m</dd>
+                    </div>
+                    <div>
+                      <dt className="text-meta text-print-mid">Main objective</dt>
+                      <dd className="font-display text-lead font-bold truncate">{loadObjective?.title ?? 'Finish strong'}</dd>
+                    </div>
+                  </dl>
+                </>
+              )}
+              {mode === 'workout' && workout && (
+                <div className="mt-4 rounded bg-road/90 px-2 py-2">
+                  <WorkoutProfileSvg
+                    intervals={workout.intervals.map((iv) => ({
+                      durationSec: iv.durationSec,
+                      pct: iv.targetFtpPct,
+                      pctEnd: iv.targetFtpPctEnd,
+                      mode: iv.mode,
+                    }))}
+                    height={56}
+                  />
+                </div>
+              )}
+              {mode === 'calibration' && (
+                <p className="text-lead text-print-mid mt-2">
+                  Easy warm-up, two 6-second max sprints, recovery spin, then a steady 20-minute effort.
+                </p>
+              )}
             </div>
-            <div className="flex justify-between text-xs font-mono text-slate-400">
-              <span>{loadLabel}</span>
-              <span>{loadPct}%</span>
+
+            <div className="space-y-2 px-1">
+              <div className="h-3 rounded-sm bg-panel border border-rule overflow-hidden">
+                <div
+                  className="h-full bg-maillot transition-all duration-200"
+                  style={{ width: `${loadPct}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-4 text-meta font-mono tabular-nums text-mid">
+                <span>{loadLabel}</span>
+                <span className="font-bold text-hi">{loadPct}%</span>
+              </div>
+              <p className="text-meta text-mid text-center pt-1">{loadTip}</p>
             </div>
           </div>
         </div>

@@ -230,7 +230,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             </button>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
             <Panel title={`What ${getTeamById(career.teamId).shortName} expects`} aside="Judged after the last race">
               {career.seasonGoals.length > 0 ? <GoalList career={career} /> : <Empty>No goals were set for this season.</Empty>}
               <div className="mt-5 pt-4 border-t-2 border-raised space-y-4">

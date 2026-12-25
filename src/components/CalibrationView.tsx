@@ -92,14 +92,14 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
       {isNew && <SetupSteps current={0} />}
       <div>
         <h1 className="font-display text-hero font-extrabold">{isNew ? 'How strong are you on the bike?' : 'Your power profile'}</h1>
-        <p className="text-lead text-mid mt-2 max-w-[70ch]">
+        <p className="text-lead text-mid mt-1.5 max-w-[70ch]">
           The whole field is set to your level, so these numbers decide how hard the racing is. {isNew ? 'You can change them at any time.' : 'Update them when you get stronger.'}
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-5 items-start">
-        <Panel className="space-y-6">
-          <div className="grid grid-cols-[1fr_8rem] gap-4">
+        <Panel className="space-y-4">
+          <div className="grid grid-cols-[1fr_7.5rem] gap-3">
             <div>
               <label htmlFor="rider-name" className="font-display text-lead font-bold block mb-1">Rider name</label>
               <input id="rider-name" value={riderName} onChange={(e) => setRiderName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} maxLength={28} className="field" />
@@ -114,14 +114,14 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
 
           <PowerInput id="weight" label="Weight" help="Decides how fast you climb." unit="kg" value={weightKg} min={42} max={130} step={0.5} onChange={setWeightKg} />
 
-          <div className="pt-5 border-t-2 border-raised">
-            <h2 className="font-semibold">Not sure about your power? Start from an estimate</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2">
+          <div className="pt-3 border-t-2 border-raised">
+            <h2 className="font-semibold text-meta text-mid">Not sure about your power? Start from an estimate</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-2">
               {ESTIMATES.map((e) => (
                 <button
                   key={e.label}
                   type="button"
-                  className="btn btn-secondary"
+                  className="btn btn-secondary !min-h-11 !px-3 text-meta"
                   onClick={() => {
                     const p20 = Math.round((e.perKg20 * weightKg) / 5) * 5;
                     setPower20m(p20);
@@ -135,8 +135,10 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
             </div>
           </div>
 
-          <PowerInput id="ftp" label="FTP" help="Know your FTP? Type it here, and the 20 minutes follow." unit="W" value={ftp} min={76} max={522} onChange={(v) => { setFtp(v); setPower20m(Math.round(v / 0.95)); }} />
-          <PowerInput id="p20" label="Best 20 minutes" help="The highest average you can hold for 20 minutes." unit="W" value={power20m} min={80} max={550} onChange={(v) => { setPower20m(v); setFtp(Math.round(v * 0.95)); }} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+            <PowerInput id="ftp" label="FTP" help="1-hour sustainable." unit="W" value={ftp} min={76} max={522} onChange={(v) => { setFtp(v); setPower20m(Math.round(v / 0.95)); }} />
+            <PowerInput id="p20" label="Best 20 minutes" help="All-out 20m avg." unit="W" value={power20m} min={80} max={550} onChange={(v) => { setPower20m(v); setFtp(Math.round(v * 0.95)); }} />
+          </div>
           <PowerInput id="p6" label="Best 6 seconds" help="Your all-out sprint." unit="W" value={power6s} min={200} max={2000} step={10} onChange={setPower6s} />
 
           <button type="button" className="btn btn-primary w-full" onClick={save}>
@@ -144,10 +146,10 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
           </button>
         </Panel>
 
-        <div className="space-y-5">
+        <div className="space-y-4">
           <Panel title={archetype.label}>
             <p className="text-mid">{archetype.description}</p>
-            <dl className="mt-4 space-y-3">
+            <dl className="mt-3 space-y-2.5">
               {[
                 ['FTP, the power you could hold for an hour', `${preview.ftp} W`],
                 ['FTP per kilo', `${(preview.ftp / preview.weightKg).toFixed(2)} W/kg`],
