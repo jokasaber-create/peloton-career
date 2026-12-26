@@ -442,13 +442,13 @@ describe('BleTrainerManager Wahoo & Zwift steering integration', () => {
     btn.emit(dv(0x20, 0x00, 0x01)); // Left up
     expect(m.steerInput).toBe(1);
 
-    // Right hood top buttons trigger Team Radio & Camera on press only; left tilt buttons do not
+    // Hood buttons act on press only: left steps through the team orders both ways, right is next order and camera
     btn.emit(dv(0x00, 0x01, 0x83)); // right_top_front down
     btn.emit(dv(0x00, 0x01, 0x03)); // right_top_front up
     btn.emit(dv(0x80, 0x00, 0x84)); // right_top_back down
-    btn.emit(dv(0x02, 0x00, 0x85)); // left_top_front (tilt) down
-    btn.emit(dv(0x04, 0x00, 0x86)); // left_top_back (tilt) down
-    expect(actions).toEqual(['cycle_order', 'cycle_camera']);
+    btn.emit(dv(0x02, 0x00, 0x85)); // left_top_front down
+    btn.emit(dv(0x04, 0x00, 0x86)); // left_top_back down
+    expect(actions).toEqual(['cycle_order', 'cycle_camera', 'cycle_order', 'cycle_order_back']);
 
     // Stale safety auto-releases after 6000 ms if release packet is dropped
     await vi.advanceTimersByTimeAsync(6100);

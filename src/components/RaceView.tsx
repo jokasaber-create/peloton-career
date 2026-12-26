@@ -259,6 +259,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
   };
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
   const [teamOrder, setTeamOrder] = useState<TeamOrder>('sit_in');
+  /** Picked with a button on the bike, but not sent yet. */
+  const [pendingOrder, setPendingOrder] = useState<TeamOrder | null>(null);
+  const pendingOrderRef = useRef<TeamOrder | null>(null);
+  const orderTimerRef = useRef<number | undefined>(undefined);
   const nameplateElsRef = useRef<Array<HTMLDivElement | null>>(
     Array(NAMEPLATE_POOL_SIZE).fill(null)
   );
@@ -321,7 +325,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
     });
   }, []);
 
+  const cancelPendingOrder = () => {
+    window.clearTimeout(orderTimerRef.current);
+    pendingOrderRef.current = null;
+    setPendingOrder(null);
+  };
+
   const changeTeamOrder = (next: TeamOrder) => {
+    cancelPendingOrder();
     if (next === 'attack' && teamOrderRef.current === 'attack') return; // someone is already on the way
     setTeamOrder(next);
     teamOrderRef.current = next;
@@ -676,6 +687,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       say(spokenRadio(text, (code) => teamNames.get(code), Math.random(), wasOnBridge, wantsAway(), isResultFocusedRace(objectives, career.role)), priority >= 5 ? 5 : kind === 'info' && priority < 3 && !isPersonalNews(text) ? 2 : 3);
     };
     const resetOrder = () => {
+      cancelPendingOrder();
       if (teamOrderRef.current === 'sit_in') return;
       teamOrderRef.current = 'sit_in';
       setTeamOrder('sit_in');
@@ -808,15 +820,25 @@ export const RaceView: React.FC<RaceViewProps> = ({
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    /** Time to step on to the next order before this one is sent. */
+    const ORDER_SEND_DELAY_MS = 1100;
     const ORDER_CYCLE: readonly TeamOrder[] = ['sit_in', 'chase', 'leadout', 'attack'];
     const stopBikeAction = bleTrainer.subscribeBikeAction((action) => {
       if (ended || loadingRef.current || controlsDisabledRef.current || pausedRef.current) return;
       if (action === 'cycle_camera') {
         setCameraMode(sceneCtrl.cycleCameraMode());
-      } else if (action === 'cycle_order' && mode === 'race' && stage.format === 'road') {
-        const idx = ORDER_CYCLE.indexOf(teamOrderRef.current);
-        const next = ORDER_CYCLE[(idx + 1) % ORDER_CYCLE.length];
-        changeTeamOrder(next);
+      } else if (mode === 'race' && stage.format === 'road') {
+        const idx = ORDER_CYCLE.indexOf(pendingOrderRef.current ?? teamOrderRef.current);
+        const step = action === 'cycle_order_back' ? ORDER_CYCLE.length - 1 : 1;
+        const next = ORDER_CYCLE[(idx + step) % ORDER_CYCLE.length];
+        // Stepping past Chase or Attack must not send it, so an order counts once the button has been left alone
+        window.clearTimeout(orderTimerRef.current);
+        pendingOrderRef.current = next;
+        setPendingOrder(next);
+        orderTimerRef.current = window.setTimeout(() => {
+          if (ended || next === teamOrderRef.current) cancelPendingOrder();
+          else changeTeamOrder(next);
+        }, ORDER_SEND_DELAY_MS);
       }
     });
 
@@ -2221,6 +2243,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
       stopBikeAction();
+      cancelPendingOrder();
       speaker.stop();
       speakerRef.current = null;
       bleTrainer.sendSimGrade(0, 100, { immediate: true }); // back to a flat road, whatever was held or climbed
@@ -2441,6 +2464,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
               isCompact={hudLayout.narrow}
               isFull={isFull}
               teamOrder={teamOrder}
+              pendingOrder={pendingOrder}
+              onFinishWorkout={() => finishWorkoutNowRef.current?.()}
               steerDisabled={paused || controlsDisabled}
               onOrder={changeTeamOrder}
               onSteer={(dir) => virtualRef.current.setPointerSteer(dir)}

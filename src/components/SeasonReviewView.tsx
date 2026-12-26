@@ -1,4 +1,5 @@
 import React from 'react';
+import { DISTANCE_SCALE_META } from '../data/stages';
 import { CareerState, DistanceScale } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview, goalReputation } from '../engine/careerDepth';
@@ -60,8 +61,8 @@ export const SeasonReviewView: React.FC<{
             <div className="mt-4 flex flex-wrap items-center gap-2 text-meta">
               <span className="font-semibold text-print-mid">Next season race length:</span>
               {([
-                ['short', 'Short (8–12 min)'],
-                ['long', 'Long (16–25 min)'],
+                ['short', `Short (${DISTANCE_SCALE_META.short.rangeLabel})`],
+                ['long', `Long (${DISTANCE_SCALE_META.long.rangeLabel})`],
               ] as const).map(([id, label]) => {
                 const active = career.distanceScale === id;
                 return (

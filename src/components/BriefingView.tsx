@@ -213,7 +213,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
         <div className="mt-4 pt-3.5 border-t-2 border-print flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <span className="font-display text-title font-bold">
-              {career.distanceScale === 'short' ? 'Short race length (8–12 min)' : 'Long race length (16–25 min)'}
+              {career.distanceScale === 'short' ? 'Short race length' : 'Long race length'}
             </span>
             <span className="ml-3 text-print-mid">
               {(stage.baseDistanceKm * scaleFactor).toFixed(1)} km · est. {est.low} to {est.high} min

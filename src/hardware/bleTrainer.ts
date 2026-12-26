@@ -17,7 +17,7 @@ export const BLE_UUIDS = {
   ZWIFT_CTRL_SYNC_TX: '00000004-19ca-4651-86e5-fa29dcdd09d1',
 };
 
-export type BleBikeAction = 'cycle_order' | 'cycle_camera';
+export type BleBikeAction = 'cycle_order' | 'cycle_order_back' | 'cycle_camera';
 
 export interface BikeGearState {
   front: number;
@@ -790,7 +790,8 @@ export class BleTrainerManager {
     if (parsed.pressed) {
       this.lastButtonLabel = label;
       this.lastButtonHex = hex;
-      if (parsed.button === 'right_top_front') this.emitBikeAction('cycle_order');
+      if (parsed.button === 'right_top_front' || parsed.button === 'left_top_front') this.emitBikeAction('cycle_order');
+      else if (parsed.button === 'left_top_back') this.emitBikeAction('cycle_order_back');
       else if (parsed.button === 'right_top_back') this.emitBikeAction('cycle_camera');
     }
     this.notifySteering();

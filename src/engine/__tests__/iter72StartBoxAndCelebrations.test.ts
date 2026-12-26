@@ -72,7 +72,8 @@ describe('Iteration 72: rolling start box briefing & buyable 3D finish celebrati
     ];
 
     const brief = buildStartBoxBriefing(stage, objs, 'Jonas', 'leader', 0.1);
-    expect(brief.intro).toContain(stage.name);
+    expect(brief.intro).toContain('Jonas');
+    expect(brief.intro).not.toContain(stage.name); // the speaker has just said it
     expect(brief.intro.toLowerCase()).not.toContain('pull on the front');
     expect(brief.tactic.length).toBeGreaterThan(10);
     expect(brief.bullets.length).toBeGreaterThanOrEqual(2);

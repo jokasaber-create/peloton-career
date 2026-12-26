@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Play } from 'lucide-react';
 import { CareerState, DistanceScale, StageDefinition, TeamTier } from '../types/game';
-import { getDistanceScaleFactor, STAGES } from '../data/stages';
+import { DISTANCE_SCALE_META, getDistanceScaleFactor, STAGES } from '../data/stages';
 import { StageWeather, WEATHER_LABEL } from '../data/weather';
 import { estimateMinutes, getCourse } from '../engine/courseInsight';
 import { formatTierLabel } from '../utils/format';
@@ -25,8 +25,8 @@ const TIERS: ReadonlyArray<{ id: TeamTier; label: string }> = [
 ];
 
 const SCALES: ReadonlyArray<{ id: DistanceScale; label: string }> = [
-  { id: 'short', label: 'Short (8–12 min)' },
-  { id: 'long', label: 'Long (16–25 min)' },
+  { id: 'short', label: `Short (${DISTANCE_SCALE_META.short.rangeLabel})` },
+  { id: 'long', label: `Long (${DISTANCE_SCALE_META.long.rangeLabel})` },
 ];
 
 const WEATHER_OPTIONS: ReadonlyArray<{ id: StageWeather | 'auto'; label: string }> = [

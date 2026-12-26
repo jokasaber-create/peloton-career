@@ -189,7 +189,7 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
           </div>
         </dl>
         <p className="text-[13.5px] text-print-mid">
-          Shown for your <b>{career.distanceScale === 'short' ? 'Short (8–12 min)' : 'Long (16–25 min)'}</b> career length.
+          Shown for your <b>{career.distanceScale === 'short' ? 'Short' : 'Long'}</b> career length.
         </p>
       </div>
 

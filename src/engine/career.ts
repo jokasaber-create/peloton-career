@@ -137,7 +137,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     climbingPreset: { ...starterLoadout },
     aeroPreset: { ...starterLoadout },
     activePreset: 'aero',
-    trainerDifficulty: 65,
+    trainerDifficulty: 50,
     distanceScale: 'long',
     leaderOffer: 'none',
     challenges: {},
@@ -786,15 +786,15 @@ export function computeFreeRideRewards(
       : Math.min(100, Math.round((safeDur / Math.max(1, ch.target * 60)) * 100))
     : Math.min(100, Math.round((safeDur / Math.max(1, getWorkoutPlannedSec(workout))) * 100));
 
-  const baseCash = safeDur < FREE_RIDE_PAYS_FROM_SEC ? 0 : Math.round(safeKm * 18 + (safeElev / 100) * 45 + (challengeHit ? 140 : 0));
+  const baseCash = Math.round(safeKm * 18 + (safeElev / 100) * 45 + (challengeHit ? 140 : 0));
   const cash = baseCash + safeSegBonus;
   const gain = hasPerk(career, 'trainers') ? TRAINERS_GAIN : 1;
-  const skillXp = safeDur < FREE_RIDE_PAYS_FROM_SEC ? 0 : Math.round(Math.min(55, safeKm * 2.5 + safeElev * 0.08 + (challengeHit ? 15 : 0)) * gain);
+  const skillXp = Math.round(Math.min(55, safeKm * 2.5 + safeElev * 0.08 + (challengeHit ? 15 : 0)) * gain);
   const skill = trainedSkill(career, workout.targetSkill);
   const leveledUp =
     career.skillXp[skill] + skillXp >= xpForNextLevel(career.abilities[skill]) && career.abilities[skill] < skillCap(career, skill);
 
-  const rawSp = safeDur < 180 ? 0 : Math.min(3, Math.floor(safeKm / 5) + (challengeHit ? 1 : 0));
+  const rawSp = Math.min(FREE_RIDE_SP_RIDE_CAP, Math.floor(safeKm / FREE_RIDE_KM_PER_SP) + (challengeHit ? 1 : 0));
   const usedSp = career.freeRideSpThisBlock ?? 0;
   const spRoom = Math.max(0, FREE_RIDE_SP_BLOCK_CAP - usedSp);
   const skillPoints = Math.min(rawSp, spRoom);
@@ -818,16 +818,18 @@ export function computeFreeRideRewards(
   };
 }
 
-/** Riding for less than this pays nothing. */
-export const FREE_RIDE_PAYS_FROM_SEC = 120;
+/** Road for each skill point, and the most one ride can give. */
+export const FREE_RIDE_KM_PER_SP = 5;
+export const FREE_RIDE_SP_RIDE_CAP = 3;
 
 /** Where a Free Ride stands while it is ridden. The money is exactly what finishing now would pay. */
 export interface FreeRideLive {
   distanceKm: number;
   elevationM: number;
   cash: number;
-  /** Seconds until the ride starts to pay; 0 once it does. */
-  paysInSec: number;
+  skillPoints: number;
+  /** Road left to the next skill point; null once this ride can give no more. */
+  kmToNextPoint: number | null;
   challenge: { label: string; progressText: string; pct: number; isHit: boolean } | null;
 }
 
@@ -855,7 +857,8 @@ export function freeRideLive(
     distanceKm,
     elevationM,
     cash: r.cash,
-    paysInSec: Math.max(0, Math.ceil(FREE_RIDE_PAYS_FROM_SEC - durationSec)),
+    skillPoints: r.skillPoints,
+    kmToNextPoint: r.skillPoints >= FREE_RIDE_SP_RIDE_CAP || r.spCapRemaining === 0 ? null : FREE_RIDE_KM_PER_SP - (distanceKm % FREE_RIDE_KM_PER_SP),
     challenge: ch ? { label: ch.label, progressText, pct: r.challengeHit ? 100 : Math.min(99, r.completedPct), isHit: r.challengeHit } : null,
   };
 }

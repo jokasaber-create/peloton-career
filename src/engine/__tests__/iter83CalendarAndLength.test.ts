@@ -11,8 +11,8 @@ describe('Iteration 83 — Short/Long length & rebalanced Conti/Pro calendars', 
     expect(normalizeDistanceScale('long')).toBe('long');
     expect(normalizeDistanceScale(undefined)).toBe('long');
 
-    expect(DISTANCE_SCALE_META.short.rangeLabel).toBe('8–12 min');
-    expect(DISTANCE_SCALE_META.long.rangeLabel).toBe('16–25 min');
+    expect(DISTANCE_SCALE_META.short.rangeLabel).toBe('about 8–15 min');
+    expect(DISTANCE_SCALE_META.long.rangeLabel).toBe('about 17–30 min');
     expect(getDistanceScaleFactor('short')).toBe(0.28);
     expect(getDistanceScaleFactor('long')).toBe(0.56);
   });

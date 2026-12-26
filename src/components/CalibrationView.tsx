@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { DISTANCE_SCALE_META } from '../data/stages';
 import { ArrowLeft } from 'lucide-react';
 import { CareerState, DistanceScale, RiderCalibration } from '../types/game';
 import { referenceTimes } from '../engine/courseInsight';
@@ -17,8 +18,8 @@ interface CalibrationViewProps {
 const NATIONS = ['DEN', 'NOR', 'SWE', 'BEL', 'NED', 'FRA', 'GBR', 'GER', 'ESP', 'ITA', 'SLO', 'USA'];
 
 const LENGTH_OPTIONS: ReadonlyArray<{ id: DistanceScale; title: string; detail: string }> = [
-  { id: 'short', title: 'Short · 8–12 min', detail: 'Punchy, high-tempo stages ideal for busy evenings.' },
-  { id: 'long', title: 'Long · 16–25 min', detail: 'Fuller race arcs with more room for breaks and tactics.' },
+  { id: 'short', title: `Short · ${DISTANCE_SCALE_META.short.rangeLabel}`, detail: 'Punchy, high-tempo stages ideal for busy evenings.' },
+  { id: 'long', title: `Long · ${DISTANCE_SCALE_META.long.rangeLabel}`, detail: 'Fuller race arcs with more room for breaks and tactics.' },
 ];
 
 const PowerInput: React.FC<{

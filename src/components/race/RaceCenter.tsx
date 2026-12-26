@@ -5,7 +5,6 @@ import { ESTIMATE_FROM_SEC } from '../../engine/powerTest';
 import { ActionTone, SituationTone } from '../../engine/raceHud';
 import { formatClockGap, formatTime } from '../../utils/format';
 import { HudState } from './hudState';
-import { formatEuro } from '../ui';
 import { WorkoutProfileSvg } from '../WorkoutProfileSvg';
 
 const PILL = 'px-4 py-1.5 rounded-full border shadow-xl font-mono font-extrabold tracking-wide tabular-nums whitespace-nowrap max-w-full';
@@ -258,125 +257,32 @@ const WorkoutCard: React.FC<{
   );
 };
 
-const FreeRideCard: React.FC<{ ride: NonNullable<HudState['freeRide']>; onFinish: () => void }> = ({ ride, onFinish }) => {
-  const [confirmFinish, setConfirmFinish] = React.useState(false);
-
-  React.useEffect(() => {
-    if (!confirmFinish) return;
-    const t = window.setTimeout(() => setConfirmFinish(false), 4000);
-    return () => window.clearTimeout(t);
-  }, [confirmFinish]);
-
-  const { challenge, sprint } = ride;
-  const numbers: [value: string, unit: string, cls: string][] = [
-    [(Math.floor(ride.distanceKm * 10) / 10).toFixed(1), 'km', 'text-white'],
-    [String(ride.elevationM), 'm climbed', 'text-white'],
-    [formatEuro(ride.cash), 'earned', ride.cash > 0 ? 'text-emerald-400' : 'text-slate-400'],
-  ];
-
+/** Only while a segment or a sprint is on. The totals stand in the left column. */
+const FreeRideCue: React.FC<{ ride: NonNullable<HudState['freeRide']> }> = ({ ride }) => {
+  const { segment, sprint } = ride;
+  if (segment) {
+    const isDone = segment.state === 'done';
+    return (
+      <div className={`${PILL} text-sm sm:text-base flex items-center gap-3 bg-slate-950/92 text-white tabular-nums ${isDone ? 'border-emerald-400/60' : 'border-amber-400/60'}`}>
+        <span className={isDone ? 'text-emerald-300' : 'text-amber-300'}>{segment.kind === 'kom' ? 'KOM' : 'SPRINT'}</span>
+        <span>{segment.elapsedSec.toFixed(1)} s</span>
+        <span className="text-slate-300">{segment.avgWatts} W</span>
+        {isDone ? (
+          <span className="text-emerald-300">
+            {segment.isNewPr ? 'NEW PR! ' : ''}
+            {segment.deltaSec !== null ? `${segment.deltaSec <= 0 ? '' : '+'}${segment.deltaSec.toFixed(1)} s ` : ''}
+            {segment.bonusCash > 0 ? `+€${segment.bonusCash}` : ''}
+          </span>
+        ) : (
+          <span className="text-amber-300">{segment.distLeftM} m left</span>
+        )}
+      </div>
+    );
+  }
+  if (!sprint?.isNow) return null;
   return (
-    <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-emerald-500/40 p-3.5 shadow-2xl">
-      <div className="flex items-baseline justify-between gap-4">
-        <span className="text-xl font-bold text-emerald-300">Free Ride</span>
-        <span className="text-xl font-mono font-bold text-slate-200 tabular-nums">{formatTime(ride.elapsedSec)}</span>
-      </div>
-
-      <div className="my-2 grid grid-cols-3 gap-3">
-        {numbers.map(([value, unit, cls]) => (
-          <div key={unit} className="min-w-0">
-            <div className={`font-mono font-extrabold tabular-nums whitespace-nowrap leading-none text-[32px] sm:text-[42px] ${cls}`}>{value}</div>
-            <div className="mt-1 text-[13px] text-slate-400">{unit}</div>
-          </div>
-        ))}
-      </div>
-
-      {challenge && (
-        <div className="mt-2.5">
-          <div className="flex items-baseline justify-between gap-3 text-base">
-            <span className={`font-semibold truncate ${challenge.isHit ? 'text-emerald-300' : 'text-slate-200'}`}>
-              {challenge.isHit ? 'Challenge done' : challenge.label}
-            </span>
-            <span className="font-mono font-bold text-white tabular-nums whitespace-nowrap">{challenge.progressText}</span>
-          </div>
-          <div
-            className="mt-1 h-2 rounded-full bg-slate-800 overflow-hidden"
-            role="progressbar"
-            aria-label={challenge.label}
-            aria-valuenow={challenge.pct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div className={`h-full ${challenge.isHit ? 'bg-emerald-400' : 'bg-yellow-400'}`} style={{ width: `${challenge.pct}%` }} />
-          </div>
-        </div>
-      )}
-
-      {ride.segment ? (
-        <div
-          className={`mt-2.5 rounded-xl border px-3 py-2 flex items-center justify-between gap-3 ${
-            ride.segment.state === 'done'
-              ? 'border-emerald-400/60 bg-emerald-950/60'
-              : ride.segment.kind === 'kom'
-              ? 'border-rose-400/50 bg-rose-950/50'
-              : 'border-amber-400/50 bg-amber-950/50'
-          }`}
-        >
-          <div className="min-w-0 flex items-center gap-2">
-            <span
-              className={`shrink-0 px-1.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider ${
-                ride.segment.kind === 'kom' ? 'bg-rose-500 text-white' : 'bg-amber-400 text-slate-950'
-              }`}
-            >
-              {ride.segment.kind === 'kom' ? 'KOM' : 'SPRINT'}
-            </span>
-            <span className="text-sm font-bold text-white truncate">{ride.segment.name}</span>
-          </div>
-          <div className="shrink-0 flex items-baseline gap-2.5 font-mono tabular-nums text-sm">
-            <span className="font-extrabold text-white">{ride.segment.elapsedSec.toFixed(1)}s</span>
-            <span className="text-slate-300">{ride.segment.avgWatts} W</span>
-            {ride.segment.state === 'active' ? (
-              <span className="text-amber-300 font-bold">{ride.segment.distLeftM} m left</span>
-            ) : (
-              <span className="text-emerald-300 font-bold">
-                {ride.segment.isNewPr ? 'NEW PR! ' : ''}
-                {ride.segment.deltaSec !== null
-                  ? `${ride.segment.deltaSec <= 0 ? '' : '+'}${ride.segment.deltaSec.toFixed(1)}s `
-                  : ''}
-                {ride.segment.bonusCash > 0 ? `+€${ride.segment.bonusCash}` : ''}
-              </span>
-            )}
-          </div>
-        </div>
-      ) : ride.nextSegment && ride.nextSegment.distToStartM <= 600 ? (
-        <div className="mt-2 text-xs font-mono text-amber-300/90">
-          Next {ride.nextSegment.kind === 'kom' ? 'KOM' : 'Sprint'}: {ride.nextSegment.name} in {ride.nextSegment.distToStartM} m
-        </div>
-      ) : null}
-
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <span className={`min-w-0 text-base leading-snug ${sprint?.isNow ? 'text-amber-300 font-bold' : 'text-slate-300'}`}>
-          {sprint
-            ? sprint.isNow
-              ? `${sprint.label}: sprint if you like, ${Math.ceil(sprint.sec)} s`
-              : `${sprint.label} in ${formatTime(sprint.sec)}`
-            : ride.paysInSec > 0
-            ? `Starts to pay in ${formatTime(ride.paysInSec)}`
-            : ride.cue}
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            if (!confirmFinish) return setConfirmFinish(true);
-            setConfirmFinish(false);
-            onFinish();
-          }}
-          className={`shrink-0 px-4 py-2 rounded-lg font-bold text-base whitespace-nowrap ${
-            confirmFinish ? 'bg-yellow-400 text-slate-950' : 'bg-emerald-400 hover:bg-emerald-300 text-slate-950'
-          }`}
-        >
-          {confirmFinish ? 'Tap again to finish' : ride.cash > 0 ? 'Finish & bank €' : 'Finish ride'}
-        </button>
-      </div>
+    <div className={`${PILL} text-sm sm:text-base bg-slate-950/92 border-amber-400/60 text-amber-300`}>
+      {sprint.label}: sprint if you like, {Math.ceil(sprint.sec)} s
     </div>
   );
 };
@@ -474,7 +380,7 @@ export const RaceCenter: React.FC<RaceCenterProps> = ({
         onToggleErg={onToggleErg}
       />
     )}
-    {hud?.freeRide && <FreeRideCard ride={hud.freeRide} onFinish={onFinishWorkout} />}
+    {hud?.freeRide && <FreeRideCue ride={hud.freeRide} />}
     {hud?.calInfo && <PowerTestCard cal={hud.calInfo} onFinish={onFinishCalibration} />}
 
     {!hud?.startBox && isRace && hud && <Countdown hud={hud} />}

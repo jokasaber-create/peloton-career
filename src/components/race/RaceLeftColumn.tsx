@@ -5,6 +5,7 @@ import { escortUntilM } from '../../engine/pelotonAI';
 import { EnergyState } from '../../engine/teamEnergy';
 import { formatHrDisplay, getPowerZone } from '../../utils/format';
 import { isAeroPosition } from '../../renderer/riderPose';
+import { FreeRideCard } from './FreeRideCard';
 import { HudState, TeammateRow } from './hudState';
 
 /** In here only the sprint counts, so everything about the day as a whole steps aside. */
@@ -37,6 +38,18 @@ const ACTIVE_JOBS = new Set(['PULLING', 'IN BREAK', 'LEADOUT', 'ATTACKING', 'HEL
 
 const BONUS_SHOW_SEC = 10;
 
+const FULL_DRAFT = 0.25;
+const HALF_DRAFT = 0.1;
+type Shelter = 'full' | 'half' | 'none';
+const shelterOf = (draftFactor: number): Shelter => (draftFactor >= FULL_DRAFT ? 'full' : draftFactor >= HALF_DRAFT ? 'half' : 'none');
+
+/** The whole power box takes the colour, so the shelter can be seen without reading. */
+const SHELTER_BOX_CLS: Record<Shelter, string> = {
+  full: 'bg-emerald-950/95 border-emerald-400',
+  half: 'bg-yellow-950/95 border-yellow-300',
+  none: 'bg-slate-950/92 border-slate-500',
+};
+
 const SteerButton: React.FC<{ dir: -1 | 1; disabled: boolean; onSteer: (dir: number) => void }> = ({ dir, disabled, onSteer }) => (
   <button
     type="button"
@@ -60,7 +73,8 @@ const PowerBox: React.FC<{
   weightKg: number;
   abilities: RiderAbilities;
   isFull: boolean;
-}> = ({ hud, stage, ftp, weightKg, abilities, isFull }) => {
+  shelter: Shelter | null;
+}> = ({ hud, stage, ftp, weightKg, abilities, isFull, shelter }) => {
   const pZone = getPowerZone(hud.power3sW, ftp);
   const ratio = hud.power3sW / Math.max(1, ftp);
   const activeSegIdx = Math.max(0, ZONE_SEGMENTS.findIndex((s) => ratio < s.maxRatio));
@@ -83,7 +97,7 @@ const PowerBox: React.FC<{
   const maxTraceW = Math.max(ftp * 1.45, 250, ...trace, hud.woInfo?.targetWatts ?? 0);
 
   return (
-    <div className="rounded-2xl bg-slate-950/92 border border-slate-700/80 shadow-2xl overflow-hidden tabular-nums w-full">
+    <div className={`rounded-2xl border-2 shadow-2xl overflow-hidden tabular-nums w-full transition-colors duration-300 ${shelter ? SHELTER_BOX_CLS[shelter] : 'bg-slate-950/92 border-slate-700/80'}`}>
       <div className="px-3 pt-2.5 pb-2 space-y-2">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-baseline gap-1 min-w-0">
@@ -262,14 +276,14 @@ const Objectives: React.FC<{ objectives: CoachObjective[] }> = ({ objectives }) 
 
 const TeamPanel: React.FC<{
   order: TeamOrder;
+  pendingOrder: TeamOrder | null;
   onOrder: (order: TeamOrder) => void;
   mates: TeammateRow[];
   isCompact: boolean;
-  isFull: boolean;
   isMoveUp: boolean;
-}> = ({ order, onOrder, mates, isCompact, isFull, isMoveUp }) => {
-  const rows = isCompact || !isFull ? mates.filter((m) => ACTIVE_JOBS.has(m.job)) : mates;
-  const idle = isCompact && isFull ? mates.filter((m) => !ACTIVE_JOBS.has(m.job)) : [];
+}> = ({ order, pendingOrder, onOrder, mates, isCompact, isMoveUp }) => {
+  const rows = isCompact ? mates.filter((m) => ACTIVE_JOBS.has(m.job)) : mates;
+  const idle = isCompact ? mates.filter((m) => !ACTIVE_JOBS.has(m.job)) : [];
   return (
     <div className="rounded-xl bg-slate-950/92 border border-slate-800 p-1.5 shadow-lg space-y-1.5 tabular-nums w-full">
       <div className="grid grid-cols-2 gap-1">
@@ -281,7 +295,7 @@ const TeamPanel: React.FC<{
             onClick={() => onOrder(ord)}
             className={`min-h-7 px-2 py-0.5 rounded-md text-[12px] font-bold whitespace-nowrap flex items-center gap-1 cursor-pointer ${
               order === ord ? activeCls : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
-            }`}
+            } ${pendingOrder === ord ? 'outline-2 outline-white animate-pulse' : ''}`}
           >
             <span className={`font-mono text-[10px] ${order === ord ? 'text-slate-900/75' : 'text-slate-400'}`}>
               {altKey}
@@ -291,7 +305,7 @@ const TeamPanel: React.FC<{
         ))}
       </div>
       {rows.map((m) => (
-        <div key={m.id} className="flex items-center gap-1.5 whitespace-nowrap text-xs leading-tight px-0.5">
+        <div key={m.id} className={`flex items-center gap-1.5 whitespace-nowrap text-xs leading-tight px-0.5 ${ACTIVE_JOBS.has(m.job) ? '' : 'opacity-65'}`}>
           <span className="w-[74px] truncate font-semibold text-sky-200">{m.lastName}</span>
           <span className="flex-1 min-w-[44px] space-y-[2px]" title={`Engine ${m.enginePct}%, punch ${m.punchPct}%`}>
             <span className="block h-[5px] rounded-full bg-slate-800 overflow-hidden">
@@ -331,6 +345,8 @@ interface RaceLeftColumnProps {
   isCompact: boolean;
   isFull: boolean;
   teamOrder: TeamOrder;
+  pendingOrder: TeamOrder | null;
+  onFinishWorkout: () => void;
   steerDisabled: boolean;
   onOrder: (order: TeamOrder) => void;
   onSteer: (dir: number) => void;
@@ -346,6 +362,8 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
   isCompact,
   isFull,
   teamOrder,
+  pendingOrder,
+  onFinishWorkout,
   steerDisabled,
   onOrder,
   onSteer,
@@ -359,9 +377,13 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
     !hud.startBox &&
     (stage.format === 'road' || hud.player.effortState === 'tuck' || hud.player.surface === 'cobbles');
 
+  const shelter = showDraftPill && stage.format === 'road' ? shelterOf(hud.player.draftFactor) : null;
+
   return (
     <div className="w-[264px] sm:w-[276px] flex flex-col gap-2">
-      <PowerBox hud={hud} stage={stage} ftp={ftp} weightKg={weightKg} abilities={abilities} isFull={isFull} />
+      <PowerBox hud={hud} stage={stage} ftp={ftp} weightKg={weightKg} abilities={abilities} isFull={isFull} shelter={shelter} />
+
+      {hud.freeRide && <FreeRideCard ride={hud.freeRide} onFinish={onFinishWorkout} />}
 
       {showDraftPill && (
         <div className="flex items-center gap-1.5 w-full">
@@ -370,20 +392,20 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
             className={`flex-1 min-w-0 text-center px-2 py-1 rounded-md border text-[11px] font-mono font-extrabold tracking-wide shadow-md truncate tabular-nums ${
               hud.player.effortState === 'tuck'
                 ? 'bg-indigo-500/92 border-indigo-200 text-white'
-                : hud.player.draftFactor >= 0.25
-                ? 'bg-sky-500/90 border-sky-200 text-slate-950'
-                : hud.player.draftFactor >= 0.1
-                ? 'bg-sky-900/92 border-sky-400/70 text-sky-200'
+                : hud.player.draftFactor >= FULL_DRAFT
+                ? 'bg-emerald-400 border-emerald-200 text-slate-950'
+                : hud.player.draftFactor >= HALF_DRAFT
+                ? 'bg-yellow-300 border-yellow-100 text-slate-950'
                 : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
-                ? 'bg-amber-400/92 border-amber-200 text-slate-950'
+                ? 'bg-slate-950/92 border-amber-300 text-amber-200'
                 : 'bg-slate-950/92 border-slate-700/80 text-slate-300'
             }`}
           >
             {hud.player.effortState === 'tuck'
               ? 'TUCK -22% DRAG'
-              : hud.player.draftFactor >= 0.25
+              : hud.player.draftFactor >= FULL_DRAFT
               ? `DRAFT -${hud.player.draftWattsSaved} W`
-              : hud.player.draftFactor >= 0.1
+              : hud.player.draftFactor >= HALF_DRAFT
               ? `HALF DRAFT -${hud.player.draftWattsSaved} W`
               : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
               ? `CLOSE GAP ${hud.nearestAheadM.toFixed(1)}m`
@@ -440,10 +462,10 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
       {isRace && !hud.startBox && !isSprintFocus && hud.teammates.length > 0 && (
         <TeamPanel
           order={teamOrder}
+          pendingOrder={pendingOrder}
           onOrder={onOrder}
           mates={hud.teammates}
           isCompact={isCompact}
-          isFull={isFull}
           isMoveUp={leftM > escortUntilM(hud.distanceTotalM)}
         />
       )}

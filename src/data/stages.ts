@@ -585,8 +585,8 @@ export function getStageById(id: string): StageDefinition {
 }
 
 export const DISTANCE_SCALE_META: Record<DistanceScale, { label: string; rangeLabel: string; factor: number }> = {
-  short: { label: 'Short', rangeLabel: '8–12 min', factor: 0.28 },
-  long: { label: 'Long', rangeLabel: '16–25 min', factor: 0.56 },
+  short: { label: 'Short', rangeLabel: 'about 8–15 min', factor: 0.28 },
+  long: { label: 'Long', rangeLabel: 'about 17–30 min', factor: 0.56 },
 };
 
 export function normalizeDistanceScale(raw: unknown): DistanceScale {

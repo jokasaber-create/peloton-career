@@ -131,8 +131,8 @@ export function buildStartBoxBriefing(
   role?: RiderRole,
   roll = 0
 ): StartBoxBriefing {
-  const brief = spokenBriefing(objectives, firstName, roll, role);
-  const intro = `Welcome to ${stage.name}. ${brief}`;
+  // The speaker says welcome, so the coach goes straight to the job
+  const intro = spokenBriefing(objectives, firstName, roll, role);
 
   const hasCobbles = stage.waypoints.some((w) => w.surface === 'cobbles');
   const windKmh = Math.round(stage.windSpeedMs * 3.6);
