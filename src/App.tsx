@@ -783,7 +783,7 @@ export function App() {
           />
         )}
 
-        <Suspense fallback={<div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-300 font-mono text-sm">Loading view…</div>}>
+        <Suspense fallback={<div className="menus min-h-screen flex items-center justify-center text-mid font-mono text-meta">Loading view…</div>}>
           {view === 'garage' && (
             <GarageAndSkillsView
               focusId={garageFocus}

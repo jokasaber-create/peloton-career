@@ -247,6 +247,14 @@ export class RiderStudio {
     this.rig?.applyEquipmentVisuals(frameColor, rimDepthMm, helmetColor);
   }
 
+  /** Swaps rider, kit, bike, look, and style in-place without recreating the WebGL context or HDRI. */
+  setRider(options: StudioOptions) {
+    this.latest = { ...options };
+    this.hasHelmet = true;
+    if (options.view) this.setView(options.view);
+    if (this.rig) this.build();
+  }
+
   dispose() {
     this.disposed = true;
     document.removeEventListener('visibilitychange', this.onVisibility);

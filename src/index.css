@@ -8,8 +8,12 @@
   /* Menus: the team car at night, with the roadbook open on the dashboard.
      Yellow is kept for the one next action and for the player. */
   --font-menu: "Barlow", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-chrome: #07151c;
+  --color-well: #091c24;
   --color-road: #0c2229;
+  --color-card: #0e2731;
   --color-panel: #12303a;
+  --color-card-hover: #143644;
   --color-raised: #1b424f;
   --color-rule: #2f5866;
   --color-hi: #f2f7f5;
@@ -43,8 +47,8 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #090d14;
-    color: #f1f5f9;
+    background-color: var(--color-road);
+    color: var(--color-hi);
   }
 
   .font-display {
@@ -63,14 +67,14 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(12, 34, 41, 0.7);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.45);
+  background: rgba(47, 88, 102, 0.7);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.7);
+  background: rgba(183, 205, 209, 0.75);
 }
 
 /* ---------- Menus ---------- */
@@ -85,7 +89,6 @@
       radial-gradient(58% 42% at 92% 4%, rgba(255, 210, 26, 0.08), transparent 62%),
       radial-gradient(50% 45% at 50% 100%, rgba(16, 185, 129, 0.06), transparent 68%),
       linear-gradient(180deg, #07171e 0%, #0c2229 45%, #081820 100%);
-    background-attachment: fixed;
     color: var(--color-hi);
     font-variant-numeric: tabular-nums;
   }
@@ -116,10 +119,36 @@
     transition: background-color 140ms, border-color 140ms, transform 120ms, box-shadow 140ms;
   }
   .btn:active:not(:disabled) {
-    transform: translateY(1px);
+    transform: translateY(1px) scale(0.99);
   }
   .btn:disabled {
     cursor: not-allowed;
+  }
+  .btn-sm {
+    min-height: 2.5rem;
+    padding: 0.35rem 0.9rem;
+    font-size: var(--text-meta);
+  }
+  .btn-md {
+    min-height: 3rem;
+    padding: 0.5rem 1.15rem;
+    font-size: var(--text-body);
+  }
+  .btn-hero {
+    min-height: 4rem;
+    padding: 0.75rem 1.5rem;
+    font-size: var(--text-title);
+  }
+  .btn-on-paper {
+    border: 2px solid var(--color-print);
+    background: transparent;
+    color: var(--color-print);
+  }
+  .btn-on-paper:hover:not(:disabled) {
+    background: var(--color-paper-2);
+  }
+  .studio-stage {
+    background: radial-gradient(circle at 50% 38%, #1d4b59 0%, #0c222a 66%, #07151a 100%);
   }
   .btn-primary {
     min-height: 3.75rem;
@@ -161,7 +190,7 @@
   }
 
   .panel {
-    border-radius: 12px;
+    border-radius: 14px;
     background: linear-gradient(180deg, #163a47 0%, #102b35 100%);
     border: 1px solid rgba(114, 178, 196, 0.24);
     box-shadow: 0 14px 32px -12px rgba(2, 10, 14, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
@@ -170,7 +199,7 @@
 
   /* A page of the printed roadbook */
   .paper {
-    border-radius: 10px;
+    border-radius: 12px;
     background: linear-gradient(180deg, #f6f8f1 0%, #eaf0e2 100%);
     border: 1px solid rgba(18, 38, 44, 0.14);
     box-shadow: 0 18px 38px -12px rgba(2, 10, 14, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -253,6 +282,10 @@
   0%, 100% { box-shadow: 0 0 0 0 rgba(255, 210, 26, 0.48); }
   50% { box-shadow: 0 0 0 6px rgba(255, 210, 26, 0); }
 }
+@keyframes purchaseFlash {
+  0% { box-shadow: 0 0 0 0 rgba(255, 210, 26, 0.78); }
+  100% { box-shadow: 0 0 0 12px rgba(255, 210, 26, 0); }
+}
 @keyframes menuFadeIn {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
@@ -266,14 +299,18 @@
 .skill-node-ready {
   animation: nodePulse 2s ease-in-out infinite;
 }
+.flash-buy {
+  animation: purchaseFlash 550ms ease-out;
+}
 .menu-enter {
-  animation: menuFadeIn 190ms ease-out;
+  animation: menuFadeIn 160ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .reveal,
   .pip-new,
   .skill-node-ready,
+  .flash-buy,
   .menu-enter {
     animation: none;
   }

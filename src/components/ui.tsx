@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { ArrowDown, ArrowUp, Check } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowDown, ArrowUp, Check, X } from 'lucide-react';
 import { Team } from '../types/game';
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');
@@ -217,3 +218,105 @@ export function useEnterKey(onEnter: (() => void) | null) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 }
+
+const MODAL_WIDTH = {
+  md: 'max-w-3xl',
+  lg: 'max-w-4xl',
+  xl: 'max-w-5xl',
+} as const;
+
+export interface ModalProps {
+  onClose: () => void;
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  icon?: React.ReactNode;
+  maxWidth?: 'md' | 'lg' | 'xl';
+  ariaLabel?: string;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+/** Shared portaled dialog that preserves the .menus font, focus rings, and solid opaque overlay (no CSS blur). */
+export const Modal: React.FC<ModalProps> = ({
+  onClose,
+  title,
+  subtitle,
+  icon,
+  maxWidth = 'lg',
+  ariaLabel,
+  footer,
+  children,
+}) => {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const latestClose = useRef(onClose);
+  latestClose.current = onClose;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        latestClose.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  return createPortal(
+    <div
+      className="menus fixed inset-0 z-50 !bg-black/75 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={ariaLabel}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className={cx(
+          'w-full max-h-[90vh] flex flex-col overflow-hidden rounded-xl bg-well border-2 border-rule shadow-2xl',
+          MODAL_WIDTH[maxWidth]
+        )}
+      >
+        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-rule/60 bg-chrome shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {icon ? (
+              <span className="shrink-0 text-maillot">{icon}</span>
+            ) : (
+              <span className="w-1 h-6 rounded-full bg-maillot shrink-0" aria-hidden />
+            )}
+            <div className="min-w-0">
+              {subtitle && (
+                <div className="text-[13.5px] font-bold uppercase tracking-wider text-maillot truncate">
+                  {subtitle}
+                </div>
+              )}
+              <h2 className="font-display text-title font-extrabold truncate leading-tight text-hi">
+                {title}
+              </h2>
+            </div>
+          </div>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="min-w-11 min-h-11 rounded-lg inline-flex items-center justify-center text-mid hover:text-hi hover:bg-raised transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-5 h-5" aria-hidden />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">{children}</div>
+
+        {footer && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-rule/60 bg-chrome shrink-0">
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body
+  );
+};
+

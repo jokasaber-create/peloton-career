@@ -39,8 +39,8 @@ export const SeasonRoad: React.FC<{ career: CareerState; onInspectRace?: (idx: n
         );
       })}
     </ol>
-    <ol className="hidden sm:grid grid-cols-5 relative">
-      <li aria-hidden className="absolute left-0 right-0 top-[5.35rem] h-3 bg-raised">
+    <ol className="hidden sm:grid grid-cols-5 relative pt-7">
+      <li aria-hidden className="absolute left-0 right-0 top-[7.1rem] h-3 bg-raised rounded-full">
         <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t-2 border-dashed border-mid/60" />
       </li>
       {calendar.map((ev, idx) => {
@@ -50,41 +50,40 @@ export const SeasonRoad: React.FC<{ career: CareerState; onInspectRace?: (idx: n
         const prepDays = prepDaysFor(career, ev.id);
         const stage = buildStageFromCalendarEvent(ev);
         const kind = RACE_KIND_TEXT[getRaceKind(stage, getCourse(stage, 1))].label;
+        const inner = (
+          <>
+            <div className={cx('stone w-20 h-24 flex flex-col transition-transform', onInspectRace && 'group-hover:-translate-y-0.5', isNext && 'stone-next', !done && !isNext && 'stone-later', !done && !isNext && onInspectRace && 'group-hover:border-maillot/75')}>
+              <div className={cx('stone-cap', isBig && '!bg-maillot text-print text-[13px] leading-[1.45rem] font-bold')}>{isBig && 'Big race'}</div>
+              <div className="flex-1 flex items-center justify-center font-display font-extrabold leading-none">
+                {done ? (
+                  <span className="text-[1.9rem]">{formatOrdinal(done.position)}</span>
+                ) : (
+                  <span className="text-xl">{ev.dateLabel}</span>
+                )}
+              </div>
+            </div>
+            <div className={cx('mt-3 font-semibold leading-snug', onInspectRace && 'group-hover:text-maillot transition-colors', !done && !isNext && 'text-mid')}>{ev.name}</div>
+            <div className="text-[14px] text-mid">
+              {done
+                ? `${done.objectivesCompleted?.length ?? 0} of 2 objectives`
+                : isNext
+                ? career.trainingDaysLeft > 0
+                  ? `${kind}, ${career.trainingDaysLeft} prep day${career.trainingDaysLeft === 1 ? '' : 's'} left`
+                  : `${kind}, today`
+                : kind}
+            </div>
+            {onInspectRace && (
+              <span className="text-[13.5px] font-semibold text-mid/80 group-hover:text-maillot transition-colors mt-0.5">
+                Roadbook
+              </span>
+            )}
+          </>
+        );
         return (
           <li key={ev.id} className="relative flex flex-col items-center text-center px-1.5" aria-current={isNext ? 'step' : undefined}>
-            <button
-              type="button"
-              onClick={() => onInspectRace?.(idx)}
-              title={`Open ${ev.name} roadbook`}
-              className="group flex flex-col items-center text-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maillot rounded-lg p-1"
-            >
-              <div className={cx('stone w-20 h-24 flex flex-col transition-transform group-hover:-translate-y-0.5', isNext && 'stone-next', !done && !isNext && 'stone-later group-hover:border-maillot/75')}>
-                <div className={cx('stone-cap', isBig && '!bg-maillot text-print text-[13px] leading-[1.55rem] font-semibold')}>{isBig && 'Big race'}</div>
-                <div className="flex-1 flex items-center justify-center font-display font-extrabold leading-none">
-                  {done ? (
-                    <span className="text-[1.9rem]">{formatOrdinal(done.position)}</span>
-                  ) : (
-                    <span className="text-xl">{ev.dateLabel}</span>
-                  )}
-                </div>
-              </div>
-              <div className={cx('mt-3 font-semibold leading-snug group-hover:text-maillot transition-colors', !done && !isNext && 'text-mid')}>{ev.name}</div>
-              <div className="text-meta text-mid">
-                {done
-                  ? `${done.objectivesCompleted?.length ?? 0} of 2 objectives`
-                  : isNext
-                  ? career.trainingDaysLeft > 0
-                    ? `${kind}, ${career.trainingDaysLeft} prep day${career.trainingDaysLeft === 1 ? '' : 's'} left`
-                    : `${kind}, today`
-                  : kind}
-              </div>
-              <span className="text-[11px] font-semibold text-maillot/0 group-hover:text-maillot/90 transition-colors mt-0.5">
-                View roadbook
-              </span>
-            </button>
             {isNext && (
               <div
-                className="absolute top-[4.9rem] right-[calc(50%+3.1rem)] flex gap-1.5 pointer-events-none"
+                className="absolute -top-6 left-1/2 -translate-x-1/2 flex items-center gap-1.5 pointer-events-none"
                 role="img"
                 aria-label={`${prepDays - career.trainingDaysLeft} of ${prepDays} preparation days used`}
               >
@@ -92,12 +91,24 @@ export const SeasonRoad: React.FC<{ career: CareerState; onInspectRace?: (idx: n
                   <span
                     key={d}
                     className={cx(
-                      'w-6 h-6 rounded-full border-[3px] border-maillot',
+                      'w-4 h-4 rounded-full border-2 border-maillot',
                       d < prepDays - career.trainingDaysLeft ? 'bg-maillot' : 'bg-road'
                     )}
                   />
                 ))}
               </div>
+            )}
+            {onInspectRace ? (
+              <button
+                type="button"
+                onClick={() => onInspectRace(idx)}
+                title={`Open ${ev.name} roadbook`}
+                className="group flex flex-col items-center text-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maillot rounded-lg p-1"
+              >
+                {inner}
+              </button>
+            ) : (
+              <div className="flex flex-col items-center text-center p-1">{inner}</div>
             )}
           </li>
         );

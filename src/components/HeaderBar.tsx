@@ -36,7 +36,7 @@ interface HeaderBarProps {
 }
 
 const NAV: { id: AppView; label: string; also?: AppView[] }[] = [
-  { id: 'hub', label: 'Team base', also: ['briefing', 'postrace', 'seasonreview', 'workoutresult'] },
+  { id: 'hub', label: 'Base', also: ['briefing', 'postrace', 'seasonreview', 'workoutresult'] },
   { id: 'garage', label: 'Bike' },
   { id: 'skills', label: 'Skills' },
   { id: 'look', label: 'Rider', also: ['calibration', 'calibrationresult'] },
@@ -70,6 +70,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   // Before the first contract there is nowhere else to go
   const settingUp = !career.calibrated || (!career.contract && career.seasonNumber === 1);
   const { bikeReady, skillReady } = getUpgradeIndicators(career);
+  const raceLabel = career.contract && !career.seasonCompleted ? ` · R${Math.min(career.calendarIndex + 1, 5)}/5` : '';
 
   useEffect(() => {
     if (!menuOpen) {
@@ -92,35 +93,18 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     <nav aria-label="Main" className="flex gap-0.5 xl:gap-1 overflow-x-auto">
       {NAV.map((item) => {
         const active = activeView === item.id || item.also?.includes(activeView);
-        const hasDot = (item.id === 'garage' && bikeReady) || (item.id === 'skills' && skillReady);
-        const dotTitle =
-          item.id === 'garage' && bikeReady
-            ? 'Bike upgrade available'
-            : item.id === 'skills' && skillReady
-            ? 'Skill upgrade available'
-            : undefined;
         return (
           <button
             key={item.id}
             type="button"
             onClick={() => onNavigate(item.id)}
             aria-current={active ? 'page' : undefined}
-            title={dotTitle}
             className={cx(
-              'min-h-12 px-2 xl:px-2.5 min-[1400px]:px-3.5 text-[15px] min-[1400px]:text-base font-semibold whitespace-nowrap border-b-4 border-t-4 border-t-transparent inline-flex items-center gap-1.5',
+              'min-h-12 px-2.5 xl:px-3 min-[1400px]:px-3.5 text-[15px] min-[1400px]:text-base font-semibold whitespace-nowrap border-b-4 border-t-4 border-t-transparent inline-flex items-center cursor-pointer transition-colors',
               active ? 'border-b-maillot text-hi' : 'border-b-transparent text-mid hover:text-hi hover:border-b-rule'
             )}
           >
             <span>{item.label}</span>
-            {hasDot && (
-              <span
-                className={cx(
-                  'w-2 h-2 rounded-full shrink-0',
-                  item.id === 'garage' ? 'bg-good' : 'bg-maillot'
-                )}
-                aria-label={dotTitle}
-              />
-            )}
           </button>
         );
       })}
@@ -128,12 +112,20 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   );
 
   return (
-    <header className="sticky top-0 z-30 bg-[#081920] border-b border-rule/60 shadow-[0_10px_28px_-10px_rgba(0,0,0,0.65)]">
-      <div className="h-[2px] w-full bg-gradient-to-r from-maillot via-maillot/40 to-transparent" aria-hidden />
+    <header className="sticky top-0 z-30 bg-chrome border-b border-rule/60 shadow-[0_10px_28px_-10px_rgba(0,0,0,0.65)]">
+      <div
+        className="h-[3px] w-full"
+        style={{
+          background: career.contract
+            ? `linear-gradient(90deg, ${team.kit.primary} 0%, ${team.kit.accent} 42%, transparent 90%)`
+            : 'linear-gradient(90deg, var(--color-maillot), rgba(255,210,26,0.35), transparent)',
+        }}
+        aria-hidden
+      />
       <div className="max-w-[1480px] mx-auto px-3 sm:px-5 min-[1400px]:px-7 min-h-17 flex items-center justify-between gap-2 min-[1400px]:gap-3">
         <div className="flex items-center gap-2 min-w-0 sm:shrink-0">
           {settingUp ? (
-            <button type="button" onClick={onOpenWelcome} className="font-display text-title font-extrabold hover:text-maillot whitespace-nowrap">
+            <button type="button" onClick={onOpenWelcome} className="font-display text-title font-extrabold hover:text-maillot whitespace-nowrap cursor-pointer">
               Peloton Career
             </button>
           ) : (
@@ -141,7 +133,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               <TeamBadge team={team} />
               <div className="leading-tight whitespace-nowrap min-w-0">
                 <div className="font-display text-lead font-bold leading-none max-w-36 min-[1400px]:max-w-44 truncate">{career.riderName}</div>
-                <div className="text-meta text-mid max-w-36 min-[1400px]:max-w-44 truncate">{career.contract ? team.shortName : 'No contract'}</div>
+                <div className="text-[14px] text-mid max-w-40 min-[1400px]:max-w-48 truncate tabular-nums">
+                  {career.contract ? `${team.shortName}${raceLabel}` : 'No contract'}
+                </div>
               </div>
             </>
           )}
@@ -152,7 +146,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         <div className="flex items-center gap-1 sm:gap-1.5 min-[1400px]:gap-2.5 shrink-0">
           {!settingUp && (
             <div
-              className="flex items-center rounded-lg border border-rule/75 bg-[#0d252f] overflow-hidden text-[13px] font-mono tabular-nums whitespace-nowrap shadow-sm"
+              className="flex items-center rounded-lg border border-rule/75 bg-card overflow-hidden text-[15px] font-mono tabular-nums whitespace-nowrap shadow-sm"
               role="group"
               aria-label="Cash and skill points"
             >
@@ -161,7 +155,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 onClick={() => onNavigate('garage')}
                 title={bikeReady ? 'Bike upgrade affordable — open Bike Garage' : 'Cash — open Bike Garage'}
                 className={cx(
-                  'min-h-9 px-1.5 sm:px-2.5 flex items-center gap-1.5 hover:bg-raised/80 transition-colors cursor-pointer',
+                  'min-h-10 px-2 sm:px-3 flex items-center gap-1.5 hover:bg-card-hover transition-colors cursor-pointer',
                   bikeReady ? 'text-good font-bold' : 'text-hi font-semibold'
                 )}
               >
@@ -174,13 +168,13 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 onClick={() => onNavigate('skills')}
                 title={skillReady ? 'Skill upgrade ready — open Skill Lab' : 'Skill points — open Skill Lab'}
                 className={cx(
-                  'min-h-9 px-1.5 sm:px-2.5 flex items-center gap-1.5 hover:bg-raised/80 transition-colors cursor-pointer',
+                  'min-h-10 px-2 sm:px-3 flex items-center gap-1.5 hover:bg-card-hover transition-colors cursor-pointer',
                   skillReady ? 'text-maillot font-bold' : 'text-hi font-semibold'
                 )}
               >
                 {skillReady && <span className="w-2 h-2 rounded-full bg-maillot shrink-0" aria-hidden />}
                 <span>
-                  {career.skillPoints} <span className={skillReady ? 'text-maillot/85 text-[11px]' : 'text-mid text-[11px]'}>SP</span>
+                  {career.skillPoints} <span className={skillReady ? 'text-maillot/85 text-[13px]' : 'text-mid text-[13px]'}>SP</span>
                 </span>
               </button>
             </div>
@@ -188,21 +182,21 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           <button
             type="button"
             onClick={onOpenStrava}
-            className="max-sm:!hidden btn btn-secondary !px-2 sm:!px-2.5 min-[1400px]:!px-3"
+            className="max-sm:!hidden btn btn-secondary btn-sm"
             title={stravaConnectedName ? `Strava (${stravaConnectedName})` : 'Strava sync and .FIT downloads'}
             aria-label="Strava"
           >
             <Activity className={cx('w-5 h-5', stravaConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
             <span className="hidden min-[1360px]:inline max-w-28 truncate">Strava</span>
           </button>
-          <button type="button" onClick={onOpenTrainer} className="btn btn-secondary !px-2 sm:!px-2.5 min-[1400px]:!px-3" title="Trainer and heart rate">
+          <button type="button" onClick={onOpenTrainer} className="btn btn-secondary btn-sm" title="Trainer and heart rate">
             <Bluetooth className={cx('w-5 h-5', bleConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
             <span className="hidden sm:inline max-w-24 min-[1400px]:max-w-36 truncate">{bleConnectedName ?? 'Trainer'}</span>
           </button>
           <div className="relative" ref={menuRef}>
             <button
               type="button"
-              className="btn btn-secondary !px-2 sm:!px-2.5 min-[1400px]:!px-3"
+              className="btn btn-secondary btn-sm"
               aria-label="Save file menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((o) => !o)}
@@ -210,15 +204,15 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               <Menu className="w-5 h-5" aria-hidden />
             </button>
             {menuOpen && (
-              <div className="absolute right-0 top-full mt-2 w-80 rounded-md bg-raised border-2 border-rule p-3 space-y-2 z-40 shadow-2xl">
-                <div className="px-1 pb-1.5 border-b border-rule/50">
-                  <div className="text-[12px] font-bold uppercase tracking-wider text-maillot">
+              <div className="absolute right-0 top-full mt-2 w-84 rounded-xl bg-well border-2 border-rule p-3.5 space-y-2.5 z-40 shadow-2xl">
+                <div className="px-1 pb-2 border-b border-rule/50">
+                  <div className="text-[13.5px] font-bold uppercase tracking-wider text-maillot">
                     Active: {activeLabel} · {career.riderName}
                   </div>
-                  <p className="text-[12px] text-mid mt-0.5">Saved automatically in this browser.</p>
+                  <p className="text-[14px] text-mid mt-0.5">Saved automatically in this browser.</p>
                 </div>
 
-                <div className="space-y-1" role="group" aria-label="Switch career slot">
+                <div className="space-y-1.5" role="group" aria-label="Switch career slot">
                   {slots.map((slot) => {
                     const isCurrent = slot.slotId === activeSlotId;
                     const label = slotLabel(slot.slotId);
@@ -232,21 +226,21 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                           if (!isCurrent) onSwitchSlot(slot.slotId);
                         }}
                         className={cx(
-                          'w-full text-left px-2.5 py-2 rounded-md border flex items-center gap-2.5 transition-colors cursor-pointer',
+                          'w-full text-left px-3 py-2.5 rounded-lg border-2 flex items-center gap-2.5 transition-colors cursor-pointer',
                           isCurrent
-                            ? 'border-maillot/75 bg-[#0e2731] text-hi'
-                            : 'border-rule/45 bg-[#0a1d24]/70 hover:border-rule hover:bg-[#0d232c] text-mid hover:text-hi'
+                            ? 'border-maillot/80 bg-maillot/12 text-hi'
+                            : 'border-rule/45 bg-card hover:border-mid hover:bg-card-hover text-mid hover:text-hi'
                         )}
                       >
                         <span
                           className={cx(
-                            'w-2 h-2 rounded-full shrink-0',
-                            isCurrent ? 'bg-maillot' : slot.occupied ? 'bg-good/70' : 'bg-rule'
+                            'w-2.5 h-2.5 rounded-full shrink-0',
+                            isCurrent ? 'bg-maillot' : slot.occupied ? 'bg-good/75' : 'bg-rule'
                           )}
                           aria-hidden
                         />
-                        <span className="font-mono text-[11px] uppercase tracking-wider text-mid shrink-0">{label}</span>
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+                        <span className="font-mono text-[13px] uppercase tracking-wider text-mid shrink-0">{label}</span>
+                        <span className="min-w-0 flex-1 truncate text-[14.5px] font-semibold">
                           {slot.occupied && slot.career ? (
                             <>
                               <span className="text-hi">{slot.career.riderName}</span>

@@ -82,7 +82,7 @@ export const WorkoutResultView: React.FC<{
             {isFreeRide ? 'Back to Team Base' : isRaceNext ? 'Race briefing' : 'Plan the next day'}
           </button>
           {isFreeRide && isRaceNext && (
-            <button type="button" onClick={() => onNext('briefing')} className="btn btn-secondary w-full border-2 border-print/40">
+            <button type="button" onClick={() => onNext('briefing')} className="btn btn-on-paper w-full">
               Race briefing
             </button>
           )}

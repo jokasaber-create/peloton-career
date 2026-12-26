@@ -127,55 +127,55 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
       {hasChart && (
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-meta text-mid mb-1.5">
-            <span className="font-semibold text-ink">Power &amp; elevation</span>
-            <span className="flex items-center gap-3">
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-0.5 bg-[#facc15] inline-block" /> Power (W)
+            <span className="font-semibold text-hi">Power &amp; elevation</span>
+            <span className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-0.5 bg-maillot inline-block" /> Power (W)
               </span>
               {hasTarget && (
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-0.5 border-t border-dashed border-[#34d399] inline-block" /> Target
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-0.5 border-t border-dashed border-good inline-block" /> Target
                 </span>
               )}
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-0.5 border-t border-dashed border-slate-400 inline-block" /> FTP {effFtp} W
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-0.5 border-t border-dashed border-mid inline-block" /> FTP {effFtp} W
               </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2 bg-slate-600/50 inline-block rounded-xs" /> Elevation
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2 bg-rule/70 inline-block rounded-xs" /> Elevation
               </span>
             </span>
           </div>
-          <div className="rounded bg-raised/70 border border-rule/40 p-2">
-            <svg viewBox={`0 0 ${chartW} ${chartH}`} preserveAspectRatio="none" className="w-full h-32 block" role="img" aria-label="Power and elevation profile">
-              <path d={elevAreaPath} fill="#475569" fillOpacity={0.35} />
+          <div className="rounded-lg bg-well border border-rule/50 p-2.5">
+            <svg viewBox={`0 0 ${chartW} ${chartH}`} preserveAspectRatio="none" className="w-full h-36 block" role="img" aria-label="Power and elevation profile">
+              <path d={elevAreaPath} fill="#2f5866" fillOpacity={0.35} />
               <line
                 x1={0}
                 y1={ftpLineY}
                 x2={chartW}
                 y2={ftpLineY}
-                stroke="#cbd5e1"
+                stroke="#b7cdd1"
                 strokeWidth={0.9}
                 strokeDasharray="4 4"
-                opacity={0.6}
+                opacity={0.65}
               />
               {hasTarget && (
                 <path
                   d={targetLinePath}
                   fill="none"
-                  stroke="#34d399"
+                  stroke="#74dda0"
                   strokeWidth={1.5}
                   strokeDasharray="4 3"
-                  opacity={0.9}
+                  opacity={0.92}
                 />
               )}
-              <path d={powerLinePath} fill="none" stroke="#facc15" strokeWidth={1.8} />
-              <text x={2} y={chartH - 2} fill="#94a3b8" fontSize={10} fontFamily="monospace">
+              <path d={powerLinePath} fill="none" stroke="#ffd21a" strokeWidth={1.9} />
+              <text x={3} y={chartH - 3} fill="#b7cdd1" fontSize={13} fontFamily="monospace">
                 0:00
               </text>
-              <text x={chartW - 2} y={chartH - 2} textAnchor="end" fill="#94a3b8" fontSize={10} fontFamily="monospace">
+              <text x={chartW - 3} y={chartH - 3} textAnchor="end" fill="#b7cdd1" fontSize={13} fontFamily="monospace">
                 {formatTime(activity.movingSec)} · {(activity.distanceM / 1000).toFixed(1)} km
               </text>
-              <text x={2} y={10} fill="#cbd5e1" fontSize={10} fontFamily="monospace">
+              <text x={3} y={13} fill="#f2f7f5" fontSize={13} fontFamily="monospace">
                 {Math.round(maxW)} W
               </text>
             </svg>

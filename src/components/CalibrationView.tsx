@@ -157,14 +157,6 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
             </fieldset>
           )}
 
-          <p className="text-meta text-mid">
-            Not sure what your FTP is?{' '}
-            <button type="button" onClick={onStartGuidedTest} className="text-maillot font-semibold underline underline-offset-4 cursor-pointer">
-              Take the 11-min calibration ride
-            </button>{' '}
-            instead — it stays comfortably hard so your legs are still fresh to race.
-          </p>
-
           <button type="button" className="btn btn-primary w-full" onClick={save}>
             {isNew ? 'Save and choose a team' : 'Save FTP'}
           </button>
