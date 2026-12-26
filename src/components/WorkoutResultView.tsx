@@ -5,8 +5,7 @@ import { FREE_RIDE_SP_BLOCK_CAP, FreeRideRewards, WorkoutRewards } from '../engi
 import { RiddenBlock } from '../engine/blockLog';
 import { skillCap, trainedSkill } from '../engine/riderType';
 import { xpForNextLevel } from '../engine/upgrades';
-import { recommendDay } from '../engine/condition';
-import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { getSeasonCalendar } from '../data/seasonCalendar';
 import { formatTime } from '../utils/format';
 import { CHALLENGES } from '../engine/challenges';
 import { ChallengeStone } from './ChallengeStone';
@@ -50,10 +49,9 @@ export const WorkoutResultView: React.FC<{
   const isDone = isFreeRide || rewards.completedPct >= 99;
   const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
   const event = calendar[Math.min(calendar.length - 1, career.calendarIndex)];
-  const advice = recommendDay(career, buildStageFromCalendarEvent(event));
   const steps = CHALLENGES.map((d) => ({ id: d.id, level: career.challenges[d.id] ?? 0 })).filter((s) => s.level > (before.challenges[s.id] ?? 0));
   const isRaceNext = career.trainingDaysLeft <= 0;
-  const next = isRaceNext ? event.name : advice.kind === 'workout' ? advice.workout.name : advice.kind === 'off' ? advice.title.toLowerCase() : event.name;
+  const next = career.seasonCompleted ? 'Season review' : event.name;
 
   const goOn = () => onNext(isFreeRide ? 'hub' : isRaceNext ? 'briefing' : 'hub');
   useEnterKey(goOn);
@@ -81,7 +79,7 @@ export const WorkoutResultView: React.FC<{
           <button type="button" onClick={goOn} className="btn btn-primary w-full !min-h-18 border-2 border-print">
             {isFreeRide ? 'Back to Team Base' : isRaceNext ? 'Race briefing' : 'Plan the next day'}
           </button>
-          {isFreeRide && isRaceNext && (
+          {isFreeRide && !career.seasonCompleted && (
             <button type="button" onClick={() => onNext('briefing')} className="btn btn-on-paper w-full">
               Race briefing
             </button>

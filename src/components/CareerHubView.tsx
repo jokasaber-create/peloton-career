@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Award, BarChart3, Bike, Compass, Dumbbell, Sparkles, Trophy, User, Users } from 'lucide-react';
+import { Award, BarChart3, Bike, Compass, Sparkles, Trophy, User, Users } from 'lucide-react';
 import { CampKind, CareerState, OffDayKind, SavingTarget, StageDefinition, WorkoutDefinition } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getDistanceScaleFactor } from '../data/stages';
 import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
-import { FREE_RIDE_CATALOG, REHEARSAL_MINUTES, RehearsalMinutes, WORKOUT_CATALOG } from '../data/workouts';
+import { FREE_RIDE_CATALOG } from '../data/workouts';
 import { FREE_RIDE_SP_BLOCK_CAP, getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, bigRaceTip, CAMP_FORM, CAMP_RACES, CAMP_TRUST, campOffer, campTip, offDaysFor, offDaysUsed, isRoadbookTourDue, roadbookTip, seasonDecision } from '../engine/career';
-import { formAfterWorkout, formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayText, recommendDay, rehearsalFor, teamGivesText } from '../engine/condition';
+import { formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayText, teamGivesText } from '../engine/condition';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { computeEquipmentStats } from '../engine/physiology';
 import { raceMemory } from '../engine/raceMemory';
@@ -25,8 +25,7 @@ import { GoalList } from './GoalList';
 import { RoadbookModal } from './RoadbookModal';
 import { SeasonRoad } from './SeasonRoad';
 import { SetupSteps } from './SetupSteps';
-import { WorkoutProfileSvg } from './WorkoutProfileSvg';
-import { Change, ConditionBar, cx, Empty, formatEuro, Modal, Page, Panel, ProgressLine, Stakes, useEnterKey } from './ui';
+import { ConditionBar, cx, Empty, formatEuro, Modal, Page, Panel, ProgressLine, Stakes, useEnterKey } from './ui';
 
 interface CareerHubViewProps {
   career: CareerState;
@@ -66,16 +65,17 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const kind = RACE_KIND_TEXT[getRaceKind(stage, course)];
   const raceTime = estimateMinutes(stage, career.distanceScale, career);
   const objectives = planStageObjectives(stage, career);
-  const [minutes, setMinutes] = useState<RehearsalMinutes>(30);
   const [prepOpen, setPrepOpen] = useState(false);
   const [seasonModalOpen, setSeasonModalOpen] = useState(false);
   const [roadbook, setRoadbook] = useState<{ mode: 'preview' | 'walkthrough'; index: number; isSeasonStart?: boolean } | null>(() =>
     isRoadbookTourDue(career) ? { mode: 'walkthrough', index: 0, isSeasonStart: true } : null
   );
 
-  const advice = useMemo(() => recommendDay(career, stage, minutes), [career, stage, minutes]);
   const canTrain = career.trainingDaysLeft > 0 && !career.seasonCompleted;
-  const formAfter = advice.kind === 'workout' ? formAfterWorkout(career, advice.workout) : undefined;
+  const offDays = offDaysFor(stage, career.teamId);
+  const usedOffDays = offDaysUsed(career);
+  const teamGives = teamGivesText(stage, career.teamId);
+  const freeRideSpLeft = Math.max(0, FREE_RIDE_SP_BLOCK_CAP - (career.freeRideSpThisBlock ?? 0));
   const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
   const partReady = EQUIPMENT_CATALOG.some((item) => !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item));
   const hint = useMemo(() => spendHint(career), [career]);
@@ -95,14 +95,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const hasSpendAction = Boolean(hint) || skillReady || partReady;
   const topNews = career.news[0] ?? null;
 
-  const isRehearsal = advice.kind === 'workout' && Boolean(advice.workout.rehearsalStageId);
-
-  const startDay = () => {
-    if (advice.kind === 'race') onSelectStage(stage);
-    else if (advice.kind === 'off') onOffDay(advice.offDay);
-    else onStartWorkout(advice.workout);
-  };
-  useEnterKey(roadbook || prepOpen || seasonModalOpen ? null : career.seasonCompleted ? onOpenSeasonReview : career.leaderOffer === 'open' ? null : startDay);
+  useEnterKey(roadbook || prepOpen || seasonModalOpen ? null : career.seasonCompleted ? onOpenSeasonReview : career.leaderOffer === 'open' ? null : () => onSelectStage(stage));
 
   const goSkills = () => (onOpenSkills ? onOpenSkills() : onNavigate ? onNavigate('skills') : onOpenGarage());
   const goRoom = (view: AppView) => (onNavigate ? onNavigate(view) : onOpenGarage());
@@ -226,38 +219,74 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             </dl>
           </section>
 
-          {/* What to do today */}
-          <section className="panel !py-4 flex flex-col gap-3 justify-between">
-            <div>
-              <p className="text-mid font-semibold text-meta">
-                {canTrain ? (career.trainingDaysLeft === 1 ? 'Last day before the race' : `${career.trainingDaysLeft} days before the race`) : 'Race day — ready to roll'}
-              </p>
-              <h2 className="font-display text-head font-extrabold mt-1">{isRehearsal ? 'Rehearse this race' : advice.title}</h2>
-              <p className="text-mid mt-1.5">{advice.reason}</p>
-              {advice.kind === 'workout' && <WorkoutShape workout={advice.workout} className="mt-3" />}
-            </div>
-            <div className="space-y-2">
-              <ConditionBar label="Form" value={career.fitness} after={formAfter} />
-              <p className="text-meta text-mid">
-                {formatFormEffect(formEffectPct(career.fitness))}.{isRehearsal && ' Every length pays the same.'}
-              </p>
-            </div>
-            <div className="space-y-2">
-              {isRehearsal && <LengthPicker value={minutes} onPick={setMinutes} />}
-              <button type="button" className="btn btn-primary w-full" onClick={startDay}>
-                {advice.kind === 'race' ? 'Race briefing' : advice.kind === 'off' ? 'Drive the course' : `Ride ${advice.workout.estMinutes} min`}
-              </button>
-              {advice.kind !== 'race' && (
-                <button type="button" className="btn btn-secondary btn-md w-full" onClick={() => onSelectStage(stage)}>
-                  Skip to race briefing
-                </button>
+          {/* Pre-race prep */}
+          <section className="panel !py-4 flex flex-col gap-3.5 justify-between">
+            <div className="space-y-3">
+              <div>
+                <p className="text-mid font-semibold text-meta">
+                  {canTrain ? `${career.trainingDaysLeft} off-bike prep ${career.trainingDaysLeft === 1 ? 'day' : 'days'} left` : 'Race day — ready to roll'}
+                </p>
+                <h2 className="font-display text-head font-extrabold mt-1">{canTrain ? 'Pre-race prep' : 'Ready to race'}</h2>
+              </div>
+              <div className="space-y-1.5">
+                <ConditionBar label="Form" value={career.fitness} />
+                <p className="text-meta text-mid">
+                  {formatFormEffect(formEffectPct(career.fitness))}. Free rides add cash, XP, and form.
+                </p>
+              </div>
+              {offDays.length > 0 && (
+                <div className="space-y-1.5">
+                  <ul className="space-y-1.5">
+                    {offDays.map((kind) => {
+                      const isUsed = usedOffDays.includes(kind);
+                      return (
+                        <li key={kind}>
+                          <button
+                            type="button"
+                            disabled={isUsed || !canTrain}
+                            onClick={() => onOffDay(kind)}
+                            className={cx(
+                              'w-full rounded-lg border px-3 py-2 text-left transition-colors flex items-center justify-between gap-3',
+                              isUsed
+                                ? 'border-rule/45 bg-well text-mid cursor-default'
+                                : canTrain
+                                  ? 'border-rule/60 bg-card hover:border-maillot/75 hover:bg-card-hover cursor-pointer'
+                                  : 'border-rule/45 bg-well opacity-65 cursor-default'
+                            )}
+                          >
+                            <span className="min-w-0">
+                              <span className="font-semibold text-[15px] text-hi block leading-snug">{OFF_DAY_TITLE[kind]}</span>
+                              <span className="text-[13.5px] text-mid block leading-snug">
+                                {isUsed ? offDayDoneText(career, kind) : offDayText(career, kind)}
+                              </span>
+                            </span>
+                            <span
+                              className={cx(
+                                'shrink-0 text-[13.5px] font-semibold whitespace-nowrap',
+                                isUsed ? 'text-good' : canTrain ? 'text-maillot font-mono' : 'text-mid'
+                              )}
+                            >
+                              {isUsed ? 'Done' : canTrain ? '1 day' : 'No days'}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {teamGives && <p className="text-[13.5px] text-mid">{teamGives}</p>}
+                </div>
               )}
+            </div>
+            <div className="space-y-2">
+              <button type="button" className="btn btn-primary w-full" onClick={() => onSelectStage(stage)}>
+                Race briefing
+              </button>
               {!career.seasonCompleted && (
                 <button type="button" className="btn btn-secondary btn-md w-full text-meta" onClick={() => setPrepOpen(true)}>
-                  <Dumbbell className="w-4 h-4 text-maillot" aria-hidden />
-                  <span>Free Ride &amp; Training</span>
+                  <Bike className="w-4 h-4 text-maillot" aria-hidden />
+                  <span>Free Ride &amp; Challenges</span>
                   <span className="ml-auto text-[13.5px] font-mono text-mid tabular-nums">
-                    {canTrain ? `${career.trainingDaysLeft} prep ${career.trainingDaysLeft === 1 ? 'day' : 'days'}` : 'Unlimited'}
+                    {freeRideSpLeft > 0 ? `+${freeRideSpLeft} SP avail` : 'Unlimited'}
                   </span>
                 </button>
               )}
@@ -428,80 +457,64 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         />
       )}
 
-      {/* Free Ride & Training Options Modal */}
+      {/* Free Ride & Challenges Modal */}
       {prepOpen && !career.seasonCompleted && (
         <Modal
           onClose={() => setPrepOpen(false)}
-          title="Free Ride & training"
-          icon={<Dumbbell className="w-5 h-5" aria-hidden />}
-          ariaLabel="Free Ride and training options"
+          title="Free Ride & Challenges"
+          icon={<Bike className="w-5 h-5" aria-hidden />}
+          ariaLabel="Free Ride and challenges"
           maxWidth="lg"
         >
           <section className="space-y-3" aria-label="Free Ride and challenges">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-display text-lead font-extrabold text-hi">Free Ride &amp; Challenges</h3>
-                <p className="text-meta text-mid">Unlimited · does not use a prep day · earns € per km &amp; climbing m</p>
-              </div>
+              <p className="text-meta text-mid">Ride any wattage you like · no ERG locks · never uses a prep day</p>
               <span className="px-2.5 py-1 rounded-full bg-raised border border-rule/60 text-[13.5px] font-mono font-semibold text-maillot tabular-nums">
-                {Math.max(0, FREE_RIDE_SP_BLOCK_CAP - (career.freeRideSpThisBlock ?? 0))} / {FREE_RIDE_SP_BLOCK_CAP} bonus SP left before next race
+                {freeRideSpLeft} / {FREE_RIDE_SP_BLOCK_CAP} bonus SP left before next race
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {FREE_RIDE_CATALOG.map((w) => (
-                <div key={w.id} className="rounded-xl bg-card border border-rule/55 p-3.5 flex flex-col gap-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-display text-lead font-bold text-hi leading-tight">{w.name}</div>
-                      <div className="text-[14px] text-mid mt-0.5">{w.description}</div>
+              {FREE_RIDE_CATALOG.map((w) => {
+                const skillTag = ABILITY_META.find((a) => a.key === w.targetSkill)?.shortName;
+                return (
+                  <div key={w.id} className="rounded-xl bg-card border border-rule/55 p-3.5 flex flex-col gap-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        {skillTag && (
+                          <span className="inline-block text-[12px] font-bold uppercase tracking-wider text-maillot mb-0.5">
+                            {skillTag}
+                          </span>
+                        )}
+                        <div className="font-display text-lead font-bold text-hi leading-tight">{w.name}</div>
+                        <div className="text-[14px] text-mid mt-0.5">{w.description}</div>
+                      </div>
+                      <span className="shrink-0 text-[13.5px] font-mono text-mid tabular-nums">~{w.estMinutes} min</span>
                     </div>
-                    <span className="shrink-0 text-[13.5px] font-mono text-mid tabular-nums">~{w.estMinutes} min</span>
+                    {w.freeRideChallenge && (
+                      <div className="inline-flex self-start items-center gap-1.5 px-2 py-0.5 rounded bg-maillot/15 border border-maillot/40 text-maillot text-[13.5px] font-semibold">
+                        <Award className="w-3.5 h-3.5" aria-hidden />
+                        <span>{w.freeRideChallenge.label} (+€140 bonus)</span>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm mt-auto w-full text-lead"
+                      onClick={() => {
+                        setPrepOpen(false);
+                        onStartWorkout(w);
+                      }}
+                    >
+                      Ride now
+                    </button>
                   </div>
-                  {w.freeRideChallenge && (
-                    <div className="inline-flex self-start items-center gap-1.5 px-2 py-0.5 rounded bg-maillot/15 border border-maillot/40 text-maillot text-[13.5px] font-semibold">
-                      <Award className="w-3.5 h-3.5" aria-hidden />
-                      <span>{w.freeRideChallenge.label} (+€140 bonus)</span>
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm mt-auto w-full text-lead"
-                    onClick={() => {
-                      setPrepOpen(false);
-                      onStartWorkout(w);
-                    }}
-                  >
-                    Ride now
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
 
-          <div className="border-t border-rule/45 pt-4">
-            {canTrain ? (
-              <DayChoices
-                bare
-                career={career}
-                stage={stage}
-                advised={advice}
-                minutes={minutes}
-                onMinutes={setMinutes}
-                onStartWorkout={(w) => {
-                  setPrepOpen(false);
-                  onStartWorkout(w);
-                }}
-                onOffDay={(k) => {
-                  setPrepOpen(false);
-                  onOffDay(k);
-                }}
-              />
-            ) : (
-              <p className="text-meta text-mid">
-                All structured prep days used for this race block — you can still Free Ride as much as you like or head straight to the Race Briefing.
-              </p>
-            )}
-          </div>
+          <p className="border-t border-rule/45 pt-3.5 text-meta text-mid">
+            No ERG targets and no prep days used — spin at your own pace and stop whenever you like. Earns € per km, climbing metres, skill XP, and up to {FREE_RIDE_SP_BLOCK_CAP} bonus SP per race block.
+          </p>
         </Modal>
       )}
 
@@ -589,31 +602,6 @@ const WinterCamp: React.FC<{ career: CareerState; onCamp: (kind: CampKind) => vo
   );
 };
 
-const WorkoutShape: React.FC<{ workout: WorkoutDefinition; className?: string }> = ({ workout, className }) => (
-  <WorkoutProfileSvg
-    intervals={workout.intervals.map((iv) => ({ durationSec: iv.durationSec, pct: iv.targetFtpPct, pctEnd: iv.targetFtpPctEnd, mode: iv.mode }))}
-    height={34}
-    className={cx('rounded bg-raised/60 px-1 py-0.5', className)}
-  />
-);
-
-/** How long the rehearsal takes. Every length pays the same. */
-const LengthPicker: React.FC<{ value: RehearsalMinutes; onPick: (m: RehearsalMinutes) => void }> = ({ value, onPick }) => (
-  <div role="group" aria-label="Length of the rehearsal" className="grid grid-cols-3 gap-2">
-    {REHEARSAL_MINUTES.map((m) => (
-      <button
-        key={m}
-        type="button"
-        aria-pressed={value === m}
-        onClick={() => onPick(m)}
-        className={cx('min-h-11 rounded border-2 px-2 font-semibold whitespace-nowrap', value === m ? 'border-hi bg-raised' : 'border-rule hover:border-mid')}
-      >
-        {m} min
-      </button>
-    ))}
-  </div>
-);
-
 /** Once the question is answered, the choice stays within reach under the season road. */
 const BigRaceLater: React.FC<{ career: CareerState; onPick: (eventId: string) => void }> = ({ career, onPick }) => {
   const [open, setOpen] = useState(false);
@@ -665,104 +653,6 @@ const BigRaceChoices: React.FC<{ career: CareerState; onPick: (eventId: string) 
         })}
       </div>
     </div>
-  );
-};
-
-const DayChoices: React.FC<{
-  bare?: boolean;
-  career: CareerState;
-  stage: StageDefinition;
-  advised: ReturnType<typeof recommendDay>;
-  minutes: RehearsalMinutes;
-  onMinutes: (m: RehearsalMinutes) => void;
-  onStartWorkout: (w: WorkoutDefinition) => void;
-  onOffDay: (kind: OffDayKind) => void;
-}> = ({ bare = false, career, stage, advised, minutes, onMinutes, onStartWorkout, onOffDay }) => {
-  const [all, setAll] = useState(false);
-  const skillName = (w: WorkoutDefinition) => ABILITY_META.find((a) => a.key === w.targetSkill)!.shortName.toLowerCase();
-  const race = useMemo(() => rehearsalFor(career, stage, minutes), [career.distanceScale, stage, minutes]);
-  const teamGives = teamGivesText(stage, career.teamId);
-  // The suggested workout is already at the top of the page
-  const isOnTop = (w: WorkoutDefinition) => advised.kind === 'workout' && advised.workout.id === w.id;
-  const shown = [race, ...WORKOUT_CATALOG.filter((w) => all || w.category === 'recovery')].filter((w) => !isOnTop(w));
-  const offDays = offDaysFor(stage, career.teamId);
-  const used = offDaysUsed(career);
-  const badge = <span className="ml-3 text-meta font-semibold rounded bg-hi text-print px-2 py-0.5 whitespace-nowrap">Suggested</span>;
-  const title = advised.kind === 'race' ? 'Train first' : 'Or do something else today';
-  const body = (
-    <>
-      <ul className="divide-y-2 divide-raised">
-        {shown.map((w) => (
-          <li key={w.id} className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_auto_10rem] gap-x-6 gap-y-2 items-center py-3">
-            <div>
-              <div className="font-semibold">
-                {w.name}
-              </div>
-              <div className="text-meta text-mid">
-                {w === race ? `${w.description} ` : ''}Trains {skillName(w)}.{w === race ? ' Every length pays the same.' : ''}
-              </div>
-              {w === race && (
-                <div className="mt-2 max-w-64">
-                  <LengthPicker value={minutes} onPick={onMinutes} />
-                </div>
-              )}
-            </div>
-            <WorkoutShape workout={w} />
-            <Change label="Form" from={career.fitness} to={formAfterWorkout(career, w)} />
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => onStartWorkout(w)}>
-              Ride {w.estMinutes} min
-            </button>
-          </li>
-        ))}
-      </ul>
-      <button type="button" className={LINK} onClick={() => setAll((v) => !v)}>
-        {all ? 'Show fewer workouts' : 'Show all workouts'}
-      </button>
-      <div className="mt-2 pt-4 border-t-2 border-raised">
-        <p className="mb-3">
-          <b>Tired legs?</b> <span className="text-mid">Take a day off the bike. It counts too.</span>
-        </p>
-        <ul className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {offDays.map((kind) => {
-            const isUsed = used.includes(kind);
-            return (
-              <li key={kind}>
-                <button
-                  type="button"
-                  disabled={isUsed}
-                  onClick={() => onOffDay(kind)}
-                  className={cx('w-full h-full rounded-lg border-2 px-3.5 py-2.5 text-left transition-colors', isUsed ? 'border-raised bg-well' : 'border-rule bg-card hover:border-mid cursor-pointer')}
-                >
-                  <span className="font-semibold block">
-                    {OFF_DAY_TITLE[kind]}
-                    {isUsed && <span className="text-good">, done</span>}
-                    {advised.kind === 'off' && advised.offDay === kind && badge}
-                  </span>
-                  <span className="text-meta text-mid block">{isUsed ? offDayDoneText(career, kind) : offDayText(career, kind)}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        {teamGives && <p className="mt-3 text-mid">{teamGives}</p>}
-      </div>
-    </>
-  );
-  if (bare) {
-    return (
-      <section>
-        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-          <h3 className="font-display text-lead font-extrabold text-hi">{title}</h3>
-          <span className="text-meta text-mid">Each choice uses one day</span>
-        </div>
-        {body}
-      </section>
-    );
-  }
-  return (
-    <Panel title={title} aside="Each choice uses one day">
-      {body}
-    </Panel>
   );
 };
 
