@@ -1,5 +1,8 @@
 import { LiveRiderSimState } from '../../types/game';
 import { MOVE_NONE, RaceDirector } from '../raceDirector';
+import { scratch } from './scratch';
+import { SPRINT_WINDUP_M } from './sprint';
+import { Tick } from './tick';
 
 /** "3 Leadout" finale: the train fights for position, then opens the sprint for the player. */
 export const LEADOUT_RUN_IN_M = 1800;
@@ -16,7 +19,7 @@ export const TRAIN_LAST_PCT = 1.6;
 /** With this much of it left he swings off, and the next man takes over. */
 export const TRAIN_EMPTY = 0.1;
 /** The bunch has to ride this hard to stay on the wheels. */
-export const TRAIN_BUNCH_TEMPO = 1.18;
+const TRAIN_BUNCH_TEMPO = 1.18;
 /** Share of his own peak sprint a lead-out man reaches, fresh and empty. */
 export const LEADOUT_FRESH_SHARE = 0.88;
 export const LEADOUT_EMPTY_SHARE = 0.66;
@@ -46,4 +49,37 @@ export function isTrainMan(m: LiveRiderSimState, director: RaceDirector | undefi
     m.isTeammate === true && !m.isStar && !m.finished && !m.isBreakawayRider && !m.isSpent && !m.isHelpingPlayer &&
     m.leadoutPeelSide === undefined && (!director || director.move[i] === MOVE_NONE)
   );
+}
+
+/** The train of the player, front man first. Whoever is furthest up goes to the front, and later comers join at the back. */
+export function lineUpTrain(t: Tick): void {
+  const { riders, director, playerRef, totalDist, isTT, teamOrder, pelotonDist } = t;
+  scratch.train.length = 0;
+  let trainGapM = 0;
+  if (teamOrder === 'leadout' && playerRef && !isTT && totalDist - playerRef.distanceM >= SPRINT_WINDUP_M) {
+    for (let i = 0; i < riders.length; i++) {
+      if (isTrainMan(riders[i], director, i) && Math.abs(riders[i].distanceM - playerRef.distanceM) < LEADOUT_SERVE_REACH_M) scratch.train.push(i);
+    }
+    scratch.train.sort((a, b) => riders[b].distanceM - riders[a].distanceM);
+    if (scratch.train.length > 0 && director) {
+      // He keeps the front until he swings off, whoever may be level with him for a moment
+      const k = scratch.train.indexOf(director.trainLead);
+      if (k > 0 && riders[director.trainLead].distanceM > playerRef.distanceM - 6) scratch.train.unshift(...scratch.train.splice(k, 1));
+      director.trainLead = scratch.train[0];
+    }
+    let nearestM = Infinity;
+    for (const i of scratch.train) {
+      const aheadM = riders[i].distanceM - playerRef.distanceM;
+      if (aheadM > 0.5) nearestM = Math.min(nearestM, aheadM);
+    }
+    trainGapM = nearestM < Infinity ? nearestM - 2.4 : 0;
+    if (scratch.train.length > 0 && trainGapM < 5 && riders[scratch.train[0]].distanceM > pelotonDist - 2) t.pelotonTempoMult = Math.max(t.pelotonTempoMult, TRAIN_BUNCH_TEMPO);
+  } else if (teamOrder !== 'leadout' && playerRef && totalDist - playerRef.distanceM > LEADOUT_RUN_IN_M) {
+    // A man who pulled too early can work again once he has got his breath back
+    for (let i = 0; i < riders.length; i++) {
+      const m = riders[i];
+      if (m.leadoutPeelSide !== undefined && m.wPrimeJ > m.wPrimeMaxJ * 0.6) m.leadoutPeelSide = undefined;
+    }
+  }
+  t.trainGapM = trainGapM;
 }

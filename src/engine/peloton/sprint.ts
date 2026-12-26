@@ -3,8 +3,8 @@ import { LiveRiderSimState, TeamTier } from '../../types/game';
 /** In the last metres of a race nobody rides through a wheel in front of him: he has to come round it first. */
 export const BOXED_TO_GO_M = 300;
 /** With fewer men than this ahead of him there is room at the front. */
-export const BOXED_MIN_AHEAD = 6;
-export const BOXED_AHEAD_M = 25;
+const BOXED_MIN_AHEAD = 6;
+const BOXED_AHEAD_M = 25;
 const BOXED_SIDE_M = 0.45;
 const BOXED_REACH_M = 3;
 /** Wheel to wheel, and how much faster he may close in per metre of room that is left. */
@@ -12,7 +12,7 @@ const BOXED_CONTACT_M = 1.6;
 const BOXED_CLOSING = 2.5;
 /** There is always a little room to squeeze by. */
 export const BOXED_SQUEEZE_MS = 0.9;
-export const BOXED_BRAKE_MS2 = 2;
+const BOXED_BRAKE_MS2 = 2;
 
 /** The speed a rider can have with this wheel in front of him. Infinity when it is not in his way. */
 export function boxedSpeedMs(aheadM: number, sideM: number, wheelMs: number): number {
@@ -44,4 +44,20 @@ export function sprintPowerShare(sec: number): number {
   if (sec < 1) return 0.7 + 0.3 * sec;
   if (sec < SPRINT_PEAK_SEC) return 1;
   return 0.5 + 0.5 * Math.exp(-(sec - SPRINT_PEAK_SEC) / SPRINT_FADE_TAU_SEC);
+}
+
+/** The speed the player can have on the last metres with the riders in front of him in the way. */
+export function boxedInSpeedMs(riders: LiveRiderSimState[], r: LiveRiderSimState, nextSpeed: number, dtSec: number): number {
+  let limitMs = Infinity;
+  let ahead = 0;
+  for (let j = 0; j < riders.length; j++) {
+    const o = riders[j];
+    // His own lead-out men get out of the way
+    if (o.isPlayer || o.finished || o.leadoutLegs !== undefined || o.leadoutPeelSide !== undefined) continue;
+    const aheadM = o.distanceM - r.distanceM;
+    if (aheadM > 0 && aheadM < BOXED_AHEAD_M) ahead++;
+    limitMs = Math.min(limitMs, boxedSpeedMs(aheadM, o.lateralOffsetM - r.lateralOffsetM, o.speedMs));
+  }
+  if (ahead >= BOXED_MIN_AHEAD && nextSpeed > limitMs) return Math.max(limitMs, Math.min(nextSpeed, r.speedMs - BOXED_BRAKE_MS2 * dtSec));
+  return nextSpeed;
 }

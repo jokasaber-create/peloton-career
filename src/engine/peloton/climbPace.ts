@@ -11,7 +11,7 @@ export const CLIMB_RAMP_FULL_PCT = 5;
  * What each level makes of its climbers. Continental ratings lie close together, so there every point counts;
  * higher up the ratings themselves already spread the field.
  */
-interface ClimbField {
+export interface ClimbField {
   /** False flats up to this gradient are still ridden as flat road. */
   rampFromPct: number;
   /** Pace of a rider with the reference rating on a mountain and on a short hill. */
