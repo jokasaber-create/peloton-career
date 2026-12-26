@@ -1,5 +1,6 @@
 import React from 'react';
 import { Radio } from 'lucide-react';
+import { GapTrendLabel } from '../../engine/gapTrend';
 import { RaceMessage } from '../../engine/messageQueue';
 import { ESTIMATE_FROM_SEC } from '../../engine/powerTest';
 import { ActionTone, SituationTone } from '../../engine/raceHud';
@@ -23,8 +24,12 @@ const ACTION_CLS: Record<ActionTone, string> = {
   calm: 'bg-slate-950/92 border-slate-500 text-white',
 };
 
-const formatClosingRate = (secPerKm: number): string =>
-  Math.abs(secPerKm) < 0.5 ? 'HOLDING' : `${secPerKm > 0 ? 'CLOSING' : 'GROWING'} ${Math.abs(secPerKm).toFixed(1)} s/km`;
+const TrendText: React.FC<{ trend: GapTrendLabel }> = ({ trend }) => (
+  <>
+    {trend.word}
+    {trend.rate !== null && ` ${trend.rate.toFixed(1)} s/km`}
+  </>
+);
 
 const Countdown: React.FC<{ hud: HudState }> = ({ hud }) => {
   const leftM = Math.max(0, hud.distanceTotalM - hud.player.distanceM);
@@ -57,8 +62,8 @@ const BreakPill: React.FC<{ hud: HudState }> = ({ hud }) => {
       <span className={isUnder10 ? '' : 'text-slate-300'}>
         ◀ {hud.chasingTeamCode ? `${hud.chasingTeamCode} chasing` : 'PELOTON'}
       </span>
-      {hud.playerToBreakM === null && hud.closingSecPerKm !== null && (
-        <span className="pl-3 border-l border-current/30 max-lg:hidden">{formatClosingRate(hud.closingSecPerKm)}</span>
+      {hud.playerToBreakM === null && hud.breakTrend && (
+        <span className="pl-3 border-l border-current/30 max-lg:hidden"><TrendText trend={hud.breakTrend} /></span>
       )}
     </div>
   );
@@ -394,7 +399,7 @@ export const RaceCenter: React.FC<RaceCenterProps> = ({
     {!hud?.startBox && isRoad && hud && !hud.situation && !hud.isPlayerInBreak && hud.playerToBreakM !== null && (
       <div className={`${PILL} text-sm flex items-center gap-2 border-yellow-400/50 bg-slate-950/92 text-yellow-300`}>
         <span>YOU ▶ BREAK {Math.round(hud.playerToBreakM)} m</span>
-        {hud.closingSecPerKm !== null && <span className="text-white">{formatClosingRate(hud.closingSecPerKm)}</span>}
+        {hud.bridgeTrend && <span className="text-white"><TrendText trend={hud.bridgeTrend} /></span>}
       </div>
     )}
     {!hud?.startBox && hud?.action && (

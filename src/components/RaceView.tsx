@@ -484,7 +484,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
       isPlayerInBreak: false,
       chasingTeamCode: undefined,
     };
-    const gapTrend = new GapTrend();
+    const breakTrend = GapTrend.forBreak();
+    const bridgeTrend = new GapTrend();
     const sprintCoach = createSprintCoach();
     const coachInput: SprintCoachInput = {
       elapsedSec: 0,
@@ -503,7 +504,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const contact = new ContactHold();
     const missedLines = new Set<string>();
     let hasWarnedPlace = false;
-    let wasBridging = false;
 
     const readBreakaway = () => {
       const isCaught = breakawayFormed && !stepMetrics.isBreakEstablished;
@@ -1968,18 +1968,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
           const markerDots = readMarkerDots(activeRiders, rivalId);
 
-          // Closing rate: player → break while bridging, otherwise peloton → break
           const playerToBreakM = stepMetrics.playerToBreakM ?? null;
-          const isBridging = playerToBreakM !== null;
-          if (isBridging !== wasBridging || stepMetrics.breakawayCount === 0) gapTrend.reset();
-          wasBridging = isBridging;
-          if (stepMetrics.breakawayCount > 0) {
-            gapTrend.sample(
-              elapsedSec,
-              isBridging ? player.distanceM : stepMetrics.pelotonDist,
-              isBridging ? stepMetrics.playerToBreakSec ?? 0 : stepMetrics.breakawayGapSec
-            );
-          }
+          if (playerToBreakM === null) bridgeTrend.reset();
+          else bridgeTrend.sample(elapsedSec, player.distanceM, stepMetrics.playerToBreakSec ?? 0);
+          // An attack that is still being chased has no trend yet: the minute starts when the break is let go
+          const isBreakOn = stepMetrics.breakawayCount > 0 && !!stepMetrics.isBreakEstablished;
+          if (!isBreakOn) breakTrend.reset();
+          else breakTrend.sample(elapsedSec, stepMetrics.pelotonDist, stepMetrics.breakawayGapSec);
 
           // What is going on, what to do about it and how hard to ride, in that order of importance
           let situation: Situation | null = null;
@@ -2211,7 +2206,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             objectives: objectives.map((o) => ({ ...o })),
             breakawayCount: stepMetrics.breakawayCount,
             gapToBreakSec: stepMetrics.breakawayGapSec,
-            closingSecPerKm: gapTrend.closingSecPerKm(),
+            breakTrend: breakTrend.label(elapsedSec),
+            bridgeTrend: bridgeTrend.label(elapsedSec),
             playerToBreakM,
             pelotonPaceLabel: stepMetrics.pelotonPaceLabel,
             nearestAheadM,

@@ -1,6 +1,7 @@
 import { CoachObjective, LiveRiderSimState } from '../../types/game';
 import { FreeRideLive } from '../../engine/career';
 import { FreeRideSegmentHud } from '../../engine/freeRideSegments';
+import { GapTrendLabel } from '../../engine/gapTrend';
 import { PaceState } from '../../engine/pacing';
 import { NextAction, Situation } from '../../engine/raceHud';
 import { EnergyState, TeammateJob } from '../../engine/teamEnergy';
@@ -69,7 +70,10 @@ export interface HudState {
   objectives: CoachObjective[];
   breakawayCount: number;
   gapToBreakSec: number;
-  closingSecPerKm: number | null;
+  /** How the gap from the bunch to the break develops; null in its first minute. */
+  breakTrend: GapTrendLabel | null;
+  /** The same for the player on the way across. */
+  bridgeTrend: GapTrendLabel | null;
   playerToBreakM: number | null;
   pelotonPaceLabel?: 'Steady' | 'Tempo' | 'Chasing' | 'Finale';
   nearestAheadM: number | null;
