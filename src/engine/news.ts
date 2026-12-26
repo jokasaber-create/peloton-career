@@ -11,6 +11,7 @@ import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCa
 import { getRiderById, getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
 import { formatOrdinal, formatSeconds, formatSurname, wholeGapSec } from '../utils/format';
 import { selectStartListEntries } from './startList';
+import { generateContractOffers } from './career';
 import { getSeasonRank } from './seasonGoals';
 
 const MAX_NEWS = 30;
@@ -30,6 +31,21 @@ export function addNews(
 
 function nextTierOf(tier: TeamTier): TeamTier {
   return tier === 'continental' ? 'proteam' : 'worldtour';
+}
+
+/** Where the rival went over the winter, when he moved. */
+export function transferNews(before: CareerState, rival: CareerState['rival']): { kind: NewsKind; headline: string; body?: string }[] {
+  if (!rival || !before.rival || rival.teamId === before.rival.teamId) return [];
+  const team = getTeamById(rival.teamId);
+  const isUp = team.tier !== getTeamById(before.rival.teamId).tier;
+  const wantedYou = generateContractOffers(before).some((o) => o.teamId === team.id && before.reputation >= o.minReputation);
+  return [
+    {
+      kind: 'transfer',
+      headline: `Your rival ${rival.name} signs with ${team.shortName}`,
+      body: `${wantedYou ? 'It is a team that had an offer out for you too. ' : isUp ? 'He moves up a level as well. ' : ''}So far it is ${rival.wins}–${rival.losses} between you.`,
+    },
+  ];
 }
 
 /** News after a race, least important first. `before` is the career as it was at the start line. */
@@ -65,6 +81,8 @@ export function raceNews(
       kind: 'rival',
       headline: isNew
         ? `${m.name} is your new rival`
+        : record.duel
+        ? `${ahead ? you : formatSurname(m.name)} wins the duel in ${stage.name}`
         : `${you} ${ahead ? 'ahead of' : 'behind'} ${formatSurname(m.name)} in ${stage.name}`,
       body: isNew
         ? `Your results have been the closest this season. Today: you ${formatOrdinal(m.playerPosition)}, ${formatSurname(m.name)} ${formatOrdinal(m.rivalPosition)}.${

@@ -18,6 +18,7 @@ import { hasOwnJob } from '../engine/roles';
 import { isGoalMet, leadGap, sortStandings } from '../engine/seasonGoals';
 import { firstName, talentOf } from '../engine/protege';
 import { eventInRace, pendingSeasonEvent } from '../engine/seasonEvents';
+import { duelLine } from '../engine/rival';
 import { raceStakes } from '../engine/stakes';
 import { routesDone } from '../engine/trainingRoutes';
 import { TRAINING_ROUTES } from '../data/trainingRoutes';
@@ -91,6 +92,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const hint = useMemo(() => spendHint(career), [career]);
   const decision = seasonDecision(career);
   const seasonEvent = decision === 'event' ? pendingSeasonEvent(career) : null;
+  const duel = duelLine(career, stage.id);
   const atStake = eventInRace(career, stage.id);
   const progress = getNextTierProgress(career);
   const stakes = raceStakes(career, stage);
@@ -226,6 +228,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             </p>
             {memory && <p className="mt-1.5 text-meta">{memory}</p>}
             {stakes && <Stakes text={stakes} />}
+            {duel && <Stakes text={duel} />}
             {atStake && <Stakes text={`${atStake.title}. ${atStake.task}`} />}
             <div className="mt-auto pt-3">
               <div className="lg:hidden"><CourseProfile stage={stage} course={course} height={96} /></div>

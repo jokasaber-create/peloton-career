@@ -16,7 +16,7 @@ import { getNextSeasonTier } from './career';
 import { challengeMoves, challengePay, ChallengeStep, getChallenge, payChallenges } from './challenges';
 import { addNews, raceNews } from './news';
 import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
-import { rivalForSeason, updateRival } from './rival';
+import { duelPay, isDuelRace, rivalForSeason, updateRival } from './rival';
 import { rideTogether } from './protege';
 import { fileTour, newTrophies, trophyPaints } from './trophies';
 import { fileRace, recordsFromHistory } from './raceMemory';
@@ -53,7 +53,9 @@ export function applyRaceDepth(
   record: RaceResultRecord
 ): { career: CareerState; record: RaceResultRecord } {
   const { bests, beaten } = updatePersonalBests(before.personalBests, record);
-  const { rival, meeting } = updateRival(after, results, stage.name);
+  const { rival, meeting } = updateRival(after, results, stage.name, stage.id);
+  const duel = meeting && isDuelRace(before, stage.id) && meeting.riderId === before.rival?.riderId ? { isWon: meeting.playerPosition < meeting.rivalPosition } : undefined;
+  const duelGain = duel?.isWon ? duelPay(stage.tier) : { rep: 0, sp: 0 };
   const kind = courseKind(stage);
   const terrain = before.totals.terrainTop10s;
   const tourFinished = Boolean(before.miniTour?.active && after.miniTour && !after.miniTour.active);
@@ -66,6 +68,8 @@ export function applyRaceDepth(
 
   let next: CareerState = {
     ...after,
+    reputation: after.reputation + duelGain.rep,
+    skillPoints: after.skillPoints + duelGain.sp,
     protege: together?.protege ?? after.protege,
     personalBests: bests,
     raceRecords: fileRace(before.raceRecords, stage.name, record.position, 2025 + before.seasonNumber, results.find((r) => r.position === 1)?.name ?? null),
@@ -91,7 +95,7 @@ export function applyRaceDepth(
   const newPaints = next.ownedPaints.slice(paintsBefore);
   const trophies = newTrophies(before, next);
   const oldBest = before.raceRecords[stage.name]?.best;
-  const withRival: RaceResultRecord = { ...record, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting, newTrophies: trophies, newPaints: newPaints.length > 0 ? newPaints : undefined, protege: mate && together ? { name: mate.name, position: mate.position, isBest: together.isBest } : undefined };
+  const withRival: RaceResultRecord = { ...record, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting, duel: duel && { ...duel, ...duelGain }, newTrophies: trophies, newPaints: newPaints.length > 0 ? newPaints : undefined, protege: mate && together ? { name: mate.name, position: mate.position, isBest: together.isBest } : undefined };
   const unlocked = withAchievements(next);
   const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids, challengeSteps: unlocked.steps, challengeMoves: challengeMoves(before, unlocked.career) };
   next = addNews(unlocked.career, raceNews(before, after.rival === rival ? after : { ...after, rival }, stage, results, fullRecord));

@@ -362,6 +362,7 @@ export interface RaceResultRecord {
   newBests?: NewPersonalBest[];
   newAchievements?: string[];
   rivalMeeting?: RivalMeeting;
+  duel?: { isWon: boolean; rep: number; sp: number };
   seasonLead?: 'taken' | 'kept' | 'lost'; // the leader's jersey, when the player had it or has it now
 }
 
@@ -395,6 +396,10 @@ export interface RivalState {
   wins: number;   // times the player finished ahead
   losses: number;
   lastMeeting: RivalMeeting | null;
+  /** The team he has moved to since the player met him. */
+  transfer?: { riderId: string; teamId: string; replacesId: string };
+  /** The one race of the season the two of them settle it in. */
+  duel?: { seasonNumber: number; eventId: string; isWon?: boolean };
 }
 
 export type SeasonEventId = 'bigger_team' | 'captain_out' | 'give_lead' | 'sponsor_break' | 'national_camp' | 'pay_swap';

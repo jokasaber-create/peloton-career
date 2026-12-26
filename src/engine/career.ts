@@ -28,9 +28,9 @@ import { buildStageFromCalendarEvent, CalendarEvent, getSeasonCalendar } from '.
 import { buildCalibration, FORM_NEUTRAL } from './physiology';
 import { drawPlotKind } from './racePlot';
 import { applyRaceDepth, closeSeason, goalReputation, newSeasonGoals, withAchievements } from './careerDepth';
-import { addNews, previewNews } from './news';
+import { addNews, previewNews, transferNews } from './news';
 import { EMPTY_TOTALS } from './palmares';
-import { rivalForSeason } from './rival';
+import { rivalAfterSigning, rivalForSeason } from './rival';
 import { pendingSeasonEvent, promisedTeamId, settleSeasonEvent } from './seasonEvents';
 import { demandFor, leaderGoal, seasonLeadChange, seasonLeaderId, sortStandings } from './seasonGoals';
 import { BUDGET_FEE, hasPerk, LOYAL_YEARS, partPrice, perkOf, TRAINERS_GAIN } from './teamPerks';
@@ -502,9 +502,10 @@ export function applyContract(career: CareerState, offer: ContractOffer): Career
     seasonStartReputation: isFreshSeason ? career.reputation : career.seasonStartReputation,
   };
   if (isFreshSeason && hasPerk(signed, 'time')) signed.trainingDaysLeft = prepDaysFor(signed, nextEventOf(signed)?.id);
-  const withGoals = { ...signed, seasonGoals: newSeasonGoals(signed), demandLevel: demandFor(career, signed.seasonTier), rival: rivalForSeason(signed) };
+  const withGoals = { ...signed, seasonGoals: newSeasonGoals(signed), demandLevel: demandFor(career, signed.seasonTier), rival: isFreshSeason ? rivalAfterSigning(career, signed, generateContractOffers(career)) : rivalForSeason(signed) };
   return withAchievements(
     addNews(withScouting(withGoals), [
+      ...transferNews(career, withGoals.rival),
       { kind: 'team', headline: `${career.riderName} signs with ${team.shortName} for ${getSeasonYear(career.seasonNumber)}` },
     ])
   ).career;

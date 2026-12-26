@@ -9,7 +9,7 @@ import { getSeasonRank } from './seasonGoals';
 /** The turning point of a season comes when this many races are done, with races left to feel the choice in. */
 export const EVENT_AFTER_RACES = 3;
 /** A team this far above the rider's reputation is not one he reaches this season by racing alone. */
-const OUT_OF_REACH_REP = 25;
+const OUT_OF_REACH_REP = 50;
 /** Metres in front of the bunch, as a share of the race, that pay a sponsor's bet in full. */
 const BREAK_SHARE = 0.12;
 const MIN_BREAK_KM = 0.4;

@@ -61,6 +61,39 @@ const MARK_CLS: Record<RideMark, string> = {
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
+/** The two of them side by side after the race they had marked. */
+const DuelCard: React.FC<{ career: CareerState; results: RaceResultEntry[]; rivalId: string; duel: NonNullable<RaceResultRecord['duel']> }> = ({ career, results, rivalId, duel }) => {
+  const you = results.find((r) => r.isPlayer);
+  const him = results.find((r) => r.riderId === rivalId);
+  if (!you || !him) return null;
+  const gap = Math.abs(you.timeSec - him.timeSec);
+  const sides = [
+    { r: you, name: 'You', isWinner: duel.isWon },
+    { r: him, name: him.name, isWinner: !duel.isWon },
+  ];
+  return (
+    <section aria-label="The duel" className="panel !py-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="font-display text-head font-extrabold">{duel.isWon ? 'You won the duel' : `${him.name} won the duel`}</h2>
+        <p className="text-mid">
+          {gap < 1 ? 'Less than a second between you' : `${Math.round(gap)} s between you`}
+          {career.rival?.riderId === rivalId && `, and ${career.rival.wins}–${career.rival.losses} in all`}
+        </p>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {sides.map(({ r, name, isWinner }) => (
+          <div key={r.riderId} className={cx('rounded-lg px-4 py-3 min-w-0', isWinner ? 'bg-maillot text-print' : 'bg-well border border-rule/50')}>
+            <div className="font-semibold leading-tight">{name}</div>
+            <div className="font-display text-hero font-extrabold leading-none mt-1">{formatOrdinal(r.position)}</div>
+            <div className="mt-1 text-meta tabular-nums">{formatTime(r.timeSec)}, {r.teamCode}</div>
+          </div>
+        ))}
+      </div>
+      {duel.isWon && <p className="mt-3 text-good font-semibold">{duel.rep} reputation, {duel.sp} skill points</p>}
+    </section>
+  );
+};
+
 export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, results, objectives, record, ride, activityId = null, nextLabel, onNext, onSkipToBriefing, onOpenGarage, onOpenSkills, onOpenStrava, onApplyCalibration, isExhibition = false }) => {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const story = useMemo(() => buildRaceStory(stage, results, record, career.calibration, ride), [stage, results, record, career.calibration, ride]);
@@ -217,6 +250,8 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
           </button>
         </div>
       )}
+
+      {record.duel && meeting && <DuelCard career={career} results={results} rivalId={meeting.riderId} duel={record.duel} />}
 
       {record.turningPoint && (
         <section aria-label="The turning point" className={cx('rounded-xl px-5 py-4 bg-card border border-rule/60 border-l-4', record.turningPoint.done ? 'border-l-good' : 'border-l-warn')}>
@@ -382,6 +417,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
                       [
                         [stepPay.cash > 0 ? 'Prize money, race fee and challenges' : 'Prize money and race fee', formatEuro(record.earnedCash + stepPay.cash)],
                         ['Skill points', signed(record.earnedSp + stepPay.sp)],
+                        ...(record.duel?.isWon ? [['Duel won', `${record.duel.rep} reputation, ${record.duel.sp} skill points`] as const] : []),
                         ...(turnGains.length > 0 ? [['The turning point', turnGains.join(', ')] as const] : []),
                         ...(steps.length > 0 ? [[steps.length === 1 ? 'Challenge level reached' : 'Challenge levels reached', steps.map((s) => getChallenge(s.id).title).join(', ')] as const] : []),
                         ['Reputation', signed(record.earnedRep)],

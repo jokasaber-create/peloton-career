@@ -530,17 +530,49 @@ export function getTeamsByTier(tier: TeamTier): Team[] {
   return TEAMS_2026.filter((t) => t.tier === tier);
 }
 
+/** The one rider who has changed team in this career: the rival. He and the man whose place he takes swap teams. */
+export interface RiderTransfer {
+  riderId: string;
+  teamId: string;
+  replacesId: string;
+}
+
+const tierOfRider = (r: ProRider) => getTeamById(r.teamId).tier;
+
+function rosterAfter(t: RiderTransfer): ProRider[] {
+  const mover = RIDERS_2026.find((r) => r.id === t.riderId);
+  const replaced = RIDERS_2026.find((r) => r.id === t.replacesId);
+  if (!mover || !replaced || replaced.teamId !== t.teamId || mover.teamId === t.teamId) return RIDERS_2026;
+  // Up a level he has grown with the rider he chases, so he is as good as the man he replaces
+  const isStepUp = tierOfRider(mover) !== tierOfRider(replaced);
+  const inNewTeam: ProRider = { ...mover, teamId: replaced.teamId, ...(isStepUp ? { ratings: replaced.ratings, isStar: false } : {}) };
+  const inOldTeam: ProRider = { ...replaced, teamId: mover.teamId };
+  return RIDERS_2026.map((r) => (r === replaced ? inNewTeam : r === mover ? inOldTeam : r));
+}
+
+let roster = RIDERS_2026;
+let shownTransfer = '';
+
+/** The start lists are made from team and race alone, so the career that is open says here who has moved. */
+export function applyTransfersOf(career: { rival: { transfer?: RiderTransfer } | null }): void {
+  const t = career.rival?.transfer;
+  const key = t ? `${t.riderId}|${t.teamId}|${t.replacesId}` : '';
+  if (key === shownTransfer) return;
+  shownTransfer = key;
+  roster = t ? rosterAfter(t) : RIDERS_2026;
+}
+
 export function getRidersByTeam(teamId: string): ProRider[] {
-  return RIDERS_2026.filter((r) => r.teamId === teamId);
+  return roster.filter((r) => r.teamId === teamId);
 }
 
 export function getRidersByTier(tier: TeamTier): ProRider[] {
   const teamIds = new Set(getTeamsByTier(tier).map((t) => t.id));
-  return RIDERS_2026.filter((r) => teamIds.has(r.teamId));
+  return roster.filter((r) => teamIds.has(r.teamId));
 }
 
 export function getRiderById(id: string): ProRider | undefined {
-  return RIDERS_2026.find((r) => r.id === id);
+  return roster.find((r) => r.id === id);
 }
 
 export function getRiderOverall(r: ProRider): number {

@@ -141,14 +141,7 @@ export const SeasonReviewView: React.FC<{
           )}
         </Panel>
 
-        {career.seasonEvent?.seasonNumber === career.seasonNumber && career.seasonEvent.outcome && (
-          <Panel title="The turning point">
-            <div className="font-display text-lead font-bold">{career.seasonEvent.title}</div>
-            <p className="font-semibold">You chose: {career.seasonEvent.label}</p>
-            <p className="text-mid">{career.seasonEvent.outcome.text}</p>
-          </Panel>
-        )}
-
+        <div className="space-y-5">
         <Panel title="What opens up">
           <div className="font-display text-lead font-bold">
             {review.promoted ? `${formatTierTeam(review.nextTier)} contracts are open` : `Next season you race with ${formatTierTeam(review.nextTier, true)} again`}
@@ -172,6 +165,15 @@ export const SeasonReviewView: React.FC<{
             <p className="mt-3 text-mid">The manager’s trust {review.trustDelta > 0 ? 'goes up' : 'goes down'} by {Math.abs(review.trustDelta)}.</p>
           )}
         </Panel>
+
+        {career.seasonEvent?.seasonNumber === career.seasonNumber && career.seasonEvent.outcome && (
+          <Panel title="The turning point">
+            <div className="font-display text-lead font-bold">{career.seasonEvent.title}</div>
+            <p className="font-semibold">You chose: {career.seasonEvent.label}</p>
+            <p className="text-mid">{career.seasonEvent.outcome.text}</p>
+          </Panel>
+        )}
+        </div>
 
         <Panel title="Final standings" className="md:col-span-2 xl:col-span-1">
           <ol>

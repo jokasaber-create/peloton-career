@@ -38,7 +38,7 @@ import {
   takeCamp,
   upgradeAbility,
 } from './engine/career';
-import { getTeamById } from './data/teamsAndRiders';
+import { applyTransfersOf, getTeamById } from './data/teamsAndRiders';
 import { learnSprint } from './engine/physiology';
 import { getEquipmentById } from './data/equipmentAndSkills';
 import {
@@ -188,6 +188,9 @@ export function App() {
     }
     return unsub;
   }, []);
+
+  // Before anything below reads a start list
+  applyTransfersOf(career);
 
   // A new season starts unsigned: no calendar, training or racing until a contract is in place
   const needsContract = !career.contract;

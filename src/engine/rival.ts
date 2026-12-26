@@ -1,6 +1,6 @@
-import { CareerState, RaceResultEntry, RivalMeeting, RivalState } from '../types/game';
+import { CareerState, ContractOffer, RaceResultEntry, RivalMeeting, RivalState } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
-import { getTeamById } from '../data/teamsAndRiders';
+import { getRiderById, getRiderOverall, getRidersByTeam, getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
 import { selectStartListEntries } from './startList';
 
 /** Races of the season to wait for, so one lucky or bad day does not choose the rival. */
@@ -15,6 +15,73 @@ const CLEARLY_CLOSER = 1.5;
 export function rivalForSeason(career: Pick<CareerState, 'rival' | 'teamId' | 'seasonTier'>): RivalState | null {
   const { rival } = career;
   return rival && rival.teamId !== career.teamId && getTeamById(rival.teamId).tier === career.seasonTier ? rival : null;
+}
+
+/** Teams that line up for every race whichever team the player is in. */
+const ALWAYS_STARTING = 6;
+/** How often a rival at the same level takes a place the player turned down. */
+const TAKES_YOUR_PLACE = 0.5;
+/** The duel comes late enough for both to have something to settle. */
+const DUEL_FROM_RACE = 4;
+
+function chance(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return ((Math.imul(h ^ (h >>> 15), 2246822507) >>> 8) % 1000) / 1000;
+}
+
+/**
+ * What the rival does over the winter, once the player has signed. He follows a level up as long as it is a contest,
+ * and he likes the teams that wanted the player. On the same team they are no rivals any more.
+ */
+export function rivalAfterSigning(
+  before: Pick<CareerState, 'rival' | 'reputation'>,
+  signed: Pick<CareerState, 'rival' | 'teamId' | 'seasonTier' | 'seasonNumber' | 'calendarIndex' | 'calendarVariant' | 'seasonCompleted'>,
+  offers: ContractOffer[]
+): RivalState | null {
+  const { rival } = before;
+  if (!rival || rival.teamId === signed.teamId) return null;
+  const isSameLevel = getTeamById(rival.teamId).tier === signed.seasonTier;
+  if (!isSameLevel && isOneSided(rival)) return null;
+  const wanted = new Set(offers.filter((o) => o.teamId !== signed.teamId && before.reputation >= o.minReputation && !o.withdrawn).map((o) => o.teamId));
+  const open = getTeamsByTier(signed.seasonTier).slice(0, ALWAYS_STARTING).filter((t) => t.id !== signed.teamId && t.id !== rival.teamId);
+  const choices = open.filter((t) => wanted.has(t.id));
+  const roll = chance(`${rival.riderId}|${signed.seasonNumber}`);
+  // A second move at the same level would put a third rider on the road, so he stays where he is
+  if (isSameLevel && (rival.transfer || choices.length === 0 || roll >= TAKES_YOUR_PLACE)) return withDuel(rival, signed);
+  const from = choices.length > 0 ? choices : open;
+  const team = from[Math.floor(chance(`${rival.riderId}|${signed.seasonNumber}|team`) * from.length)];
+  const role = getRiderById(rival.riderId)?.role;
+  const [replaced] = getRidersByTeam(team.id)
+    .slice(0, 5)
+    .filter((r) => !r.isStar && r.id !== rival.riderId)
+    .sort((a, b) => Number(b.role === role) - Number(a.role === role) || getRiderOverall(b) - getRiderOverall(a));
+  if (!replaced) return isSameLevel ? withDuel(rival, signed) : null;
+  return withDuel({ ...rival, teamId: team.id, transfer: { riderId: rival.riderId, teamId: team.id, replacesId: replaced.id } }, signed);
+}
+
+/** Marks the race of the season that the two of them settle it in, if there is one left. */
+function withDuel(rival: RivalState, career: Pick<CareerState, 'seasonNumber' | 'seasonTier' | 'calendarVariant' | 'calendarIndex' | 'seasonCompleted'>): RivalState {
+  if (rival.duel?.seasonNumber === career.seasonNumber) return rival;
+  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+  const event = career.seasonCompleted ? undefined : calendar[Math.max(career.calendarIndex, DUEL_FROM_RACE - 1)];
+  return { ...rival, duel: event && { seasonNumber: career.seasonNumber, eventId: event.id } };
+}
+
+const DUEL_PAY = { rep: 3, sp: 4 };
+const DUEL_TIER = { continental: 1, proteam: 1.6, worldtour: 2.4 };
+export const duelPay = (tier: CareerState['seasonTier']) => ({ rep: Math.round(DUEL_PAY.rep * DUEL_TIER[tier]), sp: Math.round(DUEL_PAY.sp * DUEL_TIER[tier]) });
+
+export const isDuelRace = (career: Pick<CareerState, 'rival' | 'seasonNumber'>, eventId: string) =>
+  career.rival?.duel?.seasonNumber === career.seasonNumber && career.rival.duel.eventId === eventId;
+
+/** What the pages before the start say about the duel, in facts and numbers. */
+export function duelLine(career: Pick<CareerState, 'rival' | 'seasonNumber' | 'seasonTier'>, eventId: string): string | null {
+  const { rival } = career;
+  if (!rival || rival.duel?.isWon !== undefined || !isDuelRace(career, eventId)) return null;
+  const score = rival.wins === rival.losses ? `It is ${rival.wins}–${rival.losses} between you` : `${rival.wins > rival.losses ? 'You lead' : 'He leads'} ${Math.max(rival.wins, rival.losses)}–${Math.min(rival.wins, rival.losses)}`;
+  const pay = duelPay(career.seasonTier);
+  return `Duel race: you against ${rival.name}. ${score}. Finish in front of him for ${pay.rep} reputation and ${pay.sp} skill points.`;
 }
 
 export function isOneSided(rival: Pick<RivalState, 'wins' | 'losses'>): boolean {
@@ -73,18 +140,21 @@ export function pickRival(career: CareerState, results: RaceResultEntry[], notRi
 export function updateRival(
   career: CareerState,
   results: RaceResultEntry[],
-  stageName: string
+  stageName: string,
+  stageId?: string
 ): { rival: RivalState | null; meeting?: RivalMeeting } {
   const player = results.find((r) => r.isPlayer);
   let rival = rivalForSeason(career);
-  if (rival && player && isOneSided(rival)) {
+  const isDuel = stageId !== undefined && isDuelRace(career, stageId);
+  // Nobody walks away from the duel before it is ridden
+  if (rival && player && !isDuel && isOneSided(rival)) {
     const closer = pickRival(career, results, rival.riderId);
     const d = (id: string) => distance(career, results, id, player.riderId);
-    if (closer && d(closer.riderId) + CLEARLY_CLOSER <= d(rival.riderId)) rival = closer;
+    if (closer && d(closer.riderId) + CLEARLY_CLOSER <= d(rival.riderId)) rival = { ...closer, duel: rival.duel?.isWon === undefined ? undefined : rival.duel };
   }
   rival = rival ?? pickRival(career, results);
   const other = rival && results.find((r) => r.riderId === rival!.riderId);
-  if (!rival || !player || !other) return { rival };
+  if (!rival || !player || !other) return { rival: rival && withDuel(rival, career) };
   const meeting: RivalMeeting = {
     riderId: rival.riderId,
     name: rival.name,
@@ -95,11 +165,15 @@ export function updateRival(
   const ahead = player.position < other.position;
   return {
     meeting,
-    rival: {
-      ...rival,
-      wins: rival.wins + (ahead ? 1 : 0),
-      losses: rival.losses + (ahead ? 0 : 1),
-      lastMeeting: meeting,
-    },
+    rival: withDuel(
+      {
+        ...rival,
+        wins: rival.wins + (ahead ? 1 : 0),
+        losses: rival.losses + (ahead ? 0 : 1),
+        lastMeeting: meeting,
+        duel: isDuel ? { ...rival.duel!, isWon: ahead } : rival.duel,
+      },
+      career
+    ),
   };
 }

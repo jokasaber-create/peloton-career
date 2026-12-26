@@ -14,6 +14,7 @@ import { RECON_TEXT } from '../engine/racePlot';
 import { planStageObjectives } from '../engine/objectives';
 import { seasonLeaderId } from '../engine/seasonGoals';
 import { eventInRace } from '../engine/seasonEvents';
+import { duelLine } from '../engine/rival';
 import { raceStakes } from '../engine/stakes';
 import { sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
 import { formatRole, formatSurname, formatTierLabel } from '../utils/format';
@@ -77,6 +78,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     .filter((r) => r.teamId !== career.teamId);
   const rivalStarts = career.rival && starters.some((s) => s.rider.id === career.rival!.riderId) ? career.rival : null;
   const stakes = raceStakes(career, stage);
+  const duel = rivalStarts ? duelLine(career, stage.id) : null;
   const atStake = eventInRace(career, stage.id);
   const leaderId = seasonLeaderId(career);
   const inJersey =
@@ -94,6 +96,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
 
   const intelChips: { text: string; accent?: boolean }[] = [
     ...(stakes ? [{ text: stakes, accent: true }] : []),
+    ...(duel ? [{ text: duel, accent: true }] : []),
     ...(atStake ? [{ text: `${atStake.label}: ${atStake.task}`, accent: true }] : []),
     ...(inJersey ? [{ text: inJersey, accent: true }] : []),
     ...(bigFive ? [{ text: bigFive }] : []),
