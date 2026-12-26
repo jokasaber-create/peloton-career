@@ -47,8 +47,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     <Page>
       <section className="panel !p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <div className="inline-flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wider text-maillot mb-1">
-            <Sparkles className="w-3.5 h-3.5" aria-hidden />
+          <div className="inline-flex items-center gap-1.5 text-[13.5px] font-bold uppercase tracking-wider text-maillot mb-1">
+            <Sparkles className="w-4 h-4" aria-hidden />
             <span>Skill Lab</span>
           </div>
           <h1 className="font-display text-head font-extrabold leading-tight">
@@ -59,18 +59,10 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <div className="rounded-xl bg-[#0a1d24] border border-maillot/45 px-4 py-2 text-right">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-mid">Available</div>
-            <div className="font-display text-title font-extrabold text-maillot leading-none tabular-nums">
-              {career.skillPoints} SP
-            </div>
-          </div>
-          <button type="button" onClick={onOpenGarage} className="btn btn-secondary !min-h-12 !px-4 text-meta">
-            <span>Bike Garage ({formatEuro(career.cash)})</span>
-            <ArrowRight className="w-4 h-4" aria-hidden />
-          </button>
-        </div>
+        <button type="button" onClick={onOpenGarage} className="btn btn-secondary btn-sm shrink-0">
+          <span>Bike Garage ({formatEuro(career.cash)})</span>
+          <ArrowRight className="w-4 h-4" aria-hidden />
+        </button>
       </section>
 
       {banner && (

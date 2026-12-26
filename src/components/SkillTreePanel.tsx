@@ -32,15 +32,15 @@ const RADAR_SHORT: Record<AbilityKey, string> = {
   aeroDescending: 'Aero',
 };
 
-/** 5-axis SVG Rider Radar comparing current skills against the Lv 5 Open Cap and Lv 8 Pro Mastery ring. */
+/** 5-axis SVG Rider Radar with +1 ghost preview polygon on hover. */
 const SkillRadarChart: React.FC<{
   career: CareerState;
   hoveredKey: AbilityKey | null;
   onHover: (key: AbilityKey | null) => void;
 }> = ({ career, hoveredKey, onHover }) => {
-  const cxPt = 150;
-  const cyPt = 104;
-  const radius = 60;
+  const cxPt = 170;
+  const cyPt = 120;
+  const radius = 74;
   const axes = ABILITY_META;
 
   const pointAt = (index: number, level: number) => {
@@ -61,10 +61,12 @@ const SkillRadarChart: React.FC<{
       })
       .join(' ');
 
+  const canGhostPreview = hoveredKey !== null && career.abilities[hoveredKey] < skillCap(career, hoveredKey);
+
   return (
     <svg
-      viewBox="0 0 300 206"
-      className="w-full max-w-[300px] h-auto block mx-auto select-none"
+      viewBox="0 0 340 240"
+      className="w-full max-w-[340px] h-auto block mx-auto select-none"
       role="img"
       aria-label="Five-axis rider skill radar chart"
     >
@@ -115,6 +117,21 @@ const SkillRadarChart: React.FC<{
         );
       })}
 
+      {/* +1 Ghost Preview Polygon when hovering an upgradable branch */}
+      {canGhostPreview && hoveredKey && (
+        <polygon
+          points={polyPoints((i) => {
+            const key = axes[i].key;
+            return career.abilities[key] + (key === hoveredKey ? 1 : 0);
+          })}
+          fill="rgba(255, 210, 26, 0.12)"
+          stroke="#ffd21a"
+          strokeWidth="1.8"
+          strokeDasharray="4 3"
+          strokeLinejoin="round"
+        />
+      )}
+
       {/* Rider capability polygon */}
       <polygon
         points={polyPoints((i) => career.abilities[axes[i].key])}
@@ -128,13 +145,13 @@ const SkillRadarChart: React.FC<{
       {axes.map((ab, i) => {
         const lvl = career.abilities[ab.key];
         const pt = pointAt(i, lvl);
-        const lbl = pointAt(i, MAX_ABILITY + 2.2);
+        const lbl = pointAt(i, MAX_ABILITY + 2.35);
         const active = hoveredKey === ab.key;
         const cap = skillCap(career, ab.key);
         const isMastery = cap === MAX_ABILITY;
         const anchor = Math.cos(lbl.angle) > 0.28 ? 'start' : Math.cos(lbl.angle) < -0.28 ? 'end' : 'middle';
         const dx = anchor === 'start' ? -2 : anchor === 'end' ? 2 : 0;
-        const dy = Math.sin(lbl.angle) < -0.5 ? -2 : Math.sin(lbl.angle) > 0.5 ? 6 : 2;
+        const dy = Math.sin(lbl.angle) < -0.5 ? -4 : Math.sin(lbl.angle) > 0.5 ? 6 : 2;
         return (
           <g
             key={ab.key}
@@ -143,12 +160,12 @@ const SkillRadarChart: React.FC<{
             className="cursor-default"
           >
             {active && (
-              <circle cx={pt.x} cy={pt.y} r="9" fill={ab.accentColor} opacity="0.28" />
+              <circle cx={pt.x} cy={pt.y} r="10" fill={ab.accentColor} opacity="0.28" />
             )}
             <circle
               cx={pt.x}
               cy={pt.y}
-              r={active ? 5.2 : 4}
+              r={active ? 5.5 : 4.2}
               fill={ab.accentColor}
               stroke="#081820"
               strokeWidth="1.5"
@@ -158,7 +175,7 @@ const SkillRadarChart: React.FC<{
               y={lbl.y + dy}
               textAnchor={anchor}
               fill={active ? '#f2f7f5' : '#b7cdd1'}
-              fontSize="11.5"
+              fontSize="13.5"
               fontWeight={active || isMastery ? '700' : '600'}
               fontFamily="var(--font-menu)"
             >
@@ -166,10 +183,10 @@ const SkillRadarChart: React.FC<{
             </text>
             <text
               x={lbl.x + dx}
-              y={lbl.y + dy + 13}
+              y={lbl.y + dy + 15}
               textAnchor={anchor}
               fill={isMastery ? '#ffd21a' : ab.accentColor}
-              fontSize="11"
+              fontSize="13"
               fontWeight="700"
               fontFamily="var(--font-mono)"
             >
@@ -199,56 +216,42 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
   const sigPct = career.specialty ? Math.round(SIGNATURE_BONUS[career.specialty.signature] * 100) : 0;
 
   return (
-    <Panel
-      title="Skill tree"
-      aside={
-        <span>
-          <b className="text-maillot">{career.skillPoints}</b> SP available
-        </span>
-      }
-    >
-      {/* Top Rider Profile Hub: 5-axis radar + SP economy */}
-      <div className="grid grid-cols-1 sm:grid-cols-[1.08fr_0.92fr] gap-4 items-center rounded-xl bg-road/75 border border-rule/50 p-3.5 mb-5">
-        <SkillRadarChart career={career} hoveredKey={hoveredKey} onHover={setHoveredKey} />
-        <div className="space-y-2.5 min-w-0">
-          <div className="rounded-xl bg-[#0a1d24] border border-maillot/45 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,210,26,0.16)]">
-            <div className="text-[12px] font-semibold uppercase tracking-wider text-mid">
-              Skill points available
-            </div>
-            <div className="font-display text-head font-extrabold text-maillot leading-none mt-1 tabular-nums">
-              {career.skillPoints} <span className="text-title text-hi/80">SP</span>
-            </div>
-          </div>
+    <div className="grid grid-cols-1 xl:grid-cols-[24rem_1fr] gap-5 items-start">
+      {/* Left sticky Radar & Specialization Column */}
+      <div className="xl:sticky xl:top-20 space-y-4">
+        <Panel title="Skill radar">
+          <SkillRadarChart career={career} hoveredKey={hoveredKey} onHover={setHoveredKey} />
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-lg bg-[#0a1d24] border border-rule/50 px-3 py-2 min-w-0">
-              <div className="text-[12px] text-mid">Total levels</div>
-              <div className="font-display text-lead font-bold text-hi tabular-nums">
-                {totalLevels} <span className="text-meta text-mid font-normal">/ {maxTotal}</span>
-              </div>
+          <dl className="grid grid-cols-3 gap-2 mt-3">
+            <div className="rounded-lg bg-well border border-maillot/45 px-2.5 py-2 text-center">
+              <dt className="text-[13px] text-mid">Available</dt>
+              <dd className="font-display text-title font-extrabold text-maillot leading-tight tabular-nums">{career.skillPoints} SP</dd>
             </div>
-            <div className="rounded-lg bg-[#0a1d24] border border-rule/50 px-3 py-2 min-w-0" title={activeType ? `${activeType.name} (+${sigPct}%)` : 'Opens after Season 1'}>
-              <div className="text-[12px] text-mid">Specialty</div>
-              <div className="font-display text-[17px] leading-snug font-bold text-hi whitespace-nowrap truncate">
-                {activeType ? `${activeType.name} +${sigPct}%` : 'After S1'}
-              </div>
+            <div className="rounded-lg bg-well border border-rule/50 px-2.5 py-2 text-center">
+              <dt className="text-[13px] text-mid">Levels</dt>
+              <dd className="font-display text-title font-bold text-hi leading-tight tabular-nums">{totalLevels}/{maxTotal}</dd>
             </div>
-          </div>
+            <div className="rounded-lg bg-well border border-rule/50 px-2.5 py-2 text-center min-w-0" title={activeType ? `${activeType.name} (+${sigPct}%)` : 'Opens after Season 1'}>
+              <dt className="text-[13px] text-mid">Type</dt>
+              <dd className="font-display text-[17px] font-bold text-hi leading-snug truncate mt-0.5">
+                {activeType ? activeType.name : 'After S1'}
+              </dd>
+            </div>
+          </dl>
 
-          <p className="text-[12.5px] text-mid leading-snug">
-            Hover any branch to highlight it. Levels 1–5 are open to every rider; your specialty unlocks 6–8.
+          <p className="text-[13.5px] text-mid leading-snug mt-3">
+            Hover a branch to preview +1 level on the radar. Open cap is Lv {OPEN_CAP}; specialty unlocks Lv {MAX_ABILITY}.
           </p>
-        </div>
+        </Panel>
+
+        <RiderTypePanel
+          career={career}
+          onChoose={onChooseType}
+          onRaiseSignature={onRaiseSignature}
+        />
       </div>
 
-      {/* Rider Archetype / Specialty section */}
-      <RiderTypePanel
-        career={career}
-        onChoose={onChooseType}
-        onRaiseSignature={onRaiseSignature}
-      />
-
-      {/* 5 Connected Skill Branches */}
+      {/* Right Column: 5 Connected Skill Branches */}
       <ul className="space-y-3">
         {ABILITY_META.map((ab) => {
           const Icon = ICONS[ab.key];
@@ -272,21 +275,22 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
               onFocus={() => setHoveredKey(ab.key)}
               onBlur={() => setHoveredKey(null)}
               className={cx(
-                'rounded-xl border p-3.5 sm:p-4 transition-[border-color,background-color,box-shadow] duration-150',
+                'rounded-xl border p-4 transition-[border-color,background-color,box-shadow] duration-150',
+                isFresh && 'flash-buy',
                 isHovered
-                  ? 'bg-[#0f2c36] border-mid/65 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.7)]'
+                  ? 'bg-card-hover border-mid/65 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.7)]'
                   : canBuy
-                  ? 'bg-[#0a1e26] border-maillot/40'
-                  : 'bg-[#0a1e26]/90 border-rule/55'
+                    ? 'bg-card border-maillot/45'
+                    : 'bg-card/90 border-rule/55'
               )}
               style={{ borderLeftWidth: '4px', borderLeftColor: isMasteryBranch ? '#ffd21a' : ab.accentColor }}
             >
-              <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
+              <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1 space-y-2.5">
                   {/* Branch Header */}
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className="w-9 h-9 rounded-lg shrink-0 inline-flex items-center justify-center border"
+                      className="w-10 h-10 rounded-lg shrink-0 inline-flex items-center justify-center border"
                       style={{
                         backgroundColor: `${ab.accentColor}22`,
                         borderColor: `${ab.accentColor}66`,
@@ -297,25 +301,25 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
                     </span>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-display text-lead font-bold leading-tight text-hi">{ab.name}</span>
-                        <span className="rounded px-1.5 py-0.5 text-[12px] font-mono font-bold bg-raised text-hi tabular-nums">
+                        <span className="font-display text-title font-bold leading-tight text-hi">{ab.name}</span>
+                        <span className="rounded px-2 py-0.5 text-[13.5px] font-mono font-bold bg-raised text-hi tabular-nums">
                           LV {lvl}/{Math.max(cap, lvl)}
                         </span>
                         {isMasteryBranch && (
-                          <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide bg-maillot/20 border border-maillot/60 text-maillot">
-                            <Star className="w-3 h-3 fill-current" aria-hidden /> Mastery · Lv 8
+                          <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[13px] font-bold uppercase tracking-wide bg-maillot/20 border border-maillot/60 text-maillot">
+                            <Star className="w-3.5 h-3.5 fill-current" aria-hidden /> Mastery · Lv 8
                           </span>
                         )}
                       </div>
-                      <p className="text-[12.5px] text-mid leading-snug mt-0.5">{ab.perLevelBonus}</p>
+                      <p className="text-[14px] text-mid leading-snug mt-0.5">{ab.perLevelBonus}</p>
                     </div>
                   </div>
 
                   {/* 8-Node Connected Skill Tree Track */}
                   <div
                     key={isFresh ? freshSkill!.seq : 'still'}
-                    className="flex items-center gap-0.5 sm:gap-1 py-1 overflow-x-auto"
-                    role="img"
+                    className="flex items-center gap-1 py-1 overflow-x-auto"
+                    role="group"
                     aria-label={`${ab.name} level ${lvl} of ${Math.max(cap, lvl)}`}
                   >
                     {Array.from({ length: MAX_ABILITY }, (_, i) => {
@@ -330,16 +334,16 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
                         <React.Fragment key={i}>
                           {i === OPEN_CAP && (
                             <span
-                              className="mx-0.5 sm:mx-1 shrink-0 inline-flex items-center justify-center text-maillot/80"
+                              className="mx-1 shrink-0 inline-flex items-center justify-center text-maillot/85"
                               title="Pro Mastery tier (Lv 6–8): unlocked by your rider specialty"
                               aria-hidden
                             >
-                              <Star className="w-3.5 h-3.5 fill-current" />
+                              <Star className="w-4 h-4 fill-current" />
                             </span>
                           )}
                           {i > 0 && i !== OPEN_CAP && (
                             <span
-                              className="h-1 flex-1 min-w-[6px] max-w-[18px] rounded-full"
+                              className="h-1 flex-1 min-w-[6px] max-w-[20px] rounded-full"
                               style={{
                                 backgroundColor: i < lvl ? nodeColor : 'rgba(47, 88, 102, 0.5)',
                                 boxShadow: i < lvl ? `0 0 8px ${nodeColor}55` : undefined,
@@ -347,34 +351,45 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
                               aria-hidden
                             />
                           )}
-                          <span
-                            className={cx(
-                              'w-6 h-6 sm:w-7 sm:h-7 rounded-full shrink-0 inline-flex items-center justify-center text-[11px] font-mono font-extrabold border transition-transform',
-                              unlocked && 'text-[#081820] border-transparent',
-                              isNext && canBuy && 'skill-node-ready border-2 border-maillot text-maillot bg-maillot/15',
-                              isNext && !canBuy && 'border-2 border-mid/55 text-hi bg-raised/70',
-                              !unlocked && !isNext && !isLockedMastery && 'border-rule/70 bg-road text-mid/70',
-                              isLockedMastery && 'border-dashed border-rule/55 bg-road/50 text-mid/45',
-                              isJustUnlocked && 'pip-new'
-                            )}
-                            style={
-                              unlocked
-                                ? {
-                                    backgroundColor: nodeColor,
-                                    boxShadow: `0 0 12px ${nodeColor}66`,
-                                  }
-                                : undefined
-                            }
-                          >
-                            {isLockedMastery ? <Lock className="w-3 h-3" aria-hidden /> : nodeNum}
-                          </span>
+                          {isNext && canBuy ? (
+                            <button
+                              type="button"
+                              onClick={() => onUpgradeAbility(ab.key)}
+                              aria-label={`Upgrade ${ab.name} to level ${nodeNum} for ${cost} SP`}
+                              title={`Upgrade to level ${nodeNum} (${cost} SP)`}
+                              className="w-8 h-8 rounded-full shrink-0 inline-flex items-center justify-center text-[13px] font-mono font-extrabold border-2 border-maillot text-maillot bg-maillot/15 hover:bg-maillot hover:text-print skill-node-ready cursor-pointer transition-colors"
+                            >
+                              {nodeNum}
+                            </button>
+                          ) : (
+                            <span
+                              className={cx(
+                                'w-7 h-7 sm:w-8 sm:h-8 rounded-full shrink-0 inline-flex items-center justify-center text-[13px] font-mono font-extrabold border transition-transform',
+                                unlocked && 'text-print border-transparent',
+                                isNext && !canBuy && 'border-2 border-mid/55 text-hi bg-raised/70',
+                                !unlocked && !isNext && !isLockedMastery && 'border-rule/70 bg-well text-mid/70',
+                                isLockedMastery && 'border-dashed border-rule/55 bg-well/50 text-mid/45',
+                                isJustUnlocked && 'pip-new'
+                              )}
+                              style={
+                                unlocked
+                                  ? {
+                                      backgroundColor: nodeColor,
+                                      boxShadow: `0 0 12px ${nodeColor}66`,
+                                    }
+                                  : undefined
+                              }
+                            >
+                              {isLockedMastery ? <Lock className="w-3.5 h-3.5" aria-hidden /> : nodeNum}
+                            </span>
+                          )}
                         </React.Fragment>
                       );
                     })}
                   </div>
 
                   {/* Now -> Next Effects */}
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14.5px]">
                     {lvl > 1 && (
                       <span className="text-mid">
                         Now: <span className="text-hi font-medium">{skillEffectText(ab.key, lvl, career.calibration.ftp)}</span>
@@ -391,13 +406,13 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
                   {/* Training XP Progress Bar */}
                   {!isMax && xp > 0 && (
                     <div className="space-y-1 pt-0.5">
-                      <div className="flex items-center justify-between text-[12px] text-mid">
+                      <div className="flex items-center justify-between text-[13.5px] text-mid">
                         <span>Training XP toward free level</span>
                         <span className="font-mono font-semibold text-good tabular-nums">
                           {xp} / {xpNeed}
                         </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-road overflow-hidden ring-1 ring-inset ring-rule/40">
+                      <div className="h-2 rounded-full bg-well overflow-hidden ring-1 ring-inset ring-rule/40">
                         <div
                           className="h-full rounded-full bg-good transition-[width] duration-300"
                           style={{ width: `${Math.min(100, Math.round((xp / Math.max(1, xpNeed)) * 100))}%` }}
@@ -413,7 +428,7 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
                   onClick={() => onUpgradeAbility(ab.key)}
                   disabled={isMax || short > 0}
                   className={cx(
-                    'btn shrink-0 min-w-[7.5rem] sm:min-w-[8.25rem] self-center sm:self-start !text-[15px]',
+                    'btn btn-md shrink-0 min-w-[8.25rem] self-center sm:self-start',
                     isMax || short > 0
                       ? 'btn-secondary'
                       : 'bg-maillot text-print border-2 border-maillot hover:bg-maillot-hot shadow-[0_6px_18px_-6px_rgba(255,210,26,0.5)]'
@@ -423,17 +438,17 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
                     ? lvl >= MAX_ABILITY
                       ? 'Complete'
                       : career.specialty
-                      ? `Full at ${OPEN_CAP}`
-                      : 'Needs a type'
+                        ? `Full at ${OPEN_CAP}`
+                        : 'Needs a type'
                     : short > 0
-                    ? `${short} SP short`
-                    : `Raise · ${cost} SP`}
+                      ? `${short} SP short`
+                      : `Raise · ${cost} SP`}
                 </button>
               </div>
             </li>
           );
         })}
       </ul>
-    </Panel>
+    </div>
   );
 };

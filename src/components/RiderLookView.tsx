@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import { CareerState } from '../types/game';
 import { DEFAULT_LOOK, EYE_COLORS, GEAR_COLORS, HAIR_COLORS, LENS_COLORS, RiderLook, SKIN_TONES } from '../data/riderLook';
 import { getTeamById } from '../data/teamsAndRiders';
@@ -9,7 +10,7 @@ import { computeEquipmentStats } from '../engine/physiology';
 import { frameColor } from '../engine/upgrades';
 import { hasGoldCuffs } from '../engine/seasonGoals';
 import { RiderStudio, StudioView } from '../renderer/RiderStudio';
-import { cx, DoneMark, formatEuro, Page, ProgressLine } from './ui';
+import { cx, DoneMark, formatEuro, letteringOn, Page, ProgressLine } from './ui';
 
 type Group = 'face' | 'body' | 'kit' | 'celebrations' | 'shop' | 'fans';
 
@@ -26,18 +27,23 @@ const Swatches: React.FC<{ label: string; colors: string[]; names: string[]; val
   <fieldset>
     <legend className="font-semibold mb-2">{label}</legend>
     <div className="flex flex-wrap gap-2.5">
-      {colors.map((hex, i) => (
-        <button
-          key={hex}
-          type="button"
-          aria-label={names[i]}
-          aria-pressed={value === hex}
-          title={names[i]}
-          onClick={() => onPick(hex)}
-          className={cx('w-12 h-12 rounded-full border-4', value === hex ? 'border-maillot' : 'border-raised hover:border-mid')}
-          style={{ backgroundColor: hex }}
-        />
-      ))}
+      {colors.map((hex, i) => {
+        const selected = value === hex;
+        return (
+          <button
+            key={hex}
+            type="button"
+            aria-label={names[i]}
+            aria-pressed={selected}
+            title={names[i]}
+            onClick={() => onPick(hex)}
+            className={cx('w-12 h-12 rounded-full border-4 flex items-center justify-center cursor-pointer transition-transform', selected ? 'border-maillot scale-105' : 'border-raised hover:border-mid')}
+            style={{ backgroundColor: hex }}
+          >
+            {selected && <Check className="w-5 h-5" strokeWidth={3} style={{ color: letteringOn(hex) }} aria-hidden />}
+          </button>
+        );
+      })}
     </div>
   </fieldset>
 );
@@ -53,7 +59,7 @@ function Choices<T extends string>({ label, options, value, onPick }: { label: s
             type="button"
             aria-pressed={value === id}
             onClick={() => onPick(id)}
-            className={cx('min-h-11 px-4 rounded-md border-2 font-semibold', value === id ? 'bg-hi text-print border-hi' : 'border-rule hover:border-mid')}
+            className={cx('min-h-11 px-4 rounded-lg border-2 font-semibold cursor-pointer transition-colors', value === id ? 'bg-hi text-print border-hi' : 'bg-card border-rule hover:border-mid')}
           >
             {text}
           </button>
@@ -83,12 +89,12 @@ const StyleShop: React.FC<{
 }> = ({ career, onTry, onPick }) => (
   <div className="space-y-6" onMouseLeave={() => onTry(null)}>
     <p className="text-mid">
-      Hold the pointer over something to try it on. None of it makes you faster. You have <b className="text-hi">{formatEuro(career.cash)}</b>.
+      Hold the pointer over something to try it on. None of it makes you faster.
     </p>
     {STYLE_SLOTS.filter((s) => s.slot !== 'victory').map(({ slot, label }) => (
       <fieldset key={slot}>
         <legend className="font-semibold mb-2">{label}</legend>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           {STYLE_ITEMS.filter((i) => i.slot === slot).map((i) => {
             const isOn = career.style[slot] === i.id;
             const owned = ownsStyle(career, i);
@@ -104,14 +110,14 @@ const StyleShop: React.FC<{
                 onFocus={() => onTry(i)}
                 onClick={() => (lock || isShort ? onTry(i) : onPick(i))}
                 className={cx(
-                  'min-h-16 rounded-md border-2 px-3.5 py-2 text-left leading-tight',
-                  isOn ? 'bg-raised border-hi' : 'border-raised hover:border-mid',
-                  (lock || isShort) && 'cursor-default'
+                  'min-h-16 rounded-xl border-2 px-3.5 py-2.5 text-left leading-snug transition-colors',
+                  isOn ? 'bg-maillot/12 border-maillot' : 'bg-card border-rule/55 hover:border-mid',
+                  (lock || isShort) ? 'cursor-default' : 'cursor-pointer'
                 )}
               >
-                <span className="block font-semibold">{i.name}</span>
-                <span className={cx('block text-meta', isOn ? 'text-good' : lock || isShort ? 'text-mid' : owned ? 'text-mid' : 'text-maillot')}>
-                  {isOn ? 'Wearing it' : owned ? 'Yours' : lock ? `${formatEuro(i.price)}. First: ${lock.charAt(0).toLowerCase()}${lock.slice(1)}` : isShort ? `${formatEuro(i.price)}, ${formatEuro(i.price - career.cash)} short` : `Buy for ${formatEuro(i.price)}`}
+                <span className="block font-semibold text-hi">{i.name}</span>
+                <span className={cx('block text-[14px]', isOn ? 'text-good font-semibold' : lock || isShort ? 'text-mid' : owned ? 'text-mid' : 'text-maillot font-semibold')}>
+                  {isOn ? 'Wearing it' : owned ? 'Yours' : lock ? `${formatEuro(i.price)} · ${lock}` : isShort ? `${formatEuro(i.price)} (${formatEuro(i.price - career.cash)} short)` : `Buy for ${formatEuro(i.price)}`}
                 </span>
               </button>
             );
@@ -129,7 +135,7 @@ const CelebrationsShop: React.FC<{
 }> = ({ career, onTry, onPick }) => (
   <div className="space-y-4" onMouseLeave={() => onTry(null)}>
     <p className="text-mid">
-      Plays live in 3D when you win or finish on the podium. Hover any move to preview it. You have <b className="text-hi">{formatEuro(career.cash)}</b>.
+      Plays live in 3D when you win or finish on the podium. Hover any move to preview it.
     </p>
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       {STYLE_ITEMS.filter((i) => i.slot === 'victory').map((i) => {
@@ -147,20 +153,20 @@ const CelebrationsShop: React.FC<{
             onFocus={() => onTry(i)}
             onClick={() => (lock || isShort ? onTry(i) : onPick(i))}
             className={cx(
-              'rounded-lg border-2 px-3.5 py-3 text-left leading-snug transition-colors flex flex-col gap-1',
-              isOn ? 'bg-raised border-maillot' : 'border-raised hover:border-mid',
+              'rounded-xl border-2 px-3.5 py-3 text-left leading-snug transition-colors flex flex-col gap-1',
+              isOn ? 'bg-maillot/12 border-maillot' : 'bg-card border-rule/55 hover:border-mid',
               (lock || isShort) ? 'cursor-default' : 'cursor-pointer'
             )}
           >
             <div className="flex items-start justify-between gap-2">
-              <span className="font-display font-bold text-hi">{i.name}</span>
-              <span className={cx('text-[12px] font-semibold shrink-0', isOn ? 'text-good' : owned ? 'text-mid' : lock || isShort ? 'text-mid' : 'text-maillot')}>
+              <span className="font-display text-lead font-bold text-hi">{i.name}</span>
+              <span className={cx('text-[14px] font-semibold shrink-0', isOn ? 'text-good' : owned ? 'text-mid' : lock || isShort ? 'text-mid' : 'text-maillot')}>
                 {isOn ? 'Equipped' : owned ? 'Equip' : lock ? formatEuro(i.price) : `Buy ${formatEuro(i.price)}`}
               </span>
             </div>
-            {i.flavor && <span className="text-[12.5px] text-mid">{i.flavor}</span>}
+            {i.flavor && <span className="text-[14px] text-mid">{i.flavor}</span>}
             {!owned && (lock || isShort) && (
-              <span className="text-[11.5px] text-warn mt-0.5">
+              <span className="text-[14px] text-warn mt-0.5">
                 {lock ? `Unlock: ${lock}` : `${formatEuro(i.price - career.cash)} short`}
               </span>
             )}
@@ -177,7 +183,7 @@ const FanClub: React.FC<{ career: CareerState; onBuy: (id: FanGearId) => void }>
   return (
     <div className="space-y-6">
       <div>
-        <div className="font-display text-hero font-extrabold text-maillot mb-2">{fans.toLocaleString('en-US')}</div>
+        <div className="font-display text-hero font-extrabold text-maillot mb-2 tabular-nums">{fans.toLocaleString('en-US')}</div>
         <p className="font-semibold">fans follow you</p>
         <p className="text-mid mt-1">Reputation, wins, podiums and kilometres in front of the bunch bring more. The bigger the club, the more of the people along the road are there for you.</p>
         {next && (
@@ -199,13 +205,13 @@ const FanClub: React.FC<{ career: CareerState; onBuy: (id: FanGearId) => void }>
             return (
               <li key={g.id} className="py-3.5 flex items-center gap-4">
                 {owned && <DoneMark done />}
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   <div className="font-semibold">{g.name}</div>
-                  <p className="text-meta text-mid">{g.text}</p>
+                  <p className="text-[14px] text-mid">{g.text}</p>
                 </div>
                 {!owned && (
-                  <button type="button" className={cx('btn shrink-0 min-w-36', isEarly || short > 0 ? 'btn-secondary' : 'bg-hi text-print hover:bg-maillot')} disabled={isEarly || short > 0} onClick={() => onBuy(g.id)}>
-                    {isEarly ? `${g.fans.toLocaleString('en-US')} fans` : short > 0 ? `${formatEuro(short)} short` : `Buy for ${formatEuro(g.price)}`}
+                  <button type="button" className={cx('btn btn-sm shrink-0 min-w-32', isEarly || short > 0 ? 'btn-secondary' : 'bg-hi text-print hover:bg-maillot')} disabled={isEarly || short > 0} onClick={() => onBuy(g.id)}>
+                    {isEarly ? `${g.fans.toLocaleString('en-US')} fans` : short > 0 ? `${formatEuro(short)} short` : `Buy ${formatEuro(g.price)}`}
                   </button>
                 )}
               </li>
@@ -230,6 +236,7 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
   const style = useMemo<RiderStyle>(() => (tried ? { ...career.style, [tried.slot]: tried.id } : career.style), [career.style, tried]);
   const team = getTeamById(career.teamId);
   const gear = computeEquipmentStats(career.equipped);
+  const isAppearanceTab = group === 'face' || group === 'body' || group === 'kit';
 
   useEffect(() => {
     if (!confirmReset) return;
@@ -255,6 +262,7 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
       studio.dispose();
       studioRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [team.id]);
 
   useEffect(() => studioRef.current?.setLook(look, hasHelmet), [look, hasHelmet]);
@@ -311,67 +319,71 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
   return (
     <Page>
       {onOpenPower && (
-        <div className="inline-flex rounded-lg border-2 border-rule bg-road/80 p-0.5 self-start" role="tablist" aria-label="Rider sections">
-          <button type="button" role="tab" aria-selected className="min-h-10 px-4 rounded-md bg-hi text-print font-semibold cursor-default">
+        <div className="inline-flex rounded-xl border border-rule/60 bg-well p-1 self-start" role="tablist" aria-label="Rider sections">
+          <button type="button" role="tab" aria-selected className="min-h-10 px-4 rounded-lg bg-hi text-print font-semibold cursor-default">
             Appearance &amp; Style
           </button>
-          <button type="button" role="tab" aria-selected={false} onClick={onOpenPower} className="min-h-10 px-4 rounded-md text-mid hover:text-hi font-semibold cursor-pointer">
+          <button type="button" role="tab" aria-selected={false} onClick={onOpenPower} className="min-h-10 px-4 rounded-lg text-mid hover:text-hi font-semibold cursor-pointer">
             Power &amp; FTP ({career.calibration.ftp} W)
           </button>
         </div>
       )}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-hero font-extrabold">{career.riderName}</h1>
-        <div className="flex flex-wrap items-center gap-4">
-          <button type="button" className="btn btn-secondary" onClick={surprise}>Surprise me</button>
-          <span className="h-7 w-px bg-raised hidden sm:block" aria-hidden />
-          {confirmReset ? (
-            <button
-              type="button"
-              className="btn btn-secondary border-bad text-bad"
-              onClick={() => {
-                setConfirmReset(false);
-                onChange(DEFAULT_LOOK);
-              }}
-            >
-              Confirm reset?
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="text-meta font-semibold text-mid hover:text-bad underline underline-offset-4 min-h-11 px-2"
-              onClick={() => setConfirmReset(true)}
-            >
-              Reset look
-            </button>
-          )}
-        </div>
+        {isAppearanceTab && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={surprise}>Surprise me</button>
+            <span className="h-6 w-px bg-rule hidden sm:block" aria-hidden />
+            {confirmReset ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm border-bad text-bad"
+                onClick={() => {
+                  setConfirmReset(false);
+                  onChange(DEFAULT_LOOK);
+                }}
+              >
+                Confirm reset?
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="text-meta font-semibold text-mid hover:text-bad underline underline-offset-4 min-h-10 px-2 cursor-pointer"
+                onClick={() => setConfirmReset(true)}
+              >
+                Reset look
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-5 items-start">
         <section className="panel !p-0 overflow-hidden relative lg:sticky lg:top-20">
-          {tried && career.style[tried.slot] !== tried.id && (
-            <p className="absolute left-5 top-4 rounded bg-hi text-print font-semibold px-3 py-1 z-10">Trying on: {tried.name}</p>
-          )}
-          <canvas
-            ref={canvasRef}
-            aria-label="Your rider. Drag to turn."
-            className="w-full h-[min(62vh,640px)] min-h-90 cursor-grab active:cursor-grabbing block bg-raised touch-none"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-            <div role="group" aria-label="Camera" className="flex flex-wrap gap-2">
+          <div className="relative studio-stage">
+            {tried && career.style[tried.slot] !== tried.id && (
+              <p className="absolute left-5 top-4 rounded-lg bg-hi text-print font-semibold px-3 py-1 z-10 shadow-lg">Trying on: {tried.name}</p>
+            )}
+            <canvas
+              ref={canvasRef}
+              aria-label="Your rider. Drag to turn."
+              className="w-full h-[min(62vh,640px)] min-h-90 cursor-grab active:cursor-grabbing block touch-none"
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 bg-chrome border-t border-rule/50">
+            <div role="group" aria-label="Camera" className="flex flex-wrap gap-1.5">
               {([['all', 'Whole rider'], ['face', 'Face'], ['body', 'Back'], ['legs', 'Legs'], ['bars', 'Hands']] as [StudioView, string][]).map(([id, text]) => (
                 <button
                   key={id}
                   type="button"
                   aria-pressed={view === id}
                   onClick={() => setView(id)}
-                  className={cx('min-h-10 px-3 rounded-md font-semibold', view === id ? 'bg-raised text-hi' : 'text-mid hover:text-hi')}
+                  className={cx('min-h-10 px-3 rounded-lg font-semibold cursor-pointer transition-colors text-[14px]', view === id ? 'bg-hi text-print' : 'text-mid hover:text-hi hover:bg-raised')}
                 >
                   {text}
                 </button>
               ))}
             </div>
-            <label className="flex items-center gap-2.5 font-semibold min-h-10 cursor-pointer">
+            <label className="flex items-center gap-2.5 font-semibold min-h-10 cursor-pointer text-[14.5px]">
               <input type="checkbox" className="w-5 h-5 accent-[#ffd21a]" checked={hasHelmet} onChange={(e) => setHasHelmet(e.target.checked)} />
               Helmet on
             </label>
@@ -379,14 +391,14 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
         </section>
 
         <section className="panel">
-          <div role="group" aria-label="What to change" className="grid grid-cols-2 sm:grid-cols-3 gap-1 rounded-md bg-road p-1 mb-6">
+          <div role="group" aria-label="What to change" className="grid grid-cols-2 sm:grid-cols-3 gap-1 rounded-xl bg-well border border-rule/50 p-1 mb-6">
             {GROUPS.map((g) => (
               <button
                 key={g.id}
                 type="button"
                 aria-pressed={group === g.id}
                 onClick={() => open(g.id)}
-                className={cx('min-h-11 px-2 rounded font-semibold leading-tight text-sm', group === g.id ? 'bg-hi text-print' : 'text-mid hover:text-hi')}
+                className={cx('min-h-11 px-2 rounded-lg font-semibold leading-tight text-[14px] cursor-pointer transition-colors', group === g.id ? 'bg-hi text-print shadow-sm' : 'text-mid hover:text-hi')}
               >
                 {g.label}
               </button>

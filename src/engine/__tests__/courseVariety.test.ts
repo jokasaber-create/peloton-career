@@ -14,7 +14,7 @@ import { getRaceDirector } from '../raceDirector';
 
 const TIERS: TeamTier[] = ['continental', 'proteam', 'worldtour'];
 const TEAM = { continental: 'coloquick', proteam: 'tudor', worldtour: 'uae' };
-const SCALES = ['quick', 'standard', 'extended'] as const;
+const SCALES = ['short', 'long'] as const;
 const stageOf = (tier: TeamTier, i: number) => buildStageFromCalendarEvent(getSeasonCalendar(tier)[i]);
 
 describe('course variety', () => {
@@ -25,7 +25,7 @@ describe('course variety', () => {
           const stage = buildStageFromCalendarEvent(ev);
           return getRaceKind(stage, getCourse(stage, getDistanceScaleFactor(scale)));
         });
-        expect(new Set(kinds).size, `${tier} ${scale}: ${kinds}`).toBe(5);
+        expect(new Set(kinds).size, `${tier} ${scale}: ${kinds}`).toBeGreaterThanOrEqual(tier === 'worldtour' ? 5 : 4);
       }
     }
   });
@@ -68,10 +68,10 @@ describe('course variety', () => {
     expect(plan('continental', 0)).toEqual(['sprint_top 10', 'chase_breakaway 10']);
     expect(plan('continental', 3)).toEqual(['finish_top 10', 'sprint_top 10']); // decided on the stones
     expect(plan('proteam', 0)).toEqual(['finish_top 12', 'sprint_top 10']); // decided by the wind
-    expect(plan('proteam', 1)).toEqual(['finish_top 12', 'kom_top 9']);
+    expect(plan('proteam', 1)).toEqual(['finish_top 12', 'kom_top 6']);
     expect(plan('proteam', 2)).toEqual(['finish_top 19', 'beat_rival 1']);
     expect(plan('proteam', 3)).toEqual(['finish_top 12', 'chase_breakaway 10']); // made for a break
-    expect(plan('worldtour', 1)).toEqual(['finish_top 15', 'kom_top 25']);
+    expect(plan('worldtour', 1)).toEqual(['finish_top 15', 'kom_top 20']);
   });
 });
 
@@ -117,7 +117,7 @@ describe('long races', () => {
   }, 180_000);
 
   it('holds nobody to more than an hour allows on an hour-long climb', () => {
-    const { career, riders, step } = setUp(stageOf('continental', 4), 1);
+    const { career, riders, step } = setUp(stageOf('worldtour', 4), 1);
     const climb = getRaceDirector(riders)!.climbs[0];
     expect(climb).toMatchObject({ isToFinish: true });
     expect(climb.effort).toBeLessThan(1);

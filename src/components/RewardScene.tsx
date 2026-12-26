@@ -14,7 +14,7 @@ import { firstName, nextProtegeStep, raiseProtege } from '../engine/protege';
 import { BIG_FIVE } from '../engine/trophies';
 import { TrophySvg } from './Trophy';
 import { uiSound } from '../renderer/uiSound';
-import { formatOrdinal, formatSurname, formatTierTeam } from '../utils/format';
+import { formatGap, formatOrdinal, formatSurname, formatTierTeam, formatTime } from '../utils/format';
 import { ConfettiCanvas } from './ConfettiCanvas';
 import { ChallengeStone } from './ChallengeStone';
 import { cx, formatEuro, letteringOn } from './ui';
@@ -223,7 +223,16 @@ export const RewardScene: React.FC<{
               {record.position === 1 ? 'You won' : record.position <= 3 ? 'On the podium' : `of ${record.totalRiders} riders`}
             </p>
           </div>
-          <p className="relative text-lead max-w-[62%]" style={{ opacity: ease((t - 0.9) / 0.4) }}>{summary}</p>
+          <div className="relative space-y-3" style={{ opacity: ease((t - 0.9) / 0.4) }}>
+            <div className="flex flex-wrap gap-2 font-mono text-[14px] font-bold tabular-nums">
+              <span className="rounded-md px-2.5 py-1 bg-black/20">{formatTime(record.timeSec)}</span>
+              {record.gapSec > 0 && (
+                <span className="rounded-md px-2.5 py-1 bg-black/20">{formatGap(record.gapSec)}</span>
+              )}
+              <span className="rounded-md px-2.5 py-1 bg-black/20">{record.avgWatts} W avg</span>
+            </div>
+            <p className="text-lead max-w-[72%]">{summary}</p>
+          </div>
         </section>
 
         <section className="px-6 sm:px-10 pt-7 flex flex-col gap-5 min-h-screen">
@@ -335,7 +344,7 @@ export const RewardScene: React.FC<{
             </ul>
           )}
 
-          <div className="sticky bottom-0 mt-auto bg-road py-4 grid grid-cols-1 gap-2 min-h-23 z-20">
+          <div className="sticky bottom-0 mt-auto bg-road border-t border-rule/60 py-4 grid grid-cols-1 gap-2 min-h-23 z-20">
             {isDone ? (
               <>
                 <button
@@ -356,9 +365,9 @@ export const RewardScene: React.FC<{
                 )}
               </>
             ) : (
-              <div className="sm:col-span-2 flex items-center justify-between gap-4">
+              <div className="flex items-center justify-between gap-4">
                 <p className="text-mid">Tap, or press Space / Enter / Esc to skip</p>
-                <button type="button" onClick={triggerSkip} className="btn btn-secondary">
+                <button type="button" onClick={triggerSkip} className="btn btn-secondary btn-sm">
                   Skip animation
                 </button>
               </div>

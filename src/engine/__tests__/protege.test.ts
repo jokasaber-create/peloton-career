@@ -39,7 +39,7 @@ describe('young teammate', () => {
       expect(now[at].wPrimeMaxJ).toBe(before[at].wPrimeMaxJ);
       expect(now.map((r) => r.aiScale)).toEqual(before.map((r) => r.aiScale));
     }
-    const tt = buildStageFromCalendarEvent(SEASON_CALENDARS.continental[2]);
+    const tt = buildStageFromCalendarEvent(SEASON_CALENDARS.proteam[2]);
     expect(list(c, tt).some((r) => r.id === TALENTS[0].id)).toBe(false);
   });
 

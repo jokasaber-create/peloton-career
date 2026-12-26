@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AbilityKey, CareerState, EquipmentItem, RiderTypeId, SavingTarget } from '../types/game';
+import { AbilityKey, CareerState, EquipmentItem, EquipmentSlot, RiderTypeId, SavingTarget } from '../types/game';
 import { ALL_PAINTS, BIG_FIVE_PAINT, FRAME_PAINTS, LEGEND_PAINT, EQUIPMENT_CATALOG, EQUIPMENT_SLOTS, getEquipmentById } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { BikeSetup, presetOf } from '../engine/career';
@@ -14,6 +14,8 @@ import { RiderStudio } from '../renderer/RiderStudio';
 import { formatTime } from '../utils/format';
 import { Check } from 'lucide-react';
 import { cx, formatEuro, Page, Panel } from './ui';
+
+type GarageTab = EquipmentSlot | 'paint';
 
 interface GarageAndSkillsViewProps {
   career: CareerState;
@@ -43,19 +45,38 @@ const Seconds: React.FC<{ label: string; delta: number }> = ({ label, delta }) =
   );
 };
 
-export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, focusId, onBuy, onFit, onSwitchPreset, onPaint, onSaveFor, onOpenSkills }) => {
+const shortDelta = (delta: number) => {
+  const s = Math.round(delta);
+  if (s === 0) return '±0s';
+  return `${s < 0 ? '' : '+'}${s}s`;
+};
+
+export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career, focusId, onBuy, onFit, onSwitchPreset, onPaint, onSaveFor }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctrlRef = useRef<RiderStudio | null>(null);
   const team = getTeamById(career.teamId);
   /** A part or paint under the pointer, shown on the bike before it is bought. */
   const [tryOn, setTryOn] = useState<{ item?: EquipmentItem; paint?: string | null } | null>(null);
   const [upgrade, setUpgrade] = useState<{ title: string; text: string; seq: number; skill?: AbilityKey } | null>(null);
+  const [activeTab, setActiveTab] = useState<GarageTab>('frame');
+  const [lastBoughtId, setLastBoughtId] = useState<string | null>(null);
+  const [showOlder, setShowOlder] = useState(false);
+
+  useEffect(() => {
+    if (!lastBoughtId) return;
+    const t = window.setTimeout(() => setLastBoughtId(null), 650);
+    return () => window.clearTimeout(t);
+  }, [lastBoughtId]);
+
   useEffect(() => {
     if (!focusId) return;
-    // After the page itself has gone back to the top
-    const t = setTimeout(() => document.getElementById(`part-${focusId}`)?.scrollIntoView({ block: 'center' }), 60);
+    const item = EQUIPMENT_CATALOG.find((e) => e.id === focusId);
+    if (item) setActiveTab(item.slot);
+    else if (ALL_PAINTS.some((p) => p.id === focusId)) setActiveTab('paint');
+    const t = setTimeout(() => document.getElementById(`part-${focusId}`)?.scrollIntoView({ block: 'center' }), 80);
     return () => clearTimeout(t);
   }, [focusId]);
+
   const eqStats = computeEquipmentStats(career.equipped);
   const look = computeEquipmentStats(tryOn?.item ? { ...career.equipped, [tryOn.item.slot]: tryOn.item.id } : career.equipped);
   const lookPaint = tryOn?.paint !== undefined ? tryOn.paint : tryOn?.item?.slot === 'frame' ? null : career.framePaint;
@@ -78,6 +99,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
       ctrl.dispose();
       ctrlRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [team.id]);
 
   useEffect(() => {
@@ -91,9 +113,24 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
   const gains = useMemo(() => partGains(career), [career.calibration, career.equipped, career.abilities]);
   const best = bestPart(career, gains);
   const older = olderParts(career, gains);
-  const [showOlder, setShowOlder] = useState(false);
   const flatShown = useTween(now.flatSec);
   const climbShown = useTween(now.climbSec);
+
+  const slotTabs = useMemo(
+    () => [
+      ...EQUIPMENT_SLOTS.map(({ slot, label }) => ({
+        id: slot as GarageTab,
+        label: slot === 'drivetrain' ? 'Drivetrain' : label,
+        canBuy: EQUIPMENT_CATALOG.some((item) => item.slot === slot && !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item)),
+      })),
+      {
+        id: 'paint' as GarageTab,
+        label: 'Paint',
+        canBuy: FRAME_PAINTS.some((p) => !career.ownedPaints.includes(p.id) && career.cash >= p.price),
+      },
+    ],
+    [career]
+  );
 
   const buy = (item: EquipmentItem) => {
     const g = gains[item.id];
@@ -103,10 +140,10 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
     ].filter(Boolean);
     onBuy(item.id);
     setTryOn(null);
+    setLastBoughtId(item.id);
     setUpgrade({ title: `${item.name} is on the bike`, text: won.length > 0 ? `${won.join(', ')}.` : 'It is ready for your other setup too.', seq: Date.now() });
     uiSound.fit();
     ctrlRef.current?.showOff(item.slot);
-    canvasRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const paint = (id: string | null) => {
@@ -114,36 +151,46 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
     onPaint(id);
     setTryOn(null);
     if (!isNew) return;
+    setLastBoughtId(id);
     setUpgrade({ title: `${FRAME_PAINTS.find((p) => p.id === id)!.name} it is`, text: 'You race in this colour from now on.', seq: Date.now() });
     uiSound.fit();
     ctrlRef.current?.showOff('frame');
   };
 
+  const activeItems = activeTab === 'paint' ? [] : EQUIPMENT_CATALOG.filter((e) => e.slot === activeTab && (showOlder || !older.includes(e.id)));
+  const activeTabLabel = slotTabs.find((t) => t.id === activeTab)?.label ?? 'Parts';
+  const tryGain = tryOn?.item ? gains[tryOn.item.id] : null;
+
   return (
     <Page>
-      <div className="grid grid-cols-1 xl:grid-cols-[1.05fr_1.15fr] gap-6 items-start">
-        <section className="panel !p-0 overflow-hidden relative">
-          <div className="relative bg-[radial-gradient(circle_at_50%_40%,#1d4b59_0%,#0c222a_65%,#07151a_100%)]">
+      <div className="grid grid-cols-1 xl:grid-cols-[1.02fr_1.18fr] gap-6 items-start">
+        <section className={cx('panel !p-0 overflow-hidden relative xl:sticky xl:top-20', lastBoughtId && 'flash-buy')}>
+          <div className="relative studio-stage">
             {tryOn && (
-              <p className="absolute left-5 top-4 rounded-lg bg-hi text-print font-semibold px-3 py-1 z-10 shadow-lg">
-                Trying on: {tryOn.item?.name ?? ALL_PAINTS.find((p) => p.id === tryOn.paint)?.name ?? 'Standard finish'}
-              </p>
+              <div className="absolute left-4 top-4 rounded-lg bg-hi text-print font-semibold px-3 py-1.5 z-10 shadow-lg flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[14px]">
+                <span>Trying on: {tryOn.item?.name ?? ALL_PAINTS.find((p) => p.id === tryOn.paint)?.name ?? 'Standard finish'}</span>
+                {tryGain && (
+                  <span className="font-mono font-bold tabular-nums text-[13.5px]">
+                    10 km flat {shortDelta(tryGain.flat)} · 5 km climb {shortDelta(tryGain.climb)}
+                  </span>
+                )}
+              </div>
             )}
             {upgrade && !upgrade.skill && !tryOn && (
-              <div key={upgrade.seq} className="absolute left-5 top-4 rounded-lg bg-maillot text-print px-4 py-2.5 z-10 reveal shadow-xl" role="status">
+              <div key={upgrade.seq} className="absolute left-4 top-4 rounded-lg bg-maillot text-print px-4 py-2.5 z-10 reveal shadow-xl" role="status">
                 <div className="font-display text-title font-extrabold">{upgrade.title}</div>
                 <div className="font-semibold">{upgrade.text}</div>
               </div>
             )}
             <canvas ref={canvasRef} aria-label="Your bike and rider. Drag to turn." className="w-full h-[380px] cursor-grab active:cursor-grabbing block" />
-            <span className="pointer-events-none absolute right-4 bottom-3 rounded-full bg-[#07151b]/85 border border-rule/60 px-3 py-1 text-[12px] font-semibold text-mid">
+            <span className="pointer-events-none absolute right-4 bottom-3 rounded-full bg-chrome/85 border border-rule/60 px-3 py-1 text-[13.5px] font-semibold text-mid">
               Drag to rotate 360°
             </span>
           </div>
-          <div className="px-6 py-5">
+          <div className="px-5 py-4 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="font-display text-head font-extrabold">Your bike</h1>
-              <div className="flex rounded-lg border-2 border-rule bg-road/70 p-0.5" role="group" aria-label="Bike setup">
+              <div className="flex rounded-lg border-2 border-rule bg-well p-0.5" role="group" aria-label="Bike setup">
                 {(['aero', 'climbing'] as const).map((p) => (
                   <button
                     key={p}
@@ -160,99 +207,131 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                 ))}
               </div>
             </div>
-            <p className="text-meta text-mid mt-1">You keep two setups. A part you own can be on both.</p>
-            <dl className="grid grid-cols-3 gap-2.5 mt-4">
+            <p className="text-[14px] text-mid">You keep two setups. A part you own can be on both.</p>
+            <dl className="grid grid-cols-3 gap-2.5">
               {[
                 ['10 km flat', formatTime(flatShown)],
                 ['5 km climb at 8%', formatTime(climbShown)],
                 ['Bike weight', `${eqStats.bikeWeightKg.toFixed(1)} kg`],
               ].map(([k, v]) => (
-                <div key={k} className="rounded-lg bg-road/75 border border-rule/50 px-3 py-2.5">
-                  <dt className="text-[12.5px] text-mid">{k}</dt>
+                <div key={k} className="rounded-lg bg-well border border-rule/50 px-3 py-2.5">
+                  <dt className="text-[13.5px] text-mid">{k}</dt>
                   <dd className="font-display text-title font-bold tabular-nums leading-tight mt-0.5">{v}</dd>
                 </div>
               ))}
             </dl>
-            <p className="text-[12.5px] text-mid mt-2">{REFERENCE_TEXT}</p>
-            <ul className="mt-4 pt-4 border-t border-rule/45 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <p className="text-[13.5px] text-mid">{REFERENCE_TEXT}</p>
+            <ul className="pt-3 border-t border-rule/45 grid grid-cols-1 sm:grid-cols-2 gap-2">
               {EQUIPMENT_SLOTS.map(({ slot, label }) => (
-                <li key={slot} className="rounded-lg bg-road/55 border border-rule/40 px-3 py-2">
-                  <span className="text-[12px] text-mid block">{label}</span>
-                  <span className="font-semibold text-hi">{getEquipmentById(career.equipped[slot]).name}</span>
+                <li key={slot} className="rounded-lg bg-well/75 border border-rule/40 px-3 py-2">
+                  <span className="text-[13.5px] text-mid block">{label}</span>
+                  <span className="font-semibold text-hi truncate block">{getEquipmentById(career.equipped[slot]).name}</span>
                 </li>
               ))}
             </ul>
-            <div className="mt-4 pt-4 border-t border-rule/45">
-              <h2 className="font-semibold">Frame paint <span className="text-mid font-normal">for looks only</span></h2>
-              <div className="flex flex-wrap items-start gap-2 mt-2" onMouseLeave={() => setTryOn(null)}>
+          </div>
+        </section>
+
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+            <div className="min-w-0">
+              <p className="text-meta text-mid">
+                {best ? (
+                  <>
+                    Best gain: <b className="text-hi">{best.name}</b> ({formatEuro(partPrice(career, best))})
+                  </>
+                ) : (
+                  'Nothing new within reach improves this setup.'
+                )}
+                {hasPerk(career, 'workshop') && <span className="ml-2 px-2 py-0.5 rounded bg-maillot/15 border border-maillot/40 text-maillot font-semibold text-[13.5px]">20% team discount</span>}
+              </p>
+            </div>
+            {older.length > 0 && activeTab !== 'paint' && (
+              <button type="button" className="btn btn-secondary btn-sm" aria-expanded={showOlder} onClick={() => setShowOlder((v) => !v)}>
+                {showOlder ? 'Hide' : 'Show'} {older.length} older
+              </button>
+            )}
+          </div>
+
+          {/* 5 Equipment + Paint Slot Tabs */}
+          <div role="tablist" aria-label="Bike parts categories" className="grid grid-cols-2 sm:grid-cols-5 gap-1 rounded-xl bg-well border border-rule/50 p-1">
+            {slotTabs.map((t) => {
+              const selected = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => {
+                    setActiveTab(t.id);
+                    setTryOn(null);
+                  }}
+                  className={cx(
+                    'min-h-10 px-2 rounded-lg font-semibold text-[14px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors',
+                    selected ? 'bg-hi text-print shadow-sm' : 'text-mid hover:text-hi'
+                  )}
+                >
+                  <span className="truncate">{t.label}</span>
+                  {t.canBuy && <span className={cx('w-2 h-2 rounded-full shrink-0', selected ? 'bg-good' : 'bg-good')} title="Affordable upgrade" aria-hidden />}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeTab === 'paint' ? (
+            <Panel title="Frame paint" aside="For looks only">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" onMouseLeave={() => setTryOn(null)}>
                 {[{ id: null, name: 'Standard finish', hex: eqStats.frameColorHex, price: 0 }, ...FRAME_PAINTS, ...[BIG_FIVE_PAINT, LEGEND_PAINT].filter((p) => career.ownedPaints.includes(p.id))].map((p) => {
                   const owned = p.id === null || career.ownedPaints.includes(p.id);
                   const isOn = career.framePaint === p.id;
                   const isShort = !owned && career.cash < p.price;
                   const isTarget = p.id !== null && career.savingFor?.id === p.id;
                   return (
-                    <div key={p.id ?? 'standard'} className="w-20">
-                    <button
-                      type="button"
-                      aria-pressed={isOn}
-                      aria-label={`${p.name}${owned ? '' : `, ${formatEuro(p.price)}`}`}
-                      aria-disabled={isShort}
-                      onMouseEnter={() => setTryOn({ paint: p.id })}
-                      onFocus={() => setTryOn({ paint: p.id })}
-                      onBlur={() => setTryOn(null)}
-                      onClick={() => !isShort && paint(p.id)}
-                      className={cx('w-full rounded-lg border-2 p-1.5 text-center transition-colors bg-road/60', isOn ? 'border-hi' : 'border-rule/50 hover:border-mid', isShort && 'cursor-not-allowed')}
+                    <div
+                      key={p.id ?? 'standard'}
+                      id={`part-${p.id ?? 'standard'}`}
+                      className={cx('rounded-xl border-2 p-2.5 flex flex-col gap-2 bg-card', isOn ? 'border-maillot' : 'border-rule/50 hover:border-mid', lastBoughtId === p.id && 'flash-buy')}
                     >
-                      <span className="block h-7 rounded-sm" style={{ background: `linear-gradient(135deg, ${p.hex} 55%, color-mix(in srgb, ${p.hex} 65%, white) 56% 68%, ${p.hex} 69%)` }} />
-                      <span className={cx('block text-meta mt-1', isOn ? 'text-good' : isShort ? 'text-mid' : '')}>{isOn ? 'On' : owned ? 'Owned' : formatEuro(p.price)}</span>
-                    </button>
-                    {isShort && (
-                      <button type="button" aria-pressed={isTarget} aria-label={`Save for ${p.name}`} onClick={() => onSaveFor({ kind: 'paint', id: p.id! })}
-                        className={cx('w-full min-h-8 text-meta underline-offset-4', isTarget ? 'text-maillot font-semibold' : 'text-mid underline hover:text-hi')}>
-                        {isTarget ? 'Saving' : 'Save for'}
+                      <button
+                        type="button"
+                        aria-pressed={isOn}
+                        aria-label={`${p.name}${owned ? '' : `, ${formatEuro(p.price)}`}`}
+                        aria-disabled={isShort}
+                        onMouseEnter={() => setTryOn({ paint: p.id })}
+                        onFocus={() => setTryOn({ paint: p.id })}
+                        onBlur={() => setTryOn(null)}
+                        onClick={() => !isShort && paint(p.id)}
+                        className={cx('w-full text-left cursor-pointer', isShort && 'cursor-not-allowed')}
+                      >
+                        <span className="block h-11 rounded-md border border-hi/15" style={{ background: `linear-gradient(135deg, ${p.hex} 55%, color-mix(in srgb, ${p.hex} 65%, white) 56% 68%, ${p.hex} 69%)` }} />
+                        <span className="block font-semibold text-hi mt-2 truncate">{p.name}</span>
+                        <span className={cx('block text-[14px] font-mono tabular-nums', isOn ? 'text-good font-semibold' : isShort ? 'text-mid' : 'text-maillot')}>
+                          {isOn ? 'On bike' : owned ? 'Owned' : formatEuro(p.price)}
+                        </span>
                       </button>
-                    )}
+                      {isShort && p.id !== null && (
+                        <button
+                          type="button"
+                          aria-pressed={isTarget}
+                          aria-label={`Save for ${p.name}`}
+                          onClick={() => onSaveFor({ kind: 'paint', id: p.id! })}
+                          className={cx('w-full min-h-9 text-[14px] underline-offset-4 cursor-pointer', isTarget ? 'text-maillot font-semibold' : 'text-mid underline hover:text-hi')}
+                        >
+                          {isTarget ? 'Saving for this' : 'Save for this'}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
               </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="space-y-4">
-          <div className="panel !p-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-head font-extrabold leading-none">Parts shop</h2>
-              <p className="text-meta text-mid mt-1">
-                Balance: <b className="text-maillot">{formatEuro(career.cash)}</b>
-                {hasPerk(career, 'workshop') && <span className="text-hi font-semibold"> · 20% team discount</span>}
-              </p>
-            </div>
-            {onOpenSkills && (
-              <button type="button" onClick={onOpenSkills} className="btn btn-secondary !min-h-10 !px-3.5 text-meta">
-                Skill Lab ({career.skillPoints} SP)
-              </button>
-            )}
-          </div>
-          <p className="text-mid max-w-[80ch] px-1">
-            {best
-              ? `Best speed gain right now: ${best.name} for ${formatEuro(partPrice(career, best))}.`
-              : 'Nothing new within reach improves this setup. Prize money comes from results and objectives.'}{' '}
-            Seconds compare with your current bike.
-          </p>
-          {older.length > 0 && (
-            <button type="button" className="btn btn-secondary" aria-expanded={showOlder} onClick={() => setShowOlder((v) => !v)}>
-              {showOlder ? 'Hide' : 'Show'} {older.length} older {older.length === 1 ? 'part' : 'parts'}
-            </button>
-          )}
-          <div className="grid grid-cols-1 gap-4 items-start">
-          {EQUIPMENT_SLOTS.map(({ slot, label }) => (
-            <Panel key={slot} title={label}>
+            </Panel>
+          ) : (
+            <Panel title={activeTabLabel} aside="Seconds vs current bike">
               <ul className="divide-y divide-rule/45 -mt-1">
-                {EQUIPMENT_CATALOG.filter((e) => e.slot === slot && (showOlder || !older.includes(e.id))).map((item) => {
+                {activeItems.map((item) => {
                   const owned = career.ownedEquipment.includes(item.id);
-                  const equipped = career.equipped[slot] === item.id;
+                  const equipped = career.equipped[activeTab] === item.id;
                   const price = partPrice(career, item);
                   const short = price - career.cash;
                   const g = gains[item.id];
@@ -263,28 +342,31 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                       id={`part-${item.id}`}
                       onMouseEnter={() => !equipped && setTryOn({ item })}
                       onMouseLeave={() => setTryOn(null)}
-                      className="py-3.5 px-3 -mx-3 rounded-lg hover:bg-raised/40 transition-colors grid grid-cols-1 sm:grid-cols-[1fr_12rem] gap-x-5 gap-y-2 items-center"
+                      className={cx(
+                        'py-3.5 px-3 -mx-3 rounded-lg hover:bg-card-hover/70 transition-colors grid grid-cols-1 sm:grid-cols-[1fr_12.5rem] gap-x-5 gap-y-2 items-center',
+                        lastBoughtId === item.id && 'flash-buy bg-maillot/10'
+                      )}
                     >
                       <div>
                         <div className="flex flex-wrap items-center gap-2 font-semibold">
                           <span>{item.name}</span>
                           <span
                             className={cx(
-                              'rounded px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide border',
+                              'rounded px-2 py-0.5 text-[13px] font-bold uppercase tracking-wide border',
                               isProto
                                 ? 'bg-maillot/20 border-maillot/60 text-maillot'
-                                : 'bg-road/75 border-rule/60 text-mid'
+                                : 'bg-well border-rule/60 text-mid'
                             )}
                           >
                             {isProto ? 'Prototype' : `Tier ${item.tier}`}
                           </span>
                           {best?.id === item.id && (
-                            <span className="text-[12px] rounded bg-hi text-print px-2 py-0.5 whitespace-nowrap">Best value</span>
+                            <span className="text-[13.5px] font-semibold rounded bg-hi text-print px-2 py-0.5 whitespace-nowrap">Best value</span>
                           )}
                         </div>
-                        <p className="text-meta text-mid mt-0.5">{item.description}</p>
+                        <p className="text-[14px] text-mid mt-0.5">{item.description}</p>
                         {!equipped && (
-                          <p className="text-meta flex flex-wrap gap-x-5 mt-1">
+                          <p className="text-[14px] flex flex-wrap gap-x-5 mt-1 tabular-nums">
                             <Seconds label="10 km flat" delta={g.flat} />
                             <Seconds label="5 km climb" delta={g.climb} />
                           </p>
@@ -293,7 +375,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                       {owned ? (
                         <div className="grid grid-cols-2 gap-2" role="group" aria-label={`Setups with ${item.name}`}>
                           {(['aero', 'climbing'] as const).map((setup) => {
-                            const isOn = presetOf(career, setup)[slot] === item.id;
+                            const isOn = presetOf(career, setup)[activeTab] === item.id;
                             const name = setup === 'aero' ? 'Aero' : 'Climb';
                             return (
                               <button
@@ -302,7 +384,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                                 aria-pressed={isOn}
                                 aria-label={isOn ? `On the ${setup} setup` : `Fit to the ${setup} setup`}
                                 onClick={() => !isOn && onFit(item.id, setup)}
-                                className={cx('btn !px-1 !gap-1', isOn ? 'bg-raised border-2 border-good text-good cursor-default' : 'btn-secondary')}
+                                className={cx('btn btn-sm !px-1 !gap-1', isOn ? 'bg-raised border-2 border-good text-good cursor-default' : 'btn-secondary')}
                               >
                                 {isOn ? <Check className="w-4 h-4" aria-hidden /> : null}
                                 {isOn ? name : `Fit ${name.toLowerCase()}`}
@@ -312,20 +394,27 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                         </div>
                       ) : (
                         <div>
-                        <button type="button" className="btn btn-secondary flex-col !gap-0 w-full" disabled={short > 0} onClick={() => buy(item)}>
-                          {short > 0 ? (
-                            <>
-                              <span>{formatEuro(price)}</span>
-                              <span className="text-meta font-normal">{formatEuro(short)} short</span>
-                            </>
-                          ) : (
-                            `Buy for ${formatEuro(price)}`
+                          <button type="button" className="btn btn-secondary btn-md flex-col !gap-0 w-full" disabled={short > 0} onClick={() => buy(item)}>
+                            {short > 0 ? (
+                              <>
+                                <span>{formatEuro(price)}</span>
+                                <span className="text-[13.5px] font-normal text-mid">{formatEuro(short)} short</span>
+                              </>
+                            ) : (
+                              `Buy for ${formatEuro(price)}`
+                            )}
+                          </button>
+                          {short > 0 && (
+                            <button
+                              type="button"
+                              aria-pressed={career.savingFor?.id === item.id}
+                              aria-label={`Save for ${item.name}`}
+                              onClick={() => onSaveFor({ kind: 'part', id: item.id })}
+                              className={cx('w-full min-h-9 text-[14px] underline-offset-4 cursor-pointer', career.savingFor?.id === item.id ? 'text-maillot font-semibold' : 'text-mid underline hover:text-hi')}
+                            >
+                              {career.savingFor?.id === item.id ? 'Saving for this' : 'Save for this'}
+                            </button>
                           )}
-                        </button>
-                        <button type="button" aria-pressed={career.savingFor?.id === item.id} aria-label={`Save for ${item.name}`} onClick={() => onSaveFor({ kind: 'part', id: item.id })}
-                          className={cx('w-full min-h-9 text-meta underline-offset-4', career.savingFor?.id === item.id ? 'text-maillot font-semibold' : 'text-mid underline hover:text-hi')}>
-                          {career.savingFor?.id === item.id ? 'Saving for this' : 'Save for this'}
-                        </button>
                         </div>
                       )}
                     </li>
@@ -333,8 +422,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                 })}
               </ul>
             </Panel>
-          ))}
-          </div>
+          )}
         </section>
       </div>
     </Page>
