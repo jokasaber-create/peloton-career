@@ -40,6 +40,7 @@ export class RiderStudio {
   private camera = new THREE.PerspectiveCamera(27, 1, 0.05, 40);
   private rig: CyclistRig | null = null;
   private raf = 0;
+  private lastTick = 0;
   private angle = -1.35;
   private turnTo: number | null = null;
   private tilt = 0.17;
@@ -110,16 +111,36 @@ export class RiderStudio {
     this.resize.observe(canvas);
     this.fit();
 
-    let last = performance.now();
-    const tick = (now: number) => {
-      this.raf = requestAnimationFrame(tick);
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      this.step(dt);
-      this.renderer.render(this.scene, this.camera);
-    };
-    this.raf = requestAnimationFrame(tick);
+    document.addEventListener('visibilitychange', this.onVisibility);
+    if (!document.hidden) {
+      this.lastTick = performance.now();
+      this.raf = requestAnimationFrame(this.tick);
+    }
   }
+
+  private tick = (now: number) => {
+    if (this.disposed || document.hidden) {
+      this.raf = 0;
+      return;
+    }
+    this.raf = requestAnimationFrame(this.tick);
+    const dt = Math.min(0.05, (now - this.lastTick) / 1000);
+    this.lastTick = now;
+    this.step(dt);
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  private onVisibility = () => {
+    if (document.hidden) {
+      if (this.raf) {
+        cancelAnimationFrame(this.raf);
+        this.raf = 0;
+      }
+    } else if (!this.disposed && !this.raf) {
+      this.lastTick = performance.now();
+      this.raf = requestAnimationFrame(this.tick);
+    }
+  };
 
   private fit() {
     const w = this.canvas.clientWidth || 520;
@@ -228,7 +249,11 @@ export class RiderStudio {
 
   dispose() {
     this.disposed = true;
-    cancelAnimationFrame(this.raf);
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    if (this.raf) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
     this.resize.disconnect();
     this.canvas.removeEventListener('pointerdown', this.onDown);
     window.removeEventListener('pointerup', this.onUp);

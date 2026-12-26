@@ -65,6 +65,7 @@ import {
   readTeammates,
   readWorkoutInfo,
 } from './race/hudSnapshot';
+import { isRoadRaceReservedKey, resolveTeamOrderKey } from './race/raceKeys';
 import { createPlayerGroups, readGroups } from '../engine/groups';
 import { MessageQueue, MessageTone, RaceMessage } from '../engine/messageQueue';
 import { PaceState, paceState, PaceTarget, planCoursePacing, planSolo, terrainShiftPct } from '../engine/pacing';
@@ -783,13 +784,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
       } else if (mode === 'workout' && !isFreeRide && k === 'e') {
         setErgFollow((f) => !f);
       } else if (mode === 'race' && stage.format === 'road' && !e.repeat) {
-        if (k === '1' || k === 'q') changeTeamOrder('sit_in');
-        else if (k === '2' || k === 'w') changeTeamOrder('chase');
-        else if (k === '3' || k === 'e') changeTeamOrder('leadout');
-        else if (k === '4' || k === 'r') changeTeamOrder('attack');
+        const order = resolveTeamOrderKey(k);
+        if (order) changeTeamOrder(order);
       }
       // In a road race W is a team order, so the watts are on the arrows
-      if (mode === 'race' && stage.format === 'road' && (k === 'w' || k === 's')) return;
+      if (mode === 'race' && stage.format === 'road' && isRoadRaceReservedKey(k)) return;
       virtualRef.current.onKeyDown(e);
     };
     const onKeyUp = (e: KeyboardEvent) => {

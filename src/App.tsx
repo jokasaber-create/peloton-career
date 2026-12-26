@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   AbilityKey,
   CareerState,
@@ -62,12 +62,13 @@ import { buyPaint, saveFor } from './engine/upgrades';
 import { ContractView } from './components/ContractView';
 import { CareerHubView } from './components/CareerHubView';
 import { BriefingView } from './components/BriefingView';
-import { GarageAndSkillsView } from './components/GarageAndSkillsView';
 import { SkillsView } from './components/SkillsView';
 import { PalmaresView } from './components/PalmaresView';
 import { PostRaceView } from './components/PostRaceView';
-import { RiderLookView } from './components/RiderLookView';
-import { RaceView, RecordedRidePayload } from './components/RaceView';
+import type { RecordedRidePayload } from './components/RaceView';
+const GarageAndSkillsView = lazy(() => import('./components/GarageAndSkillsView').then((m) => ({ default: m.GarageAndSkillsView })));
+const RiderLookView = lazy(() => import('./components/RiderLookView').then((m) => ({ default: m.RiderLookView })));
+const RaceView = lazy(() => import('./components/RaceView').then((m) => ({ default: m.RaceView })));
 import { PowerTestResult } from './engine/powerTest';
 import { RiddenBlock } from './engine/blockLog';
 import { PowerTestResultView, PowerTestSummary } from './components/PowerTestResultView';
@@ -772,63 +773,65 @@ export function App() {
           />
         )}
 
-        {view === 'garage' && (
-          <GarageAndSkillsView
-            focusId={garageFocus}
-            career={career}
-            onBuy={handleBuy}
-            onFit={handleFit}
-            onPaint={(id) => updateCareer(buyPaint(career, id))}
-            onSaveFor={(target) => updateCareer(saveFor(career, target))}
-            onSwitchPreset={handleSwitchPreset}
-            onOpenSkills={() => setView('skills')}
-          />
-        )}
+        <Suspense fallback={<div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-300 font-mono text-sm">Loading view…</div>}>
+          {view === 'garage' && (
+            <GarageAndSkillsView
+              focusId={garageFocus}
+              career={career}
+              onBuy={handleBuy}
+              onFit={handleFit}
+              onPaint={(id) => updateCareer(buyPaint(career, id))}
+              onSaveFor={(target) => updateCareer(saveFor(career, target))}
+              onSwitchPreset={handleSwitchPreset}
+              onOpenSkills={() => setView('skills')}
+            />
+          )}
 
-        {view === 'skills' && (
-          <SkillsView
-            career={career}
-            onUpgradeAbility={handleUpgradeAbility}
-            onChooseType={(type) => updateCareer(chooseType(career, type))}
-            onRaiseSignature={() => updateCareer(raiseSignature(career))}
-            onOpenGarage={() => setView('garage')}
-          />
-        )}
+          {view === 'skills' && (
+            <SkillsView
+              career={career}
+              onUpgradeAbility={handleUpgradeAbility}
+              onChooseType={(type) => updateCareer(chooseType(career, type))}
+              onRaiseSignature={() => updateCareer(raiseSignature(career))}
+              onOpenGarage={() => setView('garage')}
+            />
+          )}
 
-        {view === 'rider' && <PalmaresView career={career} onOpenStrava={() => setStravaModalOpen(true)} />}
+          {view === 'rider' && <PalmaresView career={career} onOpenStrava={() => setStravaModalOpen(true)} />}
 
-        {view === 'look' && (
-          <RiderLookView
-            career={career}
-            onChange={(look) => updateCareer({ ...career, look })}
-            onStyle={(i) => updateCareer(wearStyle(career, i.slot, i.id))}
-            onFanGear={(id) => updateCareer(buyFanGear(career, id))}
-            onOpenPower={() => setView('calibration')}
-          />
-        )}
+          {view === 'look' && (
+            <RiderLookView
+              career={career}
+              onChange={(look) => updateCareer({ ...career, look })}
+              onStyle={(i) => updateCareer(wearStyle(career, i.slot, i.id))}
+              onFanGear={(id) => updateCareer(buyFanGear(career, id))}
+              onOpenPower={() => setView('calibration')}
+            />
+          )}
 
-        {shownView === 'seasonreview' && <SeasonReviewView career={career} onChooseType={() => setView('skills')} onStartNextSeason={handleStartNextSeason} onExportSave={handleExportSave} />}
+          {shownView === 'seasonreview' && <SeasonReviewView career={career} onChooseType={() => setView('skills')} onStartNextSeason={handleStartNextSeason} onExportSave={handleExportSave} />}
 
-        {view === 'race' && (
-          <RaceView
-            mode={raceMode}
-            stage={selectedStage}
-            career={quickRace.active ? { ...career, distanceScale: quickRace.scale } : career}
-            workout={activeWorkout}
-            weatherOverride={quickRace.active ? quickRace.weather : undefined}
-            useVirtualTrainer={useVirtualTrainer}
-            controlsDisabled={trainerModalOpen || stravaModalOpen}
-            onExit={() => {
-              void ridesInProgress.clear();
-              setView(quickRace.active ? 'quickrace' : 'hub');
-            }}
-            onKeepRide={(ride) => void ridesInProgress.keep({ slotId: activeSlotId, kind: raceMode, stage: selectedStage, workout: activeWorkout, ride } satisfies KeptRide)}
-            onOpenTrainer={() => setTrainerModalOpen(true)}
-            onFinishRace={handleFinishRace}
-            onFinishWorkout={handleFinishWorkout}
-            onFinishCalibration={handleFinishCalibration}
-          />
-        )}
+          {view === 'race' && (
+            <RaceView
+              mode={raceMode}
+              stage={selectedStage}
+              career={quickRace.active ? { ...career, distanceScale: quickRace.scale } : career}
+              workout={activeWorkout}
+              weatherOverride={quickRace.active ? quickRace.weather : undefined}
+              useVirtualTrainer={useVirtualTrainer}
+              controlsDisabled={trainerModalOpen || stravaModalOpen}
+              onExit={() => {
+                void ridesInProgress.clear();
+                setView(quickRace.active ? 'quickrace' : 'hub');
+              }}
+              onKeepRide={(ride) => void ridesInProgress.keep({ slotId: activeSlotId, kind: raceMode, stage: selectedStage, workout: activeWorkout, ride } satisfies KeptRide)}
+              onOpenTrainer={() => setTrainerModalOpen(true)}
+              onFinishRace={handleFinishRace}
+              onFinishWorkout={handleFinishWorkout}
+              onFinishCalibration={handleFinishCalibration}
+            />
+          )}
+        </Suspense>
 
         {view === 'workoutresult' && workoutResult && (
           <WorkoutResultView
