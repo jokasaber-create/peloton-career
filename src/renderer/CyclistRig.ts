@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TeamKit } from '../types/game';
+import { JerseyDesign, TeamKit } from '../types/game';
+import { drawDesign, HEM_IS_LOWER, sleeveColor } from './jerseyDesigns';
 import { RiderLook } from '../data/riderLook';
 import { DEFAULT_STYLE, RiderStyle } from '../data/style';
 import { CRANK, crankGeometry, drivetrainGeometry, lensGeometry, RimKey, WHEEL_R, wheelGeometry } from './cyclistGeometry';
@@ -23,9 +24,10 @@ function createJerseyTexture(
   accent: string,
   bibNumber: number,
   override: Jersey,
-  label: string
+  label: string,
+  design: JerseyDesign
 ): THREE.CanvasTexture {
-  const fullKey = `${key}:${label}:${override}:${override === 'none' ? bibNumber % 10 : bibNumber}`;
+  const fullKey = `${key}:${design}:${label}:${override}:${override === 'none' ? bibNumber % 10 : bibNumber}`;
   const cached = jerseyTexCache.get(fullKey);
   if (cached) return cached;
 
@@ -60,23 +62,7 @@ function createJerseyTexture(
       }
     }
   } else if (override === 'none') {
-    // Lower panel rises towards the flanks, with a slim line of the third colour along it
-    const panel = (yMid: number, ySide: number) => {
-      ctx.beginPath();
-      ctx.moveTo(0, yMid + 14);
-      ctx.bezierCurveTo(W * 0.12, yMid + 14, W * 0.17, ySide, W * 0.25, ySide);
-      ctx.bezierCurveTo(W * 0.35, ySide, W * 0.38, yMid, W * 0.5, yMid);
-      ctx.bezierCurveTo(W * 0.62, yMid, W * 0.65, ySide, W * 0.75, ySide);
-      ctx.bezierCurveTo(W * 0.83, ySide, W * 0.88, yMid + 14, W, yMid + 14);
-      ctx.lineTo(W, W);
-      ctx.lineTo(0, W);
-      ctx.closePath();
-      ctx.fill();
-    };
-    ctx.fillStyle = trim;
-    panel(322, 250);
-    ctx.fillStyle = lower;
-    panel(331, 259);
+    drawDesign(ctx, design, W, lower, trim);
   }
 
   // Team name across the shoulders and the chest, in whatever reads on the cloth
@@ -94,7 +80,7 @@ function createJerseyTexture(
     ctx.fillText(name, W / 2, 178, 168);
     for (const x of [0, W]) ctx.fillText(name, x, 150, 128);
     ctx.font = '700 22px "Barlow Condensed", "Arial Narrow", Arial';
-    ctx.fillStyle = ink(lower);
+    ctx.fillStyle = ink(override === 'none' && !HEM_IS_LOWER.has(design) ? main : lower);
     ctx.fillText(name, W / 2, 488, 100);
   }
 
@@ -127,6 +113,18 @@ function createJerseyTexture(
     }
   });
 
+  // A gel, a rain cape and a bar look out of the pockets
+  if (override === 'none') {
+    const things = [trim, '#e8e2d2', lower, '#20242b'];
+    for (let k = 0; k < 3; k++) {
+      if ((bibNumber * 7 + k * 5) % 3 === 0) continue;
+      ctx.fillStyle = things[(bibNumber + k) % things.length];
+      ctx.beginPath();
+      ctx.roundRect(182 + k * 58, 384 + ((bibNumber + k) % 3) * 3, 26, 22, 5);
+      ctx.fill();
+    }
+  }
+
   // Race number pinned low on the back
   ctx.save();
   ctx.translate(W / 2, 352);
@@ -150,6 +148,29 @@ function createJerseyTexture(
   tex.wrapS = THREE.RepeatWrapping;
   tex.needsUpdate = true;
   jerseyTexCache.set(fullKey, tex);
+  return tex;
+}
+
+const nameTexCache = new Map<string, THREE.CanvasTexture>();
+
+/** The team's name as it stands on the down tube: white on clear, tinted by the paint shader. */
+function frameName(label: string): THREE.CanvasTexture {
+  const cached = nameTexCache.get(label);
+  if (cached) return cached;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, 512, 64);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'italic 800 60px "Barlow Condensed", "Arial Narrow", Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label.toUpperCase(), 256, 35, 490);
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 8;
+  nameTexCache.set(label, tex);
   return tex;
 }
 
@@ -462,6 +483,8 @@ export class CyclistRig {
     this.style = style;
     this.root.add(this.bikePivot);
     this.lifePhase = bibNumber * 1.93;
+    // Small climbers and tall rouleurs, each on a bike that fits
+    if (!isPlayer && !isShowpiece) this.root.scale.setScalar(0.965 + ((bibNumber * 37) % 11) * 0.0075);
 
     const cShadow = new THREE.Mesh(contactShadowGeo, contactShadowMat);
     cShadow.position.set(0, 0.025, 0.02);
@@ -481,7 +504,7 @@ export class CyclistRig {
     };
 
     // Bike
-    this.bikeMat = shared(`bike-${bikeColor}-${kit.accent}-${look.tapeColor}-${style.finish}-${style.pattern}`, () => createBikeMaterial(bikeColor, kit.accent, look.tapeColor, bottleColor(kit), special));
+    this.bikeMat = shared(`bike-${label}-${bikeColor}-${kit.accent}-${look.tapeColor}-${style.finish}-${style.pattern}`, () => createBikeMaterial(bikeColor, kit.accent, look.tapeColor, bottleColor(kit), special, frameName(label)));
     this.bike = new THREE.Mesh(parts.bike, this.bikeMat);
     this.chainMat = special ? shared('chain', createDrivetrainMaterial) : plainChainMat;
     this.wheelMat = shared(`wheel-${style.wheels}-${kit.accent}`, () => createWheelMaterial(kit.accent));
@@ -508,10 +531,13 @@ export class CyclistRig {
     const bones = BONES.map((name) => (this.bones[name] = new THREE.Bone()));
     this.bodyPivot.add(...bones);
     this.poseRest();
-    const jerseyTex = createJerseyTexture(`${kit.primary}-${kit.secondary}-${kit.accent}`, kit.primary, kit.secondary, kit.accent, bibNumber, jersey, label);
+    const jerseyTex = createJerseyTexture(`${kit.primary}-${kit.secondary}-${kit.accent}`, kit.primary, kit.secondary, kit.accent, bibNumber, jersey, label, kit.design);
     const shorts = jersey === 'yellow' ? '#15171c' : kit.shorts;
     const isGold = jersey === 'leader' || (cuffs && jersey === 'none');
     this.bodyUniforms = createBodyUniforms(jerseyTex, shorts, isGold ? GOLD : jersey === 'none' ? kit.accent : jersey === 'yellow' ? '#16181d' : '#f4f6f4', look);
+    this.bodyUniforms.uPanel.value.set(jersey === 'none' ? (kit.secondary === kit.shorts ? kit.primary : kit.secondary) : shorts);
+    this.bodyUniforms.uSleeve.value.set(jersey === 'none' ? sleeveColor(kit) : '#ffffff');
+    this.bodyUniforms.uSleeveAmt.value = jersey === 'none' ? 1 : 0;
     const bodyMat = createBodyMaterial(this.bodyUniforms);
     this.ownedMaterials.push(bodyMat);
     this.body = new THREE.SkinnedMesh(parts.body, bodyMat);

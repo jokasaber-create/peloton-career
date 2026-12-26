@@ -23,6 +23,10 @@ export interface BodyUniforms {
   uBuild: { value: number };
   uNoHead: { value: number };
   uSockArt: { value: number };
+  /** Band on the shorts, and the sleeves. */
+  uPanel: { value: THREE.Color };
+  uSleeve: { value: THREE.Color };
+  uSleeveAmt: { value: number };
 }
 
 export function createBodyUniforms(jersey: THREE.Texture, shorts: string, trim: string, look: RiderLook): BodyUniforms {
@@ -43,6 +47,9 @@ export function createBodyUniforms(jersey: THREE.Texture, shorts: string, trim: 
     uBuild: { value: 0 },
     uNoHead: { value: 0 },
     uSockArt: { value: 0 },
+    uPanel: { value: color(shorts) },
+    uSleeve: { value: new THREE.Color() },
+    uSleeveAmt: { value: 0 },
   };
   applyLook(u, look);
   return u;
@@ -108,7 +115,7 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
         '#include <common>',
         `#include <common>
         uniform sampler2D uJersey;
-        uniform vec3 uSkin, uShorts, uTrim, uSock, uShoe, uGlove, uHair, uEyes;
+        uniform vec3 uPanel, uSleeve; uniform float uSleeveAmt; uniform vec3 uSkin, uShorts, uTrim, uSock, uShoe, uGlove, uHair, uEyes;
         uniform float uSockTop, uGloves, uScalp, uNoHead, uSockArt; uniform vec2 uBeard;
         varying vec3 vRest; varying vec3 vLimb; varying float vOpen; varying float vKind;
         ${NOISE}
@@ -144,8 +151,13 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
           vec2 d = vec2(min(duA, duB), fwidth(uvA.y));
           if (vLimb.x > 0.07) { uvA = vec2(0.42 + (vRest.z - ${f(shoulder[2])}) * 0.7, 0.86 - vLimb.x * 0.32); d = fwidth(uvA); }
           vec3 print = textureGrad(uJersey, vec2(uvA.x, min(uvA.y, 0.985)), vec2(d.x * 0.6, 0.0), vec2(0.0, d.y * 0.6)).rgb;
+          print = mix(print, uSleeve, uSleeveAmt * rEdge(vLimb.x - 0.11));
           print = mix(print, uTrim, max(rEdge(vLimb.x - 0.5), rEdge(0.016 - collar)));
           vec3 lycra = uShorts;
+          // A broad band of the second colour above the knee, with a slim edge that rises towards the outside
+          float band = vLimb.y - 0.47 + (abs(vRest.x) - ${f(hip[0])}) * 0.9;
+          lycra = mix(lycra, uTrim, rEdge(band + 0.022));
+          lycra = mix(lycra, uPanel, rEdge(band));
           lycra = mix(lycra, uTrim, rEdge(vLimb.y - 0.62) * 0.9);
           rCol = mix(rCol, lycra, shorts);
           // The jersey ends over the shorts and shades them a little
@@ -170,7 +182,7 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
           float under = smoothstep(0.03, 0.0, -(sleeve * 0.29 - 0.0)) * step(sleeve, 0.0) + smoothstep(0.045, 0.0, vLimb.y - 0.7) * step(0.7, vLimb.y)
                       + smoothstep(0.03, 0.0, uSockTop - vLimb.y) * step(vLimb.y, uSockTop);
           rCol *= 1.0 - 0.28 * clamp(under, 0.0, 1.0) * (1.0 - rCloth) * step(0.02, vLimb.x + vLimb.y);
-          rRough = mix(rRough, mix(0.8, 0.74, shorts), rCloth);
+          rRough = mix(rRough, mix(0.86, 0.8, shorts), rCloth);
           rCol *= 1.0 + rCloth * rGrain * 0.1 * rNear;
           rSkinAmt = 1.0 - rCloth;
         } else if (vKind < 1.5) {
@@ -237,7 +249,16 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
           // Fabric that is not quite flat
           vec3 np = vRest * vec3(38.0, 30.0, 30.0);
           float n0 = rNoise(np), nx = rNoise(np + vec3(0.35, 0.0, 0.0)), ny = rNoise(np + vec3(0.0, 0.35, 0.0)), nz = rNoise(np + vec3(0.0, 0.0, 0.35));
-          normal = normalize(normal + (viewMatrix * vec4(nx - n0, ny - n0, nz - n0, 0.0)).xyz * 0.32 * rCloth);
+          normal = normalize(normal + (viewMatrix * vec4(nx - n0, ny - n0, nz - n0, 0.0)).xyz * 0.32 * rCloth * rNear);
+        }
+        if (rCloth > 0.0 && vKind < 0.5) {
+          // Folds where a bent body gathers the cloth: across the small of the back, at the hips and in the sleeves
+          float gather = max(smoothstep(0.2, 0.02, abs(vRest.y - 1.03)), max(smoothstep(0.1, 0.3, vLimb.x), smoothstep(0.42, 0.62, vLimb.y) * 0.5));
+          // Shorts are stretched tight, so they hardly fold
+          float fit = mix(0.22, 1.0, smoothstep(0.94, 1.02, vRest.y));
+          vec3 fp = vRest * vec3(7.0, 34.0, 26.0) + vec3(0.0, rNoise(vRest * 9.0) * 3.0, 0.0);
+          float f0 = rNoise(fp), fy = rNoise(fp + vec3(0.0, 0.3, 0.0)), fz = rNoise(fp + vec3(0.0, 0.0, 0.3));
+          normal = normalize(normal + (viewMatrix * vec4(0.0, fy - f0, fz - f0, 0.0)).xyz * (0.35 + 1.1 * gather) * fit * rCloth);
         }`
       )
       .replace(
@@ -248,7 +269,10 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
         reflectedLight.indirectDiffuse *= rAo;
         reflectedLight.directDiffuse *= mix(vec3(1.0), rAo, 0.45);
         reflectedLight.indirectSpecular *= vOpen;
-        reflectedLight.directSpecular *= vOpen;`
+        reflectedLight.directSpecular *= vOpen;
+        // Light caught in the nap of the cloth and at the edge of the skin, which lifts a rider off the road behind
+        float rRim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.0) * vOpen;
+        reflectedLight.indirectDiffuse += rRim * (reflectedLight.indirectDiffuse * 1.6 + 0.035) * mix(0.6, 1.0, rCloth);`
       );
   };
   return mat;
@@ -260,11 +284,12 @@ export interface BikeUniforms {
   uAccent: { value: THREE.Color };
   uTape: { value: THREE.Color };
   uBottle: { value: THREE.Color };
+  uName: { value: THREE.Texture };
 }
 
 /** Frame, bars, saddle and bottles. `color` of the material is the paint. */
-export function createBikeMaterial(paint: string, accent: string, tape: string, bottle: string, isShowpiece: boolean): THREE.MeshStandardMaterial & { bike: BikeUniforms } {
-  const bike: BikeUniforms = { uFinish: { value: 0 }, uPattern: { value: 0 }, uAccent: { value: color(accent) }, uTape: { value: color(tape) }, uBottle: { value: color(bottle) } };
+export function createBikeMaterial(paint: string, accent: string, tape: string, bottle: string, isShowpiece: boolean, name: THREE.Texture): THREE.MeshStandardMaterial & { bike: BikeUniforms } {
+  const bike: BikeUniforms = { uFinish: { value: 0 }, uPattern: { value: 0 }, uAccent: { value: color(accent) }, uTape: { value: color(tape) }, uBottle: { value: color(bottle) }, uName: { value: name } };
   const base = { color: paint, roughness: 0.32, metalness: 0.25, envMapIntensity: 1.15 };
   const mat = isShowpiece ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat: 1, clearcoatRoughness: 0.06 }) : new THREE.MeshStandardMaterial(base);
   mat.customProgramCacheKey = () => 'rider-bike';
@@ -277,7 +302,7 @@ export function createBikeMaterial(paint: string, accent: string, tape: string, 
       .replace(
         '#include <common>',
         `#include <common>
-        uniform vec3 uAccent, uTape, uBottle; uniform float uFinish, uPattern; varying vec3 vRest; varying float vOpen; varying float vKind;
+        uniform vec3 uAccent, uTape, uBottle; uniform float uFinish, uPattern; uniform sampler2D uName; varying vec3 vRest; varying float vOpen; varying float vKind;
         ${NOISE}
         float rEdge(float d) { float w = max(fwidth(d), 1e-5) * 0.8; return smoothstep(-w, w, d); }`
       )
@@ -307,6 +332,12 @@ export function createBikeMaterial(paint: string, accent: string, tape: string, 
             diffuseColor.rgb = mix(uAccent, diffuseColor.rgb, smoothstep(0.015, 0.09, vein));
             diffuseColor.rgb *= 0.82 + 0.36 * rNoise(q * 0.7);
           }
+          // The name along the down tube, readable from both sides
+          vec2 onTube = vec2((dt - 0.12) / 0.27, 0.5 + dot(vRest.yz - vec2(0.275, 0.085), normalize(vec2(0.483, 0.43))) / 0.036);
+          if (vRest.x < 0.0) onTube.x = 1.0 - onTube.x;
+          float inName = step(0.0, onTube.x) * step(onTube.x, 1.0) * step(0.0, onTube.y) * step(onTube.y, 1.0) * step(0.012, abs(vRest.x));
+          vec3 nameInk = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) > 0.32 ? vec3(0.02) : vec3(0.92);
+          diffuseColor.rgb = mix(diffuseColor.rgb, nameInk, texture2D(uName, onTube).r * inName * onDown);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018), tips);
           bPaint = 1.0 - tips;
           if (uFinish > 0.5 && uFinish < 1.5) { bRough = 0.72; bMetal = 0.0; bCoat = 0.0; }
