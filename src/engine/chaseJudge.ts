@@ -30,8 +30,8 @@ export function drawChaseJudge(will: number, hunt: number, raceM: number, rng: (
   // On a short course there is little time to get organised
   const hurry = Math.max(0, Math.min(1, (12000 - raceM) / 5000));
   return {
-    eye: Math.max(0.35, 0.92 + will * 0.1 + day * 0.25 + hunt * 2.5 - hurry * 0.28),
-    hardest: 1.12 + will * 0.05 + day * 0.06 + hunt - hurry * 0.045,
+    eye: Math.max(0.35, 0.86 + will * 0.1 + day * 0.25 + hunt * 2.5 - hurry * 0.3),
+    hardest: 1.12 + will * 0.05 + day * 0.06 + hunt - hurry * 0.055,
     startMs: 0.42 - will * 0.1 + rng() * 0.25 + hurry * 0.25,
     isOn: false,
     push: 0,

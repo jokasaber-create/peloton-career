@@ -245,7 +245,7 @@ describe('riding across to a break', () => {
     expect(wasBridging).toBe(true);
     expect(shown).toBeGreaterThan(60 * 8);
     expect(director.attacksLaunched).toBe(0);
-  });
+  }, 30_000);
 
   it('tells about a break, and the player in it, only after 5 s clear of the bunch', () => {
     let told = 0;

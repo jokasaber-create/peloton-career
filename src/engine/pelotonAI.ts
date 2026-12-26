@@ -89,10 +89,14 @@ const _room = createRoom();
 const HOLE_AFTER_SEC = 8;
 const HOLE_FROM_M = 2.8;
 const HOLE_REACH_M = 40;
+/** Downhill the group that came over the top together also counts further up the road. */
 const HOLE_DESCENT_REACH_M = 40;
 const HOLE_DESCENT_PCT = -1.5;
 const HOLE_MAX_GRADE_PCT = 2.5;
 const HOLE_MAX_PCT = 1.15;
+const DESCENT_WAIT_FROM_M = 8;
+const DESCENT_WAIT_TO_M = 60;
+const DESCENT_WAIT_PCT = 0.45;
 
 /** Somebody of the bunch, as opposed to a man on the attack or a player who has ridden off the front. */
 function isInBunch(r: LiveRiderSimState, director: RaceDirector | undefined, idx: number, pelotonDistM: number): boolean {
@@ -321,7 +325,7 @@ const PASSENGER_BELOW: Record<TeamTier, number> = { continental: 69, proteam: 73
 const TRAIN_SPRINT_SHARE = 1;
 const SPRINT_SIT_UP_MIN_SEC = 26;
 const SPRINT_SIT_UP_MAX_SEC = 45;
-const SPRINT_TIER_MULT: Record<TeamTier, number> = { continental: 1.21, proteam: 1.25, worldtour: 1.09 };
+const SPRINT_TIER_MULT: Record<TeamTier, number> = { continental: 1.27, proteam: 1.25, worldtour: 1.09 };
 
 /**
  * Peak sprint watts, scaled from the player's 6 s W/kg. The best Continental sprinters (72-73) nearly match
@@ -513,11 +517,11 @@ const BREAK_FRONT_PCT = 0.9;
  */
 const BREAK_AI_PCT: Record<TeamTier, number> = { continental: 0, proteam: 0.085, worldtour: 0.067 };
 /** As above on a race of 8 km, up to this much more on a full-length one, where there is more time to be caught. */
-const BREAK_AI_LONG_GAIN = 0.25;
+const BREAK_AI_LONG_GAIN = 0.55;
 /** Just after being let go, and again when it smells the finish. */
 const BREAK_START_BOOST = 0.4;
 /** Uphill the bunch is slow enough as it is. */
-const BREAK_START_BOOST_HILLS = 0.25;
+const BREAK_START_BOOST_HILLS = 0.18;
 const BREAK_START_SEC = 170;
 const BREAK_FINALE_BOOST = 0.19;
 /** With the player in the break: how much willing or unwilling company changes its pace. */
@@ -1818,11 +1822,17 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         }
       }
 
+      // Over the top whoever is in front looks round and freewheels, until those just behind are back on. A real split is not waited for
+      const isDownhill = grade < HOLE_DESCENT_PCT;
+      if (isDownhill && !isTT && intent === 'cruise' && !isBreakActive && !r.isBreakawayRider && myDistToFinish > finaleM) {
+        const aheadM = r.distanceM - pelotonDist;
+        if (aheadM > DESCENT_WAIT_FROM_M && aheadM < DESCENT_WAIT_TO_M) targetPct = Math.max(0.2, targetPct - Math.min(DESCENT_WAIT_PCT, (aheadM - DESCENT_WAIT_FROM_M) * 0.03));
+      }
       // A hole in the bunch is closed before it grows. Uphill, on stones and in the gutter the legs decide who stays
       if (
         !isTT && elapsedSec > HOLE_AFTER_SEC && _room.next >= 0 && (intent === 'cruise' || (intent === 'leadout' && !isTrainRider && teamOrder !== 'leadout')) && !isBreakActive && !r.isBreakawayRider && !r.isSpent && !r.isHelpingPlayer && !isInSideWind && !isOnStones &&
-        grade < HOLE_MAX_GRADE_PCT && _room.nextM > HOLE_FROM_M && _room.nextM < (grade < HOLE_DESCENT_PCT ? HOLE_DESCENT_REACH_M : HOLE_REACH_M) &&
-        r.wPrimeJ > r.wPrimeMaxJ * RUN_IN_HOLD_RESERVE && isInBunch(riders[_room.next], director, _room.next, pelotonDist)
+        grade < HOLE_MAX_GRADE_PCT && _room.nextM > HOLE_FROM_M && _room.nextM < HOLE_REACH_M &&
+        (isDownhill || r.wPrimeJ > r.wPrimeMaxJ * RUN_IN_HOLD_RESERVE) && isInBunch(riders[_room.next], director, _room.next, pelotonDist + (isDownhill ? HOLE_DESCENT_REACH_M : 0))
       ) {
         const wantMs = riders[_room.next].speedMs + Math.min(1.4, (_room.nextM - HOLE_FROM_M + 0.5) * 0.2);
         targetPct = Math.max(targetPct, linePct(r, wantMs, headwindMs, grade / 100, baseAiFtp, HOLE_MAX_PCT));
