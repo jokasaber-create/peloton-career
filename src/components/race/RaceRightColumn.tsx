@@ -4,6 +4,7 @@ import { CameraMode, StageDefinition } from '../../types/game';
 import { formatClockGap, formatWindKmh } from '../../utils/format';
 import { ElevationProfile } from '../ElevationProfile';
 import { HudState, NearbyRider } from './hudState';
+import { RideLine } from './RideLine';
 
 interface RaceRightColumnProps {
   hud: HudState;
@@ -124,6 +125,9 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
 
   return (
     <>
+      <div className="flex items-center gap-2">
+      {/* No room for the nearby list means a low screen, where the dock is full too: the top edge is free. */}
+      {isRace && !showNearby && !hud.isWaiting && !hud.startBox && <RideLine hud={hud} />}
       <div
         ref={menuRef}
         className={`relative flex items-center gap-1.5 transition-opacity duration-200 ${
@@ -227,6 +231,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
             </div>
           </div>
         )}
+      </div>
       </div>
 
       {isRace && (

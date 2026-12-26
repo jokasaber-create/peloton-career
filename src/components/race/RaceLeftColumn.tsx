@@ -236,9 +236,10 @@ const MainObjective: React.FC<{ objectives: CoachObjective[]; elapsedSec: number
   });
   if (shown.length === 0) return null;
   return (
-    <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-3 py-2 space-y-1.5 w-full">
+    <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-3 py-2 [@media(max-height:480px)]:py-1 space-y-1.5 w-full">
       {shown.map((o) => (
-        <div key={o.id} className="text-sm leading-snug">
+        // A phone on its side has room for one objective, or the teammates' energy falls off the bottom.
+        <div key={o.id} className={`text-sm leading-snug ${main && o !== main ? '[@media(max-height:480px)]:hidden' : ''}`}>
           <div className={`font-semibold flex items-start gap-1.5 ${o.completed ? 'text-emerald-300' : 'text-white'}`}>
             {o.completed ? <Check className="w-4 h-4 mt-0.5 shrink-0" /> : <Target className="w-4 h-4 mt-0.5 shrink-0 text-yellow-400" />}
             <span>{o.title}</span>
@@ -387,7 +388,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
   const shelter = showDraftPill && stage.format === 'road' ? shelterOf(hud.player.draftFactor) : null;
 
   return (
-    <div className="w-[264px] sm:w-[276px] flex flex-col gap-2">
+    <div className="w-[264px] sm:w-[276px] flex flex-col gap-2 [@media(max-height:480px)]:gap-1">
       <PowerBox hud={hud} stage={stage} ftp={ftp} weightKg={weightKg} abilities={abilities} isFull={isFull} shelter={shelter} />
 
       {hud.freeRide && <FreeRideCard ride={hud.freeRide} onFinish={onFinishWorkout} />}

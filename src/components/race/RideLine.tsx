@@ -1,0 +1,26 @@
+import React from 'react';
+import { formatKm } from '../../utils/format';
+import { HudState } from './hudState';
+
+/** Speed, distance to go and slope on one line, for screens too narrow for the top bar. */
+export const RideLine: React.FC<{ hud: HudState }> = ({ hud }) => {
+  const leftM = Math.max(0, hud.distanceTotalM - hud.player.distanceM);
+  const isMetres = leftM < 999.5;
+  const grade = Math.round(hud.player.gradePct * 10) / 10 || 0;
+  return (
+    <div className="px-4 py-1 rounded-xl bg-slate-950/92 border border-slate-700/80 flex items-baseline gap-5 font-mono tabular-nums whitespace-nowrap text-xl font-extrabold text-white leading-tight">
+      <span>
+        {Math.round(hud.player.speedMs * 3.6)}
+        <span className="ml-1 text-[12px] font-bold text-slate-400">km/h</span>
+      </span>
+      <span className={leftM < 300 ? 'text-rose-400' : isMetres ? 'text-yellow-400' : ''}>
+        {isMetres ? Math.round(leftM) : formatKm(leftM)}
+        <span className="ml-1 text-[12px] font-bold text-slate-400">{isMetres ? 'm' : 'km'} to go</span>
+      </span>
+      <span className="text-base text-slate-300">
+        {grade >= 0 ? '+' : ''}
+        {grade.toFixed(1)}%
+      </span>
+    </div>
+  );
+};

@@ -218,7 +218,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-5">
           {/* The next race, as a page from the roadbook */}
-          <section className="paper on-paper px-6 py-4 flex flex-col order-last lg:order-first">
+          <section className="paper on-paper px-6 py-4 flex flex-col">
             <p className="font-semibold text-print-mid text-meta">
               Race {career.calendarIndex + 1} of {calendar.length}, {event.dateLabel}
             </p>
@@ -248,6 +248,10 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                 <dd className="font-display text-title font-bold">{objectives[0].title}</dd>
               </div>
             </dl>
+            {/* On a phone the race stands above the preparation, so its button goes with it. */}
+            <button type="button" className="lg:hidden btn btn-primary w-full mt-4 border-2 border-print" onClick={() => onSelectStage(stage)}>
+              Race briefing
+            </button>
           </section>
 
           {/* Pre-race prep */}
@@ -309,7 +313,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               )}
             </div>
             <div className="space-y-2">
-              <button type="button" className="btn btn-primary w-full" onClick={() => onSelectStage(stage)}>
+              <button type="button" className="max-lg:hidden btn btn-primary w-full" onClick={() => onSelectStage(stage)}>
                 Race briefing
               </button>
               {!career.seasonCompleted && (

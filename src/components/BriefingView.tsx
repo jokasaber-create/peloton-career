@@ -113,7 +113,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
 
       <section className="paper on-paper px-6 sm:px-8 py-6">
         <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-5">
-          <div className="flex-1 min-w-80">
+          <div className="max-sm:basis-full sm:flex-1 min-w-0 sm:min-w-80">
             <p className="font-semibold text-print-mid">{formatTierLabel(stage.tier)}, {stage.region} · {WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)]}</p>
             <h1 className="font-display text-hero font-extrabold mt-1">{stage.name}</h1>
             <p className="text-lead mt-1.5 max-w-[68ch]"><b>{kindText.label}.</b> {raceSummary(kind, objectives[0])}</p>
