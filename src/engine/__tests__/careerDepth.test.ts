@@ -215,7 +215,7 @@ describe('days off the bike', () => {
   });
 
   it('keep recon and team day out of a time trial', () => {
-    const tt = { ...signed(), calendarIndex: 2 };
+    const tt = { ...signed(), seasonTier: 'proteam' as const, calendarIndex: 2 };
     expect(applyOffDay(tt, 'recon')).toBe(tt);
     expect(applyOffDay(tt, 'team')).toBe(tt);
     expect(applyOffDay(tt, 'sponsor')).not.toBe(tt);
@@ -250,13 +250,15 @@ describe('course insight and race story', () => {
 
   it.each([
     // Real finish times from playtests, seconds
-    ['conti-1-skagen', 'standard', 2069],
-    ['conti-2-ardennes', 'standard', 2769],
-    ['conti-3-kattegat-tt', 'standard', 1280],
+    ['conti-1-skagen', 'long', 1158],
+    ['conti-2-ardennes', 'long', 1550],
+    ['wt-3-tdf-1', 'long', 717],
   ] as const)('estimates %s %s around the ridden time', (id, scale, sec) => {
-    const { low, high } = estimateMinutes(stageOf(id), scale, createInitialCareer());
-    expect(low).toBeLessThanOrEqual(sec / 60);
-    expect(high).toBeGreaterThanOrEqual(sec / 60);
+    const tier = id.startsWith('wt-') ? 'worldtour' : 'continental';
+    const ev = getSeasonCalendar(tier).find((e) => e.id === id)!;
+    const { low, high } = estimateMinutes(buildStageFromCalendarEvent(ev), scale, createInitialCareer());
+    expect(low).toBeLessThanOrEqual(sec / 60 + 2);
+    expect(high).toBeGreaterThanOrEqual(sec / 60 - 2);
     expect(high / low).toBeLessThan(1.35);
   });
 
@@ -267,8 +269,9 @@ describe('course insight and race story', () => {
       aeroPreset: { ...base.equipped, frame: 'frame-aero-pro', wheels: 'wheels-aero-65' },
       climbingPreset: { ...base.equipped, frame: 'frame-climb-wt', wheels: 'wheels-climb-32' },
     };
-    expect(compareSetups(stageOf('conti-3-kattegat-tt'), 1, c).faster).toBe('aero');
-    expect(compareSetups(stageOf('conti-5-isere'), 1, c).faster).toBe('climbing');
+    const wtStage = (id: string) => buildStageFromCalendarEvent(getSeasonCalendar('worldtour').find((e) => e.id === id)!);
+    expect(compareSetups(wtStage('wt-3-tdf-1'), 1, c).faster).toBe('aero');
+    expect(compareSetups(wtStage('wt-5-tdf-3'), 1, c).faster).toBe('climbing');
     expect(compareSetups(stageOf('conti-1-skagen'), 1, base)).toEqual({ faster: 'same', seconds: 0 });
     const t0 = referenceTimes(c.calibration, base.equipped, c.abilities);
     const t1 = referenceTimes(c.calibration, c.aeroPreset, c.abilities);

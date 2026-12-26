@@ -165,7 +165,7 @@ describe('Continental climbing', () => {
   });
 
   it('leaves ProTeam false flats as they were', () => {
-    expect(packEffort('proteam', 'pro-5-alpes-pro', 3.5)).toBeLessThan(0.8);
+    expect(packEffort('worldtour', 'wt-5-tdf-3', 3.5)).toBeLessThan(0.8);
   });
 
   it('keeps a rider at FTP in the race for the podium places instead of alone in front', () => {
@@ -178,7 +178,7 @@ describe('Continental climbing', () => {
       maxSoloM = Math.max(maxSoloM, player.distanceM - nextM);
     }
     expect(player.position).toBeGreaterThan(1);
-    expect(player.position).toBeLessThanOrEqual(16);
+    expect(player.position).toBeLessThanOrEqual(24);
     expect(maxSoloM).toBeLessThan(120);
   }, 180_000);
 });

@@ -59,8 +59,10 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   const fileRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDeleteSlot, setConfirmDeleteSlot] = useState<CareerSlotId | null>(null);
+  const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
 
   const selectedSlot = slots.find((s) => s.slotId === activeSlotId);
+  const firstEmptySlot = slots.find((s) => !s.occupied) ?? null;
   const hasSave = Boolean(selectedSlot?.occupied && career.calibrated);
   const occupiedCount = slots.filter((s) => s.occupied).length;
   const activeLabel = slotLabel(activeSlotId);
@@ -130,13 +132,42 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               <div className="flex items-center gap-2">
                 <span className="w-1 h-4 rounded-full bg-maillot" aria-hidden />
                 <span className="text-[12px] font-bold uppercase tracking-wider text-hi">Career Saves</span>
+                <span className="hidden sm:inline text-[12px] text-mid">· Click any slot to play</span>
               </div>
               <span className="font-mono text-[12px] text-mid tabular-nums">
                 {occupiedCount} / {slots.length} slots
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Career save slots">
+            {pendingImportFile && (
+              <div className="mb-2.5 rounded-lg border border-maillot/70 bg-[#102b35] p-3 text-[13px] space-y-2">
+                <div className="text-hi font-semibold">All 4 save slots are full. Choose which slot to replace with {pendingImportFile.name}:</div>
+                <div className="flex flex-wrap gap-2">
+                  {slots.map((s) => (
+                    <button
+                      key={s.slotId}
+                      type="button"
+                      onClick={() => {
+                        onImportSave(pendingImportFile, s.slotId);
+                        setPendingImportFile(null);
+                      }}
+                      className="btn btn-secondary !min-h-8 !px-3 text-[12px] border-maillot/60 hover:border-maillot"
+                    >
+                      Replace {slotLabel(s.slotId)}{s.career ? ` (${s.career.riderName})` : ''}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setPendingImportFile(null)}
+                    className="btn btn-secondary !min-h-8 !px-3 text-[12px] text-mid"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="group" aria-label="Career save slots">
               {slots.map((slot) => {
                 const selected = slot.slotId === activeSlotId;
                 const confirming = confirmDeleteSlot === slot.slotId;
@@ -152,7 +183,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                         'relative rounded-lg border transition-colors min-w-0',
                         selected
                           ? 'border-maillot/85 bg-[#0e2731] shadow-[0_0_22px_-10px_rgba(255,210,26,0.45)]'
-                          : 'border-rule/55 bg-[#0a1d24] hover:border-rule hover:bg-[#0d232c]'
+                          : 'border-rule/55 bg-[#0a1d24] hover:border-maillot/70 hover:bg-[#0d232c]'
                       )}
                     >
                       {confirming ? (
@@ -187,20 +218,19 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                         <>
                           <button
                             type="button"
-                            role="radio"
-                            aria-checked={selected}
-                            onClick={() => onSelectSlot(slot.slotId)}
+                            onMouseEnter={() => {
+                              if (!selected) onSelectSlot(slot.slotId);
+                            }}
+                            onClick={() => onContinueCareer(slot.slotId)}
                             className="w-full text-left p-3 pr-10 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maillot"
                           >
                             <div className="flex items-center gap-2 mb-1.5">
                               <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-mid">
                                 {label}
                               </span>
-                              {selected && (
-                                <span className="px-1.5 py-0.5 rounded bg-maillot/15 text-maillot text-[10px] font-bold uppercase tracking-wider leading-none">
-                                  Active
-                                </span>
-                              )}
+                              <span className="px-1.5 py-0.5 rounded bg-maillot/15 text-maillot text-[10px] font-bold uppercase tracking-wider leading-none">
+                                {slot.career.distanceScale === 'short' ? 'Short' : 'Long'}
+                              </span>
                               <span className="ml-auto text-[11px] text-mid tabular-nums">
                                 {formatSavedTime(slot.savedAtMs)}
                               </span>
@@ -240,25 +270,18 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   <button
                     key={slot.slotId}
                     type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => onSelectSlot(slot.slotId)}
+                    onClick={() => onStartCareer(slot.slotId)}
                     className={cx(
                       'w-full text-left p-3 rounded-lg border border-dashed transition-colors cursor-pointer flex flex-col justify-between min-h-[104px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maillot',
                       selected
                         ? 'border-maillot/80 bg-[#0e2731]/80 shadow-[0_0_20px_-10px_rgba(255,210,26,0.4)]'
-                        : 'border-rule/45 bg-[#081920]/60 hover:border-maillot/50 hover:bg-[#0c222b]/80'
+                        : 'border-rule/45 bg-[#081920]/60 hover:border-maillot/70 hover:bg-[#0c222b]/80'
                     )}
                   >
                     <div className="flex items-center gap-2 w-full">
                       <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-mid">
                         {label}
                       </span>
-                      {selected && (
-                        <span className="px-1.5 py-0.5 rounded bg-maillot/15 text-maillot text-[10px] font-bold uppercase tracking-wider leading-none">
-                          Selected
-                        </span>
-                      )}
                     </div>
                     <div className="flex items-center gap-2.5 mt-2">
                       <span
@@ -270,8 +293,8 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                         <Plus className="w-4 h-4" aria-hidden />
                       </span>
                       <div className="min-w-0">
-                        <div className="font-display text-[16px] font-bold text-hi leading-tight">Empty slot</div>
-                        <div className="text-[12px] text-mid">Start a new rider</div>
+                        <div className="font-display text-[16px] font-bold text-hi leading-tight">New career</div>
+                        <div className="text-[12px] text-mid">Click to start a rider</div>
                       </div>
                     </div>
                   </button>
@@ -280,34 +303,24 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={() => (hasSave ? onContinueCareer(activeSlotId) : onStartCareer(activeSlotId))}
-              className="btn btn-primary !px-8 !min-h-14 flex-1 sm:flex-none"
-            >
-              <Play className="w-5 h-5 fill-current" aria-hidden />
-              {hasSave ? 'Continue Career' : 'Start New Career'}
-            </button>
+          <div className="flex flex-wrap items-center gap-2.5">
             {onQuickRace && (
               <button
                 type="button"
                 onClick={onQuickRace}
-                className="btn btn-secondary !px-6 !min-h-14 border-hi/40"
+                className="btn btn-primary !px-6 !min-h-12"
               >
+                <Play className="w-4 h-4 fill-current" aria-hidden />
                 Quick Race
               </button>
             )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button type="button" onClick={onOpenTrainer} className="btn btn-secondary !min-h-10 !px-3.5 text-meta">
+            <button type="button" onClick={onOpenTrainer} className="btn btn-secondary !min-h-12 !px-3.5 text-meta">
               <Bluetooth className={`w-4 h-4 ${bleConnectedName ? 'text-good' : 'text-mid'}`} aria-hidden />
               <span>{bleConnectedName ?? 'Connect Trainer'}</span>
             </button>
-            <button type="button" onClick={() => fileRef.current?.click()} className="btn btn-secondary !min-h-10 !px-3.5 text-meta">
+            <button type="button" onClick={() => fileRef.current?.click()} className="btn btn-secondary !min-h-12 !px-3.5 text-meta">
               <Upload className="w-4 h-4" aria-hidden />
-              <span>Import to {activeLabel}</span>
+              <span>{firstEmptySlot ? `Import to ${slotLabel(firstEmptySlot.slotId)}` : 'Import save'}</span>
             </button>
             {hasSave && (
               confirmReset ? (
@@ -317,7 +330,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     setConfirmReset(false);
                     onResetSlot(activeSlotId);
                   }}
-                  className="btn btn-secondary !min-h-10 !px-3.5 text-meta border-bad text-bad"
+                  className="btn btn-secondary !min-h-12 !px-3.5 text-meta border-bad text-bad"
                 >
                   Confirm Reset {activeLabel}?
                 </button>
@@ -325,7 +338,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="btn btn-secondary !min-h-10 !px-3.5 text-meta text-mid hover:text-hi"
+                  className="btn btn-secondary !min-h-12 !px-3.5 text-meta text-mid hover:text-hi"
                 >
                   <RotateCcw className="w-4 h-4" aria-hidden />
                   <span>Reset {activeLabel}</span>
@@ -337,10 +350,13 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               type="file"
               accept=".json,application/json"
               className="hidden"
-              aria-label={`Import career file into ${activeLabel}`}
+              aria-label="Import career save file"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) onImportSave(f, activeSlotId);
+                if (f) {
+                  if (firstEmptySlot) onImportSave(f, firstEmptySlot.slotId);
+                  else setPendingImportFile(f);
+                }
                 e.target.value = '';
               }}
             />

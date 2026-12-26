@@ -25,9 +25,8 @@ const TIERS: ReadonlyArray<{ id: TeamTier; label: string }> = [
 ];
 
 const SCALES: ReadonlyArray<{ id: DistanceScale; label: string }> = [
-  { id: 'quick', label: 'Quick' },
-  { id: 'standard', label: 'Standard' },
-  { id: 'extended', label: 'Extended' },
+  { id: 'short', label: 'Short (8–12 min)' },
+  { id: 'long', label: 'Long (16–25 min)' },
 ];
 
 const WEATHER_OPTIONS: ReadonlyArray<{ id: StageWeather | 'auto'; label: string }> = [

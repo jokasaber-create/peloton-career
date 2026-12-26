@@ -97,7 +97,7 @@ describe('the big race', () => {
     const c = sign();
     expect(Career.pickBigRace(c, 'conti-1-skagen')).toBe(c); // the day before it is already gone
     const picked = Career.pickBigRace(c, 'conti-2-ardennes');
-    expect(Career.pickBigRace(picked, 'conti-3-kattegat-tt').bigRaceId).toBe('conti-3-kattegat-tt');
+    expect(Career.pickBigRace(picked, 'conti-3-kattegat-wind').bigRaceId).toBe('conti-3-kattegat-wind');
     const [plain, big] = [race(c, 9).career, race(picked, 9).career];
     expect([plain.trainingDaysLeft, big.trainingDaysLeft]).toEqual([2, 3]);
     expect(Career.bigRaceChoices(big)).toEqual([]);

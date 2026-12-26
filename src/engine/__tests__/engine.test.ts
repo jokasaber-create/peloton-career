@@ -1222,11 +1222,9 @@ describe('iteration 5.1 surgical fixes', () => {
     expect(metrics.maxBreakDist - metrics.pelotonDist).toBeGreaterThan(150);
   });
 
-  it('filters past-finish lines and places flamme at 15.0 km on conti-5-isere', () => {
-    const contiCal = getSeasonCalendar('continental');
-    const isereEv = contiCal.find((ev) => ev.id === 'conti-5-isere')!;
-    expect(isereEv).toBeDefined();
-    const stage = buildStageFromCalendarEvent(isereEv);
+  it('filters past-finish lines and places flamme at 15.0 km when distanceKmOverride is 16.0', () => {
+    const baseEv = getSeasonCalendar('worldtour').find((ev) => ev.id === 'wt-5-tdf-3')!;
+    const stage = buildStageFromCalendarEvent({ ...baseEv, distanceKmOverride: 16.0 });
     expect(stage.baseDistanceKm).toBe(16.0);
     expect(stage.lines.every((l) => l.distKm < 16.0)).toBe(true);
     const flamme = stage.lines.find((l) => l.type === 'flamme');
@@ -1584,10 +1582,9 @@ describe('iteration 7 teammate-led chase, steady speed curve, line scaling & rid
     expect(player.draftFactor).toBeGreaterThanOrEqual(0.3);
   });
 
-  it('scales Dutch Corner KOM proportionally (~8.5 km, < 9.5 km) and sets Flamme Rouge at 15.0 km on conti-5-isere', () => {
-    const contiCal = getSeasonCalendar('continental');
-    const isereEv = contiCal.find((ev) => ev.id === 'conti-5-isere')!;
-    const stage = buildStageFromCalendarEvent(isereEv);
+  it('scales Dutch Corner KOM proportionally (~8.5 km, < 9.5 km) and sets Flamme Rouge at 15.0 km when overridden to 16.0 km', () => {
+    const baseEv = getSeasonCalendar('worldtour').find((ev) => ev.id === 'wt-5-tdf-3')!;
+    const stage = buildStageFromCalendarEvent({ ...baseEv, distanceKmOverride: 16.0 });
     const kom = stage.lines.find((l) => l.id === 'kom-1');
     const flamme = stage.lines.find((l) => l.type === 'flamme');
     expect(stage.baseDistanceKm).toBe(16.0);

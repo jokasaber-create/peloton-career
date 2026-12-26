@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { CareerState, DistanceScale, StageDefinition } from '../types/game';
+import { CareerState, StageDefinition } from '../types/game';
 import { getDistanceScaleFactor } from '../data/stages';
 import { getEquipmentById } from '../data/equipmentAndSkills';
 import { getRiderById, getTeamById } from '../data/teamsAndRiders';
@@ -25,17 +25,10 @@ interface BriefingViewProps {
   career: CareerState;
   trainerName: string | null;
   onOpenTrainer: () => void;
-  onChangeScale: (scale: DistanceScale) => void;
   onSwitchPreset: (preset: 'aero' | 'climbing') => void;
   onBack: () => void;
   onStartRace: () => void;
 }
-
-const DISTANCES: { key: DistanceScale; label: string }[] = [
-  { key: 'quick', label: 'Quick' },
-  { key: 'standard', label: 'Standard' },
-  { key: 'extended', label: 'Extended' },
-];
 
 /** Jobs that take the rider out of the shelter the plan asks for. */
 const WORK_TASKS = new Set(['breakaway_time', 'join_attack', 'pull_front']);
@@ -53,7 +46,6 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
   career,
   trainerName,
   onOpenTrainer,
-  onChangeScale,
   onSwitchPreset,
   onBack,
   onStartRace,
@@ -144,35 +136,19 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
           <CourseProfile stage={stage} course={course} height={232} detailed />
         </div>
 
-        <fieldset className="mt-5 pt-4 border-t-2 border-print">
-          <legend className="sr-only">Race distance</legend>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {DISTANCES.map(({ key, label }) => {
-              const m = estimateMinutes(stage, key, career);
-              const active = career.distanceScale === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onChangeScale(key)}
-                  className={cx(
-                    'text-left rounded px-4 py-2.5 border-2 border-print',
-                    active ? 'bg-print text-paper' : 'hover:bg-paper-2'
-                  )}
-                >
-                  <span className="font-display text-title font-bold block">{label}</span>
-                  <span className={active ? 'text-paper' : 'text-print-mid'}>
-                    {(stage.baseDistanceKm * getDistanceScaleFactor(key)).toFixed(1)} km, {m.low} to {m.high} min
-                  </span>
-                </button>
-              );
-            })}
+        <div className="mt-5 pt-4 border-t-2 border-print flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <span className="font-display text-title font-bold">
+              {career.distanceScale === 'short' ? 'Short race length (8–12 min)' : 'Long race length (16–25 min)'}
+            </span>
+            <span className="ml-3 text-print-mid">
+              {(stage.baseDistanceKm * scaleFactor).toFixed(1)} km · est. {(() => { const m = estimateMinutes(stage, career.distanceScale, career); return `${m.low} to ${m.high} min`; })()}
+            </span>
           </div>
-          <p className="text-meta text-print-mid mt-2">
-            Times are worked out from your FTP of {career.calibration.ftp} W and this course. Every distance pays the same.
+          <p className="text-meta text-print-mid">
+            Set for this season (adjustable between seasons). Times use your {career.calibration.ftp} W FTP.
           </p>
-        </fieldset>
+        </div>
       </section>
 
       {!career.seenTips.includes('radio') && stage.format !== 'tt' && (

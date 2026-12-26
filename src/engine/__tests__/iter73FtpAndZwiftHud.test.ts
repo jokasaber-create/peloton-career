@@ -14,7 +14,7 @@ const makeRec = (over: Partial<RaceResultRecord> = {}): RaceResultRecord => ({
   stageId: 'nordic-coastal-classic',
   stageName: 'Skagen Coastal GP',
   tier: 'continental',
-  distanceScale: 'quick',
+  distanceScale: 'short',
   position: 15,
   totalRiders: 40,
   timeSec: 1200,

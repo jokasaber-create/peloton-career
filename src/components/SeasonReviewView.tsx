@@ -1,5 +1,5 @@
 import React from 'react';
-import { CareerState } from '../types/game';
+import { CareerState, DistanceScale } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview, goalReputation } from '../engine/careerDepth';
 import { getNextTierProgress, nextSeasonForm } from '../engine/career';
@@ -17,7 +17,13 @@ const STEPS = [
   { place: 3, height: 'h-16', order: 'order-3' },
 ];
 
-export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason: () => void; onChooseType: () => void; onExportSave: () => void }> = ({ career, onStartNextSeason, onChooseType, onExportSave }) => {
+export const SeasonReviewView: React.FC<{
+  career: CareerState;
+  onStartNextSeason: () => void;
+  onChooseType: () => void;
+  onExportSave: () => void;
+  onChangeScale?: (scale: DistanceScale) => void;
+}> = ({ career, onStartNextSeason, onChooseType, onExportSave, onChangeScale }) => {
   const review = buildSeasonReview(career);
   const { entry } = review;
   const standings = sortStandings(career);
@@ -49,6 +55,31 @@ export const SeasonReviewView: React.FC<{ career: CareerState; onStartNextSeason
             <p className="mt-3 self-start rounded px-3 py-1 font-semibold text-white bg-[#6d28d9]">
               {review.promoted ? 'Gold cuffs from now on.' : 'You start next season in the leader’s jersey.'}
             </p>
+          )}
+          {onChangeScale && (
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-meta">
+              <span className="font-semibold text-print-mid">Next season race length:</span>
+              {([
+                ['short', 'Short (8–12 min)'],
+                ['long', 'Long (16–25 min)'],
+              ] as const).map(([id, label]) => {
+                const active = career.distanceScale === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onChangeScale(id)}
+                    className={cx(
+                      'px-3 py-1 rounded border-2 border-print font-semibold cursor-pointer',
+                      active ? 'bg-print text-paper' : 'hover:bg-paper-2 text-print'
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
           )}
           <div className="flex flex-wrap gap-3 mt-6">
             <button type="button" className="btn btn-primary !px-8 border-2 border-print" onClick={onStartNextSeason}>

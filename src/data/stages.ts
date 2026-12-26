@@ -1,4 +1,4 @@
-import { CourseWaypoint, RoadSector, StageDefinition, SurfaceType } from '../types/game';
+import { CourseWaypoint, DistanceScale, RoadSector, StageDefinition, SurfaceType } from '../types/game';
 
 /** Generates a smooth winding horizontal route with exact elevation profile and surface segments. */
 function buildRoute(
@@ -584,9 +584,20 @@ export function getStageById(id: string): StageDefinition {
   return STAGES.find((s) => s.id === id) ?? STAGES[0];
 }
 
-export function getDistanceScaleFactor(scale: 'standard' | 'extended' | 'quick'): number {
+export const DISTANCE_SCALE_META: Record<DistanceScale, { label: string; rangeLabel: string; factor: number }> = {
+  short: { label: 'Short', rangeLabel: '8–12 min', factor: 0.28 },
+  long: { label: 'Long', rangeLabel: '16–25 min', factor: 0.56 },
+};
+
+export function normalizeDistanceScale(raw: unknown): DistanceScale {
+  if (raw === 'short' || raw === 'quick') return 'short';
+  return 'long';
+}
+
+export function getDistanceScaleFactor(scale: DistanceScale | 'standard' | 'extended' | 'quick'): number {
+  if (scale === 'short' || scale === 'quick') return DISTANCE_SCALE_META.short.factor;
+  if (scale === 'long') return DISTANCE_SCALE_META.long.factor;
   if (scale === 'extended') return 1.32;
-  if (scale === 'quick') return 0.25;
   return 1.0;
 }
 

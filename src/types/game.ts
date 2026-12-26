@@ -10,7 +10,7 @@ export type SurfaceType = 'asphalt' | 'cobbles';
 
 export type StageBiome = 'coastal' | 'hills' | 'boulevard' | 'alpine';
 
-export type DistanceScale = 'standard' | 'extended' | 'quick';
+export type DistanceScale = 'short' | 'long';
 
 export type CameraMode = 'chase' | 'peloton' | 'heli' | 'moto' | 'fpv';
 

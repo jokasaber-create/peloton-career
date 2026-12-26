@@ -1,5 +1,6 @@
 import { CareerState } from '../types/game';
 import { readLook } from '../data/riderLook';
+import { normalizeDistanceScale } from '../data/stages';
 import { FAN_GEAR, readStyle } from '../data/style';
 import { createInitialCareer, normalizeSeasonContract, withScouting } from '../engine/career';
 import { BUDGET_FEE, hasPerk } from '../engine/teamPerks';
@@ -86,6 +87,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     ...base,
     ...partial,
     seasonTier: partial.seasonTier ?? 'continental',
+    distanceScale: normalizeDistanceScale(partial.distanceScale),
     calendarIndex: typeof partial.calendarIndex === 'number' ? partial.calendarIndex : 0,
     trainingDaysLeft: typeof partial.trainingDaysLeft === 'number' ? partial.trainingDaysLeft : 2,
     freeRideSpThisBlock: typeof partial.freeRideSpThisBlock === 'number' ? Math.max(0, partial.freeRideSpThisBlock) : 0,

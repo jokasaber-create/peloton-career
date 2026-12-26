@@ -105,7 +105,7 @@ export function App() {
   const [activeWorkout, setActiveWorkout] = useState<WorkoutDefinition | undefined>(undefined);
   const [quickRace, setQuickRace] = useState<{ active: boolean; scale: DistanceScale; weather?: StageWeather }>({
     active: false,
-    scale: 'standard',
+    scale: 'long',
   });
   const [postRaceData, setPostRaceData] = useState<{
     stage: StageDefinition;
@@ -211,9 +211,19 @@ export function App() {
     careerStorage.saveSlot(targetSlotId, next).catch(() => {});
   };
 
-  const handleSaveCalibration = (cal: RiderCalibration, riderName: string, nationality: string) => {
+  const handleSaveCalibration = (
+    cal: RiderCalibration,
+    riderName: string,
+    nationality: string,
+    distanceScale?: DistanceScale
+  ) => {
     const wasCalibrated = career.calibrated;
-    const next = { ...applyCalibration(career, cal), riderName, nationality };
+    const next = {
+      ...applyCalibration(career, cal),
+      riderName,
+      nationality,
+      ...(distanceScale ? { distanceScale } : {}),
+    };
     updateCareer(next);
     notify(`Power profile saved. Your FTP is ${cal.ftp} W.`);
     if (!wasCalibrated && !career.contract) {
@@ -537,7 +547,7 @@ export function App() {
   };
 
   const clearTransientViews = () => {
-    setQuickRace({ active: false, scale: 'standard' });
+    setQuickRace({ active: false, scale: 'long' });
     setPostRaceData(null);
     setWorkoutResult(null);
     setCalibrationResult(null);
@@ -752,6 +762,7 @@ export function App() {
             onSaveCalibration={handleSaveCalibration}
             onStartGuidedTest={handleStartGuidedTest}
             onOpenLook={() => setView('look')}
+            onBack={() => setView('welcome')}
           />
         )}
 
@@ -766,7 +777,6 @@ export function App() {
             career={career}
             trainerName={useVirtualTrainer ? null : bleName}
             onOpenTrainer={() => setTrainerModalOpen(true)}
-            onChangeScale={handleChangeScale}
             onSwitchPreset={handleSwitchPreset}
             onBack={() => setView('hub')}
             onStartRace={handleStartStage}
@@ -809,7 +819,15 @@ export function App() {
             />
           )}
 
-          {shownView === 'seasonreview' && <SeasonReviewView career={career} onChooseType={() => setView('skills')} onStartNextSeason={handleStartNextSeason} onExportSave={handleExportSave} />}
+          {shownView === 'seasonreview' && (
+            <SeasonReviewView
+              career={career}
+              onChooseType={() => setView('skills')}
+              onStartNextSeason={handleStartNextSeason}
+              onExportSave={handleExportSave}
+              onChangeScale={handleChangeScale}
+            />
+          )}
 
           {view === 'race' && (
             <RaceView

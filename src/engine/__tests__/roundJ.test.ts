@@ -90,7 +90,7 @@ describe('jobs a rider on target can do', () => {
   });
 
   it('allows more time on a longer time trial', () => {
-    const gaps = (['quick', 'standard'] as const).map((distanceScale) => {
+    const gaps = (['short', 'long'] as const).map((distanceScale) => {
       for (let seasonNumber = 1; seasonNumber < 9; seasonNumber++) {
         const o = planStageObjectives(stage('worldtour', 2), { ...createInitialCareer(), seasonNumber, distanceScale }).find((x) => x.type === 'finish_gap');
         if (o) return o.targetValue;
@@ -98,6 +98,6 @@ describe('jobs a rider on target can do', () => {
       return NaN;
     });
     expect(gaps[0]).toBeLessThan(40);
-    expect(gaps[1]).toBeGreaterThan(gaps[0] * 2);
+    expect(gaps[1]).toBeGreaterThan(gaps[0]);
   });
 });

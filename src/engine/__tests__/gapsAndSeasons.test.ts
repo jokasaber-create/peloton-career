@@ -126,7 +126,7 @@ describe('real time gaps', () => {
 
   it.each([
     ['continental', 'conti-1-skagen', 'coloquick', 0.72],
-    ['continental', 'conti-3-kattegat-tt', 'coloquick', 0.95],
+    ['continental', 'conti-3-kattegat-wind', 'coloquick', 0.95],
     ['worldtour', 'wt-3-tdf-1', 'uae', 1.0],
     ['continental', 'conti-2-ardennes', 'coloquick', 0.85],
   ] as const)(
@@ -256,7 +256,6 @@ describe('one source for objectives', () => {
     ['proteam', 'pro-3-chrono', 'tudor', 'Niklas Larsen'],
     ['worldtour', 'wt-3-tdf-1', 'uae', 'Remco Evenepoel'],
     ['worldtour', 'wt-3-tdf-1', 'redbull-bora', 'Filippo Ganna'],
-    ['continental', 'conti-3-kattegat-tt', 'coloquick', 'Martin Toft Madsen'],
   ] as const)('picks the strongest featured time trialist in %s %s for %s', (tier, eventId, teamId, rival) => {
     const stage = buildStageFromCalendarEvent(getSeasonCalendar(tier).find((e) => e.id === eventId)!);
     const objective = planStageObjectives(stage, { role: 'free_role', teamId }).find((o) => o.type === 'beat_rival')!;

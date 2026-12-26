@@ -157,9 +157,9 @@ describe('goals and stakes during the season', () => {
   it('says what a race can settle only when it can', () => {
     const c = sign();
     expect(raceStakes(c, nextStage(c))).toBeNull();
-    const close: CareerState = { ...c, reputation: 130 };
+    const close: CareerState = { ...c, reputation: 110 };
     expect(raceStakes(close, nextStage(close))).toBe('A top 10 here opens ProTeam contracts for next season.');
-    expect(race(close, 10).career.reputation).toBeGreaterThanOrEqual(140);
+    expect(race(close, 10).career.reputation).toBeGreaterThanOrEqual(120);
     const trusted: CareerState = { ...c, managerTrust: 71 };
     expect(raceStakes(trusted, nextStage(trusted))).toContain('protected leader');
     let two = race(race(c, 8).career, 9).career;
@@ -231,8 +231,8 @@ describe('briefing', () => {
   const rider = planRider(Career.createInitialCareer());
 
   it('gives the power targets the race display shows', () => {
-    for (const scale of [0.25, 1]) {
-      const tt = stageOf('continental', 'conti-3-kattegat-tt');
+    for (const scale of [0.28, 0.56]) {
+      const tt = stageOf('proteam', 'pro-3-chrono');
       const s = new CourseSpline(tt, scale);
       const rise = s.sampleAtDistance(s.totalLengthM).position.y - s.sampleAtDistance(0).position.y;
       const t = planTimeTrial(s.totalLengthM, (rise / s.totalLengthM) * 100, rider.ftp, rider.weightKg, rider.bikeKg);
@@ -249,7 +249,7 @@ describe('briefing', () => {
 
   it('knows a crosswind race and a cobbled race from the course', () => {
     const kind = (tier: 'continental' | 'proteam' | 'worldtour', id: string, scale = 1) => getRaceKind(stageOf(tier, id), getCourse(stageOf(tier, id), scale));
-    for (const scale of [0.25, 1]) {
+    for (const scale of [0.28, 0.56]) {
       expect(kind('proteam', 'pro-1-nordic', scale)).toBe('crosswind');
       expect(kind('worldtour', 'wt-1-classic', scale)).toBe('pave');
       expect(kind('continental', 'conti-1-skagen', scale)).toBe('bunch_sprint');
@@ -269,9 +269,9 @@ describe('results tell what happened', () => {
   it('does not talk about turns and wheels to a rider who won alone', () => {
     const c = sign();
     const r = race(c, 1, 1, (i) => (i === 0 ? 1800.4 : 1821.6 + i * 0.1));
-    const story = buildRaceStory(r.stage, r.results, { ...r.record, avgDraftPct: 8 }, c.calibration, { ...log, soloFromM: 12300 });
+    const story = buildRaceStory(r.stage, r.results, { ...r.record, avgDraftPct: 8 }, c.calibration, { ...log, soloFromM: 6888 });
     expect(story.points[0].title).toBe('You won alone');
-    expect(story.points[0].text).toContain('km 12.3, near Harbor Sprint');
+    expect(story.points[0].text).toContain('km 6.9, near Harbor Sprint');
     expect(text(story)).not.toMatch(/turn|wheel|sprint held/i);
   });
 
@@ -283,8 +283,8 @@ describe('results tell what happened', () => {
     expect(story.points[0].title).toBe('You lost contact');
     expect(text(story)).not.toContain('used the bunch well');
     expect(story.points[0].text).not.toContain('km');
-    const known = buildRaceStory(r.stage, r.results, record, c.calibration, { ...log, contactLostAtM: 4600 });
-    expect(known.points[0].text).toContain('km 4.6, near Dune Cobbles I');
+    const known = buildRaceStory(r.stage, r.results, record, c.calibration, { ...log, contactLostAtM: 2576 });
+    expect(known.points[0].text).toContain('km 2.6, near Dune Cobbles I');
   });
 
   it('rounds a gap the same way in the news, the story, the table and the record', () => {

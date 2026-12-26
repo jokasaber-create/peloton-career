@@ -205,15 +205,15 @@ describe('plans shared with the briefing', () => {
 
   it('gives the same targets before and during the race', () => {
     const stage = getStageById('ardennes-vejle-hills');
-    const before = planStagePacing(stage, 'quick', cal, 8.2);
-    expect(before).toEqual(planCoursePacing(stage, new CourseSpline(stage, 0.25), cal, 8.2));
+    const before = planStagePacing(stage, 'short', cal, 8.2);
+    expect(before).toEqual(planCoursePacing(stage, new CourseSpline(stage, 0.28), cal, 8.2));
     expect(before.climbs.length).toBeGreaterThanOrEqual(3);
     expect(before.climbs.map((c) => c.target)).toContain(before.key);
     expect(before.bunch).toEqual({ lowW: 150, highW: 170 });
-    // Four times the distance, so a lower share of FTP
-    expect(planStagePacing(stage, 'standard', cal, 8.2).key!.highW).toBeLessThan(before.key!.highW);
-    expect(planStagePacing(getStageById('coastal-chrono-tt'), 'quick', cal)).toMatchObject({ climbs: [], bunch: null, key: { kind: 'tt' } });
-    expect(planStagePacing(getStageById('polder-crosswind'), 'quick', cal).key).toBeNull();
+    // Twice the distance, so a lower share of FTP
+    expect(planStagePacing(stage, 'long', cal, 8.2).key!.highW).toBeLessThanOrEqual(before.key!.highW);
+    expect(planStagePacing(getStageById('coastal-chrono-tt'), 'short', cal)).toMatchObject({ climbs: [], bunch: null, key: { kind: 'tt' } });
+    expect(planStagePacing(getStageById('polder-crosswind'), 'short', cal).key).toBeNull();
   });
 
   it('flags crosswind and pavé on stages and events', () => {

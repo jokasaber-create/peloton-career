@@ -1,18 +1,25 @@
 import React, { useMemo, useState } from 'react';
-import { CareerState, RiderCalibration } from '../types/game';
+import { ArrowLeft } from 'lucide-react';
+import { CareerState, DistanceScale, RiderCalibration } from '../types/game';
 import { referenceTimes } from '../engine/courseInsight';
 import { buildCalibrationFromFtp } from '../engine/physiology';
 import { SetupSteps } from './SetupSteps';
-import { Page, Panel, useEnterKey } from './ui';
+import { cx, Page, Panel, useEnterKey } from './ui';
 
 interface CalibrationViewProps {
   career: CareerState;
-  onSaveCalibration: (cal: RiderCalibration, riderName: string, nationality: string) => void;
+  onSaveCalibration: (cal: RiderCalibration, riderName: string, nationality: string, distanceScale?: DistanceScale) => void;
   onStartGuidedTest: () => void;
   onOpenLook?: () => void;
+  onBack?: () => void;
 }
 
 const NATIONS = ['DEN', 'NOR', 'SWE', 'BEL', 'NED', 'FRA', 'GBR', 'GER', 'ESP', 'ITA', 'SLO', 'USA'];
+
+const LENGTH_OPTIONS: ReadonlyArray<{ id: DistanceScale; title: string; detail: string }> = [
+  { id: 'short', title: 'Short · 8–12 min', detail: 'Punchy, high-tempo stages ideal for busy evenings.' },
+  { id: 'long', title: 'Long · 16–25 min', detail: 'Fuller race arcs with more room for breaks and tactics.' },
+];
 
 const PowerInput: React.FC<{
   id: string;
@@ -65,21 +72,27 @@ const PowerInput: React.FC<{
   );
 };
 
-export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSaveCalibration, onStartGuidedTest, onOpenLook }) => {
+export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSaveCalibration, onStartGuidedTest, onOpenLook, onBack }) => {
   const isNew = !career.calibrated;
   const [riderName, setRiderName] = useState(career.riderName);
   const [nationality, setNationality] = useState(career.nationality);
   const [ftp, setFtp] = useState(career.calibration.ftp);
   const [weightKg, setWeightKg] = useState(career.calibration.weightKg);
+  const [distanceScale, setDistanceScale] = useState<DistanceScale>(career.distanceScale);
 
   const preview = useMemo(() => buildCalibrationFromFtp(ftp, weightKg, career.calibration), [ftp, weightKg, career.calibration]);
   const ref = useMemo(() => referenceTimes(preview, career.equipped, career.abilities), [preview, career.equipped, career.abilities]);
 
-  const save = () => onSaveCalibration(preview, riderName.trim() || 'Alex Mercer', nationality);
+  const save = () => onSaveCalibration(preview, riderName.trim() || 'Alex Mercer', nationality, distanceScale);
   useEnterKey(save);
 
   return (
     <Page narrow>
+      {isNew && onBack && (
+        <button type="button" onClick={onBack} className="inline-flex items-center gap-2 font-semibold min-h-10 -my-1 text-mid hover:text-hi hover:underline underline-offset-4 cursor-pointer self-start">
+          <ArrowLeft className="w-4 h-4" aria-hidden /> Back to saves
+        </button>
+      )}
       {isNew && <SetupSteps current={0} />}
       {!isNew && onOpenLook && (
         <div className="inline-flex rounded-lg border-2 border-rule bg-road/80 p-0.5 self-start" role="tablist" aria-label="Rider sections">
@@ -116,6 +129,33 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
           <PowerInput id="weight" label="Weight" help="Decides how fast you climb." unit="kg" value={weightKg} min={42} max={130} step={0.5} onChange={setWeightKg} />
 
           <PowerInput id="ftp" label="FTP" help="Your sustainable 1-hour power. Sets the race field to your level." unit="W" value={ftp} min={75} max={550} onChange={setFtp} />
+
+          {isNew && (
+            <fieldset className="pt-2 border-t border-rule/50">
+              <legend className="font-display text-lead font-bold mb-1">Career race length</legend>
+              <p className="text-meta text-mid mb-2.5">Locked during each season so your roadbook stays true. You can change it between seasons.</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {LENGTH_OPTIONS.map((opt) => {
+                  const active = distanceScale === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setDistanceScale(opt.id)}
+                      className={cx(
+                        'text-left rounded-lg border-2 p-3 transition-colors cursor-pointer',
+                        active ? 'border-maillot bg-maillot/15 text-hi' : 'border-rule/60 bg-road/50 text-mid hover:border-rule hover:text-hi'
+                      )}
+                    >
+                      <div className="font-display text-body font-bold text-hi">{opt.title}</div>
+                      <div className="text-[12px] text-mid mt-0.5">{opt.detail}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
 
           <p className="text-meta text-mid">
             Not sure what your FTP is?{' '}

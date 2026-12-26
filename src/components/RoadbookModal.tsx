@@ -142,6 +142,9 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
                 <dd className="font-display text-lead font-extrabold">{raceTime.low}–{raceTime.high} min</dd>
               </div>
             </dl>
+            <p className="text-[12px] text-print-mid">
+              Shown for your <b>{career.distanceScale === 'short' ? 'Short (8–12 min)' : 'Long (16–25 min)'}</b> career length.
+            </p>
           </div>
 
           {/* Past result or Coach's tactical objectives */}

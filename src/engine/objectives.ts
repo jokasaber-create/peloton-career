@@ -1,5 +1,5 @@
 import { CoachObjective, LiveRiderSimState, RiderRole, StageDefinition, TeamTier } from '../types/game';
-import { getDistanceScaleFactor, getStageHazards } from '../data/stages';
+import { DISTANCE_SCALE_META, getDistanceScaleFactor, getStageHazards } from '../data/stages';
 import { getRiderById } from '../data/teamsAndRiders';
 import { selectStartListEntries } from './startList';
 import { komTarget, planVariedObjectives, TaskCareer, TT_TOP } from './raceTasks';
@@ -24,7 +24,7 @@ export function planStageObjectives(
     isStar: Boolean(rider.isStar),
     ratings: rider.ratings,
   }));
-  const factor = getDistanceScaleFactor(career.distanceScale ?? 'standard');
+  const factor = getDistanceScaleFactor(career.distanceScale ?? 'long');
   // Inside a season the coach varies the jobs from race to race; without one there is only the standard plan
   if (career.seasonNumber !== undefined) return planVariedObjectives(stage, career, rivals, factor);
   return generateStageObjectives(stage, career.role, career.teamId, rivals, factor);
@@ -168,7 +168,7 @@ export function generateStageObjectives(
   role: RiderRole,
   playerTeamId: string | null,
   availableRivals: ObjectiveRival[],
-  distanceFactor = 1
+  distanceFactor = DISTANCE_SCALE_META.long.factor
 ): CoachObjective[] {
   const job = jobObjectives(stage, role, availableRivals, distanceFactor);
   if (job) return job;

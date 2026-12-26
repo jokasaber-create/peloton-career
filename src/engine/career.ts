@@ -62,8 +62,8 @@ export const NEW_TEAM_TRUST = 55;
 
 export const TIER_THRESHOLDS: Record<TeamTier, number> = {
   continental: 0,
-  proteam: 140,
-  worldtour: 380,
+  proteam: 120,
+  worldtour: 335,
 };
 
 const TIER_ORDER: TeamTier[] = ['continental', 'proteam', 'worldtour'];
@@ -138,7 +138,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     aeroPreset: { ...starterLoadout },
     activePreset: 'aero',
     trainerDifficulty: 65,
-    distanceScale: 'standard',
+    distanceScale: 'long',
     leaderOffer: 'none',
     challenges: {},
     look: { ...DEFAULT_LOOK },
