@@ -105,6 +105,13 @@ function laneHash(bib: number): number {
   return x - Math.floor(x);
 }
 
+/** Room a rider wants around him, and how far he gives way when somebody is right beside him. */
+const ROOM_LONG_M = 2.4;
+const ROOM_WIDE_M = 0.9;
+const ROOM_PUSH_M = 0.6;
+/** So far off his line he does nothing about it. */
+const HOLD_LINE_M = 0.16;
+
 /** Metres ahead of the bunch before the player counts as bridging, and metres from the break that count as joined. */
 const BRIDGE_CLEAR_M = 25;
 const BRIDGE_JOINED_M = 12;
@@ -144,8 +151,8 @@ interface ClimbField {
 }
 const CLIMB_FIELD: Record<TeamTier, ClimbField> = {
   continental: { rampFromPct: 1.5, alpinePct: 0.96, hillsPct: 0.94, refRating: 70, skillPct: 0.011, topAbove: 69, topPct: 0.004, giveUpBelow: 69 },
-  proteam: { rampFromPct: 2.5, alpinePct: 0.9, hillsPct: 0.88, refRating: 75, skillPct: 0.01, topAbove: 76, topPct: 0.007, giveUpBelow: 66 },
-  worldtour: { rampFromPct: 2.5, alpinePct: 0.76, hillsPct: 0.87, refRating: 74, skillPct: 0.003, topAbove: 82, topPct: 0.01, giveUpBelow: 68 },
+  proteam: { rampFromPct: 2.5, alpinePct: 0.82, hillsPct: 0.78, refRating: 75, skillPct: 0.01, topAbove: 76, topPct: 0.007, giveUpBelow: 66 },
+  worldtour: { rampFromPct: 2.5, alpinePct: 0.76, hillsPct: 0.78, refRating: 74, skillPct: 0.003, topAbove: 82, topPct: 0.01, giveUpBelow: 68 },
 };
 const CLIMB_STAR_KICK = 0.03;
 /** On the last climb those who cannot climb stop fighting for a place that is already gone. */
@@ -511,7 +518,7 @@ const HELPER_MAX_PCT = 1.3;
 const HELPER_CATCH_PCT = 1.5;
 /** How gently he matches speed, so the player rolls onto the wheel instead of past it. */
 const HELPER_MATCH_MS2 = 0.13;
-const HELPER_BRAKE_MS2 = 0.4;
+const HELPER_BRAKE_MS2 = 0.8;
 /** Pacing one man back is steady work, not a chase at the front of the bunch. */
 const HELPER_DUTY_COST = 0.95;
 /** This far behind the bunch a rider is on his own and looks for others to share the wind with. */
@@ -940,10 +947,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
   const isHills = stage.biome === 'alpine' || stage.biome === 'hills';
   const climbField = CLIMB_FIELD[stage.tier];
   const lastTopM = stage.profile === 'late_climb' && director && director.climbs.length > 0 ? director.climbs[director.climbs.length - 1].endM : 0;
-  // A chase is there to bring the bunch back to the break, so on calm flat roads the mates tow all of it
-  const isBunchTowed = isPlayerOrderedChase && !isHills && pave === null && !isOnOpenRoad;
+  // A chase is there to bring the bunch back to the break, so on flat roads the mates tow all of it, in a crosswind as well as they can
+  const isBunchTowed = isPlayerOrderedChase && !isHills && pave === null;
   const holdTogether = isBunchTowed
-    ? 1
+    ? (isOnOpenRoad ? 0.5 : 1)
     : isHills || isTT || stage.crosswindSectors !== undefined || pave !== null ? 0
     : Math.max(0, Math.min(1, (totalDist - HOLD_TOGETHER_FROM_M) / (HOLD_TOGETHER_FULL_M - HOLD_TOGETHER_FROM_M)));
   if (!isTT && playerRef && !playerIsAway && playerRef.distanceM > pelotonDist + 15) {
@@ -1869,7 +1876,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       if (!isTT) {
         // Organic seeded staggered lanes with smooth high-speed / steep-climb echelon narrowing
         const baseLane = laneHash(r.bibNumber) * 2 - 1; // -1..+1
-        const weave = Math.sin(elapsedSec * 0.10 + r.bibNumber * 2.13) * 0.07;
+        const weave = Math.sin(elapsedSec * 0.10 + r.bibNumber * 2.13) * 0.04;
         const speedNarrow = pelotonSpeedMs > 12.6 ? Math.max(0.38, 1 - (pelotonSpeedMs - 12.6) * 0.14) : 1.0;
         const climbNarrow = grade > 6.0 ? Math.max(0.45, 1 - (grade - 6.0) * 0.11) : 1.0;
         const widthScale = Math.min(speedNarrow, climbNarrow);
@@ -1921,21 +1928,28 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         }
         for (let j = 0; j < riders.length; j++) {
           const dx = _distM[j] - r.distanceM;
-          if (dx >= 2.2 || dx <= -2.2 || i === j) continue;
+          if (dx >= ROOM_LONG_M || dx <= -ROOM_LONG_M || i === j) continue;
           const dy = r.lateralOffsetM - _latM[j];
-          if (dy >= 0.85 || dy <= -0.85) continue;
+          if (dy >= ROOM_WIDE_M || dy <= -ROOM_WIDE_M) continue;
           const o = riders[j];
           const isOwnLine = (isBreakPacelineRider && o.isBreakawayRider) || (isOffBack && _distM[j] < pelotonDist - OFF_BACK_M) || (isLeadoutTrainRider && o.isTeammate && !o.isStar) || (isTrainRider && o.teamId === r.teamId);
-          const push = isOwnLine ? 0.06 : 0.24;
+          // Grows as they come closer. A push that is simply on or off sends both riders back and forth
+          const near = Math.min(1, (ROOM_LONG_M - Math.abs(dx)) / 0.9) * (1 - Math.abs(dy) / ROOM_WIDE_M);
+          const push = (isOwnLine ? 0.08 : isInSideWind ? ROOM_PUSH_M * 0.3 : ROOM_PUSH_M) * near;
           desiredLat += dy >= 0 ? push : -push;
         }
         r.targetLateralM = Math.max(-3.05, Math.min(3.05, desiredLat));
-        const maxAiLatStep = 0.85 * dtSec;
-        const aiLatDelta = Math.max(
-          -maxAiLatStep,
-          Math.min(maxAiLatStep, (r.targetLateralM - r.lateralOffsetM) * Math.min(1, dtSec * 1.15))
-        );
-        r.lateralOffsetM = Math.max(-3.05, Math.min(3.05, r.lateralOffsetM + aiLatDelta));
+        // He holds his line until there is a reason to leave it, and then he moves over in one smooth go
+        const offLineM = r.targetLateralM - r.lateralOffsetM;
+        const isCruising = intent === 'cruise' && !isOffBack && !isInSideWind && !isBreakActive;
+        const slackM = isCruising ? HOLD_LINE_M : 0;
+        const topLatMs = isInSideWind ? 1.05 : 0.85; // the echelon forms at once
+        const wantLatMs = Math.abs(offLineM) <= slackM ? 0 : Math.max(-topLatMs, Math.min(topLatMs, (offLineM - Math.sign(offLineM) * slackM) * 1.15));
+        const latAccel = (isCruising ? 0.5 : 5) * dtSec;
+        r.lateralSpeedMs = (r.lateralSpeedMs ?? 0) + Math.max(-latAccel, Math.min(latAccel, wantLatMs - (r.lateralSpeedMs ?? 0)));
+        const nextLatM = r.lateralOffsetM + r.lateralSpeedMs * dtSec;
+        r.lateralOffsetM = Math.max(-3.05, Math.min(3.05, nextLatM));
+        if (nextLatM !== r.lateralOffsetM) r.lateralSpeedMs = 0;
       }
     }
 

@@ -103,6 +103,7 @@ export function readChasers(riders: Riders, player: LiveRiderSimState, m: Peloto
 
 export function readTeammates(riders: Riders, order: TeamOrder, escortIdx: number | undefined): HudState['teammates'] {
   const rows: HudState['teammates'] = [];
+  const playerM = riders.find((r) => r.isPlayer)?.distanceM ?? 0;
   riders.forEach((r, i) => {
     if (!r.isTeammate) return;
     const energyPct = Math.round(riderEnergyPct(r));
@@ -114,6 +115,7 @@ export function readTeammates(riders: Riders, order: TeamOrder, escortIdx: numbe
       punchPct: Math.round(shortReservePct(r)),
       state: energyState(energyPct),
       job: teammateJob(r, order, i === escortIdx),
+      aheadM: Math.round(r.distanceM - playerM),
     });
   });
   return rows;

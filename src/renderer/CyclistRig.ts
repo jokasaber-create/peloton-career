@@ -420,6 +420,9 @@ export class CyclistRig {
   private wheelAngle = 0;
   /** Metres rolled beyond the simulated position: riders coasting on after the line. */
   coastM = 0;
+  /** Sideways speed as drawn, for steering and leaning into it. */
+  sideMs = 0;
+  lastLatM: number | null = null;
   /** Hands off the bars, arms in the air. */
   celebrating = false;
 

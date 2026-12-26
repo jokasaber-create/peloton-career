@@ -68,7 +68,7 @@ function seededRandom(seed: number): () => number {
 const UNSET_RIDER_FIELDS: Partial<LiveRiderSimState> = {
   jerseyOverride: 'none', powerCapped: false, aiIntent: undefined, aiScale: undefined, aiFatigue: undefined, isBreakawayRider: undefined,
   staminaCapPct: undefined, isSpent: undefined, sprintLaunchSec: undefined, leadoutPeelSide: undefined, leadoutLegs: undefined,
-  isChasePulling: undefined, isHelpingPlayer: undefined, breakawayTimeSec: undefined, splitsSec: undefined, ttPacePct: undefined, linePlace: 1,
+  isChasePulling: undefined, isHelpingPlayer: undefined, breakawayTimeSec: undefined, splitsSec: undefined, ttPacePct: undefined, linePlace: 1, lateralSpeedMs: 0,
 };
 
 export interface StartListEntry {

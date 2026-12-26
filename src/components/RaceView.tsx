@@ -2044,6 +2044,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             actionInput.canCallHelp = director.canCallHelp;
             actionInput.isSurging = isSurging;
             actionInput.helperName = director.helper >= 0 ? formatSurname(activeRiders[director.helper].name) : null;
+            actionInput.helperAheadM = director.helper >= 0 ? activeRiders[director.helper].distanceM - player.distanceM : 0;
             actionInput.linePlace = player.linePlace ?? 1;
             const escort = director.escort >= 0 ? activeRiders[director.escort] : null;
             actionInput.escort = escort ? { name: formatSurname(escort.name), aheadM: escort.distanceM - player.distanceM, sideM: escort.lateralOffsetM - player.lateralOffsetM } : null;

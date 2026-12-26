@@ -34,6 +34,8 @@ export interface TeammateRow {
   punchPct: number;
   state: EnergyState;
   job: TeammateJob;
+  /** Metres ahead of the player, minus behind. */
+  aheadM: number;
 }
 
 export interface PaceHud {

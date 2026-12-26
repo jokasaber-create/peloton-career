@@ -673,6 +673,8 @@ export interface LiveRiderSimState {
   prevDistanceM: number;
   lateralOffsetM: number; // -3.6..+3.6
   prevLateralOffsetM: number;
+  /** Sideways speed of an AI rider, positive to the right. */
+  lateralSpeedMs?: number;
   targetLateralM: number;
   speedMs: number;
   powerW: number;

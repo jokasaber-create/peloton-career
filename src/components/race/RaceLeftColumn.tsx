@@ -36,6 +36,13 @@ const ZONE_SEGMENTS: ReadonlyArray<{ label: string; maxRatio: number; color: str
 
 const ACTIVE_JOBS = new Set(['PULLING', 'IN BREAK', 'LEADOUT', 'ATTACKING', 'HELPING YOU', 'BRINGS YOU UP']);
 
+/** Says why a mate is up the road: he works on the front, or he waits for the player to reach him. */
+const WAITS_FROM_M = 10;
+const jobText = ({ job, aheadM }: TeammateRow): string =>
+  job === 'HELPING YOU' && aheadM > WAITS_FROM_M ? `WAITS +${aheadM} m`
+  : job === 'PULLING' && aheadM > WAITS_FROM_M ? `PULLING +${aheadM} m`
+  : job;
+
 const BONUS_SHOW_SEC = 10;
 
 const FULL_DRAFT = 0.25;
@@ -316,7 +323,7 @@ const TeamPanel: React.FC<{
             </span>
           </span>
           <span className={`text-right text-[10px] font-bold ${ACTIVE_JOBS.has(m.job) ? 'text-white' : 'text-slate-400'}`}>
-            {m.job}
+            {jobText(m)}
           </span>
         </div>
       ))}

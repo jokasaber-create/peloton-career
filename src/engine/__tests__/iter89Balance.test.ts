@@ -85,4 +85,25 @@ describe('Iteration 89 — balance from the pro season notes', () => {
     const { riders, m } = ride({ event: 0, isCalm: true, order: (sec) => (sec > 60 ? 'chase' : 'sit_in'), power: follow, untilSec: 240 });
     expect(riders.filter((r) => !r.isBreakawayRider && r.distanceM < m.pelotonDist - 45)).toHaveLength(0);
   });
+
+  it('lets riders hold their line in a calm bunch', () => {
+    const last = new Map<string, number>();
+    let turns = 0;
+    let samples = 0;
+    ride({ event: 0, isCalm: true, power: follow, untilSec: 200 }, (sec, riders) => {
+      if (sec < 40) return;
+      for (const r of riders) {
+        if (r.isPlayer) continue;
+        const speed = r.lateralSpeedMs ?? 0;
+        const before = last.get(r.id) ?? 0;
+        if (Math.abs(speed) > 0.05 && Math.sign(speed) !== Math.sign(before)) {
+          if (before !== 0) turns++;
+          last.set(r.id, speed);
+        }
+        samples++;
+      }
+    });
+    const riderMinutes = (samples * DT) / 60;
+    expect(turns / riderMinutes).toBeLessThan(6);
+  });
 });

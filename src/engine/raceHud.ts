@@ -200,6 +200,9 @@ export interface NextAction {
   isBunchSprint?: boolean;
 }
 
+/** A mate further ahead than this is waiting, his wheel cannot be taken yet. */
+const HELPER_WAITS_M = 10;
+
 export interface NextActionInput {
   sprintCue: SprintCue | null;
   breakCue: BreakCue | null;
@@ -237,6 +240,8 @@ export interface NextActionInput {
   /** The player is riding hard enough to mean it. */
   isSurging: boolean;
   helperName: string | null;
+  /** How far up the road he is. */
+  helperAheadM: number;
   /** The mate who brings the player up to the front of the bunch. */
   escort: { name: string; aheadM: number; sideM: number } | null;
   /** One of them could come if the player asked. */
@@ -251,7 +256,7 @@ export function createNextActionInput(): NextActionInput {
     sprintCue: null, breakCue: null, breakTurnSec: 0, isPaced: false, pullLowW: 0, pullHighW: 0, breakAttackerName: null, breakAttackerM: 0,
     sitLowW: 0, sitHighW: 0, easeW: 0, toWheelM: Infinity, soloW: null, spot: { kind: 'bunch' }, openMove: null,
     groupAheadSec: null, groupAheadSize: 0, canCallHelp: false, crosswindInM: null, cobblesInM: null, isOnCobbles: false, gapAheadM: Infinity, linePlace: 1, leftM: Infinity,
-    isSurging: false, helperName: null, escort: null, canBringUp: false, isInGutter: false, wheel: null,
+    isSurging: false, helperName: null, helperAheadM: 0, escort: null, canBringUp: false, isInGutter: false, wheel: null,
   };
 }
 
@@ -318,6 +323,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
       return ridePace(i, null);
   }
   if (i.helperName) {
+    if (i.helperAheadM > HELPER_WAITS_M) return { text: 'RIDE UP TO YOUR HELPER', detail: `${i.helperName} waits, ${metres(i.helperAheadM)}`, tone: 'push', isUrgent: false };
     return { text: 'TAKE THE WHEEL', detail: `${i.helperName} brings you back`, tone: 'push', isUrgent: false };
   }
   if (i.escort) {

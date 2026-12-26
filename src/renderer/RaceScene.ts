@@ -60,6 +60,11 @@ export interface TvPicture {
   h: number;
 }
 
+const MAX_SIDE_MS = 1.8;
+const MAX_LEAN_RAD = 0.32;
+/** Lean for each m/s sideways. */
+const SIDE_LEAN_RAD = 0.09;
+
 export class RaceSceneController {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -521,7 +526,16 @@ export class RaceSceneController {
       const s = this.spline.sampleAtDistanceInto(rDist, this.sampleScratch);
 
       rig.root.position.copy(s.position).addScaledVector(s.right, rLat);
-      rig.root.rotation.set(Math.atan(s.grade), s.headingRad, 0, 'YXZ');
+      // A bike goes sideways by steering and leaning, never by sliding
+      if (safeDt > 0) {
+        const sideMs = rig.lastLatM === null ? 0 : Math.max(-MAX_SIDE_MS, Math.min(MAX_SIDE_MS, (rLat - rig.lastLatM) / safeDt));
+        rig.sideMs += (sideMs - rig.sideMs) * Math.min(1, safeDt * 5);
+        rig.lastLatM = rLat;
+      }
+      const steerRad = Math.atan(rig.sideMs / Math.max(4, r.speedMs));
+      const curveLean = Math.max(-MAX_LEAN_RAD, Math.min(MAX_LEAN_RAD, (r.speedMs * r.speedMs * s.curvature) / 9.81));
+      const leanRad = r.isPlayer && this.cameraMode === 'fpv' ? 0 : curveLean + rig.sideMs * SIDE_LEAN_RAD;
+      rig.root.rotation.set(Math.atan(s.grade), s.headingRad - steerRad, -leanRad, 'YXZ');
       rig.isOver = replaySec !== null ? rDist >= this.spline.totalLengthM : r.finished || (this.finish !== null && rDist >= this.spline.totalLengthM);
       if (r.finished && r.position === 1 && !r.isPlayer && !this.winnerRig && !this.finish && !this.isTimeTrial) {
         this.winnerRig = rig;

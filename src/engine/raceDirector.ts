@@ -904,8 +904,12 @@ function runPlayerBreak(
   }
   const hasTurns = !isClimb && isWith && toGoM > NO_TURNS_M;
   if (!hasTurns) {
-    // Alone, off the back or nearly there: no turns to take, none to miss, and the others first on return
-    if (d.breakLead === p) d.breakLead = -1;
+    // Alone, off the back or nearly there: no turns to take, none to miss, and the others first on return.
+    // A pull so hard that it opened a gap was a turn all the same
+    if (d.breakLead === p) {
+      if (d.playerPullSec >= FULL_PULL_SEC) countPlayerTurn(d);
+      d.breakLead = -1;
+    }
     d.playerPullSec = 0;
     if (!isWith) d.lastPullSec[p] = nowSec;
   }
@@ -930,10 +934,8 @@ function runPlayerBreak(
       d.breakLeadUntilSec = Math.max(d.breakLeadUntilSec, Math.min(nowSec + 3, d.playerTurnFromSec + PLAYER_COMING_MAX_SEC));
     }
     if (nowSec >= d.breakLeadUntilSec) {
-      if (d.playerPullSec >= 7) {
-        d.playerTurns++;
-        d.cooperation = Math.min(1, d.cooperation + 0.15);
-      } else {
+      if (d.playerPullSec >= FULL_PULL_SEC) countPlayerTurn(d);
+      else {
         d.playerSkips++;
         if (!hasMate) d.cooperation = Math.max(0, d.cooperation - 0.2);
         say(d, nowSec, hasMate ? 'Our man takes your turn' : 'They want you to take your turn');
@@ -995,6 +997,14 @@ function runPlayerBreak(
         ? 'next'
         : 'sit_on';
   }
+}
+
+/** From here on a pull counts as a whole turn. */
+const FULL_PULL_SEC = 7;
+
+function countPlayerTurn(d: RaceDirector) {
+  d.playerTurns++;
+  d.cooperation = Math.min(1, d.cooperation + 0.15);
 }
 
 /** Metres behind the bunch that count as having lost it: `flatM`, or on a descent more, as the same seconds are longer there. */
