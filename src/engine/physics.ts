@@ -129,7 +129,7 @@ export function stepRiderPhysics(input: PhysicsStepInput): PhysicsStepOutput {
   const totalMass = input.riderWeightKg + input.bikeWeightKg;
   const rho = airDensityAtAltitude(input.altitudeM);
 
-  const cobbleCrrBonus = input.surface === 'cobbles' ? 0.0042 : 0;
+  const cobbleCrrBonus = input.surface === 'cobbles' ? 0.0065 : 0;
   const effCrr = input.crr + cobbleCrrBonus;
 
   const gradeAngle = Math.atan(input.grade);

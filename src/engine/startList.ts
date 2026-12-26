@@ -48,6 +48,13 @@ const FIELD_PAR_WKG = 3.4;
 const FIELD_FOLLOWS = 0.93;
 export const fieldFtpWkg = (wkg: number) => (wkg <= FIELD_PAR_WKG ? wkg : FIELD_PAR_WKG + (wkg - FIELD_PAR_WKG) * FIELD_FOLLOWS);
 
+/**
+ * The rest of the field gets better bikes and better legs from season to season too: this share of what the player's
+ * own upgrades give. Never more than half, so an upgrade is always worth buying.
+ */
+const FIELD_PROGRESS = [0.25, 0.4, 0.5];
+export const fieldProgressIn = (seasonNumber: number) => FIELD_PROGRESS[Math.max(0, Math.min(FIELD_PROGRESS.length, seasonNumber) - 1)];
+
 function seededRandom(seed: number): () => number {
   let s = seed % 2147483647;
   if (s <= 0) s += 2147483646;

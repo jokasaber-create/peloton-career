@@ -17,7 +17,7 @@ import { getIntervalTargetFtpPct, isWorkBlock, lastRoundIdx } from '../data/work
 import { BlockLog, ergResumeFactor, RiddenBlock } from '../engine/blockLog';
 import { CourseSpline } from '../engine/CourseSpline';
 import { escortUntilM, findEscort, paveRaceSectors, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
-import { buildStartList } from '../engine/startList';
+import { buildStartList, fieldProgressIn } from '../engine/startList';
 import { freeRideLive, getWorkoutPlannedSec, racePrep } from '../engine/career';
 import { FreeRideSegmentTracker } from '../engine/freeRideSegments';
 import { hasGoldCuffs } from '../engine/seasonGoals';
@@ -687,7 +687,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
       say(spokenRadio(text, (code) => teamNames.get(code), Math.random(), wasOnBridge, wantsAway(), isResultFocusedRace(objectives, career.role)), priority >= 5 ? 5 : kind === 'info' && priority < 3 && !isPersonalNews(text) ? 2 : 3);
     };
     const resetOrder = () => {
-      cancelPendingOrder();
       if (teamOrderRef.current === 'sit_in') return;
       teamOrderRef.current = 'sit_in';
       setTeamOrder('sit_in');
@@ -1003,6 +1002,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       playerLateralSteer: 0,
       teamOrder: 'sit_in',
       playerRole: career.role,
+      fieldProgress: fieldProgressIn(career.seasonNumber),
       linesCrossed,
       lineCrossCounts,
       outMetrics: stepMetrics,
@@ -1636,7 +1636,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 const windRadRace = (stage.windDirectionDeg * Math.PI) / 180;
                 const headwindMsRace = stage.windSpeedMs * Math.cos(audioSampleScratch.headingRad - windRadRace);
                 bleTrainer.sendSimGrade(player.gradePct, trainerDifficultyRef.current, {
-                  crr: player.surface === 'cobbles' ? 0.0082 : equipmentStats.crr,
+                  crr: player.surface === 'cobbles' ? 0.0115 : equipmentStats.crr,
                   draftFactor: player.draftFactor,
                   headwindMs: headwindMsRace,
                   immediate: justResumedBle,
