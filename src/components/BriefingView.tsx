@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import { CareerState, StageDefinition } from '../types/game';
+import { AlertTriangle, ArrowLeft } from 'lucide-react';
+import { CareerState, ProRider, StageDefinition } from '../types/game';
 import { getDistanceScaleFactor } from '../data/stages';
 import { getEquipmentById } from '../data/equipmentAndSkills';
 import { getRiderById, getTeamById } from '../data/teamsAndRiders';
@@ -18,7 +18,7 @@ import { sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
 import { formatRole, formatSurname, formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { getStageWeather, WEATHER_LABEL } from '../data/weather';
-import { cx, formatEuro, Page, Panel, Stakes, TeamBadge, Tip, useEnterKey, useEscapeKey } from './ui';
+import { cx, formatEuro, Page, Panel, TeamBadge, Tip, useEnterKey, useEscapeKey } from './ui';
 
 interface BriefingViewProps {
   stage: StageDefinition;
@@ -40,6 +40,14 @@ const KEYS: [string[], string][] = [
   [['A', 'D'], 'steer'],
   [['P'], 'pause'],
 ];
+
+function rivalStatBadges(stage: StageDefinition, r: ProRider): [string, number][] {
+  const g = r.ratings;
+  if (stage.format === 'tt') return [['TT', g.tt], ['FLT', g.flat]];
+  if (stage.biome === 'alpine' || stage.biome === 'hills') return [['MTN', g.mountain], ['HLL', g.hills]];
+  if (stage.biome === 'boulevard') return [['SPR', g.sprint], ['FLT', g.flat]];
+  return [['COB', g.cobbles], ['FLT', g.flat]];
+}
 
 export const BriefingView: React.FC<BriefingViewProps> = ({
   stage,
@@ -73,8 +81,8 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
   const leaderId = seasonLeaderId(career);
   const inJersey =
     !leaderId || getTourJerseyForRider(leaderId, career) !== 'leader' ? null
-      : leaderId === 'player' ? 'You start in the leader’s jersey.'
-      : starters.some((s) => s.rider.id === leaderId) ? `${formatSurname(starters.find((s) => s.rider.id === leaderId)!.rider.name)} starts in the leader’s jersey.`
+      : leaderId === 'player' ? 'You start in the leader’s jersey'
+      : starters.some((s) => s.rider.id === leaderId) ? `${formatSurname(starters.find((s) => s.rider.id === leaderId)!.rider.name)} wears leader’s jersey`
       : null;
   const bigFive = bigFiveLine(career, stage);
   const memory = raceMemory(career, stage.name);
@@ -82,6 +90,15 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
   const reconText = plot && RECON_TEXT[plot];
   const kindText = RACE_KIND_TEXT[kind];
   const wrongSetup = setups.faster !== 'same' && setups.faster !== career.activePreset;
+  const est = estimateMinutes(stage, career.distanceScale, career);
+
+  const intelChips: { text: string; accent?: boolean }[] = [
+    ...(stakes ? [{ text: stakes, accent: true }] : []),
+    ...(inJersey ? [{ text: inJersey, accent: true }] : []),
+    ...(bigFive ? [{ text: bigFive }] : []),
+    ...(memory ? [{ text: memory }] : []),
+    ...(reconText ? [{ text: `Course recon: ${reconText}` }] : []),
+  ];
 
   return (
     <Page>
@@ -90,35 +107,92 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
       </button>
 
       <section className="paper on-paper px-6 sm:px-8 py-6">
-        <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-5">
           <div className="flex-1 min-w-80">
-            <p className="font-semibold text-print-mid">{formatTierLabel(stage.tier)}, {stage.region}. {WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)]}.</p>
+            <p className="font-semibold text-print-mid">{formatTierLabel(stage.tier)}, {stage.region} · {WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)]}</p>
             <h1 className="font-display text-hero font-extrabold mt-1">{stage.name}</h1>
-            <p className="text-lead mt-2 max-w-[70ch]"><b>{kindText.label}.</b> {kindText.summary}</p>
-            {bigFive && <p className="mt-2 max-w-[70ch] font-semibold">{bigFive}</p>}
-            {memory && <p className="mt-2 max-w-[70ch]">{memory}</p>}
-            {reconText && <p className="mt-2 max-w-[70ch]"><b>We drove the course.</b> {reconText}</p>}
-            {inJersey && <p className="mt-2 max-w-[70ch]">{inJersey}</p>}
-            {stakes && <Stakes text={stakes} />}
+            <p className="text-lead mt-1.5 max-w-[68ch]"><b>{kindText.label}.</b> {kindText.summary}</p>
+            {intelChips.length > 0 && (
+              <div className="flex flex-wrap gap-2 mt-3" aria-label="Race intel">
+                {intelChips.map((chip) => (
+                  <span
+                    key={chip.text}
+                    className={cx(
+                      'inline-flex items-center rounded-md px-2.5 py-1 text-[14px] font-semibold leading-snug',
+                      chip.accent
+                        ? 'bg-maillot/45 border border-print/30 text-print'
+                        : 'bg-print/10 border border-print/15 text-print'
+                    )}
+                  >
+                    {chip.text}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
-          <div className="w-full sm:w-72">
-            <button type="button" onClick={onStartRace} className="btn btn-primary w-full !min-h-18 !text-head border-2 border-print">
+
+          <div className="w-full sm:w-80 shrink-0 space-y-3">
+            <button type="button" onClick={onStartRace} className="btn btn-primary btn-hero w-full border-2 border-print">
               Start race
             </button>
-            <p className="text-meta text-print-mid mt-2">
+
+            {/* Promoted Aero vs Climbing Bike Setup selector right under launch CTA */}
+            <div className="rounded-lg border border-print/20 bg-paper-2/75 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[14px]">
+                <span className="font-bold text-print">Bike setup</span>
+                <span className="text-print-mid tabular-nums">Form {Math.round(career.fitness)} ({formatFormEffect(formEffectPct(career.fitness))})</span>
+              </div>
+              {wrongSetup && (
+                <div className="flex items-start gap-2 rounded-md border-2 border-warn bg-warn/30 px-2.5 py-1.5 text-[14px] font-semibold text-print" role="status">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
+                  <span>
+                    {setups.faster === 'aero' ? 'Aero' : 'Climbing'} setup is ~{setups.seconds < 1 ? 1 : setups.seconds} s faster here.
+                  </span>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                {(['aero', 'climbing'] as const).map((preset) => {
+                  const active = career.activePreset === preset;
+                  const parts = preset === 'aero' ? career.aeroPreset : career.climbingPreset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onSwitchPreset(preset)}
+                      className={cx(
+                        'rounded-md border-2 px-2.5 py-2 text-left cursor-pointer transition-colors',
+                        active
+                          ? 'border-print bg-print text-paper'
+                          : 'border-print/30 bg-paper text-print hover:border-print'
+                      )}
+                    >
+                      <span className="font-display text-[17px] font-bold block leading-tight">
+                        {preset === 'aero' ? 'Aero' : 'Climbing'}
+                      </span>
+                      <span className={cx('text-[13.5px] block truncate', active ? 'text-paper/80' : 'text-print-mid')}>
+                        {getEquipmentById(parts.wheels).name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <p className="text-[14px] text-print-mid">
               {trainerName ? (
-                <>Riding with {trainerName}.</>
+                <>Riding with <b className="text-print">{trainerName}</b>.</>
               ) : (
                 <>
-                  No trainer connected, so you ride with the keyboard.{' '}
-                  <button type="button" className="font-semibold text-print underline underline-offset-2" onClick={onOpenTrainer}>
+                  Keyboard mode.{' '}
+                  <button type="button" className="font-semibold text-print underline underline-offset-2 cursor-pointer" onClick={onOpenTrainer}>
                     Connect a trainer
                   </button>
                 </>
               )}
             </p>
             {!trainerName && (
-              <ul aria-label="Keyboard controls" className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-meta">
+              <ul aria-label="Keyboard controls" className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[14px]">
                 {KEYS.map(([keys, what]) => (
                   <li key={what} className="flex items-center gap-1.5">
                     {keys.map((k) => (
@@ -133,16 +207,16 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
         </div>
 
         <div className="mt-4">
-          <CourseProfile stage={stage} course={course} height={232} detailed />
+          <CourseProfile stage={stage} course={course} height={224} detailed />
         </div>
 
-        <div className="mt-5 pt-4 border-t-2 border-print flex flex-wrap items-baseline justify-between gap-2">
+        <div className="mt-4 pt-3.5 border-t-2 border-print flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <span className="font-display text-title font-bold">
               {career.distanceScale === 'short' ? 'Short race length (8–12 min)' : 'Long race length (16–25 min)'}
             </span>
             <span className="ml-3 text-print-mid">
-              {(stage.baseDistanceKm * scaleFactor).toFixed(1)} km · est. {(() => { const m = estimateMinutes(stage, career.distanceScale, career); return `${m.low} to ${m.high} min`; })()}
+              {(stage.baseDistanceKm * scaleFactor).toFixed(1)} km · est. {est.low} to {est.high} min
             </span>
           </div>
           <p className="text-meta text-print-mid">
@@ -160,12 +234,12 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
         </Tip>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
         <Panel title="Your plan">
           <ol className="space-y-4">
             {plan.map((p, i) => (
               <li key={p.when} className="flex gap-3.5">
-                <span className="font-display text-head font-extrabold leading-none text-mid w-6">{i + 1}</span>
+                <span className="font-display text-head font-extrabold leading-none text-maillot w-6 shrink-0">{i + 1}</span>
                 <span>
                   <span className="block font-semibold">{p.when}</span>
                   <span className="text-mid">{p.what}</span>
@@ -187,42 +261,12 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
                   <span className="text-meta text-mid shrink-0">{o.kind === 'primary' ? 'Main' : 'Bonus'}</span>
                 </div>
                 <p className="text-mid">{o.description}</p>
-                <p className="text-meta mt-0.5">
+                <p className="text-meta mt-0.5 tabular-nums">
                   {formatEuro(objectiveReward(o).cash)}, {objectiveReward(o).sp} skill points, {objectiveReward(o).rep} reputation
                 </p>
               </li>
             ))}
           </ul>
-        </Panel>
-
-        <Panel title="Your bike" className="md:col-span-2 xl:col-span-1">
-          <p className={wrongSetup ? 'text-warn font-semibold' : 'text-mid'}>
-            {setups.faster === 'same'
-              ? 'Both setups are equally fast here. New parts in the garage will make them differ.'
-              : `The ${setups.faster} setup is about ${setups.seconds < 1 ? 1 : setups.seconds} s faster on this course.`}
-          </p>
-          <div className="grid grid-cols-2 gap-3 mt-3">
-            {(['aero', 'climbing'] as const).map((preset) => {
-              const active = career.activePreset === preset;
-              const parts = preset === 'aero' ? career.aeroPreset : career.climbingPreset;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onSwitchPreset(preset)}
-                  className={cx('rounded border-2 px-3.5 py-2.5 text-left', active ? 'border-hi bg-raised' : 'border-rule hover:border-mid')}
-                >
-                  <span className="font-display text-lead font-bold block">{preset === 'aero' ? 'Aero setup' : 'Climbing setup'}</span>
-                  <span className="text-meta text-mid block">{getEquipmentById(parts.wheels).name}</span>
-                  <span className="text-meta font-semibold">{active ? 'On the bike' : 'Switch to this'}</span>
-                </button>
-              );
-            })}
-          </div>
-          <p className="text-meta text-mid mt-3">
-            Form {Math.round(career.fitness)}. {formatFormEffect(formEffectPct(career.fitness))}.
-          </p>
         </Panel>
       </div>
 
@@ -234,28 +278,27 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
               ...(rivalRider && !favourites.some((f) => f.id === rivalRider.id) ? [rivalRider] : []),
               ...favourites,
             ];
-            const courseStats = ({ ratings: g }: (typeof watchList)[number]) => {
-              if (stage.format === 'tt') return `time trial ${g.tt}, flat ${g.flat}`;
-              if (stage.biome === 'alpine' || stage.biome === 'hills') return `mountains ${g.mountain}, hills ${g.hills}`;
-              if (stage.biome === 'boulevard') return `sprint ${g.sprint}, flat ${g.flat}`;
-              return `cobbles ${g.cobbles}, flat ${g.flat}`;
-            };
             return watchList.map((r) => {
               const t = getTeamById(r.teamId);
+              const badges = rivalStatBadges(stage, r);
               return (
                 <li key={r.id} className="flex items-center gap-3">
                   <TeamBadge team={t} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5 min-w-0">
                       <span className="font-semibold truncate">{r.name}</span>
-                      {r.isStar && <span className="text-hi text-[11px] leading-none shrink-0" title="Key rider">★</span>}
-                      <span className="text-meta text-mid shrink-0">{r.role === 'tt_specialist' ? 'time triallist' : formatRole(r.role).toLowerCase()}</span>
+                      {r.isStar && <span className="text-maillot text-[14px] leading-none shrink-0" title="Key rider">★</span>}
                     </span>
-                    <span className="block text-meta text-mid tabular-nums">
-                      {rivalStarts?.riderId === r.id ? `Your rival, ${rivalStarts.wins}–${rivalStarts.losses} so far` : t.shortName}
-                      {'. Rated '}
-                      {courseStats(r)}
+                    <span className="block text-[14px] text-mid truncate">
+                      {rivalStarts?.riderId === r.id ? `Your rival (${rivalStarts.wins}–${rivalStarts.losses})` : `${t.shortName} · ${r.role === 'tt_specialist' ? 'TT specialist' : formatRole(r.role)}`}
                     </span>
+                  </span>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {badges.map(([code, val]) => (
+                      <span key={code} className="rounded bg-well border border-rule/60 px-2 py-0.5 font-mono text-[14px] font-bold text-hi tabular-nums">
+                        {code} <span className="text-maillot">{val}</span>
+                      </span>
+                    ))}
                   </span>
                 </li>
               );

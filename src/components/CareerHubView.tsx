@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Award, BarChart3, Bike, Compass, Dumbbell, Sparkles, Trophy, User, Users, X } from 'lucide-react';
+import { Award, BarChart3, Bike, Compass, Dumbbell, Sparkles, Trophy, User, Users } from 'lucide-react';
 import { CampKind, CareerState, OffDayKind, SavingTarget, StageDefinition, WorkoutDefinition } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getDistanceScaleFactor } from '../data/stages';
@@ -15,7 +15,7 @@ import { planStageObjectives } from '../engine/objectives';
 import { partPrice } from '../engine/teamPerks';
 import { canRaiseSkill, spendHint } from '../engine/upgrades';
 import { hasOwnJob } from '../engine/roles';
-import { leadGap, sortStandings } from '../engine/seasonGoals';
+import { isGoalMet, leadGap, sortStandings } from '../engine/seasonGoals';
 import { firstName, talentOf } from '../engine/protege';
 import { raceStakes } from '../engine/stakes';
 import { formatOrdinal, formatRole, formatSurname, formatTierLabel, formatTierTeam } from '../utils/format';
@@ -26,7 +26,7 @@ import { RoadbookModal } from './RoadbookModal';
 import { SeasonRoad } from './SeasonRoad';
 import { SetupSteps } from './SetupSteps';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
-import { Change, ConditionBar, cx, Empty, formatEuro, Page, Panel, ProgressLine, Stakes, useEnterKey } from './ui';
+import { Change, ConditionBar, cx, Empty, formatEuro, Modal, Page, Panel, ProgressLine, Stakes, useEnterKey } from './ui';
 
 interface CareerHubViewProps {
   career: CareerState;
@@ -90,6 +90,10 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const team = getTeamById(career.teamId);
   const sortedStandings = useMemo(() => sortStandings(career), [career]);
   const playerRankIdx = sortedStandings.findIndex((s) => s.isPlayer);
+  const lead = career.seasonCompleted ? null : leadGap(career);
+  const goalsMetCount = career.seasonGoals.filter((g) => isGoalMet(g, career)).length;
+  const hasSpendAction = Boolean(hint) || skillReady || partReady;
+  const topNews = career.news[0] ?? null;
 
   const isRehearsal = advice.kind === 'workout' && Boolean(advice.workout.rehearsalStageId);
 
@@ -103,71 +107,50 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const goSkills = () => (onOpenSkills ? onOpenSkills() : onNavigate ? onNavigate('skills') : onOpenGarage());
   const goRoom = (view: AppView) => (onNavigate ? onNavigate(view) : onOpenGarage());
 
-  const rooms: {
+  const quickRooms: {
     key: string;
     title: string;
-    subtitle: string;
     stat: string;
     icon: React.FC<{ className?: string; 'aria-hidden'?: boolean }>;
-    accent: string;
     badge?: string;
     onClick: () => void;
   }[] = [
     {
       key: 'garage',
       title: 'Bike Garage',
-      subtitle: 'Frames, wheels & setups',
       stat: `${eqStats.bikeWeightKg.toFixed(1)} kg · ${formatEuro(career.cash)}`,
       icon: Bike,
-      accent: 'text-sky-300 border-sky-400/35 bg-sky-500/10',
       badge: partReady ? 'Upgrade' : undefined,
       onClick: () => onOpenGarage(),
     },
     {
       key: 'skills',
       title: 'Skill Lab',
-      subtitle: 'Radar, tree & mastery',
-      stat: `${career.skillPoints} SP · ${totalLevels}/40 lvls`,
+      stat: `${career.skillPoints} SP · ${totalLevels}/40`,
       icon: Sparkles,
-      accent: 'text-maillot border-maillot/40 bg-maillot/10',
       badge: skillReady ? 'Ready' : undefined,
       onClick: goSkills,
     },
     {
       key: 'look',
       title: 'Rider Quarters',
-      subtitle: 'Look, style shop & FTP',
       stat: `${career.calibration.ftp} W · ${wkg} W/kg`,
       icon: User,
-      accent: 'text-emerald-300 border-emerald-400/35 bg-emerald-500/10',
       onClick: () => goRoom('look'),
     },
     {
       key: 'contracts',
       title: 'Team Bus',
-      subtitle: `${team.shortName} · ${formatRole(career.role)}`,
-      stat: `Trust ${career.managerTrust}/100`,
+      stat: `${team.shortName} · ${formatRole(career.role)}`,
       icon: Users,
-      accent: 'text-indigo-300 border-indigo-400/35 bg-indigo-500/10',
       onClick: () => goRoom('contracts'),
     },
     {
       key: 'rider',
       title: 'Trophy Room',
-      subtitle: 'Palmares & challenges',
       stat: `${career.wins} ${career.wins === 1 ? 'win' : 'wins'} · ${career.totals.races} races`,
       icon: Trophy,
-      accent: 'text-amber-300 border-amber-400/35 bg-amber-500/10',
       onClick: () => goRoom('rider'),
-    },
-    {
-      key: 'standings',
-      title: 'Standings & News',
-      subtitle: 'Goals, table & headlines',
-      stat: playerRankIdx >= 0 ? `${formatOrdinal(playerRankIdx + 1)} overall` : `${career.seasonGoals.length} season goals`,
-      icon: BarChart3,
-      accent: 'text-rose-300 border-rose-400/35 bg-rose-500/10',
-      onClick: () => setSeasonModalOpen(true),
     },
   ];
 
@@ -202,7 +185,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
       )}
 
       {career.seasonCompleted ? (
-        <section className="paper on-paper px-6 py-7 sm:px-9 flex flex-wrap items-end justify-between gap-6">
+        <section className="paper on-paper px-6 py-6 sm:px-9 flex flex-wrap items-end justify-between gap-6">
           <div>
             <h1 className="font-display text-hero font-extrabold">The {getSeasonYear(career.seasonNumber)} season is over</h1>
             <p className="text-lead text-print-mid mt-2">See where you finished, which goals you met and what opens up next.</p>
@@ -214,20 +197,20 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-5">
           {/* The next race, as a page from the roadbook */}
-          <section className="paper on-paper px-6 pt-5 pb-5 flex flex-col order-last lg:order-first">
-            <p className="font-semibold text-print-mid">
+          <section className="paper on-paper px-6 py-4 flex flex-col order-last lg:order-first">
+            <p className="font-semibold text-print-mid text-meta">
               Race {career.calendarIndex + 1} of {calendar.length}, {event.dateLabel}
             </p>
-            <h1 className="font-display text-[clamp(2.5rem,3.6vw,3.9rem)] leading-none font-extrabold mt-1">{event.name}</h1>
-            <p className="text-lead mt-2">
+            <h1 className="font-display text-[clamp(2.35rem,3.4vw,3.65rem)] leading-none font-extrabold mt-1">{event.name}</h1>
+            <p className="text-body mt-1.5">
               <b>{kind.label}.</b> {kind.summary}
             </p>
-            {memory && <p className="mt-2">{memory}</p>}
+            {memory && <p className="mt-1.5 text-meta">{memory}</p>}
             {stakes && <Stakes text={stakes} />}
             <div className="mt-auto pt-3">
-              <CourseProfile stage={stage} course={course} height={106} />
+              <CourseProfile stage={stage} course={course} height={96} />
             </div>
-            <dl className="mt-3 pt-3 border-t-2 border-print grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-2">
+            <dl className="mt-3 pt-2.5 border-t-2 border-print grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-2">
               <div>
                 <dt className="text-meta text-print-mid">Climbing</dt>
                 <dd className="font-display text-title font-bold">{Math.round(stage.elevationGainM * (course.totalM / 1000 / stage.baseDistanceKm))} m</dd>
@@ -244,16 +227,16 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           </section>
 
           {/* What to do today */}
-          <section className="panel flex flex-col gap-3 justify-between">
+          <section className="panel !py-4 flex flex-col gap-3 justify-between">
             <div>
-              <p className="text-mid font-semibold">
+              <p className="text-mid font-semibold text-meta">
                 {canTrain ? (career.trainingDaysLeft === 1 ? 'Last day before the race' : `${career.trainingDaysLeft} days before the race`) : 'Race day — ready to roll'}
               </p>
               <h2 className="font-display text-head font-extrabold mt-1">{isRehearsal ? 'Rehearse this race' : advice.title}</h2>
               <p className="text-mid mt-1.5">{advice.reason}</p>
               {advice.kind === 'workout' && <WorkoutShape workout={advice.workout} className="mt-3" />}
             </div>
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <ConditionBar label="Form" value={career.fitness} after={formAfter} />
               <p className="text-meta text-mid">
                 {formatFormEffect(formEffectPct(career.fitness))}.{isRehearsal && ' Every length pays the same.'}
@@ -265,15 +248,15 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                 {advice.kind === 'race' ? 'Race briefing' : advice.kind === 'off' ? 'Drive the course' : `Ride ${advice.workout.estMinutes} min`}
               </button>
               {advice.kind !== 'race' && (
-                <button type="button" className="btn btn-secondary w-full" onClick={() => onSelectStage(stage)}>
+                <button type="button" className="btn btn-secondary btn-md w-full" onClick={() => onSelectStage(stage)}>
                   Skip to race briefing
                 </button>
               )}
               {!career.seasonCompleted && (
-                <button type="button" className="btn btn-secondary w-full text-meta" onClick={() => setPrepOpen(true)}>
+                <button type="button" className="btn btn-secondary btn-md w-full text-meta" onClick={() => setPrepOpen(true)}>
                   <Dumbbell className="w-4 h-4 text-maillot" aria-hidden />
                   <span>Free Ride &amp; Training</span>
-                  <span className="ml-auto text-[11px] font-mono text-mid tabular-nums">
+                  <span className="ml-auto text-[13.5px] font-mono text-mid tabular-nums">
                     {canTrain ? `${career.trainingDaysLeft} prep ${career.trainingDaysLeft === 1 ? 'day' : 'days'}` : 'Unlimited'}
                   </span>
                 </button>
@@ -283,46 +266,125 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         </div>
       )}
 
-      {/* Visual Team Base Home Cards */}
+      {/* 3-Column Live Career Pulse Strip */}
+      <section aria-label="Career pulse" className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        <button
+          type="button"
+          onClick={() => setSeasonModalOpen(true)}
+          className="text-left rounded-xl bg-card border border-rule/60 hover:border-maillot/75 hover:bg-card-hover p-4 transition-colors cursor-pointer flex flex-col gap-1.5"
+        >
+          <div className="flex items-center justify-between gap-2 text-[13.5px] font-bold uppercase tracking-wider text-mid">
+            <span className="inline-flex items-center gap-1.5">
+              <BarChart3 className="w-4 h-4 text-maillot" aria-hidden />
+              Standings &amp; Rival
+            </span>
+            {career.rival && (
+              <span className="font-mono text-hi tabular-nums">
+                {career.rival.wins}–{career.rival.losses}
+              </span>
+            )}
+          </div>
+          <div className="font-display text-title font-extrabold text-hi leading-tight">
+            {playerRankIdx >= 0 ? `${formatOrdinal(playerRankIdx + 1)} overall` : 'Season opens next race'}
+          </div>
+          <p className="text-[14px] text-mid leading-snug truncate">
+            {career.rival
+              ? `vs ${career.rival.name}${lead ? ` · ${lead.isLeading ? 'Leading' : `${lead.points} pts back`}` : ''}`
+              : lead
+                ? leadText(lead)
+                : 'Points go to the top 15 every race.'}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSeasonModalOpen(true)}
+          className="text-left rounded-xl bg-card border border-rule/60 hover:border-maillot/75 hover:bg-card-hover p-4 transition-colors cursor-pointer flex flex-col gap-1.5"
+        >
+          <div className="flex items-center justify-between gap-2 text-[13.5px] font-bold uppercase tracking-wider text-mid">
+            <span>Trust &amp; Season Goals</span>
+            <span className="font-mono text-hi tabular-nums">
+              {career.seasonGoals.length > 0 ? `${goalsMetCount}/${career.seasonGoals.length} met` : 'No goals'}
+            </span>
+          </div>
+          <div className="font-display text-title font-extrabold text-hi leading-tight tabular-nums">
+            Trust {career.managerTrust}/100
+          </div>
+          <div className="mt-0.5">
+            <ProgressLine pct={career.managerTrust} done={career.managerTrust >= LEADER_TRUST} label={`Manager trust ${career.managerTrust} of 100`} />
+          </div>
+          <p className="text-[14px] text-mid truncate">
+            {progress.nextTier
+              ? `${career.reputation}/${progress.nextReq} rep toward ${formatTierTeam(progress.nextTier)}`
+              : `${career.reputation} reputation · WorldTour`}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (hint?.kind === 'buy') onOpenGarage(hint.target);
+            else if (skillReady) goSkills();
+            else if (partReady || hint?.kind === 'plan') onOpenGarage();
+            else setSeasonModalOpen(true);
+          }}
+          className="text-left rounded-xl bg-card border border-rule/60 hover:border-maillot/75 hover:bg-card-hover p-4 transition-colors cursor-pointer flex flex-col gap-1.5"
+        >
+          <div className="flex items-center justify-between gap-2 text-[13.5px] font-bold uppercase tracking-wider text-mid">
+            <span>{hasSpendAction ? 'Ready to spend' : 'Team wire'}</span>
+            {hasSpendAction && <span className="w-2.5 h-2.5 rounded-full bg-good shrink-0" aria-hidden />}
+          </div>
+          <div className="font-display text-title font-extrabold leading-tight truncate text-hi">
+            {hint?.kind === 'buy'
+              ? `Buy ${hint.name}`
+              : skillReady
+                ? `${career.skillPoints} SP ready to invest`
+                : partReady
+                  ? 'Bike upgrade affordable'
+                  : topNews
+                    ? topNews.headline
+                    : 'All quiet in the team car'}
+          </div>
+          <p className="text-[14px] text-mid leading-snug truncate">
+            {hint?.kind === 'buy'
+              ? `Open Bike Garage · ${formatEuro(career.cash)} on hand`
+              : skillReady
+                ? `Open Skill Lab · ${formatEuro(career.cash)} on hand`
+                : partReady
+                  ? `Open Bike Garage · ${formatEuro(career.cash)} on hand`
+                  : topNews?.body ?? 'Race headlines appear after every finish.'}
+          </p>
+        </button>
+      </section>
+
+      {/* Compact Dark-Teal Team Base Room Quick-Jump Row */}
       <section aria-label="Team base rooms">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
           <div className="flex items-center gap-2">
             <span className="w-1 h-5 rounded-full bg-maillot" aria-hidden />
             <h2 className="font-display text-title font-bold">Team base</h2>
           </div>
-          {hint && (
-            <button type="button" onClick={() => (hint.kind === 'buy' ? onOpenGarage(hint.target) : goSkills())} className="text-meta font-semibold text-maillot hover:underline cursor-pointer">
-              {hint.kind === 'buy' ? `Saved enough for ${hint.name}` : `Unspent: ${career.skillPoints} SP · ${formatEuro(career.cash)}`}
-            </button>
-          )}
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-          {rooms.map(({ key, title, subtitle, stat, icon: Icon, accent, badge, onClick }) => (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          {quickRooms.map(({ key, title, stat, icon: Icon, badge, onClick }) => (
             <button
               key={key}
               type="button"
               onClick={onClick}
-              className="group relative text-left rounded-xl bg-[#091c24] border border-rule/60 hover:border-maillot/75 p-4 transition-all hover:-translate-y-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_12px_24px_-16px_rgba(0,0,0,0.8)] cursor-pointer flex flex-col gap-3"
+              className="group relative text-left rounded-xl bg-well border border-rule/60 hover:border-maillot/75 hover:bg-card-hover px-3.5 py-3 transition-colors cursor-pointer flex items-center gap-3 min-w-0"
             >
-              <div className="flex items-start justify-between gap-2">
-                <span className={cx('w-10 h-10 rounded-xl border flex items-center justify-center shrink-0', accent)}>
-                  <Icon className="w-5 h-5" aria-hidden />
-                </span>
-                {badge && (
-                  <span className="px-2 py-0.5 rounded-full bg-maillot text-print text-[11px] font-bold uppercase tracking-wider leading-none">
-                    {badge}
+              <span className="w-9 h-9 rounded-lg bg-raised border border-rule/50 text-maillot flex items-center justify-center shrink-0">
+                <Icon className="w-4.5 h-4.5" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-display text-[18px] font-extrabold text-hi group-hover:text-maillot transition-colors truncate leading-tight">
+                    {title}
                   </span>
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="font-display text-lead font-extrabold text-hi group-hover:text-maillot transition-colors leading-tight">
-                  {title}
-                </div>
-                <div className="text-[12.5px] text-mid leading-snug mt-0.5">{subtitle}</div>
-              </div>
-              <div className="mt-auto pt-2 border-t border-rule/35 text-[12px] font-mono font-semibold text-hi/90 tabular-nums truncate">
-                {stat}
-              </div>
+                  {badge && <span className="w-2 h-2 rounded-full bg-good shrink-0" title={badge} aria-label={badge} />}
+                </span>
+                <span className="block text-[13.5px] font-mono text-mid tabular-nums truncate mt-0.5">{stat}</span>
+              </span>
             </button>
           ))}
         </div>
@@ -337,7 +399,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           <button
             type="button"
             onClick={() => setRoadbook({ mode: 'walkthrough', index: career.calendarIndex })}
-            className="btn btn-secondary !min-h-10 !px-3.5 text-meta"
+            className="btn btn-secondary btn-sm"
           >
             <Compass className="w-4 h-4 text-maillot" aria-hidden />
             <span>Coach Roadbook Tour</span>
@@ -368,155 +430,127 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
 
       {/* Free Ride & Training Options Modal */}
       {prepOpen && !career.seasonCompleted && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Free Ride and training options"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setPrepOpen(false);
-          }}
+        <Modal
+          onClose={() => setPrepOpen(false)}
+          title="Free Ride & training"
+          icon={<Dumbbell className="w-5 h-5" aria-hidden />}
+          ariaLabel="Free Ride and training options"
+          maxWidth="lg"
         >
-          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#091c24] border-2 border-rule shadow-2xl p-4 sm:p-5 space-y-5">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-rule/50">
-              <div className="flex items-center gap-2">
-                <Dumbbell className="w-5 h-5 text-maillot" aria-hidden />
-                <h2 className="font-display text-title font-extrabold">Free Ride &amp; training</h2>
+          <section className="space-y-3" aria-label="Free Ride and challenges">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-lead font-extrabold text-hi">Free Ride &amp; Challenges</h3>
+                <p className="text-meta text-mid">Unlimited · does not use a prep day · earns € per km &amp; climbing m</p>
               </div>
-              <button type="button" onClick={() => setPrepOpen(false)} aria-label="Close training options" className="p-2 rounded-lg text-mid hover:text-hi hover:bg-raised cursor-pointer">
-                <X className="w-5 h-5" aria-hidden />
-              </button>
+              <span className="px-2.5 py-1 rounded-full bg-raised border border-rule/60 text-[13.5px] font-mono font-semibold text-maillot tabular-nums">
+                {Math.max(0, FREE_RIDE_SP_BLOCK_CAP - (career.freeRideSpThisBlock ?? 0))} / {FREE_RIDE_SP_BLOCK_CAP} bonus SP left before next race
+              </span>
             </div>
-
-            <section className="space-y-3" aria-label="Free Ride and challenges">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="font-display text-lead font-extrabold text-hi">Free Ride &amp; Challenges</h3>
-                  <p className="text-meta text-mid">Unlimited · does not use a prep day · earns € per km &amp; climbing m</p>
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-raised border border-rule/60 text-[12px] font-mono font-semibold text-maillot tabular-nums">
-                  {Math.max(0, FREE_RIDE_SP_BLOCK_CAP - (career.freeRideSpThisBlock ?? 0))} / {FREE_RIDE_SP_BLOCK_CAP} bonus SP left before next race
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {FREE_RIDE_CATALOG.map((w) => (
-                  <div key={w.id} className="rounded-xl bg-[#0d2630] border border-rule/50 p-3.5 flex flex-col gap-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-display font-bold text-hi leading-tight">{w.name}</div>
-                        <div className="text-[12.5px] text-mid mt-0.5">{w.description}</div>
-                      </div>
-                      <span className="shrink-0 text-[11px] font-mono text-mid tabular-nums">~{w.estMinutes} min</span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {FREE_RIDE_CATALOG.map((w) => (
+                <div key={w.id} className="rounded-xl bg-card border border-rule/55 p-3.5 flex flex-col gap-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-display text-lead font-bold text-hi leading-tight">{w.name}</div>
+                      <div className="text-[14px] text-mid mt-0.5">{w.description}</div>
                     </div>
-                    {w.freeRideChallenge && (
-                      <div className="inline-flex self-start items-center gap-1.5 px-2 py-0.5 rounded bg-maillot/15 border border-maillot/40 text-maillot text-[11px] font-semibold">
-                        <Award className="w-3.5 h-3.5" aria-hidden />
-                        <span>{w.freeRideChallenge.label} (+€140 bonus)</span>
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-primary !min-h-10 !px-3.5 text-meta mt-auto w-full"
-                      onClick={() => {
-                        setPrepOpen(false);
-                        onStartWorkout(w);
-                      }}
-                    >
-                      Ride now
-                    </button>
+                    <span className="shrink-0 text-[13.5px] font-mono text-mid tabular-nums">~{w.estMinutes} min</span>
                   </div>
-                ))}
-              </div>
-            </section>
-
-            <div className="border-t border-rule/40 pt-4">
-              {canTrain ? (
-                <DayChoices
-                  career={career}
-                  stage={stage}
-                  advised={advice}
-                  minutes={minutes}
-                  onMinutes={setMinutes}
-                  onStartWorkout={(w) => {
-                    setPrepOpen(false);
-                    onStartWorkout(w);
-                  }}
-                  onOffDay={(k) => {
-                    setPrepOpen(false);
-                    onOffDay(k);
-                  }}
-                />
-              ) : (
-                <p className="text-meta text-mid">
-                  All structured prep days used for this race block — you can still Free Ride as much as you like or head straight to the Race Briefing.
-                </p>
-              )}
+                  {w.freeRideChallenge && (
+                    <div className="inline-flex self-start items-center gap-1.5 px-2 py-0.5 rounded bg-maillot/15 border border-maillot/40 text-maillot text-[13.5px] font-semibold">
+                      <Award className="w-3.5 h-3.5" aria-hidden />
+                      <span>{w.freeRideChallenge.label} (+€140 bonus)</span>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm mt-auto w-full text-lead"
+                    onClick={() => {
+                      setPrepOpen(false);
+                      onStartWorkout(w);
+                    }}
+                  >
+                    Ride now
+                  </button>
+                </div>
+              ))}
             </div>
+          </section>
+
+          <div className="border-t border-rule/45 pt-4">
+            {canTrain ? (
+              <DayChoices
+                bare
+                career={career}
+                stage={stage}
+                advised={advice}
+                minutes={minutes}
+                onMinutes={setMinutes}
+                onStartWorkout={(w) => {
+                  setPrepOpen(false);
+                  onStartWorkout(w);
+                }}
+                onOffDay={(k) => {
+                  setPrepOpen(false);
+                  onOffDay(k);
+                }}
+              />
+            ) : (
+              <p className="text-meta text-mid">
+                All structured prep days used for this race block — you can still Free Ride as much as you like or head straight to the Race Briefing.
+              </p>
+            )}
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* Season Goals, Standings & News Modal */}
       {seasonModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Season goals, standings and news"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSeasonModalOpen(false);
-          }}
+        <Modal
+          onClose={() => setSeasonModalOpen(false)}
+          title={`${getSeasonYear(career.seasonNumber)} season overview`}
+          icon={<Award className="w-5 h-5" aria-hidden />}
+          ariaLabel="Season goals, standings and news"
+          maxWidth="xl"
         >
-          <div className="w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#091c24] border-2 border-rule shadow-2xl p-4 sm:p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-rule/50">
-              <div className="flex items-center gap-2">
-                <Award className="w-5 h-5 text-maillot" aria-hidden />
-                <h2 className="font-display text-title font-extrabold">
-                  {getSeasonYear(career.seasonNumber)} season overview
-                </h2>
-              </div>
-              <button type="button" onClick={() => setSeasonModalOpen(false)} aria-label="Close season overview" className="p-2 rounded-lg text-mid hover:text-hi hover:bg-raised cursor-pointer">
-                <X className="w-5 h-5" aria-hidden />
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
-              <Panel title={`What ${team.shortName} expects`} aside="Judged after the last race">
-                {career.seasonGoals.length > 0 ? <GoalList career={career} /> : <Empty>No goals were set for this season.</Empty>}
-                <div className="mt-5 pt-4 border-t-2 border-raised space-y-4">
-                  <ConditionBar
-                    label="Manager’s trust"
-                    value={career.managerTrust}
-                    hint={
-                      career.role === 'leader'
-                        ? 'You are protected leader. Below 35 you lose that place.'
-                        : hasOwnJob(career.role)
-                          ? `You ride as ${formatRole(career.role).toLowerCase()}. From ${LEADER_TRUST}, a top-10 finish brings an offer to lead the team.`
-                          : `From ${LEADER_TRUST}, a top-10 finish makes you protected leader. Race objectives raise it.`
-                    }
-                  />
-                  {progress.nextTier && (
-                    <div>
-                      <div className="flex justify-between gap-3">
-                        <span className="font-semibold">Reputation</span>
-                        <span>{career.reputation} of {progress.nextReq}</span>
-                      </div>
-                      <div className="my-1.5">
-                        <ProgressLine pct={progress.pct} done={progress.pct >= 100} label={`Reputation ${career.reputation} of ${progress.nextReq}`} />
-                      </div>
-                      <p className="text-meta text-mid">
-                        {progress.pct >= 100
-                          ? `${formatTierTeam(progress.nextTier, true)} are open to you next season.`
-                          : `Opens ${formatTierTeam(progress.nextTier)} contracts next season.`}
-                      </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
+            <Panel title={`What ${team.shortName} expects`} aside="Judged after the last race">
+              {career.seasonGoals.length > 0 ? <GoalList career={career} /> : <Empty>No goals were set for this season.</Empty>}
+              <div className="mt-5 pt-4 border-t-2 border-raised space-y-4">
+                <ConditionBar
+                  label="Manager’s trust"
+                  value={career.managerTrust}
+                  hint={
+                    career.role === 'leader'
+                      ? 'You are protected leader. Below 35 you lose that place.'
+                      : hasOwnJob(career.role)
+                        ? `You ride as ${formatRole(career.role).toLowerCase()}. From ${LEADER_TRUST}, a top-10 finish brings an offer to lead the team.`
+                        : `From ${LEADER_TRUST}, a top-10 finish makes you protected leader. Race objectives raise it.`
+                  }
+                />
+                {progress.nextTier && (
+                  <div>
+                    <div className="flex justify-between gap-3">
+                      <span className="font-semibold">Reputation</span>
+                      <span>{career.reputation} of {progress.nextReq}</span>
                     </div>
-                  )}
-                </div>
-              </Panel>
-              <Standings career={career} />
-              <News career={career} />
-            </div>
+                    <div className="my-1.5">
+                      <ProgressLine pct={progress.pct} done={progress.pct >= 100} label={`Reputation ${career.reputation} of ${progress.nextReq}`} />
+                    </div>
+                    <p className="text-meta text-mid">
+                      {progress.pct >= 100
+                        ? `${formatTierTeam(progress.nextTier, true)} are open to you next season.`
+                        : `Opens ${formatTierTeam(progress.nextTier)} contracts next season.`}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </Panel>
+            <Standings career={career} />
+            <News career={career} />
           </div>
-        </div>
+        </Modal>
       )}
     </Page>
   );
@@ -635,6 +669,7 @@ const BigRaceChoices: React.FC<{ career: CareerState; onPick: (eventId: string) 
 };
 
 const DayChoices: React.FC<{
+  bare?: boolean;
   career: CareerState;
   stage: StageDefinition;
   advised: ReturnType<typeof recommendDay>;
@@ -642,7 +677,7 @@ const DayChoices: React.FC<{
   onMinutes: (m: RehearsalMinutes) => void;
   onStartWorkout: (w: WorkoutDefinition) => void;
   onOffDay: (kind: OffDayKind) => void;
-}> = ({ career, stage, advised, minutes, onMinutes, onStartWorkout, onOffDay }) => {
+}> = ({ bare = false, career, stage, advised, minutes, onMinutes, onStartWorkout, onOffDay }) => {
   const [all, setAll] = useState(false);
   const skillName = (w: WorkoutDefinition) => ABILITY_META.find((a) => a.key === w.targetSkill)!.shortName.toLowerCase();
   const race = useMemo(() => rehearsalFor(career, stage, minutes), [career.distanceScale, stage, minutes]);
@@ -653,8 +688,9 @@ const DayChoices: React.FC<{
   const offDays = offDaysFor(stage, career.teamId);
   const used = offDaysUsed(career);
   const badge = <span className="ml-3 text-meta font-semibold rounded bg-hi text-print px-2 py-0.5 whitespace-nowrap">Suggested</span>;
-  return (
-    <Panel title={advised.kind === 'race' ? 'Train first' : 'Or do something else today'} aside="Each choice uses one day">
+  const title = advised.kind === 'race' ? 'Train first' : 'Or do something else today';
+  const body = (
+    <>
       <ul className="divide-y-2 divide-raised">
         {shown.map((w) => (
           <li key={w.id} className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_auto_10rem] gap-x-6 gap-y-2 items-center py-3">
@@ -673,7 +709,7 @@ const DayChoices: React.FC<{
             </div>
             <WorkoutShape workout={w} />
             <Change label="Form" from={career.fitness} to={formAfterWorkout(career, w)} />
-            <button type="button" className="btn btn-secondary" onClick={() => onStartWorkout(w)}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => onStartWorkout(w)}>
               Ride {w.estMinutes} min
             </button>
           </li>
@@ -695,7 +731,7 @@ const DayChoices: React.FC<{
                   type="button"
                   disabled={isUsed}
                   onClick={() => onOffDay(kind)}
-                  className={cx('w-full h-full rounded border-2 px-3.5 py-2.5 text-left', isUsed ? 'border-raised' : 'border-rule hover:border-mid')}
+                  className={cx('w-full h-full rounded-lg border-2 px-3.5 py-2.5 text-left transition-colors', isUsed ? 'border-raised bg-well' : 'border-rule bg-card hover:border-mid cursor-pointer')}
                 >
                   <span className="font-semibold block">
                     {OFF_DAY_TITLE[kind]}
@@ -710,6 +746,22 @@ const DayChoices: React.FC<{
         </ul>
         {teamGives && <p className="mt-3 text-mid">{teamGives}</p>}
       </div>
+    </>
+  );
+  if (bare) {
+    return (
+      <section>
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+          <h3 className="font-display text-lead font-extrabold text-hi">{title}</h3>
+          <span className="text-meta text-mid">Each choice uses one day</span>
+        </div>
+        {body}
+      </section>
+    );
+  }
+  return (
+    <Panel title={title} aside="Each choice uses one day">
+      {body}
     </Panel>
   );
 };

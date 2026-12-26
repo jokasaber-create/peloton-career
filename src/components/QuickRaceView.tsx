@@ -45,6 +45,28 @@ function matchesFilter(stage: StageDefinition, filter: TerrainFilter): boolean {
   return stage.biome === filter;
 }
 
+function buildSparklinePath(stage: StageDefinition): { line: string; area: string } {
+  const pts = getCourse(stage, 1).points;
+  const elevs = pts.map((p) => p.elevM);
+  const minE = Math.min(...elevs);
+  const span = Math.max(40, Math.max(...elevs) - minE);
+  const step = Math.max(1, Math.floor((pts.length - 1) / 36));
+  const sampled: { x: number; y: number }[] = [];
+  for (let i = 0; i < pts.length; i += step) {
+    const p = pts[i];
+    const x = (i / Math.max(1, pts.length - 1)) * 120;
+    const y = 24 - ((p.elevM - minE) / span) * 20;
+    sampled.push({ x, y });
+  }
+  const last = pts[pts.length - 1];
+  if (sampled[sampled.length - 1].x < 119.5) {
+    sampled.push({ x: 120, y: 24 - ((last.elevM - minE) / span) * 20 });
+  }
+  const line = sampled.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const area = `${line} L120,26 L0,26 Z`;
+  return { line, area };
+}
+
 interface QuickRaceViewProps {
   career: CareerState;
   onBack: () => void;
@@ -59,6 +81,10 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
   const [scale, setScale] = useState<DistanceScale>(career.distanceScale);
   const [weather, setWeather] = useState<StageWeather | 'auto'>('auto');
 
+  const sparklines = useMemo(
+    () => Object.fromEntries(STAGES.map((s) => [s.id, buildSparklinePath(s)])),
+    []
+  );
   const visibleStages = useMemo(() => STAGES.filter((s) => matchesFilter(s, filter)), [filter]);
   const selected = useMemo(
     () => STAGES.find((s) => s.id === selectedId) ?? STAGES[0],
@@ -99,8 +125,8 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
             aria-pressed={filter === f.id}
             onClick={() => setFilter(f.id)}
             className={cx(
-              'min-h-11 px-4 rounded-md border-2 font-semibold',
-              filter === f.id ? 'bg-hi text-print border-hi' : 'bg-panel border-rule text-mid hover:text-hi'
+              'min-h-11 px-4 rounded-lg border-2 font-semibold cursor-pointer transition-colors',
+              filter === f.id ? 'bg-hi text-print border-hi' : 'bg-card border-rule/70 text-mid hover:text-hi hover:border-mid'
             )}
           >
             {f.label}
@@ -113,6 +139,7 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {visibleStages.map((s) => {
             const active = s.id === selected.id;
+            const spark = sparklines[s.id];
             return (
               <button
                 key={s.id}
@@ -120,17 +147,23 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
                 aria-pressed={active}
                 onClick={() => setSelectedId(s.id)}
                 className={cx(
-                  'rounded-md border-2 px-4 py-3.5 text-left transition',
-                  active ? 'bg-raised border-maillot' : 'bg-panel border-rule/70 hover:border-mid'
+                  'rounded-xl border-2 px-4 py-3.5 text-left transition-colors cursor-pointer flex flex-col gap-2',
+                  active ? 'bg-card-hover border-maillot' : 'bg-card border-rule/60 hover:border-mid'
                 )}
               >
-                <div className="flex items-center justify-between gap-2 text-[12px] font-mono uppercase text-mid">
+                <div className="flex items-center justify-between gap-2 text-[13.5px] font-mono uppercase text-mid">
                   <span>{s.format === 'tt' ? 'Time Trial' : s.biome}</span>
                   <span>{formatTierLabel(s.tier)}</span>
                 </div>
-                <div className="font-display text-title font-bold leading-tight mt-1">{s.name}</div>
-                <div className="text-meta text-mid mt-1 truncate">{s.region}</div>
-                <div className="text-meta font-mono tabular-nums mt-2 text-hi">
+                <div>
+                  <div className="font-display text-title font-bold leading-tight text-hi">{s.name}</div>
+                  <div className="text-[14px] text-mid mt-0.5 truncate">{s.region}</div>
+                </div>
+                <svg viewBox="0 0 120 26" className="w-full h-7 block" aria-hidden preserveAspectRatio="none">
+                  <path d={spark.area} fill={active ? 'rgba(255, 210, 26, 0.22)' : 'rgba(183, 205, 209, 0.14)'} />
+                  <path d={spark.line} fill="none" stroke={active ? '#ffd21a' : '#b7cdd1'} strokeWidth="1.75" strokeLinejoin="round" />
+                </svg>
+                <div className="text-meta font-mono tabular-nums text-hi mt-auto">
                   {(s.baseDistanceKm * factor).toFixed(1)} km · {Math.round(s.elevationGainM * factor)} m climbing
                 </div>
               </button>
@@ -138,8 +171,8 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
           })}
         </div>
 
-        {/* Configuration & Launch */}
-        <Panel className="space-y-5 lg:sticky lg:top-20">
+        {/* Sticky preview paper + un-nested controls panel */}
+        <div className="lg:sticky lg:top-20 space-y-4">
           <div className="paper on-paper px-5 py-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-meta font-semibold text-print-mid">
               <span>{selected.region}</span>
@@ -165,70 +198,72 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
             </dl>
           </div>
 
-          <fieldset>
-            <legend className="font-semibold mb-2">Field strength</legend>
-            <div className="grid grid-cols-3 gap-2">
-              {TIERS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  aria-pressed={tier === t.id}
-                  onClick={() => setTier(t.id)}
-                  className={cx(
-                    'min-h-11 px-2 rounded border-2 font-semibold text-meta',
-                    tier === t.id ? 'bg-hi text-print border-hi' : 'border-rule hover:border-mid'
-                  )}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          <Panel className="space-y-4">
+            <fieldset>
+              <legend className="font-semibold mb-2">Field strength</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {TIERS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={tier === t.id}
+                    onClick={() => setTier(t.id)}
+                    className={cx(
+                      'min-h-11 px-2 rounded-lg border-2 font-semibold text-meta cursor-pointer transition-colors',
+                      tier === t.id ? 'bg-hi text-print border-hi' : 'bg-well border-rule text-mid hover:text-hi hover:border-mid'
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
 
-          <fieldset>
-            <legend className="font-semibold mb-2">Distance</legend>
-            <div className="grid grid-cols-3 gap-2">
-              {SCALES.map((sc) => (
-                <button
-                  key={sc.id}
-                  type="button"
-                  aria-pressed={scale === sc.id}
-                  onClick={() => setScale(sc.id)}
-                  className={cx(
-                    'min-h-11 px-2 rounded border-2 font-semibold text-meta',
-                    scale === sc.id ? 'bg-hi text-print border-hi' : 'border-rule hover:border-mid'
-                  )}
-                >
-                  {sc.label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+            <fieldset>
+              <legend className="font-semibold mb-2">Distance</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {SCALES.map((sc) => (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    aria-pressed={scale === sc.id}
+                    onClick={() => setScale(sc.id)}
+                    className={cx(
+                      'min-h-11 px-3 rounded-lg border-2 font-semibold text-meta cursor-pointer transition-colors',
+                      scale === sc.id ? 'bg-hi text-print border-hi' : 'bg-well border-rule text-mid hover:text-hi hover:border-mid'
+                    )}
+                  >
+                    {sc.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
 
-          <fieldset>
-            <legend className="font-semibold mb-2">Weather</legend>
-            <div className="flex flex-wrap gap-2">
-              {WEATHER_OPTIONS.map((w) => (
-                <button
-                  key={w.id}
-                  type="button"
-                  aria-pressed={weather === w.id}
-                  onClick={() => setWeather(w.id)}
-                  className={cx(
-                    'min-h-10 px-3 rounded border-2 font-semibold text-meta',
-                    weather === w.id ? 'bg-hi text-print border-hi' : 'border-rule hover:border-mid'
-                  )}
-                >
-                  {w.label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+            <fieldset>
+              <legend className="font-semibold mb-2">Weather</legend>
+              <div className="flex flex-wrap gap-2">
+                {WEATHER_OPTIONS.map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    aria-pressed={weather === w.id}
+                    onClick={() => setWeather(w.id)}
+                    className={cx(
+                      'min-h-10 px-3 rounded-lg border-2 font-semibold text-meta cursor-pointer transition-colors',
+                      weather === w.id ? 'bg-hi text-print border-hi' : 'bg-well border-rule text-mid hover:text-hi hover:border-mid'
+                    )}
+                  >
+                    {w.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
 
-          <button type="button" onClick={handleLaunch} className="btn btn-primary w-full !min-h-16">
-            <Play className="w-5 h-5 fill-current" aria-hidden /> Start Quick Race
-          </button>
-        </Panel>
+            <button type="button" onClick={handleLaunch} className="btn btn-primary btn-hero w-full">
+              <Play className="w-5 h-5 fill-current" aria-hidden /> Start Quick Race
+            </button>
+          </Panel>
+        </div>
       </div>
     </Page>
   );

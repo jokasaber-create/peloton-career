@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CareerState, ContractOffer, Protege, RiderRole } from '../types/game';
+import { CareerState, ContractOffer, ProRider, Protege, RiderRole } from '../types/game';
 import { generateContractOffers, getSeasonYear, negotiatePayWithRisk, trustAtTable } from '../engine/career';
 import { goalReputation } from '../engine/careerDepth';
 import { demandFor, generateSeasonGoals } from '../engine/seasonGoals';
@@ -13,7 +13,34 @@ import { loyaltyText, perkOf, PERK_TEXT } from '../engine/teamPerks';
 import { ProtegeActions, ProtegeCard } from './ProtegeCard';
 import { GoalList, goalRewardText } from './GoalList';
 import { SetupSteps } from './SetupSteps';
-import { cx, formatEuro, Page, Panel, TeamBadge } from './ui';
+import { cx, formatEuro, letteringOn, Page, Panel, TeamBadge } from './ui';
+
+type OfferTab = 'terms' | 'roles' | 'goals';
+
+const OFFER_TABS: ReadonlyArray<{ id: OfferTab; label: string }> = [
+  { id: 'terms', label: 'Terms & Pay' },
+  { id: 'roles', label: 'Role & Tasks' },
+  { id: 'goals', label: 'Goals & Squad' },
+];
+
+const RATING_LABELS: Record<keyof ProRider['ratings'], string> = {
+  flat: 'FLT',
+  mountain: 'MTN',
+  hills: 'HLL',
+  sprint: 'SPR',
+  accel: 'ACC',
+  tt: 'TT',
+  cobbles: 'COB',
+  stamina: 'STA',
+  recovery: 'REC',
+};
+
+function topRatings(r: ProRider): [string, number][] {
+  return (Object.entries(r.ratings) as [keyof ProRider['ratings'], number][])
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([k, v]) => [RATING_LABELS[k], v]);
+}
 
 interface ContractViewProps {
   protegeActions: ProtegeActions;
@@ -27,26 +54,35 @@ export const ContractView: React.FC<ContractViewProps> = ({ career, onNegotiated
   career.contract ? <SignedContract protegeActions={protegeActions} career={career} contract={career.contract} /> : <Offers career={career} onNegotiated={onNegotiated} onSignContract={onSignContract} />;
 
 const Squad: React.FC<{ teamId: string; protege?: Protege | null }> = ({ teamId, protege }) => (
-  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
+  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
     {getRidersByTeam(teamId).slice(0, 6).map((r, i) => (i === 4 && protege ? asRider(protege, r) : r)).map((r) => (
-      <li key={r.id}>
-        <span className={r.isStar ? 'font-semibold' : ''}>{r.name}</span>
-        <span className="text-meta text-mid">, {formatRole(r.role).toLowerCase()}</span>
+      <li key={r.id} className="rounded-lg bg-well border border-rule/50 px-3 py-2 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className={cx('truncate', r.isStar ? 'font-bold text-hi' : 'font-semibold text-hi')}>{r.name}</div>
+          <div className="text-[13.5px] text-mid">{formatRole(r.role)}</div>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          {topRatings(r).map(([code, val]) => (
+            <span key={code} className="rounded bg-card border border-rule/50 px-1.5 py-0.5 font-mono text-[13px] font-bold text-hi tabular-nums">
+              {code} <span className="text-maillot">{val}</span>
+            </span>
+          ))}
+        </div>
       </li>
     ))}
   </ul>
 );
 
 const Terms: React.FC<{ role: string; fee: number; bonus: number }> = ({ role, fee, bonus }) => (
-  <dl className="grid grid-cols-3 gap-5">
+  <dl className="grid grid-cols-3 gap-4">
     {[
       ['Your role', formatRole(role)],
       ['Fee per race', formatEuro(fee)],
       ['Extra prize for a win', `${bonus}%`],
     ].map(([k, v]) => (
-      <div key={k}>
-        <dt className="text-meta text-mid">{k}</dt>
-        <dd className="font-display text-title font-bold">{v}</dd>
+      <div key={k} className="rounded-lg bg-well border border-rule/50 px-3.5 py-2.5">
+        <dt className="text-[13.5px] text-mid">{k}</dt>
+        <dd className="font-display text-title font-bold text-hi tabular-nums leading-tight mt-0.5">{v}</dd>
       </div>
     ))}
   </dl>
@@ -56,10 +92,10 @@ const TeamPerk: React.FC<{ teamId: string; loyalty?: string | null }> = ({ teamI
   const perk = perkOf(teamId);
   if (!perk) return null;
   return (
-    <div>
+    <div className="rounded-lg bg-card border border-rule/50 px-4 py-3">
       <h3 className="font-display text-lead font-bold mb-1">What this team gives you</h3>
-      <p>{PERK_TEXT[perk].text}</p>
-      {loyalty && <p className="mt-1 text-good">{loyalty}</p>}
+      <p className="text-meta">{PERK_TEXT[perk].text}</p>
+      {loyalty && <p className="mt-1 text-meta text-good font-semibold">{loyalty}</p>}
     </div>
   );
 };
@@ -77,12 +113,10 @@ const SignedContract: React.FC<{ career: CareerState; contract: ContractOffer; p
           </p>
         </div>
       </div>
-      <Panel>
+      <Panel className="space-y-4">
         <Terms role={career.role} fee={contract.salaryPerRace} bonus={contract.winBonusPct} />
-        <p className="text-mid mt-3">{ROLE_TEXT[career.role]}</p>
-        <div className="mt-4 pt-4 border-t-2 border-raised">
-          <TeamPerk teamId={team.id} />
-        </div>
+        <p className="text-mid">{ROLE_TEXT[career.role]}</p>
+        <TeamPerk teamId={team.id} />
       </Panel>
       <ProtegeCard career={career} {...protegeActions} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
@@ -128,8 +162,8 @@ const RoleTalks: React.FC<{
   const isShut = !isFree && Boolean(offer.negotiatedRole);
   const { stance, reason } = roleStance(career, offer, viewed);
   return (
-    <div>
-      <h3 className="font-display text-lead font-bold mb-2">Open roles at {team.shortName}</h3>
+    <div className="space-y-3">
+      <h3 className="font-display text-lead font-bold">Open roles at {team.shortName}</h3>
       <div role="group" aria-label="Roles" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         {roles.map((role) => (
           <button
@@ -138,12 +172,12 @@ const RoleTalks: React.FC<{
             aria-pressed={role === viewed}
             onClick={() => setViewed(role)}
             className={cx(
-              'rounded-md px-3 py-2 text-left border-2 cursor-pointer',
-              role === viewed ? 'bg-raised border-hi' : 'bg-panel border-raised hover:border-rule'
+              'rounded-lg px-3 py-2.5 text-left border-2 cursor-pointer transition-colors',
+              role === viewed ? 'bg-raised border-maillot' : 'bg-card border-rule/50 hover:border-mid'
             )}
           >
             <span className="block font-semibold">{formatRole(role)}</span>
-            <span className={cx('block text-meta', role === offer.role ? 'text-good' : 'text-mid')}>
+            <span className={cx('block text-[13.5px]', role === offer.role ? 'text-good font-semibold' : 'text-mid')}>
               {role === offer.role
                 ? 'In your offer'
                 : isRoleSettled(offer, role)
@@ -156,23 +190,25 @@ const RoleTalks: React.FC<{
         ))}
       </div>
       {closedRoles.length > 0 && (
-        <p className="text-[12px] text-mid mt-2">
+        <p className="text-[14px] text-mid">
           Not hiring for: {closedRoles.map((r) => formatRole(r).toLowerCase()).join(', ')}.
         </p>
       )}
-      <p className="mt-3">{ROLE_TEXT[viewed]}</p>
-      <h4 className="font-semibold mt-3 mb-1">The coach’s main task in each race</h4>
-      <ul className="space-y-1">
-        {races.map((r) => (
-          <li key={r.id} className="flex flex-wrap justify-between gap-x-4">
-            <span className="text-mid">{r.name}</span>
-            <span className="font-semibold">{r.task}</span>
-          </li>
-        ))}
-      </ul>
+      <p className="text-meta">{ROLE_TEXT[viewed]}</p>
+      <div>
+        <h4 className="font-semibold mb-1.5">The coach’s main task in each race</h4>
+        <ul className="divide-y divide-rule/35 rounded-lg bg-well border border-rule/45 px-3.5">
+          {races.map((r) => (
+            <li key={r.id} className="flex flex-wrap justify-between gap-x-4 py-2 text-meta">
+              <span className="text-mid">{r.name}</span>
+              <span className="font-semibold text-hi">{r.task}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
       {!isCurrent && (
-        <div className="mt-3">
-          <button type="button" className="btn btn-secondary w-full" disabled={isShut} onClick={() => onAsk(viewed)}>
+        <div>
+          <button type="button" className="btn btn-secondary btn-md w-full" disabled={isShut} onClick={() => onAsk(viewed)}>
             {isShut ? 'You have used your request here' : isFree ? `Take the ${formatRole(viewed).toLowerCase()} role` : `Ask to be ${formatRole(viewed).toLowerCase()}`}
           </button>
           {!isShut && (
@@ -185,7 +221,7 @@ const RoleTalks: React.FC<{
         </div>
       )}
       {answer && (isCurrent || !answer.accepted) && (
-        <p className={cx('text-meta mt-2', answer.accepted ? 'text-good' : 'text-warn')} role="status">
+        <p className={cx('text-meta', answer.accepted ? 'text-good font-semibold' : 'text-warn font-semibold')} role="status">
           {answer.message}
         </p>
       )}
@@ -200,6 +236,7 @@ const Offers: React.FC<{
 }> = ({ career, onNegotiated, onSignContract }) => {
   const offers = useMemo(() => generateContractOffers(career), [career]);
   const [selectedId, setSelectedId] = useState(() => (offers.find((o) => career.reputation >= o.minReputation && !o.withdrawn) ?? offers[0]).id);
+  const [tab, setTab] = useState<OfferTab>('terms');
   const [answers, setAnswers] = useState<Record<string, { accepted: boolean; message: string }>>({});
 
   const isOpen = (o: ContractOffer) => career.reputation >= o.minReputation;
@@ -207,6 +244,7 @@ const Offers: React.FC<{
   const closed = offers.filter((o) => !isOpen(o));
   const offer = offers.find((o) => o.id === selectedId) ?? open[0];
   const team = getTeamById(offer.teamId);
+  const bannerInk = letteringOn(team.kit.primary);
   const year = getSeasonYear(career.seasonNumber);
   const outlook = goalReputation(career);
   const goals = generateSeasonGoals(career, team, offer.role);
@@ -247,31 +285,32 @@ const Offers: React.FC<{
                   aria-pressed={active}
                   onClick={() => setSelectedId(o.id)}
                   className={cx(
-                    'w-full flex items-center gap-4 rounded-md px-4 py-3 text-left border-2 cursor-pointer',
-                    active ? 'bg-raised border-hi' : 'bg-panel border-panel hover:border-rule',
+                    'w-full flex items-center gap-4 rounded-xl px-4 py-3 text-left border-2 cursor-pointer transition-colors overflow-hidden',
+                    active ? 'bg-card-hover border-maillot' : 'bg-card border-rule/50 hover:border-mid',
                     o.withdrawn && 'opacity-70'
                   )}
+                  style={{ borderLeftWidth: '5px', borderLeftColor: t.kit.primary }}
                 >
                   <TeamBadge team={t} />
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-2">
-                      <span className="font-semibold truncate">{t.name}</span>
+                      <span className="font-semibold truncate text-hi">{t.name}</span>
                       {o.withdrawn && (
-                        <span className="px-1.5 py-0.5 rounded bg-bad/20 border border-bad/50 text-bad text-[10px] font-bold uppercase tracking-wider shrink-0">
+                        <span className="px-1.5 py-0.5 rounded bg-bad/20 border border-bad/50 text-bad text-[13px] font-bold uppercase tracking-wider shrink-0">
                           Withdrawn
                         </span>
                       )}
                     </span>
-                    <span className="block text-meta text-mid">
+                    <span className="block text-[14px] text-mid">
                       {formatTierLabel(t.tier)}, {t.country}
                       {career.seasonNumber > 1 && t.id === career.teamId ? ', your team last season' : ''}
                     </span>
-                    <span className="block text-[11px] text-mid/90 truncate mt-0.5">
+                    <span className="block text-[13.5px] text-mid/90 truncate mt-0.5">
                       Roles: {openRoles.map((r) => formatRole(r)).join(' · ')}
                     </span>
-                    {perkOf(t.id) && <span className="block text-meta font-semibold">{PERK_TEXT[perkOf(t.id)!].short}</span>}
+                    {perkOf(t.id) && <span className="block text-[13.5px] text-maillot font-semibold">{PERK_TEXT[perkOf(t.id)!].short}</span>}
                   </span>
-                  <span className={cx('font-semibold', o.withdrawn && 'line-through text-mid')}>{formatEuro(o.salaryPerRace)}</span>
+                  <span className={cx('font-mono font-bold tabular-nums', o.withdrawn ? 'line-through text-mid' : 'text-hi')}>{formatEuro(o.salaryPerRace)}</span>
                 </button>
               );
             })}
@@ -281,9 +320,9 @@ const Offers: React.FC<{
               <h2 className="font-semibold mb-1.5">Not within reach yet</h2>
               <ul className="space-y-1 text-mid">
                 {closed.map((o) => (
-                  <li key={o.id} className="flex justify-between gap-4">
+                  <li key={o.id} className="flex justify-between gap-4 text-meta">
                     <span>{getTeamById(o.teamId).shortName}</span>
-                    <span>{o.minReputation - career.reputation} more reputation</span>
+                    <span className="tabular-nums">{o.minReputation - career.reputation} more reputation</span>
                   </li>
                 ))}
               </ul>
@@ -291,82 +330,131 @@ const Offers: React.FC<{
           )}
         </div>
 
-        <Panel className="space-y-6">
-          <div className="flex items-center gap-4">
-            <TeamBadge team={team} large />
-            <div>
-              <h2 className="font-display text-head font-extrabold">{team.name}</h2>
-              <p className="text-mid">{formatTierLabel(team.tier)}, {team.country}, rides {team.bikeBrand}</p>
+        <section className="panel !p-0 overflow-hidden flex flex-col">
+          {/* Team Kit Banner */}
+          <div
+            className="relative px-6 py-5 flex items-center gap-4 overflow-hidden"
+            style={{ backgroundColor: team.kit.primary, color: bannerInk }}
+          >
+            <div aria-hidden className="absolute inset-y-0 -right-5 w-28 flex -skew-x-12 opacity-90">
+              <span className="flex-1" style={{ backgroundColor: team.kit.secondary }} />
+              <span className="flex-1" style={{ backgroundColor: team.kit.accent }} />
+            </div>
+            <div className="relative flex items-center gap-4 min-w-0">
+              <TeamBadge team={team} large />
+              <div className="min-w-0">
+                <h2 className="font-display text-head font-extrabold leading-tight truncate">{team.name}</h2>
+                <p className="font-semibold opacity-85 truncate">
+                  {formatTierLabel(team.tier)} · {team.country} · {team.bikeBrand}
+                </p>
+              </div>
             </div>
           </div>
-          {offer.withdrawn && (
-            <div className="rounded-lg bg-bad/15 border-2 border-bad/60 px-4 py-3 text-bad font-semibold" role="alert">
-              {team.shortName} withdrew this offer after aggressive pay talks. Select another squad to sign for {year}.
-            </div>
-          )}
-          <div>
-            <Terms role={offer.role} fee={offer.salaryPerRace} bonus={offer.winBonusPct} />
-            {career.seasonNumber > 1 && offer.teamId !== career.teamId && (
-              <p className="text-mid mt-2">A new manager has to get to know you, so trust starts again.</p>
+
+          <div className="p-5 sm:p-6 space-y-5 flex-1">
+            {offer.withdrawn && (
+              <div className="rounded-lg bg-bad/15 border-2 border-bad/60 px-4 py-3 text-bad font-semibold" role="alert">
+                {team.shortName} withdrew this offer after aggressive pay talks. Select another squad to sign for {year}.
+              </div>
             )}
-            {(() => {
-              const canWithdraw = open.filter((o) => !o.withdrawn && o.id !== offer.id).length > 0;
-              const locked = Boolean(offer.negotiatedBonus || offer.withdrawn);
-              return (
-                <div className="mt-4 space-y-2">
-                  <div className="flex flex-wrap gap-2.5">
-                    <button
-                      type="button"
-                      className="btn btn-secondary text-meta"
-                      disabled={locked}
-                      onClick={() => settle('pay', negotiatePayWithRisk(offer, 'modest', career.reputation, trustAtTable(career, team.id), canWithdraw))}
-                    >
-                      {offer.withdrawn ? 'Offer withdrawn' : offer.negotiatedBonus ? 'Pay is settled' : 'Ask +10% pay (Low risk)'}
-                    </button>
-                    {!locked && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary text-meta border-warn/70 text-warn hover:bg-warn/10"
-                        onClick={() => settle('pay', negotiatePayWithRisk(offer, 'bold', career.reputation, trustAtTable(career, team.id), canWithdraw))}
-                      >
-                        Push +24% pay (High risk)
-                      </button>
-                    )}
-                  </div>
-                  <p className={cx('text-meta', payAnswer ? (payAnswer.accepted ? 'text-good' : 'text-bad') : 'text-mid')} role="status">
-                    {payAnswer
-                      ? payAnswer.message
-                      : canWithdraw
-                      ? 'One pay ask per team. Pushing hard risks losing this offer entirely.'
-                      : 'This is your last open offer — a bold ask risks a 5% pay cut instead of withdrawal.'}
-                  </p>
-                </div>
-              );
-            })()}
-          </div>
-          <TeamPerk teamId={team.id} loyalty={offer.role === 'leader' ? null : loyaltyText(career, team.id)} />
-          <RoleTalks career={career} offer={offer} answer={roleAnswer} onAsk={(role) => settle('role', requestRole(career, offer, role))} />
-          <div>
-            <h3 className="font-display text-lead font-bold mb-2">The manager’s goals for you {asRole(offer.role)}</h3>
-            {demand > 0 && (
-              <p className="text-mid mb-2">
-                {hasDelivered ? 'You delivered last year, so the team asks for more.' : 'The team still asks for more than from a newcomer.'} Goals pay {demand * 25}% extra.
-              </p>
-            )}
-            <ul className="space-y-2">
-              {goals.map((g) => (
-                <li key={g.id}>
-                  <span className="font-semibold">{g.title}</span>
-                  <span className="block text-meta text-mid">{goalRewardText(g)}</span>
-                </li>
+
+            {/* 3 Segmented Tabs */}
+            <div role="tablist" aria-label="Contract offer details" className="grid grid-cols-3 gap-1 rounded-lg bg-well border border-rule/50 p-1">
+              {OFFER_TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  onClick={() => setTab(t.id)}
+                  className={cx(
+                    'min-h-10 px-2 rounded-md font-semibold text-meta transition-colors cursor-pointer',
+                    tab === t.id ? 'bg-hi text-print shadow-sm' : 'text-mid hover:text-hi'
+                  )}
+                >
+                  {t.label}
+                </button>
               ))}
-            </ul>
+            </div>
+
+            {tab === 'terms' && (
+              <div className="space-y-5" role="tabpanel">
+                <Terms role={offer.role} fee={offer.salaryPerRace} bonus={offer.winBonusPct} />
+                {career.seasonNumber > 1 && offer.teamId !== career.teamId && (
+                  <p className="text-mid">A new manager has to get to know you, so trust starts again.</p>
+                )}
+                {(() => {
+                  const canWithdraw = open.filter((o) => !o.withdrawn && o.id !== offer.id).length > 0;
+                  const locked = Boolean(offer.negotiatedBonus || offer.withdrawn);
+                  return (
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap gap-2.5">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-md"
+                          disabled={locked}
+                          onClick={() => settle('pay', negotiatePayWithRisk(offer, 'modest', career.reputation, trustAtTable(career, team.id), canWithdraw))}
+                        >
+                          {offer.withdrawn ? 'Offer withdrawn' : offer.negotiatedBonus ? 'Pay is settled' : 'Ask +10% pay (Low risk)'}
+                        </button>
+                        {!locked && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-md border-warn/70 text-warn hover:bg-warn/10"
+                            onClick={() => settle('pay', negotiatePayWithRisk(offer, 'bold', career.reputation, trustAtTable(career, team.id), canWithdraw))}
+                          >
+                            Push +24% pay (High risk)
+                          </button>
+                        )}
+                      </div>
+                      <p className={cx('text-meta', payAnswer ? (payAnswer.accepted ? 'text-good font-semibold' : 'text-bad font-semibold') : 'text-mid')} role="status">
+                        {payAnswer
+                          ? payAnswer.message
+                          : canWithdraw
+                          ? 'One pay ask per team. Pushing hard risks losing this offer entirely.'
+                          : 'This is your last open offer — a bold ask risks a 5% pay cut instead of withdrawal.'}
+                      </p>
+                    </div>
+                  );
+                })()}
+                <TeamPerk teamId={team.id} loyalty={offer.role === 'leader' ? null : loyaltyText(career, team.id)} />
+              </div>
+            )}
+
+            {tab === 'roles' && (
+              <div role="tabpanel">
+                <RoleTalks career={career} offer={offer} answer={roleAnswer} onAsk={(role) => settle('role', requestRole(career, offer, role))} />
+              </div>
+            )}
+
+            {tab === 'goals' && (
+              <div className="space-y-5" role="tabpanel">
+                <div>
+                  <h3 className="font-display text-lead font-bold mb-2">The manager’s goals for you {asRole(offer.role)}</h3>
+                  {demand > 0 && (
+                    <p className="text-mid mb-2">
+                      {hasDelivered ? 'You delivered last year, so the team asks for more.' : 'The team still asks for more than from a newcomer.'} Goals pay {demand * 25}% extra.
+                    </p>
+                  )}
+                  <ul className="space-y-2">
+                    {goals.map((g) => (
+                      <li key={g.id} className="rounded-lg bg-well border border-rule/50 px-3.5 py-2.5">
+                        <span className="font-semibold text-hi">{g.title}</span>
+                        <span className="block text-meta text-mid">{goalRewardText(g)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <h3 className="font-display text-lead font-bold mb-2">Teammates</h3>
+                  <Squad teamId={team.id} />
+                </div>
+              </div>
+            )}
           </div>
-          <div className="scroll-mb-28">
-            <h3 className="font-display text-lead font-bold mb-2">Teammates</h3>
-            <Squad teamId={team.id} />
-          </div>
-          <div className="pt-4 mt-2 border-t-2 border-raised">
+
+          {/* Sticky Sign Footer */}
+          <div className="sticky bottom-0 px-5 sm:px-6 py-4 bg-chrome border-t border-rule/60">
             <button
               type="button"
               disabled={Boolean(offer.withdrawn)}
@@ -376,7 +464,7 @@ const Offers: React.FC<{
               {offer.withdrawn ? 'Offer withdrawn — choose another team' : `Sign with ${team.shortName} ${asRole(offer.role)}`}
             </button>
           </div>
-        </Panel>
+        </section>
       </div>
     </Page>
   );

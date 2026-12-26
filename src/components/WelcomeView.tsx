@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, Award, Bluetooth, Play, Plus, RotateCcw, Trash2, Upload, Zap } from 'lucide-react';
+import { Award, Bluetooth, Play, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import { getSeasonYear } from '../engine/career';
@@ -7,7 +7,7 @@ import { computeEquipmentStats } from '../engine/physiology';
 import { frameColor } from '../engine/upgrades';
 import { hasGoldCuffs } from '../engine/seasonGoals';
 import { CareerSlotId, CareerSlotSummary, slotLabel } from '../storage/careerStorage';
-import { RiderStudio } from '../renderer/RiderStudio';
+import { RiderStudio, StudioOptions } from '../renderer/RiderStudio';
 import { cx, TeamBadge } from './ui';
 
 interface WelcomeViewProps {
@@ -24,12 +24,6 @@ interface WelcomeViewProps {
   onOpenTrainer: () => void;
   onImportSave: (file: File, targetSlotId: CareerSlotId) => void;
 }
-
-const FEATURES = [
-  { icon: Bluetooth, title: 'Smart Trainer & ERG', text: 'FTMS resistance, cobbles, wind, and structured workouts' },
-  { icon: Zap, title: 'Real Peloton AI', text: 'Drafting, echelons, breakaways, and team radio 1–4' },
-  { icon: Activity, title: '.FIT & Strava Sync', text: 'Raw 1 Hz power export with NP, IF, and TSS' },
-] as const;
 
 function formatSavedTime(savedAtMs: number | null): string {
   if (!savedAtMs) return 'Saved';
@@ -56,6 +50,8 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   onImportSave,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const studioRef = useRef<RiderStudio | null>(null);
+  const lastStudioKeyRef = useRef<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDeleteSlot, setConfirmDeleteSlot] = useState<CareerSlotId | null>(null);
@@ -73,6 +69,19 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   const lookKey = JSON.stringify(career.look);
   const styleKey = JSON.stringify(career.style);
   const cuffs = hasSave && hasGoldCuffs(career);
+  const studioKey = `${activeSlotId}|${hasSave}|${team.id}|${career.contract?.teamId ?? ''}|${bikeHex}|${eqStats.rimDepthMm}|${eqStats.helmetColorHex}|${lookKey}|${styleKey}|${cuffs}`;
+
+  const studioOptions: StudioOptions = {
+    kit: team.kit,
+    label: hasSave && career.contract ? team.shortName : 'PELOTON',
+    frameColor: bikeHex,
+    rimDepthMm: eqStats.rimDepthMm,
+    helmetColor: eqStats.helmetColorHex,
+    look: career.look,
+    style: career.style,
+    cuffs,
+    view: 'all',
+  };
 
   useEffect(() => {
     setConfirmReset(false);
@@ -92,19 +101,24 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
   useEffect(() => {
     if (!canvasRef.current) return;
-    const studio = new RiderStudio(canvasRef.current, {
-      kit: team.kit,
-      label: hasSave && career.contract ? team.shortName : 'PELOTON',
-      frameColor: bikeHex,
-      rimDepthMm: eqStats.rimDepthMm,
-      helmetColor: eqStats.helmetColorHex,
-      look: career.look,
-      style: career.style,
-      cuffs,
-      view: 'all',
-    });
-    return () => studio.dispose();
-  }, [activeSlotId, hasSave, team.id, career.contract?.teamId ?? '', bikeHex, eqStats.rimDepthMm, eqStats.helmetColorHex, lookKey, styleKey, cuffs]);
+    const studio = new RiderStudio(canvasRef.current, studioOptions);
+    studioRef.current = studio;
+    lastStudioKeyRef.current = studioKey;
+    return () => {
+      studio.dispose();
+      studioRef.current = null;
+      lastStudioKeyRef.current = null;
+    };
+    // Mount a single WebGL context; subsequent slot/rider changes swap in place via setRider.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!studioRef.current || lastStudioKeyRef.current === studioKey) return;
+    lastStudioKeyRef.current = studioKey;
+    studioRef.current.setRider(studioOptions);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studioKey]);
 
   const wkg = (career.calibration.ftp / Math.max(1, career.calibration.weightKg)).toFixed(2);
 
@@ -114,8 +128,8 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
         {/* Hero copy, Career Saves selector & actions */}
         <section className="space-y-4 min-w-0">
           <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-raised border border-rule text-[12px] font-semibold uppercase tracking-wider text-maillot mb-2.5">
-              <Award className="w-3.5 h-3.5" aria-hidden />
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-raised border border-rule text-[13.5px] font-semibold uppercase tracking-wider text-maillot mb-2.5">
+              <Award className="w-4 h-4" aria-hidden />
               <span>Single-Player Cycling Career</span>
             </div>
             <h1 className="font-display text-[clamp(2.8rem,5.2vw,4.35rem)] leading-[0.88] font-extrabold tracking-tight text-hi">
@@ -127,20 +141,20 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           </div>
 
           {/* 4-Slot Career Saves Selector */}
-          <div className="rounded-xl bg-[#091c24] border border-rule/60 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_14px_30px_-18px_rgba(0,0,0,0.75)]">
+          <div className="rounded-xl bg-well border border-rule/60 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_14px_30px_-18px_rgba(0,0,0,0.75)]">
             <div className="flex items-center justify-between gap-2 mb-2.5 px-0.5">
               <div className="flex items-center gap-2">
                 <span className="w-1 h-4 rounded-full bg-maillot" aria-hidden />
-                <span className="text-[12px] font-bold uppercase tracking-wider text-hi">Career Saves</span>
-                <span className="hidden sm:inline text-[12px] text-mid">· Click any slot to play</span>
+                <span className="text-[14px] font-bold uppercase tracking-wider text-hi">Career Saves</span>
+                <span className="hidden sm:inline text-[14px] text-mid">· Click any slot to play</span>
               </div>
-              <span className="font-mono text-[12px] text-mid tabular-nums">
+              <span className="font-mono text-[14px] text-mid tabular-nums">
                 {occupiedCount} / {slots.length} slots
               </span>
             </div>
 
             {pendingImportFile && (
-              <div className="mb-2.5 rounded-lg border border-maillot/70 bg-[#102b35] p-3 text-[13px] space-y-2">
+              <div className="mb-2.5 rounded-lg border border-maillot/70 bg-panel p-3 text-[14px] space-y-2">
                 <div className="text-hi font-semibold">All 4 save slots are full. Choose which slot to replace with {pendingImportFile.name}:</div>
                 <div className="flex flex-wrap gap-2">
                   {slots.map((s) => (
@@ -151,7 +165,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                         onImportSave(pendingImportFile, s.slotId);
                         setPendingImportFile(null);
                       }}
-                      className="btn btn-secondary !min-h-8 !px-3 text-[12px] border-maillot/60 hover:border-maillot"
+                      className="btn btn-secondary btn-sm border-maillot/60 hover:border-maillot"
                     >
                       Replace {slotLabel(s.slotId)}{s.career ? ` (${s.career.riderName})` : ''}
                     </button>
@@ -159,7 +173,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setPendingImportFile(null)}
-                    className="btn btn-secondary !min-h-8 !px-3 text-[12px] text-mid"
+                    className="btn btn-secondary btn-sm text-mid"
                   >
                     Cancel
                   </button>
@@ -180,25 +194,26 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     <div
                       key={slot.slotId}
                       className={cx(
-                        'relative rounded-lg border transition-colors min-w-0',
+                        'relative rounded-lg border transition-colors min-w-0 overflow-hidden',
                         selected
-                          ? 'border-maillot/85 bg-[#0e2731] shadow-[0_0_22px_-10px_rgba(255,210,26,0.45)]'
-                          : 'border-rule/55 bg-[#0a1d24] hover:border-maillot/70 hover:bg-[#0d232c]'
+                          ? 'border-maillot/85 bg-card shadow-[0_0_22px_-10px_rgba(255,210,26,0.45)]'
+                          : 'border-rule/55 bg-card/85 hover:border-maillot/70 hover:bg-card-hover'
                       )}
+                      style={{ borderLeftWidth: '4px', borderLeftColor: slotTeam.kit.primary }}
                     >
                       {confirming ? (
                         <div className="p-3 space-y-2.5">
-                          <div className="text-[13px] font-semibold text-bad truncate">
+                          <div className="text-[14px] font-semibold text-bad truncate">
                             Delete {slot.career.riderName}?
                           </div>
-                          <div className="text-[12px] text-mid">
+                          <div className="text-[14px] text-mid">
                             Clears {label} permanently. Other slots stay safe.
                           </div>
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteSlot(null)}
-                              className="btn btn-secondary !min-h-8 !px-3 text-[12px] flex-1"
+                              className="btn btn-secondary btn-sm flex-1"
                             >
                               Cancel
                             </button>
@@ -208,7 +223,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                                 setConfirmDeleteSlot(null);
                                 onDeleteSlot(slot.slotId);
                               }}
-                              className="btn btn-secondary !min-h-8 !px-3 text-[12px] flex-1 border-bad text-bad hover:bg-bad/15"
+                              className="btn btn-secondary btn-sm flex-1 border-bad text-bad hover:bg-bad/15"
                             >
                               Delete
                             </button>
@@ -225,28 +240,28 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                             className="w-full text-left p-3 pr-10 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maillot"
                           >
                             <div className="flex items-center gap-2 mb-1.5">
-                              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-mid">
+                              <span className="font-mono text-[13.5px] font-semibold uppercase tracking-wider text-mid">
                                 {label}
                               </span>
-                              <span className="px-1.5 py-0.5 rounded bg-maillot/15 text-maillot text-[10px] font-bold uppercase tracking-wider leading-none">
+                              <span className="px-1.5 py-0.5 rounded bg-maillot/15 text-maillot text-[12px] font-bold uppercase tracking-wider leading-none">
                                 {slot.career.distanceScale === 'short' ? 'Short' : 'Long'}
                               </span>
-                              <span className="ml-auto text-[11px] text-mid tabular-nums">
+                              <span className="ml-auto text-[13.5px] text-mid tabular-nums">
                                 {formatSavedTime(slot.savedAtMs)}
                               </span>
                             </div>
                             <div className="flex items-center gap-2.5 min-w-0">
                               <TeamBadge team={slotTeam} />
                               <div className="min-w-0 flex-1">
-                                <div className="font-display text-[17px] font-extrabold leading-tight text-hi truncate">
+                                <div className="font-display text-[19px] font-extrabold leading-tight text-hi truncate">
                                   {slot.career.riderName}
                                 </div>
-                                <div className="text-[12px] text-mid truncate">
+                                <div className="text-[14px] text-mid truncate">
                                   {slot.career.contract ? slotTeam.shortName : 'Free agent'} · {getSeasonYear(slot.career.seasonNumber)} · {slot.career.wins}W
                                 </div>
                               </div>
                             </div>
-                            <div className="mt-2 pt-1.5 border-t border-rule/35 flex items-center justify-between text-[12px] font-mono tabular-nums">
+                            <div className="mt-2 pt-1.5 border-t border-rule/35 flex items-center justify-between text-[14px] font-mono tabular-nums">
                               <span className="text-hi font-semibold">{slot.career.calibration.ftp} W FTP</span>
                               <span className="text-mid">{slotWkg} W/kg</span>
                             </div>
@@ -256,9 +271,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                             aria-label={`Delete ${label}`}
                             title={`Delete ${slot.career.riderName} (${label})`}
                             onClick={() => setConfirmDeleteSlot(slot.slotId)}
-                            className="absolute top-2.5 right-2.5 w-7 h-7 rounded-md flex items-center justify-center text-mid hover:text-bad hover:bg-bad/15 transition-colors cursor-pointer"
+                            className="absolute top-2.5 right-2.5 w-8 h-8 rounded-md flex items-center justify-center text-mid hover:text-bad hover:bg-bad/15 transition-colors cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" aria-hidden />
+                            <Trash2 className="w-4 h-4" aria-hidden />
                           </button>
                         </>
                       )}
@@ -272,29 +287,29 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     type="button"
                     onClick={() => onStartCareer(slot.slotId)}
                     className={cx(
-                      'w-full text-left p-3 rounded-lg border border-dashed transition-colors cursor-pointer flex flex-col justify-between min-h-[104px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maillot',
+                      'w-full text-left p-3 rounded-lg border border-dashed transition-colors cursor-pointer flex flex-col justify-between min-h-[112px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maillot',
                       selected
-                        ? 'border-maillot/80 bg-[#0e2731]/80 shadow-[0_0_20px_-10px_rgba(255,210,26,0.4)]'
-                        : 'border-rule/45 bg-[#081920]/60 hover:border-maillot/70 hover:bg-[#0c222b]/80'
+                        ? 'border-maillot/80 bg-card shadow-[0_0_20px_-10px_rgba(255,210,26,0.4)]'
+                        : 'border-rule/45 bg-road/60 hover:border-maillot/70 hover:bg-card-hover'
                     )}
                   >
                     <div className="flex items-center gap-2 w-full">
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-mid">
+                      <span className="font-mono text-[13.5px] font-semibold uppercase tracking-wider text-mid">
                         {label}
                       </span>
                     </div>
                     <div className="flex items-center gap-2.5 mt-2">
                       <span
                         className={cx(
-                          'w-9 h-9 rounded-full border flex items-center justify-center shrink-0',
+                          'w-10 h-10 rounded-full border flex items-center justify-center shrink-0',
                           selected ? 'border-maillot/70 bg-maillot/15 text-maillot' : 'border-rule/60 bg-raised/60 text-mid'
                         )}
                       >
-                        <Plus className="w-4 h-4" aria-hidden />
+                        <Plus className="w-5 h-5" aria-hidden />
                       </span>
                       <div className="min-w-0">
-                        <div className="font-display text-[16px] font-bold text-hi leading-tight">New career</div>
-                        <div className="text-[12px] text-mid">Click to start a rider</div>
+                        <div className="font-display text-[19px] font-bold text-hi leading-tight">New career</div>
+                        <div className="text-[14px] text-mid">Click to start a rider</div>
                       </div>
                     </div>
                   </button>
@@ -308,17 +323,17 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               <button
                 type="button"
                 onClick={onQuickRace}
-                className="btn btn-primary !px-6 !min-h-12"
+                className="btn btn-secondary btn-md border-maillot/60 text-hi hover:border-maillot"
               >
-                <Play className="w-4 h-4 fill-current" aria-hidden />
+                <Play className="w-4 h-4 fill-current text-maillot" aria-hidden />
                 Quick Race
               </button>
             )}
-            <button type="button" onClick={onOpenTrainer} className="btn btn-secondary !min-h-12 !px-3.5 text-meta">
+            <button type="button" onClick={onOpenTrainer} className="btn btn-secondary btn-md">
               <Bluetooth className={`w-4 h-4 ${bleConnectedName ? 'text-good' : 'text-mid'}`} aria-hidden />
               <span>{bleConnectedName ?? 'Connect Trainer'}</span>
             </button>
-            <button type="button" onClick={() => fileRef.current?.click()} className="btn btn-secondary !min-h-12 !px-3.5 text-meta">
+            <button type="button" onClick={() => fileRef.current?.click()} className="btn btn-secondary btn-md">
               <Upload className="w-4 h-4" aria-hidden />
               <span>{firstEmptySlot ? `Import to ${slotLabel(firstEmptySlot.slotId)}` : 'Import save'}</span>
             </button>
@@ -330,7 +345,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     setConfirmReset(false);
                     onResetSlot(activeSlotId);
                   }}
-                  className="btn btn-secondary !min-h-12 !px-3.5 text-meta border-bad text-bad"
+                  className="btn btn-secondary btn-md border-bad text-bad"
                 >
                   Confirm Reset {activeLabel}?
                 </button>
@@ -338,7 +353,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="btn btn-secondary !min-h-12 !px-3.5 text-meta text-mid hover:text-hi"
+                  className="btn btn-secondary btn-md text-mid hover:text-hi"
                 >
                   <RotateCcw className="w-4 h-4" aria-hidden />
                   <span>Reset {activeLabel}</span>
@@ -362,37 +377,31 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             />
           </div>
 
-          <ul className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2.5 border-t border-raised">
-            {FEATURES.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="flex items-start gap-2">
-                <Icon className="w-4 h-4 text-maillot shrink-0 mt-0.5" aria-hidden />
-                <div>
-                  <div className="text-[13px] font-semibold leading-tight text-hi">{title}</div>
-                  <div className="text-[12px] text-mid leading-snug mt-0.5">{text}</div>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <p className="pt-2.5 border-t border-rule/45 text-meta text-mid">
+            12 Courses · Continental to WorldTour · Smart Trainer &amp; .FIT
+          </p>
         </section>
 
         {/* Interactive 3D Hero Turntable */}
-        <section className="panel !p-0 overflow-hidden relative border-2 border-rule">
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-raised bg-road/70 gap-2">
+        <section className="panel !p-0 overflow-hidden relative border border-rule">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-rule/50 bg-chrome gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="px-2 py-0.5 rounded bg-maillot/15 border border-maillot/40 text-maillot font-mono text-[11px] font-bold uppercase tracking-wider shrink-0">
+              <span className="px-2 py-0.5 rounded bg-maillot/15 border border-maillot/40 text-maillot font-mono text-[13px] font-bold uppercase tracking-wider shrink-0">
                 {activeLabel}
               </span>
               <TeamBadge team={team} />
               <span className="font-semibold truncate">{hasSave ? team.name : 'New Rider Showcase'}</span>
             </div>
-            <span className="text-[12px] text-mid whitespace-nowrap">Drag to rotate</span>
+            <span className="text-[14px] text-mid whitespace-nowrap">Drag to rotate</span>
           </div>
-          <canvas
-            ref={canvasRef}
-            aria-label="Interactive 3D rider preview. Drag to rotate."
-            className="w-full h-[min(56vh,460px)] min-h-[320px] cursor-grab active:cursor-grabbing block bg-raised touch-none"
-          />
-          <div className="px-4 py-2.5 border-t border-raised bg-road/70 flex flex-wrap items-center justify-between gap-2 text-meta tabular-nums">
+          <div className="studio-stage">
+            <canvas
+              ref={canvasRef}
+              aria-label="Interactive 3D rider preview. Drag to rotate."
+              className="w-full h-[min(56vh,460px)] min-h-[320px] cursor-grab active:cursor-grabbing block touch-none"
+            />
+          </div>
+          <div className="px-4 py-2.5 border-t border-rule/50 bg-chrome flex flex-wrap items-center justify-between gap-2 text-meta tabular-nums">
             <span className="text-mid">
               {eqStats.bikeWeightKg.toFixed(2)} kg bike · {eqStats.rimDepthMm} mm wheels
             </span>
