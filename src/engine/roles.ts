@@ -99,7 +99,7 @@ export function roleStance(career: Applicant, offer: ContractOffer, role: RiderR
       reason: `You have not shown you are a ${noun} yet. ${role === 'sprinter' ? 'A stronger sprint or a top 10 on the flat' : 'More climbing power or a top 10 in the hills'} would.`,
     };
   }
-  if (offer.hasCaptain) return { stance: 'unlikely', reason: 'They already have a captain and want you to ride for him.' };
+  if (offer.hasCaptain) return { stance: 'unlikely', reason: 'They already have a captain and want you as a helper.' };
   if (yearsWith({ seasonHistory: career.seasonHistory ?? [] }, offer.teamId) >= LOYAL_YEARS) {
     return { stance: 'likely', reason: 'You have been here long enough to lead.' };
   }

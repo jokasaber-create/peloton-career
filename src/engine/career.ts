@@ -286,7 +286,7 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
         minReputation: id === promisedId ? Math.min(career.reputation, team.minReputation) : team.minReputation,
         hasCaptain: terms?.role === 'domestique' || undefined,
         summary: terms?.role === 'domestique'
-          ? `${team.shortName} (${team.country}) have their captain and pay the most of all. You would ride for him.`
+          ? `${team.shortName} (${team.country}) have their captain and pay the most of all. You would be a helper.`
           : eligible
           ? `${team.shortName} (${team.country}) offers a ${formatRole(role).toLowerCase()} slot on ${team.bikeBrand} bikes.`
           : `Requires ${team.minReputation} UCI Reputation to unlock this seat.`,
