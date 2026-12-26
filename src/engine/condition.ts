@@ -31,7 +31,7 @@ export function offDayText(career: CareerState, kind: OffDayKind): string {
     case 'recon':
       return 'Drive the course and learn what kind of race to expect.';
     case 'team':
-      return `${hasSmallChaseCrew(career.role) ? 'One more teammate joins when you call 2 Chase, and all of them' : 'Your teammates'} have 12% more for hard efforts.`;
+      return `${hasSmallChaseCrew(career.role) ? 'One more teammate joins when you call Chase, and all of them' : 'Your teammates'} have 12% more for hard efforts.`;
     case 'sponsor':
       return `€${sponsorPay(career).toLocaleString('en-US')} and ${SPONSOR_REPUTATION} reputation.`;
   }

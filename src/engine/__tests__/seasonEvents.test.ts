@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import { CareerState, RaceResultEntry, RiderRole, SeasonEventId, TeamTier } from '../../types/game';
+import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
+import { getTeamById } from '../../data/teamsAndRiders';
+import { careerStorage } from '../../storage/careerStorage';
+import * as Career from '../career';
+import { planStageObjectives } from '../objectives';
+import { answerSeasonEvent, eventInRace, pendingSeasonEvent } from '../seasonEvents';
+import { selectStartListEntries } from '../startList';
+
+const stageOf = (c: CareerState) => buildStageFromCalendarEvent(getSeasonCalendar(c.seasonTier, c.calendarVariant)[c.calendarIndex]);
+
+/** Rides the next race to a place, with everyone else behind or in front in start order. */
+function race(c: CareerState, place: number, opts: { done?: boolean; frontKm?: number } = {}) {
+  const stage = stageOf(c);
+  const others = selectStartListEntries(stage, c.teamId).map(({ team, rider, isTeammate }) => ({ riderId: rider.id, name: rider.name, teamId: team.id, teamCode: team.code, isPlayer: false, isTeammate }));
+  others.splice(place - 1, 0, { riderId: 'player', name: c.riderName, teamId: c.teamId!, teamCode: 'X', isPlayer: true, isTeammate: false });
+  const results = others.map((r, i) => ({ ...r, position: i + 1, timeSec: 1000 + i, gapSec: i, avgWatts: 200, sprintPoints: 0, komPoints: 0 })) as unknown as RaceResultEntry[];
+  const objectives = planStageObjectives(stage, c).map((o) => ({ ...o, completed: opts.done ?? false }));
+  return Career.applyRaceCompletion(c, stage, results, objectives, 800, { avgSpeedKmh: 40, workKj: 300, avgDraftPct: 40, frontKm: opts.frontKm ?? 0 });
+}
+
+function atTurningPoint(tier: TeamTier, role: RiderRole, seasonNumber: number, extra: Partial<CareerState> = {}): CareerState {
+  const teamId = { continental: 'coloquick', proteam: 'tudor', worldtour: 'soudal' }[tier];
+  const reputation = { continental: 60, proteam: 220, worldtour: 390 }[tier];
+  let c: CareerState = { ...Career.createInitialCareer('Test Rider', 'DEN'), seasonNumber, seasonTier: tier, reputation, cash: 9000, calendarVariant: seasonNumber - 1 };
+  const offer = Career.generateContractOffers(c).find((o) => o.teamId === teamId)!;
+  c = Career.applyContract(c, { ...offer, role });
+  for (let i = 0; i < 3; i++) {
+    expect(pendingSeasonEvent(c)).toBeNull();
+    c = { ...race(c, 9).career, role, contract: { ...c.contract!, role } };
+  }
+  return { ...c, ...extra };
+}
+
+/** The same rider under other names, until the story wanted turns up. */
+function find(id: SeasonEventId, tier: TeamTier, role: RiderRole): CareerState {
+  const base = atTurningPoint(tier, role, 2);
+  for (let i = 0; i < 200; i++) {
+    const c = { ...base, riderName: `Rider ${i}` };
+    if (pendingSeasonEvent(c)?.id === id) return c;
+  }
+  throw new Error(`${id} never came for ${role} in ${tier}`);
+}
+
+describe('the turning point of a season', () => {
+  it('comes once, after the third race, and at every level and in every role there is one', () => {
+    const seen = new Set<string>();
+    for (const tier of ['continental', 'proteam', 'worldtour'] as const)
+      for (const role of ['free_role', 'domestique', 'breakaway', 'sprinter', 'climber', 'leader'] as const) {
+        const base = atTurningPoint(tier, role, 3);
+        for (let i = 0; i < 40; i++) {
+          const event = pendingSeasonEvent({ ...base, riderName: `Rider ${i}` })!;
+          seen.add(event.id);
+          if (role === 'leader') expect(event.id).not.toBe('captain_out');
+          for (const ch of event.choices) expect(ch.raceId || ch.after).toBeTruthy();
+        }
+        expect(Career.seasonDecision(base)).toBe('event');
+        const answered = answerSeasonEvent(base, 0);
+        expect(pendingSeasonEvent(answered)).toBeNull();
+        expect(answerSeasonEvent(answered, 1)).toBe(answered);
+      }
+    expect(seen.size).toBeGreaterThanOrEqual(5);
+  });
+
+  it('is never the same story two seasons in a row, answered or not', () => {
+    const c = atTurningPoint('continental', 'free_role', 2);
+    const { id } = pendingSeasonEvent(c)!;
+    const ignored = race(c, 9).career;
+    expect(ignored.seasonEvent).toMatchObject({ id, choice: null });
+    for (let i = 0; i < 60; i++) {
+      const later = { ...atTurningPoint('continental', 'free_role', 3), riderName: `Rider ${i}`, seasonEvent: ignored.seasonEvent };
+      expect(pendingSeasonEvent(later)!.id).not.toBe(id);
+    }
+  });
+
+  it('opens a place with a bigger team for a top 5 in the race that was named, and only then', () => {
+    let c = find('bigger_team', 'continental', 'free_role');
+    const team = getTeamById(pendingSeasonEvent(c)!.teamId!);
+    expect(team.minReputation).toBeGreaterThan(c.reputation);
+    const trust = c.managerTrust;
+    c = answerSeasonEvent(c, 0);
+    expect(c.managerTrust).toBe(trust - 8);
+    c = race(c, 12).career;
+    expect(c.seasonEvent!.outcome).toBeNull();
+    const finish = (place: number) => {
+      const r = race(c, place);
+      expect(r.record.turningPoint!.done).toBe(place <= 5);
+      const next = { ...Career.startNextSeason(r.career), reputation: 70 };
+      return { next, offer: Career.generateContractOffers(next).find((o) => o.teamId === team.id) };
+    };
+    const { next, offer } = finish(4);
+    expect(next.reputation).toBeGreaterThanOrEqual(offer!.minReputation);
+    expect(Career.applyContract(next, offer!).seasonTier).toBe(team.tier);
+    const missed = finish(6);
+    expect(missed.offer === undefined || missed.offer.minReputation > missed.next.reputation).toBe(true);
+  });
+
+  it('lends a job for one race and gives the old one back', () => {
+    const c = find('captain_out', 'continental', 'free_role');
+    const lead = answerSeasonEvent(c, 0);
+    expect(lead.role).toBe('leader');
+    expect(eventInRace(lead, stageOf(lead).id)).not.toBeNull();
+    const won = race(lead, 3).career;
+    expect(won.role).toBe('free_role');
+    expect(won.contract).toEqual(c.contract);
+    expect(won.seasonEvent!.outcome!.done).toBe(true);
+    const lost = race({ ...lead, managerTrust: 30 }, 30).career;
+    expect(lost.role).toBe('free_role');
+    expect(lost.contract!.salaryPerRace).toBe(c.contract!.salaryPerRace);
+    const help = answerSeasonEvent(c, 1);
+    expect(help.role).toBe('domestique');
+    expect(race(help, 25, { done: true }).record.turningPoint).toMatchObject({ done: true, trust: 8 });
+    expect(race(help, 25).record.turningPoint!.done).toBe(false);
+  });
+
+  it('takes the stake at once and pays by the road ridden in front', () => {
+    const c = find('sponsor_break', 'proteam', 'breakaway');
+    const fee = c.contract!.salaryPerRace;
+    const bet = answerSeasonEvent(c, 0);
+    expect(bet.cash).toBe(c.cash - fee);
+    expect(race(bet, 20, { frontKm: 0 }).record.turningPoint!.cash).toBe(0);
+    const some = race(bet, 20, { frontKm: 0.5 }).record.turningPoint!.cash;
+    const full = race(bet, 20, { frontKm: 9 }).record.turningPoint!.cash;
+    expect(some).toBeGreaterThan(0);
+    expect(full).toBeGreaterThan(some);
+    expect(Math.abs(full - fee * 3)).toBeLessThanOrEqual(5);
+  });
+
+  it('costs the days off when he goes to the camp, and survives a save', () => {
+    const c = find('national_camp', 'worldtour', 'climber');
+    const went = answerSeasonEvent(c, 0);
+    expect(went.trainingDaysLeft).toBe(0);
+    expect(went.skillPoints).toBeGreaterThan(c.skillPoints);
+    expect(went.managerTrust).toBeLessThan(c.managerTrust);
+    expect(careerStorage.importJson(JSON.stringify(went)).seasonEvent).toEqual(JSON.parse(JSON.stringify(went.seasonEvent)));
+  });
+
+  it('leaves saves from before it alone', () => {
+    const { seasonEvent: _, ...old } = atTurningPoint('continental', 'free_role', 2);
+    const loaded = careerStorage.importJson(JSON.stringify(old));
+    expect(loaded.seasonEvent).toBeNull();
+    expect(pendingSeasonEvent(loaded)).not.toBeNull();
+    expect(careerStorage.importJson(JSON.stringify({ ...old, seasonEvent: { id: 'gone' } })).seasonEvent).toBeNull();
+  });
+});

@@ -686,6 +686,8 @@ export class BleTrainerManager {
       device.gatt?.disconnect();
       return;
     }
+    // Lost while the buttons were being looked up: that drop was ignored, so the caller has to try again
+    if (!device.gatt?.connected) throw new Error('Lost during setup');
     this.link = 'connected';
     this.connectedTrainerName = device.name ?? 'Smart Trainer';
     this.notifyLink();

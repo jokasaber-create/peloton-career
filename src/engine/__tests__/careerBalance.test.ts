@@ -4,6 +4,7 @@ import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seaso
 import { careerStorage } from '../../storage/careerStorage';
 import { CareerState, CoachObjective, RaceResultEntry, RaceStory } from '../../types/game';
 import { formatGap, wholeGapSec } from '../../utils/format';
+import { getTeamById } from '../../data/teamsAndRiders';
 import * as Career from '../career';
 import { buildSeasonReview } from '../careerDepth';
 import { recommendDay } from '../condition';
@@ -185,14 +186,15 @@ describe('rival', () => {
     expect(isOneSided({ wins: 5, losses: 2 })).toBe(false);
   });
 
-  it('stays behind when the rider moves up', () => {
+  it('follows the rider up a level, to a team there', () => {
     let c = sign();
     for (let i = 0; i < 5; i++) c = race(c, 6, i).career;
     expect(c.rival).not.toBeNull();
     const up = sign(Career.startNextSeason({ ...c, reputation: 200 }));
     expect(up.seasonTier).toBe('proteam');
-    expect(up.rival).toBeNull();
-    // Older saves that carried the rival along drop him on loading
+    expect(up.rival).toMatchObject({ riderId: c.rival!.riderId, wins: c.rival!.wins, losses: c.rival!.losses });
+    expect(getTeamById(up.rival!.teamId).tier).toBe('proteam');
+    // Older saves that carried the rival along without a new team drop him on loading
     expect(careerStorage.importJson(JSON.stringify({ ...up, rival: c.rival })).rival).toBeNull();
   });
 });

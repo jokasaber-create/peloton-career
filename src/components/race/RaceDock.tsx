@@ -2,6 +2,8 @@ import React from 'react';
 import { RiderAbilities, StageDefinition } from '../../types/game';
 import { HudState } from './hudState';
 import { PaceStrip } from './PaceStrip';
+import { RideLine } from './RideLine';
+import { getHudLayout } from '../../utils/hudLayout';
 
 interface RaceDockProps {
   hud: HudState;
@@ -23,6 +25,16 @@ interface RaceDockProps {
   onToggleErg?: () => void;
 }
 
+function useHudLayout() {
+  const [layout, setLayout] = React.useState(() => getHudLayout(window.innerWidth, window.innerHeight));
+  React.useEffect(() => {
+    const onResize = () => setLayout(getHudLayout(window.innerWidth, window.innerHeight));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return layout;
+}
+
 /**
  * Slim bottom dock keeping the lower road clear (Zwift-style).
  * Only shows active pace/signature strips and the collapsible virtual simulator bar when no BLE trainer is used.
@@ -40,11 +52,17 @@ export const RaceDock: React.FC<RaceDockProps> = ({
   onToggleErg,
 }) => {
   const [showSimBar, setShowSimBar] = React.useState(true);
+  const { narrow, short } = useHudLayout();
+  // The top bar is left out on narrow screens, so speed and distance to go live down here.
+  // Low screens show them beside the pause button (RaceRightColumn).
+  const showRideLine = isRace && narrow && !short && !hud.isWaiting && !hud.startBox;
 
-  if (!hud.pace && !hud.signature && !isVirtual) return null;
+  if (!hud.pace && !hud.signature && !isVirtual && !showRideLine) return null;
 
   return (
-    <div className="w-full max-w-3xl flex flex-col items-center gap-1.5">
+    // On a phone on its side the left panel reaches the bottom edge, so the dock starts to the right of it.
+    <div className={`w-full flex flex-col items-center gap-1.5 ${narrow && short ? 'sm:pl-[280px]' : 'max-w-3xl'}`}>
+      {showRideLine && <RideLine hud={hud} />}
       {hud.pace && !hud.isWaiting && <PaceStrip pace={hud.pace} />}
       {hud.signature && !hud.isWaiting && (
         <div className="px-3.5 py-0.5 rounded-full bg-yellow-400 text-slate-950 text-sm font-extrabold tracking-wide shadow-md whitespace-nowrap">

@@ -1052,7 +1052,7 @@ function runHelper(
     return;
   }
   const isOut = playerAheadM < -lostFromM && playerAheadM > -HELP_REACH_M && toGoM > 1500;
-  if (isOut && order !== 'sit_in' && !d.canCallHelp) say(d, nowSec, 'You are losing the bunch. Press 1 and one of us drops back for you', true);
+  if (isOut && order !== 'sit_in' && !d.canCallHelp) say(d, nowSec, 'You are losing the bunch. Press Q and one of us drops back for you', true);
   d.canCallHelp = isOut && order !== 'sit_in';
   const isLost = isOut && order === 'sit_in';
   d.playerLostSec = isLost ? d.playerLostSec + dtSec : 0;

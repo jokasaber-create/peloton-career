@@ -58,7 +58,7 @@ const BreakPill: React.FC<{ hud: HudState }> = ({ hud }) => {
         ◀ {hud.chasingTeamCode ? `${hud.chasingTeamCode} chasing` : 'PELOTON'}
       </span>
       {hud.playerToBreakM === null && hud.closingSecPerKm !== null && (
-        <span className="pl-3 border-l border-current/30 max-sm:hidden">{formatClosingRate(hud.closingSecPerKm)}</span>
+        <span className="pl-3 border-l border-current/30 max-lg:hidden">{formatClosingRate(hud.closingSecPerKm)}</span>
       )}
     </div>
   );
@@ -336,7 +336,7 @@ const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb 
         </ul>
       )}
 
-      <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+      <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300 [@media(max-height:480px)]:hidden">
         <div className="flex items-center gap-3 font-mono tabular-nums">
           <span>
             <b className="text-white text-sm">{sb.warmUpWatts}</b> W

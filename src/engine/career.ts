@@ -28,9 +28,10 @@ import { buildStageFromCalendarEvent, CalendarEvent, getSeasonCalendar } from '.
 import { buildCalibration, FORM_NEUTRAL } from './physiology';
 import { drawPlotKind } from './racePlot';
 import { applyRaceDepth, closeSeason, goalReputation, newSeasonGoals, withAchievements } from './careerDepth';
-import { addNews, previewNews } from './news';
+import { addNews, previewNews, transferNews } from './news';
 import { EMPTY_TOTALS } from './palmares';
-import { rivalForSeason } from './rival';
+import { rivalAfterSigning, rivalForSeason } from './rival';
+import { pendingSeasonEvent, promisedTeamId, settleSeasonEvent } from './seasonEvents';
 import { demandFor, leaderGoal, seasonLeadChange, seasonLeaderId, sortStandings } from './seasonGoals';
 import { BUDGET_FEE, hasPerk, LOYAL_YEARS, partPrice, perkOf, TRAINERS_GAIN } from './teamPerks';
 import { xpForNextLevel } from './upgrades';
@@ -56,6 +57,8 @@ export const SPONSOR_REPUTATION = 4;
 
 /** From here on, a top-10 finish makes the rider protected leader. */
 export const LEADER_TRUST = 75;
+/** A place this good makes up for a job that was not done. */
+export const FORGIVEN_PLACE = 5;
 const TRUST = { primaryDone: 5, primaryMissed: -4, primaryMissedByLeader: -6, bonusDone: 2, podium: 2 };
 /** Where trust starts with a manager who has not seen the rider race. */
 export const NEW_TEAM_TRUST = 55;
@@ -161,6 +164,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     achievements: {},
     totals: { ...EMPTY_TOTALS },
     rival: null,
+    seasonEvent: null,
     news: [],
     seenTips: [],
   };
@@ -199,20 +203,42 @@ export function getSeasonYear(seasonNumber: number): number {
   return 2025 + seasonNumber;
 }
 
+const leaderFeeMult = (team: Team) => (team.baseSalary + 140) / team.baseSalary;
+/** Teams that hand a proven leader the captaincy, and how much more the richest one pays him to give it up. */
+const LEADER_SEATS = 3;
+const RICH_HELPER_FEE = 1.25;
+
+/**
+ * What teams of one level come with for a rider who met every goal: a few let him lead, while the richest one pays
+ * more than any of them for a helper. Teams left out make their usual offer.
+ */
+function termsForProvenLeader(teams: Team[], feeOf: (t: Team) => number, ownTeamId: string | null, hasRichHelper: boolean): Map<string, { role: RiderRole; fee: number }> {
+  const byFee = [...teams].sort((a, b) => feeOf(b) - feeOf(a));
+  // A team down a level, or the only one that wants him, has nobody better to ride for
+  const rich = hasRichHelper ? byFee.find((t) => t.id !== ownTeamId && teams.length > 1) : undefined;
+  const leading = byFee.filter((t) => t !== rich).sort((a, b) => Number(b.id === ownTeamId) - Number(a.id === ownTeamId)).slice(0, LEADER_SEATS);
+  const terms = new Map(leading.map((t) => [t.id, { role: 'leader' as RiderRole, fee: feeOf(t) * leaderFeeMult(t) }]));
+  if (rich) terms.set(rich.id, { role: 'domestique', fee: Math.max(feeOf(rich), ...[...terms.values()].map((t) => t.fee)) * RICH_HELPER_FEE });
+  return terms;
+}
+
 /**
  * Offers for an unsigned rider, highest tier first. `seasonTier` is the ceiling until a contract is signed.
  */
 export function generateContractOffers(career: CareerState): ContractOffer[] {
   const offers: ContractOffer[] = [];
   const standing = goalReputation(career);
+  // A place earned last season stands, also with a team one level up
+  const promisedId = promisedTeamId(career);
   const top = TIER_ORDER.indexOf(career.seasonTier);
   // Teams two levels down are no real choice any more, unless nobody else wants the rider
   const isWanted = getTeamsByTier(TIER_ORDER[Math.max(0, top - 1)]).some((t) => career.reputation >= t.minReputation);
-  const tiers = TIER_ORDER.slice(isWanted ? Math.max(0, top - 1) : 0, top + 1).reverse();
+  const reach = promisedId ? Math.max(top, TIER_ORDER.indexOf(getTeamById(promisedId).tier)) : top;
+  const tiers = TIER_ORDER.slice(isWanted ? Math.max(0, top - 1) : 0, reach + 1).reverse();
 
   for (const tier of tiers) {
     const teams = getTeamsByTier(tier);
-    const isOpen = (t: Team) => career.reputation >= t.minReputation;
+    const isOpen = (t: Team) => career.reputation >= t.minReputation || t.id === promisedId;
     // Continental: a diverse mix of Danish, Norwegian, German, Dutch, Belgian, and French teams.
     // Above that: every team at the top level that wants the rider and the nearest one out of reach, and two from the level below.
     const pickIds =
@@ -227,10 +253,14 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
       pickIds.push(career.teamId);
     }
 
+    const feeOf = (t: Team) => t.baseSalary * (perkOf(t.id) === 'budget' ? BUDGET_FEE : 1);
+    const wanting = pickIds.flatMap((id) => teams.find((t) => t.id === id && career.reputation >= t.minReputation) ?? []);
+    const proven = standing.provenLeader ? termsForProvenLeader(wanting, feeOf, career.teamId, tier === career.seasonTier) : null;
     for (const id of pickIds) {
       const team = teams.find((t) => t.id === id) ?? getTeamById(id);
       if (!team) continue;
-      const eligible = career.reputation >= team.minReputation;
+      const eligible = isOpen(team);
+      const terms = proven?.get(id);
       const openRoles = teamOpenRoles(team.id);
       const defaultRole: RiderRole = openRoles.includes('free_role')
         ? 'free_role'
@@ -238,7 +268,9 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
       const role: RiderRole =
         !eligible
           ? 'domestique'
-          : tier === 'continental' && (career.reputation > 90 || standing.provenLeader)
+          : terms
+          ? terms.role
+          : tier === 'continental' && career.reputation > 90
           ? 'leader'
           : tier === 'proteam' && career.reputation > 260 && openRoles.includes('breakaway')
           ? 'breakaway'
@@ -248,15 +280,18 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
         teamId: team.id,
         role,
         winBonusPct: role === 'leader' ? 35 : role === 'free_role' ? 25 : 15,
-        salaryPerRace: Math.round((team.baseSalary + (role === 'leader' ? 140 : 0)) * standing.payMult * (perkOf(team.id) === 'budget' ? BUDGET_FEE : 1)),
+        salaryPerRace: Math.round((terms?.fee ?? feeOf(team) * (role === 'leader' ? leaderFeeMult(team) : 1)) * standing.payMult),
         hasBudgetFee: perkOf(team.id) === 'budget' || undefined,
         racesPerSeason: 5,
-        minReputation: team.minReputation,
-        summary: eligible
+        minReputation: id === promisedId ? Math.min(career.reputation, team.minReputation) : team.minReputation,
+        hasCaptain: terms?.role === 'domestique' || undefined,
+        summary: terms?.role === 'domestique'
+          ? `${team.shortName} (${team.country}) have their captain and pay the most of all. You would be a helper.`
+          : eligible
           ? `${team.shortName} (${team.country}) offers a ${formatRole(role).toLowerCase()} slot on ${team.bikeBrand} bikes.`
           : `Requires ${team.minReputation} UCI Reputation to unlock this seat.`,
         negotiated: false,
-        roleFeeMult: role === 'leader' ? (team.baseSalary + 140) / team.baseSalary : 1,
+        roleFeeMult: terms?.role === 'domestique' ? terms.fee / feeOf(team) : role === 'leader' ? leaderFeeMult(team) : 1,
       });
     }
   }
@@ -319,6 +354,7 @@ export function negotiateContractOffer(
   }
 
   // Leader role demand
+  if (offer.hasCaptain) return { offer, accepted: false, message: `${team.shortName} already have a captain.` };
   if (offer.negotiatedRole) {
     return { offer, accepted: false, message: 'Team leadership terms are already closed on this offer.' };
   }
@@ -466,9 +502,10 @@ export function applyContract(career: CareerState, offer: ContractOffer): Career
     seasonStartReputation: isFreshSeason ? career.reputation : career.seasonStartReputation,
   };
   if (isFreshSeason && hasPerk(signed, 'time')) signed.trainingDaysLeft = prepDaysFor(signed, nextEventOf(signed)?.id);
-  const withGoals = { ...signed, seasonGoals: newSeasonGoals(signed), demandLevel: demandFor(career, signed.seasonTier), rival: rivalForSeason(signed) };
+  const withGoals = { ...signed, seasonGoals: newSeasonGoals(signed), demandLevel: demandFor(career, signed.seasonTier), rival: isFreshSeason ? rivalAfterSigning(career, signed, generateContractOffers(career)) : rivalForSeason(signed) };
   return withAchievements(
     addNews(withScouting(withGoals), [
+      ...transferNews(career, withGoals.rival),
       { kind: 'team', headline: `${career.riderName} signs with ${team.shortName} for ${getSeasonYear(career.seasonNumber)}` },
     ])
   ).career;
@@ -798,9 +835,9 @@ export function computeFreeRideRewards(
     career.skillXp[skill] + skillXp >= xpForNextLevel(career.abilities[skill]) && career.abilities[skill] < skillCap(career, skill);
 
   // A route has points of its own for the finish
-  const rawSp = Math.min(FREE_RIDE_SP_RIDE_CAP, Math.floor(safeKm / FREE_RIDE_KM_PER_SP) + (challengeHit && !workout.route ? 1 : 0));
+  const rawSp = Math.min(freeRideRideCap(career), Math.floor(safeKm / freeRideKmPerSp(career)) + (challengeHit && !workout.route ? 1 : 0));
   const usedSp = career.freeRideSpThisBlock ?? 0;
-  const spRoom = Math.max(0, FREE_RIDE_SP_BLOCK_CAP - usedSp);
+  const spRoom = Math.max(0, freeRideSpCap(career) - usedSp);
   const rideSp = Math.min(rawSp, spRoom);
   const { route } = workout;
   const routePoints = route && challengeHit && career.routesRidden?.[route.id] !== career.seasonNumber ? route.points : 0;
@@ -828,6 +865,12 @@ export function computeFreeRideRewards(
 /** Road for each skill point, and the most one ride can give. */
 export const FREE_RIDE_KM_PER_SP = 5;
 export const FREE_RIDE_SP_RIDE_CAP = 3;
+
+/** Good trainers get more out of the same road, so the limits move with it. */
+const trainersGain = (career: Pick<CareerState, 'teamId'>) => (hasPerk(career, 'trainers') ? TRAINERS_GAIN : 1);
+const freeRideKmPerSp = (career: Pick<CareerState, 'teamId'>) => FREE_RIDE_KM_PER_SP / trainersGain(career);
+const freeRideRideCap = (career: Pick<CareerState, 'teamId'>) => Math.round(FREE_RIDE_SP_RIDE_CAP * trainersGain(career));
+export const freeRideSpCap = (career: Pick<CareerState, 'teamId'>) => Math.round(FREE_RIDE_SP_BLOCK_CAP * trainersGain(career));
 
 /** Where a Free Ride stands while it is ridden. The money is exactly what finishing now would pay. */
 export interface FreeRideLive {
@@ -867,7 +910,7 @@ export function freeRideLive(
     elevationM,
     cash: r.cash,
     skillPoints: r.skillPoints,
-    kmToNextPoint: r.skillPoints - r.routePoints >= FREE_RIDE_SP_RIDE_CAP || r.spCapRemaining === 0 ? null : FREE_RIDE_KM_PER_SP - (distanceKm % FREE_RIDE_KM_PER_SP),
+    kmToNextPoint: r.skillPoints - r.routePoints >= freeRideRideCap(career) || r.spCapRemaining === 0 ? null : freeRideKmPerSp(career) - (distanceKm % freeRideKmPerSp(career)),
     finishPoints: workout.route && !r.challengeHit && career.routesRidden?.[workout.route.id] !== career.seasonNumber ? workout.route.points : 0,
     challenge: ch ? { label: ch.label, progressText, pct: r.challengeHit ? 100 : Math.min(99, r.completedPct), isHit: r.challengeHit } : null,
   };
@@ -995,10 +1038,11 @@ export function bigRaceChoices(career: CareerState): CalendarEvent[] {
 
 export const bigRaceTip = (career: Pick<CareerState, 'seasonNumber'>) => `bigrace-${career.seasonNumber}`;
 
-/** The one choice for the season that is waiting for an answer. One at a time: the camp, then the big race. */
-export function seasonDecision(career: CareerState): 'camp' | 'bigrace' | null {
+/** The one choice for the season that is waiting for an answer. One at a time: the camp, the turning point, then the big race. */
+export function seasonDecision(career: CareerState): 'camp' | 'event' | 'bigrace' | null {
   if (career.seasonCompleted || career.leaderOffer === 'open') return null;
   if (campOffer(career)) return 'camp';
+  if (pendingSeasonEvent(career)) return 'event';
   const isAsked = career.totals.races === 0 || career.bigRaceId !== null || career.seenTips.includes(bigRaceTip(career));
   return !isAsked && bigRaceChoices(career).length > 0 ? 'bigrace' : null;
 }
@@ -1086,7 +1130,7 @@ export function startMiniTour(career: CareerState, stageIds: string[] = TDF_MINI
 }
 
 export function trustForRace(objectives: Pick<CoachObjective, 'kind' | 'completed'>[], position: number, role: RiderRole = 'free_role'): number {
-  const missed = role === 'leader' ? TRUST.primaryMissedByLeader : TRUST.primaryMissed;
+  const missed = position <= FORGIVEN_PLACE ? 0 : role === 'leader' ? TRUST.primaryMissedByLeader : TRUST.primaryMissed;
   const forObjectives = objectives.reduce(
     (sum, o) =>
       sum + (o.kind === 'primary' ? (o.completed ? TRUST.primaryDone : missed) : o.completed ? TRUST.bonusDone : 0),
@@ -1342,7 +1386,8 @@ export function applyRaceCompletion(
     history: [record, ...career.history].slice(0, 50),
   };
   record.seasonLead = seasonLeadChange(seasonLeaderId(career), seasonLeaderId(next));
-  return applyRaceDepth(career, withScouting(next), stage, results, objectives, record);
+  const told = applyRaceDepth(career, withScouting(next), stage, results, objectives, record);
+  return settleSeasonEvent(career, told.career, stage, results, objectives, told.record);
 }
 
 /** Everyone starts the season fresh: form moves halfway back to neutral. */

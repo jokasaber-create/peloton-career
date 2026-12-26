@@ -202,7 +202,11 @@ function draw(weights: Weights, roll: number): TaskKey | null {
   return keys[keys.length - 1];
 }
 
-function pickTasks(stage: StageDefinition, career: TaskCareer, seed: string, recent: TaskKey[][]): [TaskKey, TaskKey] {
+/** Nobody starts a career with a job that works against the plan for the race: the first one is ridden for a place. */
+const FIRST_MAIN: TaskKey[] = ['finish', 'sprint'];
+const NOT_FIRST: TaskKey[] = ['away', 'join', 'pull', 'chase'];
+
+function pickTasks(stage: StageDefinition, career: TaskCareer, seed: string, recent: TaskKey[][], isFirstRace: boolean): [TaskKey, TaskKey] {
   const ground = groundOf(stage);
   // On a team with the big names nobody has to beat them all
   const isSmallTeam = stage.tier === 'continental' || career.role === 'leader';
@@ -220,8 +224,13 @@ function pickTasks(stage: StageDefinition, career: TaskCareer, seed: string, rec
     });
     return w;
   };
-  const main = draw(tire(weigh(stage, career, MAIN[kind][ground]), 0), hash(`${seed}main`)) ?? 'finish';
+  const mains = tire(weigh(stage, career, MAIN[kind][ground]), 0);
   const extras = tire(weigh(stage, career, EXTRA[ground], EXTRA_ROLE[kind]), 1);
+  if (isFirstRace) {
+    for (const k of Object.keys(mains) as TaskKey[]) if (!FIRST_MAIN.includes(k)) delete mains[k];
+    for (const k of NOT_FIRST) delete extras[k];
+  }
+  const main = draw(mains, hash(`${seed}main`)) ?? 'finish';
   for (const k of Object.keys(extras) as TaskKey[]) if (clashes(main, k)) delete extras[k];
   return [main, draw(extras, hash(`${seed}extra`)) ?? (extras.save === undefined ? 'finish' : 'save')];
 }
@@ -230,12 +239,14 @@ function pickTasks(stage: StageDefinition, career: TaskCareer, seed: string, rec
 function keysFor(stage: StageDefinition, career: TaskCareer): [TaskKey, TaskKey] {
   const seedOf = (id: string) => `${career.seasonNumber}|${career.role}|${career.teamId}|${id}`;
   const recent: TaskKey[][] = [];
-  for (const ev of getSeasonCalendar(stage.tier, career.calendarVariant)) {
+  const calendar = getSeasonCalendar(stage.tier, career.calendarVariant);
+  const isFirst = (id: string) => career.seasonNumber === 1 && id === calendar[0].id;
+  for (const ev of calendar) {
     if (ev.id === stage.id) break;
-    recent.push(pickTasks(buildStageFromCalendarEvent(ev), career, seedOf(ev.id), recent));
+    recent.push(pickTasks(buildStageFromCalendarEvent(ev), career, seedOf(ev.id), recent, isFirst(ev.id)));
     if (recent.length > 3) recent.shift();
   }
-  return pickTasks(stage, career, seedOf(stage.id), recent);
+  return pickTasks(stage, career, seedOf(stage.id), recent, isFirst(stage.id));
 }
 
 const round10 = (sec: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(sec / 10) * 10));

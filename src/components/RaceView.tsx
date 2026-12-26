@@ -127,6 +127,12 @@ export interface RecordedRidePayload {
   trainerName?: string;
 }
 
+/** What a Free Ride earned on its timed sprints and climbs. */
+export interface FreeRideExtras {
+  segmentBonusCash: number;
+  segmentPrs: Record<string, number>;
+}
+
 interface RaceViewProps {
   mode: 'race' | 'workout' | 'calibration';
   stage: StageDefinition;
@@ -137,7 +143,7 @@ interface RaceViewProps {
   controlsDisabled?: boolean;
   onExit: () => void;
   /** Every half minute: the ride so far, in case it never gets to finish. */
-  onKeepRide: (ride: RecordedRidePayload) => void;
+  onKeepRide: (ride: RecordedRidePayload, freeRideExtras?: FreeRideExtras) => void;
   onOpenTrainer: () => void;
   onFinishRace: (
     results: RaceResultEntry[],
@@ -153,12 +159,11 @@ interface RaceViewProps {
     recorded?: RecordedRidePayload,
     inZoneSec?: number,
     blocks?: RiddenBlock[],
-    freeRideExtras?: { segmentBonusCash: number; segmentPrs: Record<string, number> }
+    freeRideExtras?: FreeRideExtras
   ) => void;
   onFinishCalibration: (result: PowerTestResult, recorded?: RecordedRidePayload) => void;
 }
 
-/** The bunch starts to fight for position this far before an open sector. */
 /** A job to be well placed at a point: said this far before it, while there is still time to move up. */
 const PLACE_WARN_M = 700;
 /** So far past an intermediate sprint the rider still rolls out of it. */
@@ -207,6 +212,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
   onFinishCalibration,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // The race runs in one long effect, so it reaches the callbacks here: the ones it started with hold an old career
+  const callbacksRef = useRef({ onKeepRide, onFinishRace, onFinishWorkout, onFinishCalibration });
+  callbacksRef.current = { onKeepRide, onFinishRace, onFinishWorkout, onFinishCalibration };
   const virtualRef = useRef(new VirtualTrainerState());
   const audioRef = useRef<AudioEngine | null>(null);
   const [tvShot, setTvShot] = useState<{ x: number; y: number; w: number; h: number; title: string } | null>(null);
@@ -426,7 +434,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const drawnRiders = isTimeTrial ? createStaggeredField(activeRiders) : activeRiders;
 
     // Workout and calibration loop the road and show no gaps, so only races keep passage times
-    const gapClock = mode === 'race' ? new GapClock(activeRiders, spline.totalLengthM) : undefined;
+    let gapClock = mode === 'race' ? new GapClock(activeRiders, spline.totalLengthM) : undefined;
 
     let objectives: CoachObjective[] =
       mode === 'race'
@@ -926,7 +934,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       const showResults = () => {
         if (shown || !alive) return;
         shown = true;
-        onFinishRace(results, finalObj, maxPlayerWatts, rideSummary, recorded);
+        callbacksRef.current.onFinishRace(results, finalObj, maxPlayerWatts, rideSummary, recorded);
       };
       const winnerGapSec = (results.find((r) => r.isPlayer)?.timeSec ?? 0) - (results[0]?.timeSec ?? 0);
       window.setTimeout(() => {
@@ -1085,23 +1093,25 @@ export const RaceView: React.FC<RaceViewProps> = ({
       ? new FreeRideSegmentTracker(stage.id, spline.totalLengthM, career.freeRideSegmentPrs)
       : null;
 
+    const getFreeRideExtras = (): FreeRideExtras | undefined =>
+      freeRideTracker
+        ? { segmentBonusCash: freeRideTracker.getSessionBonusCash(), segmentPrs: freeRideTracker.getUpdatedPrs() }
+        : undefined;
+
     const FIXED_DT = 1 / 60; // 60 Hz physics
     const handleCompleteWorkout = () => {
       if (ended) return;
       ended = true;
       bleTrainer.sendSimGrade(0, 100, { immediate: true }); // never leave the rider against the last target
       const avg = wattSamples > 0 ? wattSum / wattSamples : career.calibration.ftp * 0.7;
-      const freeRideExtras = freeRideTracker
-        ? { segmentBonusCash: freeRideTracker.getSessionBonusCash(), segmentPrs: freeRideTracker.getUpdatedPrs() }
-        : undefined;
-      onFinishWorkout(avg, getCompliancePct(), elapsedSec, buildRecordedPayload(), inZoneSamples * FIXED_DT, blockLog.ridden(), freeRideExtras);
+      callbacksRef.current.onFinishWorkout(avg, getCompliancePct(), elapsedSec, buildRecordedPayload(), inZoneSamples * FIXED_DT, blockLog.ridden(), getFreeRideExtras());
     };
 
     const handleCompleteCalibration = () => {
       if (ended) return;
       ended = true;
       const res = powerTestResult(powerTest, career.calibration);
-      onFinishCalibration(res, buildRecordedPayload());
+      callbacksRef.current.onFinishCalibration(res, buildRecordedPayload());
     };
 
     finishWorkoutNowRef.current = handleCompleteWorkout;
@@ -1249,6 +1259,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
               if (sb.countdownBeep !== null) audio.playCountdownTick(false);
               if (sb.flagDropped) {
                 hasBriefed = true;
+                // The field rolled out before the flag, so the passage times start from here
+                gapClock = new GapClock(activeRiders, spline.totalLengthM);
+                stepContext.gapClock = gapClock;
                 audio.playCountdownTick(true);
                 audio.playBeep(980, 0.35, 0.28);
                 say('Flag is down! Racing!', 5, true);
@@ -1601,7 +1614,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 calledTrain = true;
                 const fresh = activeRiders.filter((r) => r.isTeammate && !r.isStar && !r.isSpent && !r.finished && Math.abs(r.distanceM - player.distanceM) < 60 && shortReservePct(r) > 40).length;
                 if (fresh >= 2 && !isPlayerDropped && teamOrderRef.current === 'sit_in' && !stepMetrics.isPlayerInBreak && ['leader', 'sprinter', 'free_role'].includes(career.role)) {
-                  sayRadio('This is the moment for the train. Press 3', 'info', 3);
+                  sayRadio('This is the moment for the train. Press E for Leadout', 'info', 3);
                 }
               }
               if (!hasReminded && !isPlayerDropped && Math.abs(player.distanceM - stepMetrics.pelotonDist) < 40 && player.distanceM > spline.totalLengthM * 0.55 && player.distanceM < spline.totalLengthM * 0.8 && toGoM > 1200 && Math.abs(toGoM - 3000) > 300) {
@@ -1788,7 +1801,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
         if (!ended && elapsedSec - lastKeptSec >= 30) {
           lastKeptSec = elapsedSec;
-          if (elapsedSec >= 120) onKeepRide(buildRecordedPayload(true));
+          if (elapsedSec >= 120) callbacksRef.current.onKeepRide(buildRecordedPayload(true), getFreeRideExtras());
         }
 
         // Push HUD React snapshot at ~6 Hz (zero inner-loop sorts/filters!)

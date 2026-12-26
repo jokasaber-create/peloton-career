@@ -2,6 +2,7 @@ import React from 'react';
 import { CareerState } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { prepDaysFor } from '../engine/career';
+import { isDuelRace } from '../engine/rival';
 import { getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { formatOrdinal } from '../utils/format';
 import { cx } from './ui';
@@ -32,6 +33,7 @@ export const SeasonRoad: React.FC<{ career: CareerState; onInspectRace?: (idx: n
                 <span className="block text-meta text-mid">
                   {RACE_KIND_TEXT[getRaceKind(stage, getCourse(stage, 1))].label}
                   {career.bigRaceId === ev.id && <b className="text-maillot">, big race</b>}
+                  {isDuelRace(career, ev.id) && <b className="text-maillot">, duel</b>}
                 </span>
               </span>
             </button>
@@ -71,6 +73,7 @@ export const SeasonRoad: React.FC<{ career: CareerState; onInspectRace?: (idx: n
                   ? `${kind}, ${career.trainingDaysLeft} prep day${career.trainingDaysLeft === 1 ? '' : 's'} left`
                   : `${kind}, today`
                 : kind}
+              {isDuelRace(career, ev.id) && <b className="text-maillot">{done ? (career.rival!.duel!.isWon ? ', duel won' : ', duel lost') : ', duel'}</b>}
             </div>
             {onInspectRace && (
               <span className="text-[13.5px] font-semibold text-mid/80 group-hover:text-maillot transition-colors mt-0.5">

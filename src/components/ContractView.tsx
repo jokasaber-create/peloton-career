@@ -58,7 +58,7 @@ const Squad: React.FC<{ teamId: string; protege?: Protege | null }> = ({ teamId,
     {getRidersByTeam(teamId).slice(0, 6).map((r, i) => (i === 4 && protege ? asRider(protege, r) : r)).map((r) => (
       <li key={r.id} className="rounded-lg bg-well border border-rule/50 px-3 py-2 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className={cx('truncate', r.isStar ? 'font-bold text-hi' : 'font-semibold text-hi')}>{r.name}</div>
+          <div className={cx('leading-tight', r.isStar ? 'font-bold text-hi' : 'font-semibold text-hi')}>{r.name}</div>
           <div className="text-[13.5px] text-mid">{formatRole(r.role)}</div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -306,7 +306,8 @@ const Offers: React.FC<{
                       {career.seasonNumber > 1 && t.id === career.teamId ? ', your team last season' : ''}
                     </span>
                     <span className="block text-[13.5px] text-mid/90 truncate mt-0.5">
-                      Roles: {openRoles.map((r) => formatRole(r)).join(' · ')}
+                      {o.role === 'leader' ? 'Wants you as captain' : o.hasCaptain ? 'Wants you as a helper, for the most money' : null}
+                      {o.role === 'leader' || o.hasCaptain ? ' · ' : ''}Roles: {openRoles.map((r) => formatRole(r)).join(' · ')}
                     </span>
                     {perkOf(t.id) && <span className="block text-[13.5px] text-maillot font-semibold">{PERK_TEXT[perkOf(t.id)!].short}</span>}
                   </span>

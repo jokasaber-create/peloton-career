@@ -5,6 +5,7 @@ import { RiderStyle } from '../data/style';
 import { assetManager } from './AssetManager';
 import { CyclistRig } from './CyclistRig';
 import { loadRiderAssets } from './riderAssets';
+import { releaseRenderer } from './releaseRenderer';
 
 export type StudioView = 'all' | 'face' | 'body' | 'legs' | 'bars' | 'frame' | 'wheels' | 'chain' | 'win';
 
@@ -267,6 +268,6 @@ export class RiderStudio {
     window.removeEventListener('pointerup', this.onUp);
     window.removeEventListener('pointermove', this.onMove);
     this.rig?.dispose();
-    this.renderer.dispose();
+    releaseRenderer(this.renderer);
   }
 }

@@ -34,7 +34,7 @@ export const ActivityList: React.FC<ActivityListProps> = ({
   }, [confirmDeleteId]);
 
   if (activities.length === 0) {
-    return <Empty>Finish a race, workout, or power test to save a .FIT ride file here.</Empty>;
+    return <Empty>Finish a race, Free Ride, or power test to save a .FIT ride file here.</Empty>;
   }
 
   return (

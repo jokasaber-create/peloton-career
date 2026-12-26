@@ -26,10 +26,11 @@ export const isRouteDone = (career: RouteOwner, routeId: string) => career.route
 export const routesDone = (career: RouteOwner) => TRAINING_ROUTES.filter((r) => isRouteDone(career, r.id)).length;
 
 export function routeInfo(route: TrainingRoute, scale: CareerState['distanceScale']): RouteInfo {
-  const spline = new CourseSpline(getStageById(route.id), getDistanceScaleFactor(scale));
-  const profile = spline.sampleElevationProfile(90);
-  let climbM = 0;
-  for (let i = 1; i < profile.length; i++) climbM += Math.max(0, profile[i].elevM - profile[i - 1].elevM);
+  const stage = getStageById(route.id);
+  const factor = getDistanceScaleFactor(scale);
+  const spline = new CourseSpline(stage, factor);
+  // The same number as on every other page that shows this road
+  const climbM = stage.elevationGainM * factor;
   const km = spline.totalLengthM / 1000;
   return {
     route,
@@ -37,7 +38,7 @@ export function routeInfo(route: TrainingRoute, scale: CareerState['distanceScal
     climbM: Math.round(climbM),
     minutes: Math.round(km * MIN_PER_KM + climbM * MIN_PER_CLIMBED_M),
     points: route.points + (scale === 'long' ? 1 : 0),
-    profile,
+    profile: spline.sampleElevationProfile(90),
   };
 }
 

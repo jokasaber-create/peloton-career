@@ -19,7 +19,7 @@ export const PERK_TEXT: Record<PerkId, { short: string; text: string }> = {
   drilled: { short: 'Drilled', text: 'Drilled team. Every race starts as if you had a team day.' },
   scouts: { short: 'Scouts', text: 'Scouts. You always know what kind of race to expect.' },
   workshop: { short: 'Workshop', text: 'Own workshop. Parts cost 20% less.' },
-  trainers: { short: 'Trainers', text: 'Good trainers. Workouts give 50% more towards a skill, and 50% more skill points.' },
+  trainers: { short: 'Trainers', text: 'Good trainers. On Free Rides you learn 50% more towards a skill and earn skill points 50% faster.' },
   time: { short: 'Extra day', text: 'A quieter calendar. One more day to prepare for every road race.' },
   budget: { short: 'Budget', text: 'Big budget. Race fees are 35% higher.' },
 };

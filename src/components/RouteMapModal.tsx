@@ -38,7 +38,7 @@ export const RouteMapModal: React.FC<{
   return (
     <Modal onClose={onClose} title="Route map" icon={<MapPin className="w-5 h-5" aria-hidden />} ariaLabel="Route map" maxWidth="xl">
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_21rem] gap-5">
-        <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className="h-[66vh] max-h-[52rem] w-auto max-w-full mx-auto rounded-lg bg-chrome border border-rule/60" role="group" aria-label="Map of the routes">
+        <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className="h-auto max-h-[42vh] w-auto max-w-full md:h-[66vh] md:max-h-[52rem] mx-auto rounded-lg bg-chrome border border-rule/60" role="group" aria-label="Map of the routes">
           {LAND.map((c) => (
             <path key={c.country} d={c.d} className={cx('stroke-rule', c.isHost ? 'fill-raised' : 'fill-panel')} strokeWidth={1.2} strokeLinejoin="round" />
           ))}

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Flame, Gauge, Lock, Mountain, Star, Wind, Zap } from 'lucide-react';
 import { AbilityKey, CareerState, RiderTypeId } from '../types/game';
 import { ABILITY_META, MAX_ABILITY } from '../data/equipmentAndSkills';
-import { OPEN_CAP, SIGNATURE_BONUS, skillCap, typeDef } from '../engine/riderType';
+import { canChooseType, OPEN_CAP, SIGNATURE_BONUS, skillCap, typeDef } from '../engine/riderType';
 import { skillEffectText } from '../engine/courseInsight';
 import { xpForNextLevel } from '../engine/upgrades';
 import { RiderTypePanel } from './RiderTypePanel';
@@ -212,6 +212,7 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
     [career.abilities]
   );
   const maxTotal = ABILITY_META.length * MAX_ABILITY;
+  const canPickType = canChooseType(career);
   const activeType = career.specialty ? typeDef(career.specialty.type) : null;
   const sigPct = career.specialty ? Math.round(SIGNATURE_BONUS[career.specialty.signature] * 100) : 0;
 
@@ -231,10 +232,10 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
               <dt className="text-[13px] text-mid">Levels</dt>
               <dd className="font-display text-title font-bold text-hi leading-tight tabular-nums">{totalLevels}/{maxTotal}</dd>
             </div>
-            <div className="rounded-lg bg-well border border-rule/50 px-2.5 py-2 text-center min-w-0" title={activeType ? `${activeType.name} (+${sigPct}%)` : 'Opens after Season 1'}>
+            <div className="rounded-lg bg-well border border-rule/50 px-2.5 py-2 text-center min-w-0" title={activeType ? `${activeType.name} (+${sigPct}%)` : canPickType ? 'Pick a type below' : 'Opens after Season 1'}>
               <dt className="text-[13px] text-mid">Type</dt>
               <dd className="font-display text-[17px] font-bold text-hi leading-snug truncate mt-0.5">
-                {activeType ? activeType.name : 'After S1'}
+                {activeType ? activeType.name : canPickType ? 'Choose now' : 'After S1'}
               </dd>
             </div>
           </dl>

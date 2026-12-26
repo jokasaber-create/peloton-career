@@ -44,7 +44,8 @@ export const CourseProfile: React.FC<CourseProfileProps> = ({ stage, course, hei
   const { points, totalM } = course;
   const elevs = points.map((p) => p.elevM);
   const minE = Math.min(...elevs);
-  const spanE = Math.max(60, Math.max(...elevs) - minE);
+  // Low enough for the small rises of a flat course to show, and its colours still say that it is flat
+  const spanE = Math.max(40, Math.max(...elevs) - minE);
   const bottom = 26;
   const baseY = height - bottom;
   const toX = (m: number) => (m / totalM) * width;

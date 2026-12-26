@@ -49,6 +49,9 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [mode, calendar.length]);
 
+  const isLast = idx >= calendar.length - 1;
+  const goOn = () => (mode === 'walkthrough' && !isLast ? setIdx(idx + 1) : onClose());
+
   const ev = calendar[idx];
   const stage = useMemo(() => buildStageFromCalendarEvent(ev), [ev]);
   const course = useMemo(() => getCourse(stage, getDistanceScaleFactor(career.distanceScale)), [stage, career.distanceScale]);
@@ -142,6 +145,7 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
 
   return (
     <Modal
+      onBikeFront={goOn}
       onClose={onClose}
       maxWidth="md"
       ariaLabel={mode === 'walkthrough' ? 'Coach roadbook walkthrough' : `${ev.name} roadbook`}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { CareerState, WorkoutDefinition } from '../types/game';
 import { ABILITY_META, MAX_ABILITY } from '../data/equipmentAndSkills';
-import { FREE_RIDE_SP_BLOCK_CAP, FreeRideRewards, WorkoutRewards } from '../engine/career';
+import { freeRideSpCap, FreeRideRewards, WorkoutRewards } from '../engine/career';
 import { RiddenBlock } from '../engine/blockLog';
 import { skillCap, trainedSkill } from '../engine/riderType';
 import { xpForNextLevel } from '../engine/upgrades';
@@ -12,6 +12,7 @@ import { ChallengeStone } from './ChallengeStone';
 import { ActivitySyncBar } from './ActivitySyncBar';
 import { RideTelemetryPanel } from './RideTelemetryPanel';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
+import { AFTER_RIDE_GUARD_MS, BikeButtonHint } from './bikeButtons';
 import { Change, DoneMark, formatEuro, Page, Panel, ProgressLine, useEnterKey } from './ui';
 
 export interface WorkoutResult {
@@ -54,10 +55,11 @@ export const WorkoutResultView: React.FC<{
   const next = career.seasonCompleted ? 'Season review' : event.name;
 
   const goOn = () => onNext(isFreeRide ? 'hub' : isRaceNext ? 'briefing' : 'hub');
-  useEnterKey(goOn);
+  useEnterKey(goOn, AFTER_RIDE_GUARD_MS);
 
   return (
     <Page narrow>
+      <BikeButtonHint front="goes on" />
       <section className="paper on-paper px-6 sm:px-9 py-7 grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-x-10 gap-y-6 items-end">
         <div>
           <p className="font-semibold text-print-mid">{isFreeRide ? `${workout.route ? 'Route' : 'Free Ride'} · ${workout.name}` : workout.name}</p>
@@ -153,7 +155,7 @@ export const WorkoutResultView: React.FC<{
           </div>
           {isFreeRide && (
             <p className="text-meta text-mid mt-2">
-              {freeRide!.spCapRemaining} / {FREE_RIDE_SP_BLOCK_CAP} bonus SP left before next race.
+              {freeRide!.spCapRemaining} / {freeRideSpCap(before)} bonus SP left before next race.
             </p>
           )}
         </Panel>
@@ -172,7 +174,7 @@ export const WorkoutResultView: React.FC<{
               <div className="my-1.5">
                 <ProgressLine pct={(xp / need) * 100} label={`${xp} of ${need} towards a free level`} />
               </div>
-              <p className="text-meta text-mid">This workout added {rewards.skillXp}.</p>
+              <p className="text-meta text-mid">This ride added {rewards.skillXp}.</p>
             </>
           )}
         </Panel>

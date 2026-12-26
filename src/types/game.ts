@@ -241,6 +241,8 @@ export interface ContractOffer {
   negotiatedRole?: boolean;
   acceptedCounter?: boolean;
   baseSalaryPerRace?: number;
+  /** The team has its own captain and only wants a helper, however good the rider is. */
+  hasCaptain?: boolean;
   roleFeeMult?: number; // share of the team's normal fee that goes with the role
   bonusRaisePct?: number; // what asking for better pay added to the win bonus
   agreedRoles?: { role: RiderRole; feeMult: number; winBonusPct: number }[]; // roles the team has said yes to
@@ -348,6 +350,7 @@ export interface RaceResultRecord {
   newPaints?: string[];
   newTrophies?: { id: TrophyId; grade: TrophyGrade; from?: TrophyGrade }[];
   protege?: { name: string; position: number; isBest: boolean };
+  turningPoint?: { title: string; choice: string; done: boolean; text: string; cash: number; rep: number; sp: number; trust: number };
   leaderOffered?: boolean; // the team asked, the rider decides
   avgSpeedKmh?: number;
   workKj?: number;
@@ -359,6 +362,7 @@ export interface RaceResultRecord {
   newBests?: NewPersonalBest[];
   newAchievements?: string[];
   rivalMeeting?: RivalMeeting;
+  duel?: { isWon: boolean; rep: number; sp: number };
   seasonLead?: 'taken' | 'kept' | 'lost'; // the leader's jersey, when the player had it or has it now
 }
 
@@ -392,6 +396,29 @@ export interface RivalState {
   wins: number;   // times the player finished ahead
   losses: number;
   lastMeeting: RivalMeeting | null;
+  /** The team he has moved to since the player met him. */
+  transfer?: { riderId: string; teamId: string; replacesId: string };
+  /** The one race of the season the two of them settle it in. */
+  duel?: { seasonNumber: number; eventId: string; isWon?: boolean };
+}
+
+export type SeasonEventId = 'bigger_team' | 'captain_out' | 'give_lead' | 'sponsor_break' | 'national_camp' | 'pay_swap';
+
+/** The turning point of a season: what was asked, what the rider chose and what came of it. */
+export interface SeasonEventState {
+  id: SeasonEventId;
+  seasonNumber: number;
+  title: string;
+  choice: 0 | 1 | null; // null when he never answered
+  label: string;
+  task: string;
+  raceId: string | null; // where it is settled
+  teamId?: string;
+  fee: number;
+  rankTarget?: number;
+  /** The job he has when he is not lent another one for the race. */
+  lentFrom?: RiderRole;
+  outcome: { done: boolean; text: string } | null;
 }
 
 export type SeasonGoalKind =
@@ -611,6 +638,7 @@ export interface CareerState {
   achievements: Record<string, { seasonNumber: number }>;
   totals: CareerTotals;
   rival: RivalState | null;
+  seasonEvent: SeasonEventState | null; // this season's turning point, or last season's until the next one
   news: NewsItem[]; // newest first
   seenTips: string[];
 }
@@ -737,52 +765,6 @@ export interface LiveRiderSimState {
   ttPacePct?: number; // share of FTP an AI rider holds all through a time trial
 }
 
-export interface RaceSnapshot {
-  mode: 'race' | 'workout' | 'calibration';
-  stageId: string;
-  elapsedSec: number;
-  distanceTotalM: number;
-  paused: boolean;
-  finished: boolean;
-  player: LiveRiderSimState;
-  riders: LiveRiderSimState[];
-  objectives: CoachObjective[];
-  gapToBreakSec: number;
-  gapToPelotonSec: number;
-  activeGroupCount: number;
-  breakawayCount: number;
-  windSpeedMs: number;
-  windHeadwindMs: number;
-  nextLine: { label: string; type: string; distRemainingM: number } | null;
-  bannerMessage: string | null;
-  workoutProgress?: {
-    workoutName: string;
-    intervalIndex: number;
-    intervalCount: number;
-    intervalLabel: string;
-    intervalCue: string;
-    intervalTimeLeftSec: number;
-    targetWatts: number;
-    targetCadence: number;
-    totalElapsedSec: number;
-    totalDurationSec: number;
-    compliancePct: number;
-    inTargetZone: boolean;
-  };
-  calibrationProgress?: {
-    phaseIndex: number;
-    phaseCount: number;
-    phaseLabel: string;
-    phaseCue: string;
-    phaseTimeLeftSec: number;
-    recordedPeak6s: number;
-    recorded20mAvg: number;
-    targetWatts: number;
-    canFinishEarly: boolean;
-  };
-  splits?: { label: string; playerSec: number; bestAiSec: number; deltaSec: number }[];
-}
-
 export interface BleFrameLog {
   timestamp: string;
   dir: 'RX' | 'TX' | 'SYS';
@@ -791,11 +773,3 @@ export interface BleFrameLog {
   summary: string;
 }
 
-export interface TrainerTelemetryInput {
-  powerW: number;
-  cadenceRpm: number;
-  hrBpm: number;
-  lateralSteer: number; // -1..1
-  source: 'ble' | 'virtual';
-  connectedName?: string;
-}

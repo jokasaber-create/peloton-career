@@ -37,7 +37,7 @@ describe('calendar that changes', () => {
     for (const tier of ['continental', 'proteam', 'worldtour'] as TeamTier[]) {
       const [even, odd] = [getSeasonCalendar(tier), getSeasonCalendar(tier, 1)];
       expect(odd.map((e) => [e.id, e.dateLabel, e.format])).toEqual(even.map((e) => [e.id, e.dateLabel, e.format]));
-      expect(odd.filter((e, i) => e.name !== even[i].name)).toHaveLength({ continental: 2, proteam: 3, worldtour: 4 }[tier]);
+      expect(odd.filter((e, i) => e.name !== even[i].name)).toHaveLength({ continental: 3, proteam: 3, worldtour: 4 }[tier]);
       expect(getSeasonCalendar(tier, 2)).toBe(even);
       for (const e of odd) {
         expect(STAGES.some((s) => s.id === e.baseStageId)).toBe(true);
@@ -128,7 +128,9 @@ describe('demands that grow', () => {
     let c = Career.createInitialCareer('Test Rider', 'DEN');
     const seen: { tier: TeamTier; level: number; goals: Record<string, number>; cash: number }[] = [];
     for (let s = 1; s <= 6; s++) {
-      c = sign(c);
+      // A proven rider is now asked as captain or helper, which have goals of their own, so take a free role to compare years
+      const offer = Career.generateContractOffers(c).find((o) => o.minReputation <= c.reputation)!;
+      c = Career.applyContract(c, s < 3 ? offer : { ...offer, role: 'free_role' });
       expect(c.contract).not.toBeNull();
       seen.push({ tier: c.seasonTier, level: c.demandLevel, goals: Object.fromEntries(c.seasonGoals.map((g) => [g.kind, g.target])), cash: c.seasonGoals[0].rewardCash });
       c = Career.startNextSeason(season(c, s === 6 ? 40 : 1, s !== 6));
