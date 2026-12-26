@@ -372,7 +372,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
       return ridePace(i, `bunch ${sec(i.spot.bunchSec)} back`);
     case 'dropped': {
       const next = i.groupAheadSec === null ? null : `${riders(i.groupAheadSize)} ${sec(i.groupAheadSec)} ahead`;
-      if (i.canCallHelp && i.leftM > 1500) return { text: 'PRESS 1 FOR HELP', detail: next ?? '', tone: 'warn', isUrgent: false };
+      if (i.canCallHelp && i.leftM > 1500) return { text: 'PRESS Q FOR HELP', detail: next ?? '', tone: 'warn', isUrgent: false };
       if (i.groupAheadSec !== null && i.groupAheadSec <= CATCHABLE_SEC) {
         return { text: i.groupAheadSize === 1 ? 'CATCH THE RIDER' : 'CATCH THE GROUP', detail: next ?? '', tone: 'push', isUrgent: false };
       }

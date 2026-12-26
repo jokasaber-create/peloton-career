@@ -48,6 +48,11 @@ function fakeTrainer() {
   };
   const chars: Record<number, ReturnType<typeof make>> = {};
   let onDrop = () => {};
+  let dropsDuringSetup = 0;
+  const lose = () => {
+    device.gatt.connected = false;
+    onDrop();
+  };
   const device = {
     name: 'Test Trainer',
     addEventListener: (_: string, cb: () => void) => {
@@ -61,9 +66,19 @@ function fakeTrainer() {
           throw new Error('out of range');
         }
         for (const u of [BLE_UUIDS.FTMS_INDOOR_BIKE_DATA, BLE_UUIDS.FTMS_CONTROL_POINT]) chars[u] = make(u);
-        return { getPrimaryService: async () => ({ getCharacteristic: async (u: number) => chars[u] }) };
+        device.gatt.connected = true;
+        return {
+          getPrimaryService: async (service: unknown) => {
+            // The buttons are looked up last, when power is already flowing
+            if (service === BLE_UUIDS.WAHOO_BIKE_SERVICE && dropsDuringSetup > 0) {
+              dropsDuringSetup--;
+              lose();
+            }
+            return { getCharacteristic: async (u: number) => chars[u] };
+          },
+        };
       },
-      disconnect: () => onDrop(),
+      disconnect: () => lose(),
     },
   };
   // Speed absent (bit 0), cadence (bit 2), power (bit 6), optional HR (bit 9)
@@ -74,7 +89,7 @@ function fakeTrainer() {
     if (hr !== undefined) bytes.push(hr & 255);
     chars[BLE_UUIDS.FTMS_INDOOR_BIKE_DATA].emit(dv(...bytes));
   };
-  return { device, log, ride, drop: (fails = 0) => { failConnects = fails; onDrop(); }, chars };
+  return { device, log, ride, drop: (fails = 0) => { failConnects = fails; lose(); }, dropInSetup: () => { dropsDuringSetup = 1; }, chars };
 }
 
 describe('smart trainer connection', () => {
@@ -110,6 +125,17 @@ describe('smart trainer connection', () => {
     await vi.advanceTimersByTimeAsync(3100);
     expect(m.powerW).toBe(0);
     expect(m.cadenceRpm).toBe(0);
+  });
+
+  it('keeps calling when the trainer drops again while it is being set up', async () => {
+    t.dropInSetup();
+    t.drop();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(m.link).toBe('reconnecting');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(m.link).toBe('connected');
+    t.ride(210, 88);
+    expect(m.powerW).toBe(210);
   });
 
   it('calls a lost trainer back by itself and gives no watts meanwhile', async () => {

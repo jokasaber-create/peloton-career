@@ -59,7 +59,7 @@ describe('the voice of the coach', () => {
     for (const roll of [0, 0.5, 0.99])
       for (const t of ['Ingebrigtsen (TCR) attacks with 1 more on the wheel!', 'Hansen (TCR) attacks!', 'Counter-attack by Hansen (TCR)!', 'LDD closes it down for Hansen',
         'Kockelmann (LDD) comes past and jumps after them!', 'Pogacar attacks, 120 m up the road!', 'BREAK ESTABLISHED: 3 riders, 3 teams. You are in it, our team stops chasing',
-        'You are losing the bunch. Press 1 and one of us drops back for you', 'The break is caught with 1.8 km to go', 'Crosswind on the Coast Road. The bunch will split, so be in the first 15']) {
+        'You are losing the bunch. Press Q and one of us drops back for you', 'The break is caught with 1.8 km to go', 'Crosswind on the Coast Road. The bunch will split, so be in the first 15']) {
         const s = spokenRadio(t, team, roll)!;
         expect(s.length).toBeGreaterThan(8);
         expect(s).not.toMatch(/TCR|LDD|[()·]|Press|undefined/);

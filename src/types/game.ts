@@ -760,52 +760,6 @@ export interface LiveRiderSimState {
   ttPacePct?: number; // share of FTP an AI rider holds all through a time trial
 }
 
-export interface RaceSnapshot {
-  mode: 'race' | 'workout' | 'calibration';
-  stageId: string;
-  elapsedSec: number;
-  distanceTotalM: number;
-  paused: boolean;
-  finished: boolean;
-  player: LiveRiderSimState;
-  riders: LiveRiderSimState[];
-  objectives: CoachObjective[];
-  gapToBreakSec: number;
-  gapToPelotonSec: number;
-  activeGroupCount: number;
-  breakawayCount: number;
-  windSpeedMs: number;
-  windHeadwindMs: number;
-  nextLine: { label: string; type: string; distRemainingM: number } | null;
-  bannerMessage: string | null;
-  workoutProgress?: {
-    workoutName: string;
-    intervalIndex: number;
-    intervalCount: number;
-    intervalLabel: string;
-    intervalCue: string;
-    intervalTimeLeftSec: number;
-    targetWatts: number;
-    targetCadence: number;
-    totalElapsedSec: number;
-    totalDurationSec: number;
-    compliancePct: number;
-    inTargetZone: boolean;
-  };
-  calibrationProgress?: {
-    phaseIndex: number;
-    phaseCount: number;
-    phaseLabel: string;
-    phaseCue: string;
-    phaseTimeLeftSec: number;
-    recordedPeak6s: number;
-    recorded20mAvg: number;
-    targetWatts: number;
-    canFinishEarly: boolean;
-  };
-  splits?: { label: string; playerSec: number; bestAiSec: number; deltaSec: number }[];
-}
-
 export interface BleFrameLog {
   timestamp: string;
   dir: 'RX' | 'TX' | 'SYS';
@@ -814,11 +768,3 @@ export interface BleFrameLog {
   summary: string;
 }
 
-export interface TrainerTelemetryInput {
-  powerW: number;
-  cadenceRpm: number;
-  hrBpm: number;
-  lateralSteer: number; // -1..1
-  source: 'ble' | 'virtual';
-  connectedName?: string;
-}

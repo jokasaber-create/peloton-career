@@ -18,6 +18,7 @@ import { Confetti } from './confetti';
 import { chooseEffort, TIRED_STAMINA_PCT } from './riderPose';
 import { RaceVehicles } from './raceVehicles';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
+import { releaseRenderer } from './releaseRenderer';
 import { formatSurname } from '../utils/format';
 import { isUnderHud } from '../utils/hudLayout';
 import { computeStartBoxCameraPose } from '../engine/startBox';
@@ -947,7 +948,7 @@ export class RaceSceneController {
     this.spray = null;
     this.clearRigs();
     this.world?.dispose();
-    this.renderer.dispose();
+    releaseRenderer(this.renderer);
   }
 }
 

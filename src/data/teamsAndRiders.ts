@@ -566,11 +566,6 @@ export function getRidersByTeam(teamId: string): ProRider[] {
   return roster.filter((r) => r.teamId === teamId);
 }
 
-export function getRidersByTier(tier: TeamTier): ProRider[] {
-  const teamIds = new Set(getTeamsByTier(tier).map((t) => t.id));
-  return roster.filter((r) => teamIds.has(r.teamId));
-}
-
 export function getRiderById(id: string): ProRider | undefined {
   return roster.find((r) => r.id === id);
 }

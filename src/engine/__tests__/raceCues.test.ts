@@ -79,7 +79,7 @@ describe('what to do next', () => {
 
   it('helps a dropped rider with the team, the next group or a pace', () => {
     const dropped = { spot: { kind: 'dropped' } as const, groupAheadSize: 8 };
-    expect(act({ ...dropped, groupAheadSec: 9, canCallHelp: true })?.text).toBe('PRESS 1 FOR HELP');
+    expect(act({ ...dropped, groupAheadSec: 9, canCallHelp: true })?.text).toBe('PRESS Q FOR HELP');
     expect(act({ ...dropped, groupAheadSec: 9 })).toMatchObject({ text: 'CATCH THE GROUP', detail: '8 riders 9s ahead' });
     expect(act({ ...dropped, groupAheadSec: 40, soloW: { lowW: 230, highW: 250 } })).toMatchObject({
       text: 'RIDE YOUR PACE', detail: '230–250 W',

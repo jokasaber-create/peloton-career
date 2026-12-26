@@ -33,12 +33,6 @@ export function teamOpenRoles(teamId: string): RiderRole[] {
   return [...(TEAM_OPEN_ROLES[teamId] ?? DEFAULT_OPEN_ROLES)];
 }
 
-/** True if this team currently recruits for the given role (or if it is the offer's role / leader). */
-export function isRoleOfferedByTeam(teamId: string, role: RiderRole, offerRole?: RiderRole): boolean {
-  if (role === offerRole || role === 'leader') return true;
-  return teamOpenRoles(teamId).includes(role);
-}
-
 export const ROLE_TEXT: Record<RiderRole, string> = {
   domestique: 'You work for the captain: pull on the front, stay close, bring back breaks. Best fee, small win bonus.',
   free_role: 'You may ride for your own result, and help when asked.',

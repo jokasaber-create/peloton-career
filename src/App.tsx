@@ -66,7 +66,7 @@ import { BriefingView } from './components/BriefingView';
 import { SkillsView } from './components/SkillsView';
 import { PalmaresView } from './components/PalmaresView';
 import { PostRaceView } from './components/PostRaceView';
-import type { RecordedRidePayload } from './components/RaceView';
+import type { FreeRideExtras, RecordedRidePayload } from './components/RaceView';
 const GarageAndSkillsView = lazy(() => import('./components/GarageAndSkillsView').then((m) => ({ default: m.GarageAndSkillsView })));
 const RiderLookView = lazy(() => import('./components/RiderLookView').then((m) => ({ default: m.RiderLookView })));
 const RaceView = lazy(() => import('./components/RaceView').then((m) => ({ default: m.RaceView })));
@@ -91,6 +91,8 @@ interface KeptRide {
   stage: StageDefinition;
   workout?: WorkoutDefinition;
   ride: RecordedRidePayload;
+  /** Missing on rides kept before the timed sections were saved along. */
+  freeRideExtras?: FreeRideExtras;
 }
 
 export function App() {
@@ -161,7 +163,7 @@ export function App() {
       persistRecordedRide(kept.kind, kept.stage, kept.ride, { workout: kept.workout, ftp: data.ftpW, isCutShort: true });
       // A Free Ride may stop anywhere, so what was ridden still pays
       if (kept.workout?.freeRide && kept.slotId === activeSlotId) {
-        const { career: next, rewards } = applyFreeRideCompletion(career, kept.workout, data.avgWatts, data.elapsedSec, data.distanceM / 1000, Math.round(data.ascentM));
+        const { career: next, rewards } = applyFreeRideCompletion(career, kept.workout, data.avgWatts, data.elapsedSec, data.distanceM / 1000, Math.round(data.ascentM), kept.freeRideExtras?.segmentBonusCash ?? 0, kept.freeRideExtras?.segmentPrs);
         updateCareer(next);
         notify(`Your Free Ride was cut short. ${formatEuro(rewards.cash)} for ${rewards.distanceKm.toFixed(1)} km is in the bank.`);
         return;
@@ -470,7 +472,7 @@ export function App() {
     recorded?: RecordedRidePayload,
     inZoneSec?: number,
     blocks?: RiddenBlock[],
-    freeRideExtras?: { segmentBonusCash: number; segmentPrs: Record<string, number> }
+    freeRideExtras?: FreeRideExtras
   ) => {
     if (!activeWorkout) {
       setView('hub');
@@ -851,7 +853,7 @@ export function App() {
                 void ridesInProgress.clear();
                 setView(quickRace.active ? 'quickrace' : 'hub');
               }}
-              onKeepRide={(ride) => void ridesInProgress.keep({ slotId: activeSlotId, kind: raceMode, stage: selectedStage, workout: activeWorkout, ride } satisfies KeptRide)}
+              onKeepRide={(ride, freeRideExtras) => void ridesInProgress.keep({ slotId: activeSlotId, kind: raceMode, stage: selectedStage, workout: activeWorkout, ride, freeRideExtras } satisfies KeptRide)}
               onOpenTrainer={() => setTrainerModalOpen(true)}
               onFinishRace={handleFinishRace}
               onFinishWorkout={handleFinishWorkout}
