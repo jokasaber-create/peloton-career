@@ -60,7 +60,7 @@ export interface OrderAdviceInput {
 const listed = (names: string[]) => names.join(' and ');
 
 /** Rating at which a rival of this level sprints like the player: their peaks are scaled from the player's own. */
-const EVEN_SPRINT: Record<TeamTier, number> = { continental: 73, proteam: 73, worldtour: 79.5 };
+const EVEN_SPRINT: Record<TeamTier, number> = { continental: 72, proteam: 71.5, worldtour: 77.5 };
 const RATING_PER_SHARE = 45;
 
 export function playerSprintRating(tier: TeamTier, sprintMult: number): number {

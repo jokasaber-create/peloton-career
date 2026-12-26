@@ -26,7 +26,7 @@ export const SPRINT_WINDUP_M = 450;
 const SPRINT_PAR_RATING = 75;
 const SPRINT_PEAK_SEC = 5;
 const SPRINT_FADE_TAU_SEC = 12;
-const SPRINT_TIER_MULT: Record<TeamTier, number> = { continental: 1.27, proteam: 1.25, worldtour: 1.09 };
+const SPRINT_TIER_MULT: Record<TeamTier, number> = { continental: 1.3, proteam: 1.31, worldtour: 1.14 };
 
 /**
  * Peak sprint watts, scaled from the player's 6 s W/kg. The best Continental sprinters (72-73) nearly match
