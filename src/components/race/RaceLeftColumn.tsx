@@ -396,6 +396,44 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
         </div>
       )}
 
+      {isRace && !hud.startBox && !isSprintFocus && hud.rivalWatch && (
+        <div
+          className={`rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums shadow-md bg-slate-950/92 ${
+            hud.rivalWatch.status === 'ATTACKING'
+              ? 'border-rose-400/70 text-rose-200'
+              : hud.rivalWatch.status === 'IN BREAK'
+              ? 'border-amber-400/60 text-amber-200'
+              : 'border-sky-500/40 text-slate-200'
+          }`}
+        >
+          <div className="min-w-0 flex items-center gap-1.5 truncate">
+            <span className="shrink-0 px-1 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold text-[10px] leading-none">
+              RIVAL
+            </span>
+            <span className="font-bold text-white truncate">{hud.rivalWatch.name}</span>
+            <span className="text-slate-400 shrink-0">P{hud.rivalWatch.position}</span>
+          </div>
+          <div className="shrink-0 flex items-center gap-1.5 font-bold">
+            <span
+              className={
+                hud.rivalWatch.status === 'ATTACKING'
+                  ? 'text-rose-300'
+                  : hud.rivalWatch.status === 'IN BREAK'
+                  ? 'text-amber-300'
+                  : 'text-sky-300'
+              }
+            >
+              {hud.rivalWatch.status}
+            </span>
+            <span className="text-slate-300">
+              {Math.abs(hud.rivalWatch.gapSec) < 0.5
+                ? '0s'
+                : `${hud.rivalWatch.gapSec > 0 ? '+' : '-'}${Math.abs(hud.rivalWatch.gapSec) < 10 ? Math.abs(hud.rivalWatch.gapSec).toFixed(1) : Math.round(Math.abs(hud.rivalWatch.gapSec))}s`}
+            </span>
+          </div>
+        </div>
+      )}
+
       {isRace && !hud.startBox && !isSprintFocus && hud.objectives.length > 0 && (
         isFull ? <Objectives objectives={hud.objectives} /> : <MainObjective objectives={hud.objectives} elapsedSec={hud.elapsedSec} />
       )}

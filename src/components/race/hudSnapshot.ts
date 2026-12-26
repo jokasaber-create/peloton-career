@@ -4,7 +4,7 @@ import { CourseSpline } from '../../engine/CourseSpline';
 import { PelotonStepMetrics } from '../../engine/pelotonAI';
 import { energyState, riderEnergyPct, shortReservePct, teammateJob } from '../../engine/teamEnergy';
 import { formatSurname } from '../../utils/format';
-import { HudState, NearbyRider } from './hudState';
+import { HudState, NearbyRider, RivalWatchHud } from './hudState';
 
 /**
  * Reads the parts of the race screen that only depend on where everybody is right now.
@@ -203,3 +203,33 @@ export function readWorkoutInfo(ride: {
     intervals: ride.intervals,
   };
 }
+
+/** Live status of the season rival relative to the player during a road race. */
+export function readRivalWatch(
+  riders: Riders,
+  player: LiveRiderSimState,
+  rivalId: string | null,
+  activeAttackerId: string | null
+): RivalWatchHud | null {
+  if (!rivalId) return null;
+  const rival = riders.find((r) => r.id === rivalId);
+  if (!rival) return null;
+  const distDeltaM = Math.round(rival.distanceM - player.distanceM);
+  const gapSec = (rival.distanceM - player.distanceM) / Math.max(4, (player.speedMs + rival.speedMs) * 0.5);
+  let status: RivalWatchHud['status'];
+  if (activeAttackerId === rival.id) status = 'ATTACKING';
+  else if (rival.groupLabel === 'Breakaway') status = 'IN BREAK';
+  else if (distDeltaM > 4) status = 'AHEAD';
+  else if (distDeltaM < -4) status = 'BEHIND';
+  else status = 'ALONGSIDE';
+  return {
+    id: rival.id,
+    name: formatSurname(rival.name),
+    teamCode: rival.teamCode,
+    position: rival.position,
+    gapSec,
+    distDeltaM,
+    status,
+  };
+}
+

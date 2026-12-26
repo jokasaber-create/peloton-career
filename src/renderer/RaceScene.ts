@@ -21,6 +21,8 @@ import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { formatSurname } from '../utils/format';
 import { isUnderHud } from '../utils/hudLayout';
 import { computeStartBoxCameraPose } from '../engine/startBox';
+import { computeFinishCameraOrbit } from '../engine/finishCamera';
+export { computeFinishCameraOrbit };
 
 export type GraphicsQuality = 'auto' | 'high' | 'balanced' | 'performance';
 const GFX_QUALITY_KEY = 'peloton-career-gfx-quality';
@@ -867,18 +869,15 @@ export class RaceSceneController {
         if (!f.confetti) f.confetti = new Confetti(this.scene, playerRig.root.position);
         f.confetti.update(f.t);
       }
-      const k = Math.min(1, f.t / 4.5);
-      const ease = k * k * (3 - 2 * k);
-      const ang = 0.75 - ease * 1.15;
-      const rad = 4.9 - ease * 1.2;
+      const orbit = computeFinishCameraOrbit(f.t, f.celebrate);
       const at = playerRig.root.position;
       this.camera.position
         .copy(at)
-        .addScaledVector(this.smoothTangent, Math.cos(ang) * rad)
-        .addScaledVector(this.smoothRight, Math.sin(ang) * rad);
-      this.camera.position.y += 1.05 + ease * 0.35;
+        .addScaledVector(this.smoothTangent, Math.cos(orbit.angRad) * orbit.radM)
+        .addScaledVector(this.smoothRight, Math.sin(orbit.angRad) * orbit.radM);
+      this.camera.position.y += orbit.upM;
       this.camLook.copy(at);
-      this.camLook.y += f.won ? 1.35 : 1.1;
+      this.camLook.y += f.won && !f.celebrate ? 1.35 : orbit.lookUpM;
       this.camera.lookAt(this.camLook);
     }
 
@@ -937,3 +936,4 @@ export class RaceSceneController {
     this.renderer.dispose();
   }
 }
+

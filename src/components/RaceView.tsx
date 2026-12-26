@@ -60,6 +60,7 @@ import {
   readMarkerDots,
   readNearbyRiders,
   readNearestAhead,
+  readRivalWatch,
   readRoadAhead,
   readTeammates,
   readWorkoutInfo,
@@ -1856,6 +1857,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           const rivalId = career.rival?.riderId ?? null;
           const nearbyRiders = readNearbyRiders(activeRiders, player, rivalId, power3sW);
           const chaserSummary = isRoadRace ? readChasers(activeRiders, player, stepMetrics) : undefined;
+          const rivalWatch = isRoadRace ? readRivalWatch(activeRiders, player, rivalId, lastAttackerId) : null;
           const teammates = isRoadRace ? readTeammates(activeRiders, teamOrderRef.current, director?.escort) : [];
 
           const rawPower3sW = rawBufCount > 0 ? Math.round(rawBufSum / rawBufCount) : Math.round(lastRawWatts);
@@ -2203,6 +2205,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 }
               : undefined,
             chaserSummary,
+            rivalWatch,
           });
         }
       };

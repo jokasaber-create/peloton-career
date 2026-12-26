@@ -160,4 +160,15 @@ export interface HudState {
     distM: number;
     count: number;
   };
+  rivalWatch?: RivalWatchHud | null;
+}
+
+export interface RivalWatchHud {
+  id: string;
+  name: string;
+  teamCode: string;
+  position: number;
+  gapSec: number;
+  distDeltaM: number;
+  status: 'ATTACKING' | 'IN BREAK' | 'AHEAD' | 'ALONGSIDE' | 'BEHIND';
 }
