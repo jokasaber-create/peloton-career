@@ -112,13 +112,18 @@ export function readStyle(saved: unknown, owned: string[]): RiderStyle {
 }
 
 /** A little of it is seen on other riders too. */
-export function styleForRider(seed: number): RiderStyle {
+export function styleForRider(seed: number, teamId: string): RiderStyle {
+  let team = 7;
+  for (let i = 0; i < teamId.length; i++) team = Math.imul(team ^ teamId.charCodeAt(i), 16777619) >>> 0;
   const n = Math.imul(seed + 5, 2654435761) >>> 0;
   return {
     ...DEFAULT_STYLE,
-    helmet: n % 5 === 0 ? 'stripe' : n % 7 === 0 ? 'split' : 'plain',
-    wheels: (n >>> 4) % 4 === 0 ? 'tan' : (n >>> 4) % 4 === 1 ? 'letters' : 'black',
-    pattern: (n >>> 7) % 3 === 0 ? 'fade' : 'bands',
-    finish: (n >>> 9) % 4 === 0 ? 'matte' : 'gloss',
+    // One team rides one bike and one helmet
+    helmet: (['plain', 'stripe', 'split'] as const)[(team >>> 3) % 3],
+    wheels: (['black', 'tan', 'letters', 'black'] as const)[(team >>> 6) % 4],
+    pattern: (['bands', 'fade', 'splash'] as const)[(team >>> 9) % 3],
+    finish: (['gloss', 'matte', 'flake', 'gloss'] as const)[(team >>> 12) % 4],
+    socks: n % 6 === 0 ? 'hoops' : 'plain',
+    frames: n % 4 === 0 ? 'white' : 'black',
   };
 }

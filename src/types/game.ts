@@ -71,6 +71,9 @@ export interface EquippedLoadout {
   drivetrain: string;
 }
 
+/** How the three colours are laid out on the jersey. */
+export type JerseyDesign = 'panel' | 'hoops' | 'sash' | 'fade' | 'sides' | 'chevron' | 'shards' | 'quarters';
+
 export interface TeamKit {
   primary: string;
   secondary: string;
@@ -78,6 +81,7 @@ export interface TeamKit {
   shorts: string;
   helmet: string;
   bike: string;
+  design: JerseyDesign;
 }
 
 export interface Team {

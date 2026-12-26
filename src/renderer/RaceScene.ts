@@ -404,7 +404,7 @@ export class RaceSceneController {
         rimDepthMm: r.rimDepthMm,
         helmetColor: r.helmetColor,
         look: r.isPlayer ? (opts.look ?? DEFAULT_LOOK) : lookForRider(r.bibNumber),
-        style: r.isPlayer ? opts.style : styleForRider(r.bibNumber),
+        style: r.isPlayer ? opts.style : styleForRider(r.bibNumber, r.teamId),
         cuffs: r.isPlayer && opts.cuffs,
         label: team.shortName,
         isPlayer: r.isPlayer,
