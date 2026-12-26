@@ -87,6 +87,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     calendarIndex: 0,
     trainingDaysLeft: 2,
     freeRideSpThisBlock: 0,
+    routesRidden: {},
     calendarResults: {},
     seasonCompleted: false,
     calibrated: false,
@@ -746,6 +747,8 @@ export interface FreeRideRewards extends WorkoutRewards {
   cash: number;
   challengeHit: boolean;
   spCapRemaining: number;
+  /** Part of `skillPoints` that comes from finishing a route, on top of what a Free Ride may give. */
+  routePoints: number;
   distanceKm: number;
   elevationGainM: number;
   segmentBonusCash?: number;
@@ -794,10 +797,13 @@ export function computeFreeRideRewards(
   const leveledUp =
     career.skillXp[skill] + skillXp >= xpForNextLevel(career.abilities[skill]) && career.abilities[skill] < skillCap(career, skill);
 
-  const rawSp = Math.min(FREE_RIDE_SP_RIDE_CAP, Math.floor(safeKm / FREE_RIDE_KM_PER_SP) + (challengeHit ? 1 : 0));
+  // A route has points of its own for the finish
+  const rawSp = Math.min(FREE_RIDE_SP_RIDE_CAP, Math.floor(safeKm / FREE_RIDE_KM_PER_SP) + (challengeHit && !workout.route ? 1 : 0));
   const usedSp = career.freeRideSpThisBlock ?? 0;
   const spRoom = Math.max(0, FREE_RIDE_SP_BLOCK_CAP - usedSp);
-  const skillPoints = Math.min(rawSp, spRoom);
+  const rideSp = Math.min(rawSp, spRoom);
+  const { route } = workout;
+  const routePoints = route && challengeHit && career.routesRidden?.[route.id] !== career.seasonNumber ? route.points : 0;
 
   const fitness = career.fitness ?? 62;
   const rawFormGain = !isRolling ? 0 : safeDur >= 1500 ? 3 : safeDur >= 720 ? 2 : safeDur >= 180 ? 1 : 0;
@@ -806,12 +812,13 @@ export function computeFreeRideRewards(
   return {
     completedPct: pct,
     skillXp,
-    skillPoints,
+    skillPoints: rideSp + routePoints,
+    routePoints,
     cash,
     fitnessDelta,
     leveledUp,
     challengeHit,
-    spCapRemaining: Math.max(0, spRoom - skillPoints),
+    spCapRemaining: Math.max(0, spRoom - rideSp),
     distanceKm: Number(safeKm.toFixed(1)),
     elevationGainM: Math.round(safeElev),
     segmentBonusCash: safeSegBonus,
@@ -830,6 +837,8 @@ export interface FreeRideLive {
   skillPoints: number;
   /** Road left to the next skill point; null once this ride can give no more. */
   kmToNextPoint: number | null;
+  /** Skill points waiting at the end of a route; 0 on other rides and once they are won. */
+  finishPoints: number;
   challenge: { label: string; progressText: string; pct: number; isHit: boolean } | null;
 }
 
@@ -858,7 +867,8 @@ export function freeRideLive(
     elevationM,
     cash: r.cash,
     skillPoints: r.skillPoints,
-    kmToNextPoint: r.skillPoints >= FREE_RIDE_SP_RIDE_CAP || r.spCapRemaining === 0 ? null : FREE_RIDE_KM_PER_SP - (distanceKm % FREE_RIDE_KM_PER_SP),
+    kmToNextPoint: r.skillPoints - r.routePoints >= FREE_RIDE_SP_RIDE_CAP || r.spCapRemaining === 0 ? null : FREE_RIDE_KM_PER_SP - (distanceKm % FREE_RIDE_KM_PER_SP),
+    finishPoints: workout.route && !r.challengeHit && career.routesRidden?.[workout.route.id] !== career.seasonNumber ? workout.route.points : 0,
     challenge: ch ? { label: ch.label, progressText, pct: r.challengeHit ? 100 : Math.min(99, r.completedPct), isHit: r.challengeHit } : null,
   };
 }
@@ -907,8 +917,9 @@ export function applyFreeRideCompletion(
       cash: career.cash + rewards.cash,
       fitness: (career.fitness ?? 62) + rewards.fitnessDelta,
       skillPoints: career.skillPoints + rewards.skillPoints,
-      freeRideSpThisBlock: (career.freeRideSpThisBlock ?? 0) + rewards.skillPoints,
+      freeRideSpThisBlock: (career.freeRideSpThisBlock ?? 0) + rewards.skillPoints - rewards.routePoints,
       freeRideSegmentPrs: mergedPrs,
+      routesRidden: workout.route && rewards.challengeHit ? { ...career.routesRidden, [workout.route.id]: career.seasonNumber } : career.routesRidden,
       abilities: { ...career.abilities, [skill]: nextLevel },
       skillXp: { ...career.skillXp, [skill]: remXp },
       workoutLogs: [log, ...career.workoutLogs].slice(0, 40),

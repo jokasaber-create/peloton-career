@@ -9,6 +9,7 @@ import { buildStartList } from '../startList';
 import { pickProtege, raiseProtege, TALENTS } from '../protege';
 import { getRaceDirector } from '../raceDirector';
 import { moneyTarget, saveFor } from '../upgrades';
+import { PRO_TT } from './timeTrials';
 
 const base = (over: Partial<CareerState> = {}): CareerState => ({ ...createInitialCareer('Test Rider', 'DEN'), seasonNumber: 2, ...over });
 const road = buildStageFromCalendarEvent(SEASON_CALENDARS.continental[0]);
@@ -39,8 +40,7 @@ describe('young teammate', () => {
       expect(now[at].wPrimeMaxJ).toBe(before[at].wPrimeMaxJ);
       expect(now.map((r) => r.aiScale)).toEqual(before.map((r) => r.aiScale));
     }
-    const tt = buildStageFromCalendarEvent(SEASON_CALENDARS.proteam[2]);
-    expect(list(c, tt).some((r) => r.id === TALENTS[0].id)).toBe(false);
+    expect(list(c, PRO_TT).some((r) => r.id === TALENTS[0].id)).toBe(false);
   });
 
   it('grows with money and races', () => {

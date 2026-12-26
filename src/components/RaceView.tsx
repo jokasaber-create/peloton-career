@@ -20,6 +20,7 @@ import { escortUntilM, findEscort, paveRaceSectors, PelotonStepContext, PelotonS
 import { buildStartList, fieldProgressIn } from '../engine/startList';
 import { freeRideLive, getWorkoutPlannedSec, racePrep } from '../engine/career';
 import { FreeRideSegmentTracker } from '../engine/freeRideSegments';
+import { ROUTE_END_M } from '../engine/trainingRoutes';
 import { hasGoldCuffs } from '../engine/seasonGoals';
 import { GapClock } from '../engine/gapClock';
 import { GapTrend } from '../engine/gapTrend';
@@ -221,6 +222,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const [paused, setPaused] = useState(false);
   const [finishPlace, setFinishPlace] = useState<number | null>(null);
   const isFreeRide = mode === 'workout' && Boolean(workout?.freeRide);
+  /** A route from the map has a finish; any other Free Ride goes round until the rider stops it. */
+  const route = isFreeRide ? workout?.route : undefined;
   const scaleFactorForLoad = mode === 'race' ? getDistanceScaleFactor(career.distanceScale) : 1;
   const loadCourse = React.useMemo(
     () => (loading && mode === 'race' ? getCourse(stage, scaleFactorForLoad) : null),
@@ -408,7 +411,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let alive = true;
     let raf = 0;
 
-    const scaleFactor = mode === 'race' ? getDistanceScaleFactor(career.distanceScale) : 1.0;
+    const scaleFactor = mode === 'race' || route ? getDistanceScaleFactor(career.distanceScale) : 1.0;
     const spline = new CourseSpline(stage, scaleFactor);
     // A new seed for every start, so no two races are ridden the same way
     const riders = buildStartList({ stage, career, spline, seed: 1 + Math.floor(Math.random() * 1_000_000), ...racePrep(career, stage.id) });
@@ -1077,7 +1080,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let isChallengeHit = false;
     const getCompliancePct = () => (wattSamples > 0 ? Math.round((inZoneSamples / wattSamples) * 100) : 100);
 
-    const freeRideTracker = isFreeRide
+    // The timed sprints and climbs belong to the full-length road, so a route has none
+    const freeRideTracker = isFreeRide && !route
       ? new FreeRideSegmentTracker(stage.id, spline.totalLengthM, career.freeRideSegmentPrs)
       : null;
 
@@ -1114,7 +1118,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           if (!alive) return;
           setLoadPct(pct);
           setLoadLabel(lbl);
-        }, { seasonNumber: career.seasonNumber, look: career.look, style: career.style, cuffs: hasGoldCuffs(career), fan: fanSupport(career), weatherOverride, isFreeRide });
+        }, { seasonNumber: career.seasonNumber, look: career.look, style: career.style, cuffs: hasGoldCuffs(career), fan: fanSupport(career), weatherOverride, isFreeRide: isFreeRide && !route });
       } catch (err) {
         console.warn('Stage asset load warning:', err);
       }
@@ -1492,7 +1496,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
 
             // Loop scenic road smoothly during Workouts / Calibration
-            if (mode !== 'race' && player.distanceM >= spline.totalLengthM - 250) {
+            if (route) {
+              if (player.distanceM >= spline.totalLengthM - ROUTE_END_M) {
+                handleCompleteWorkout();
+                break;
+              }
+            } else if (mode !== 'race' && player.distanceM >= spline.totalLengthM - 250) {
               const wrapDelta = spline.totalLengthM - 600;
               for (const r of activeRiders) {
                 r.distanceM = Math.max(0, r.distanceM - wrapDelta);
@@ -1897,8 +1906,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             if (live.challenge?.isHit && !isChallengeHit) {
               isChallengeHit = true;
               audio.playBeep(1180, 0.4, 0.26);
-              showToast('CHALLENGE DONE', 'good', 3);
-              say('Challenge done. Ride on, or stop whenever you like.', 3);
+              showToast(route ? 'ROUTE DONE' : 'CHALLENGE DONE', 'good', 3);
+              say(route ? 'Route done. Roll over the line.' : 'Challenge done. Ride on, or stop whenever you like.', 3);
             }
             freeRide = {
               ...live,

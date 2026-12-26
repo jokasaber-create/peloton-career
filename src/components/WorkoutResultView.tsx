@@ -60,14 +60,20 @@ export const WorkoutResultView: React.FC<{
     <Page narrow>
       <section className="paper on-paper px-6 sm:px-9 py-7 grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-x-10 gap-y-6 items-end">
         <div>
-          <p className="font-semibold text-print-mid">{isFreeRide ? `Free Ride · ${workout.name}` : workout.name}</p>
+          <p className="font-semibold text-print-mid">{isFreeRide ? `${workout.route ? 'Route' : 'Free Ride'} · ${workout.name}` : workout.name}</p>
           <h1 className="font-display text-hero font-extrabold mt-1">
-            {isFreeRide ? 'Free Ride done' : isDone ? 'Workout done' : `Stopped at ${rewards.completedPct}%`}
+            {isFreeRide ? (workout.route ? (freeRide!.challengeHit ? 'Route done' : 'Stopped before the finish') : 'Free Ride done') : isDone ? 'Workout done' : `Stopped at ${rewards.completedPct}%`}
           </h1>
           <p className="text-lead mt-3 max-w-[60ch]">
             {isFreeRide
               ? `No prep day used. You banked ${formatEuro(freeRide!.cash)} from ${freeRide!.distanceKm.toFixed(1)} km and ${freeRide!.elevationGainM} m of climbing.${
-                  freeRide!.challengeHit && workout.freeRideChallenge ? ` Challenge complete: ${workout.freeRideChallenge.label}.` : ''
+                  workout.route
+                    ? freeRide!.routePoints > 0
+                      ? ` The route gave ${freeRide!.routePoints} skill point${freeRide!.routePoints === 1 ? '' : 's'}.`
+                      : freeRide!.challengeHit
+                      ? ' You had its points already this season.'
+                      : ' Ride it to the end for its skill points.'
+                    : freeRide!.challengeHit && workout.freeRideChallenge ? ` Challenge complete: ${workout.freeRideChallenge.label}.` : ''
                 }`
               : isDone
               ? verdict(compliancePct)

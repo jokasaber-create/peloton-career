@@ -8,6 +8,7 @@ import {
   StageDefinition,
 } from '../types/game';
 import { getEquipmentById, MAX_ABILITY } from '../data/equipmentAndSkills';
+import { TRAINING_ROUTES } from '../data/trainingRoutes';
 
 export const PERSONAL_BEST_META: { key: PersonalBestKey; label: string; note: string }[] = [
   { key: 'peakW', label: 'Highest power', note: 'Highest reading in a race' },
@@ -66,7 +67,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'first-top10', title: 'In the mix', description: 'Finish in the top 10.', target: 1, value: (c) => c.top10s },
   { id: 'first-podium', title: 'On the podium', description: 'Finish in the top 3.', target: 1, value: (c) => c.podiums },
   { id: 'first-win', title: 'First across the line', description: 'Win a race.', target: 1, value: (c) => c.wins },
-  { id: 'all-terrain', title: 'All-terrain rider', description: 'Top 10 on all five kinds of course, time trial included.', target: 5, value: (c) => c.totals.terrainTop10s.length },
+  { id: 'all-terrain', title: 'All-terrain rider', description: 'Top 10 on the coast, in the hills, on the boulevards and in the high mountains.', target: 4, value: (c) => c.totals.terrainTop10s.filter((t) => t !== 'tt').length },
   { id: 'leader', title: 'The team rides for you', description: 'Become protected leader.', target: 1, value: (c) => reached(c.role === 'leader') },
   { id: 'goals', title: 'Promise kept', description: 'Meet every season goal in one season.', target: 1, value: (c) => reached(c.seasonHistory.some((s) => s.goalsTotal > 0 && s.goalsMet === s.goalsTotal)) },
   { id: 'proteam', title: 'Turned pro', description: 'Sign with a ProTeam.', target: 1, value: (c) => reached(c.contract !== null && c.seasonTier !== 'continental') },
@@ -74,6 +75,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'tour', title: 'Made it to the end', description: 'Finish all stages of the Tour de France.', target: 1, value: (c) => c.totals.tours },
   { id: 'top-skill', title: 'World class', description: 'Raise a skill to the highest level.', target: 1, value: (c) => reached(Object.values(c.abilities).some((l) => l >= MAX_ABILITY)) },
   { id: 'prototype', title: 'One of a kind', description: 'Own a prototype part.', target: 1, value: (c) => reached(c.ownedEquipment.some((id) => getEquipmentById(id).tier === 5)) },
+  { id: 'all-routes', title: 'Been everywhere', description: 'Ride every route on the map.', target: TRAINING_ROUTES.length, value: (c) => Object.keys(c.routesRidden ?? {}).length },
   { id: 'yellow', title: 'A day in yellow', description: 'Take the yellow jersey at the Tour de France.', target: 1, value: (c) => reached(c.history.some((h) => h.jerseyEarned === 'yellow')) },
 ];
 

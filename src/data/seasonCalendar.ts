@@ -11,7 +11,7 @@ export interface CalendarEvent {
   baseStageId: string;
   format: 'road' | 'tt';
   distanceKmOverride?: number;
-  dailyObjectiveTheme: 'sprint_chase' | 'kom_finish' | 'tt_rival' | 'sprint_finale' | 'mountain_gc';
+  dailyObjectiveTheme: 'sprint_chase' | 'kom_finish' | 'sprint_finale' | 'mountain_gc';
   description: string;
   featuredRivals: string[];
   preBreakaway?: boolean;
@@ -19,6 +19,7 @@ export interface CalendarEvent {
   tourStageNumber?: number;
 }
 
+/** Road races only: time trials are ridden in Quick Race. Ids are kept in the saves, so `pro-3-chrono` keeps its old one. */
 export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
   continental: [
     {
@@ -125,16 +126,15 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       id: 'pro-3-chrono',
       dateLabel: 'Jun 14',
       categoryLabel: 'UCI 1.Pro',
-      name: 'Chrono de la Côte Prologue (TT)',
-      region: 'Brittany, France',
+      name: 'Skagen Pro Classic',
+      region: 'North Jutland, Denmark',
       tier: 'proteam',
-      baseStageId: 'coastal-chrono-tt',
-      format: 'tt',
-      distanceKmOverride: 10.5,
-      dailyObjectiveTheme: 'tt_rival',
+      baseStageId: 'nordic-coastal-classic',
+      format: 'road',
+      dailyObjectiveTheme: 'sprint_chase',
       description:
-        'A punchy flat coastal prologue against seasoned ProTeam engines — stay aero, hold a steady rhythm, and empty the tank inside the final kilometre.',
-      featuredRivals: ['urr-1', 'q36-1', 'tud-2', 'cof-5', 'ten-2'],
+        'Fast coast roads and a flat run to the harbour. The sprinters’ teams want it together, so choose your moment to go or sit in for the last 200 metres.',
+      featuredRivals: ['cof-3', 'tud-4', 'urr-2', 'q36-3', 'ten-3', 'tfb-1'],
     },
     {
       id: 'pro-4-tours',
@@ -197,14 +197,15 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       id: 'wt-3-tdf-1',
       dateLabel: 'Jul 18',
       categoryLabel: 'Tour de France',
-      name: 'Stage 1: Chrono de la Côte (TT)',
-      region: 'Atlantic Coast',
+      name: 'Stage 1: Vineyard Roads',
+      region: 'Loire Valley, France',
       tier: 'worldtour',
-      baseStageId: 'coastal-chrono-tt',
-      format: 'tt',
-      dailyObjectiveTheme: 'tt_rival',
-      description: 'Opening Tour de France time trial against Ganna, Evenepoel, Tarling, Vingegaard, and Pogačar.',
-      featuredRivals: ['ltk-4', 'rbh-1', 'igd-4', 'uae-1', 'vis-1'],
+      baseStageId: 'vineyard-rolling',
+      format: 'road',
+      dailyObjectiveTheme: 'sprint_finale',
+      description:
+        'The Tour de France opens between the vines. Small hills late in the stage tempt the attackers, and the first yellow jersey waits at the line.',
+      featuredRivals: ['ltk-1', 'apt-1', 'vis-2', 'ltk-2', 'apt-2', 'uae-1'],
       isTourStage: true,
       tourStageNumber: 1,
     },
@@ -315,9 +316,13 @@ const ODD_SEASONS: Record<string, Pick<CalendarEvent, 'name' | 'region' | 'baseS
     name: 'Ardennes Wall Classic', region: 'Huy, Belgium', baseStageId: 'mur-classic',
     description: 'Valley roads, two climbs and a finish at the top of the wall. Against Tadej Pogačar, Remco Evenepoel, and Mattias Skjelmose.',
   },
+  'pro-3-chrono': {
+    name: 'Vineyard Pro Race', region: 'Loire Valley, France', baseStageId: 'vineyard-rolling',
+    description: 'Small hills between the vines, made for a break. The sprinters need their teams to bring it back.',
+  },
   'wt-3-tdf-1': {
-    name: 'Stage 1: Hill Time Trial', region: 'Brittany, France', baseStageId: 'hilly-chrono',
-    description: 'The Tour de France opens with three climbs against the clock. Pace them against Ganna, Evenepoel, Tarling, Vingegaard, and Pogačar.',
+    name: 'Stage 1: Harbour Sprint', region: 'North Jutland, Denmark', baseStageId: 'nordic-coastal-classic',
+    description: 'The Tour de France starts on the Danish coast. Flat roads, sea wind and a sprint for the first yellow jersey.',
   },
   'wt-4-tdf-2': {
     name: 'Stage 2: Vineyard Roads', region: 'Loire Valley, France', baseStageId: 'vineyard-rolling',

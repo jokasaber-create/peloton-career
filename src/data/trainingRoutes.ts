@@ -1,0 +1,30 @@
+import { AbilityKey } from '../types/game';
+
+/** A road on the route map: ridden alone, at any pace, from start to finish. */
+export interface TrainingRoute {
+  /** The course it uses, which is also what the save remembers. */
+  id: string;
+  name: string;
+  place: string;
+  lat: number;
+  lon: number;
+  skill: AbilityKey;
+  /** Skill points for the first finish of a season, on the short length. The long one gives one more. */
+  points: number;
+  text: string;
+}
+
+export const TRAINING_ROUTES: TrainingRoute[] = [
+  { id: 'nordic-coastal-classic', name: 'Skagen Coast Road', place: 'North Jutland, Denmark', lat: 57.6, lon: 10.4, skill: 'enduranceTank', points: 1, text: 'Flat and easy along the sea. A good first route.' },
+  { id: 'ardennes-vejle-hills', name: 'Vejle Hills', place: 'East Jutland, Denmark', lat: 55.71, lon: 9.53, skill: 'climbingEfficiency', points: 2, text: 'Three short, steep climbs, and the last one ends at the finish.' },
+  { id: 'polder-crosswind', name: 'Frisian Dykes', place: 'Friesland, Netherlands', lat: 53.1, lon: 5.6, skill: 'pelotonDrafting', points: 1, text: 'Open dyke roads where the wind is never still.' },
+  { id: 'canal-cobbles', name: 'Scheldt Canal', place: 'Scheldt Valley, Belgium', lat: 51.15, lon: 4.2, skill: 'enduranceTank', points: 1, text: 'Quiet water, then narrow cobbles on the way home.' },
+  { id: 'pave-classic', name: 'Road of Stones', place: 'Northern France', lat: 50.4, lon: 3.1, skill: 'enduranceTank', points: 2, text: 'Five cobbled sectors. Heavy going, also without a bunch around you.' },
+  { id: 'mur-classic', name: 'The Wall of Huy', place: 'Huy, Belgium', lat: 50.35, lon: 5.0, skill: 'climbingEfficiency', points: 2, text: 'Valley roads and three climbs. The finish is at the top of the wall.' },
+  { id: 'high-fens', name: 'High Fens', place: 'Liège, Belgium', lat: 50.6, lon: 6.15, skill: 'climbingEfficiency', points: 2, text: 'One long, steady climb over the plateau and a fast road down.' },
+  { id: 'tdf-boulevard-sprint', name: 'Paris Boulevards', place: 'Île-de-France', lat: 48.86, lon: 2.35, skill: 'sprintExplosiveness', points: 1, text: 'Wide roads into the city, with cobbles before the line.' },
+  { id: 'vineyard-rolling', name: 'Vineyard Road', place: 'Loire Valley, France', lat: 47.4, lon: 0.7, skill: 'enduranceTank', points: 2, text: 'Up and down between the vines, never flat for long.' },
+  { id: 'hilly-chrono', name: 'Brittany Chapels', place: 'Brittany, France', lat: 48.1, lon: -3.3, skill: 'aeroDescending', points: 2, text: 'Three climbs on a short road. Find a rhythm and keep it.' },
+  { id: 'coastal-chrono-tt', name: 'Atlantic Lighthouse', place: 'Atlantic Coast, France', lat: 46.3, lon: -1.2, skill: 'aeroDescending', points: 1, text: 'Short and flat, past the lighthouse and the headland.' },
+  { id: 'tdf-alpe-dhuez', name: "Alpe d'Huez", place: 'French Alps', lat: 45.2, lon: 6.1, skill: 'climbingEfficiency', points: 3, text: 'The famous hairpins, at your own pace. The hardest route on the map.' },
+];

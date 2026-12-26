@@ -99,6 +99,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
       }
       return out;
     })(),
+    routesRidden: Object.fromEntries(Object.entries(partial.routesRidden ?? {}).filter(([, season]) => Number.isInteger(season))),
     calendarResults: partial.calendarResults && typeof partial.calendarResults === 'object' ? partial.calendarResults : {},
     seasonCompleted: Boolean(partial.seasonCompleted),
     fitness: typeof partial.fitness === 'number' ? Math.max(0, Math.min(100, partial.fitness)) : 62,

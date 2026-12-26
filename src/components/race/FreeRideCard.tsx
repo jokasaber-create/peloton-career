@@ -30,7 +30,7 @@ export const FreeRideCard: React.FC<{ ride: NonNullable<HudState['freeRide']>; o
       </div>
       <div className="flex items-baseline justify-between gap-2 text-xs text-slate-300">
         <span className="font-semibold">{ride.skillPoints === 1 ? '1 skill point' : `${ride.skillPoints} skill points`}</span>
-        <span className="font-mono">{ride.kmToNextPoint === null ? 'max reached' : `next in ${ride.kmToNextPoint.toFixed(1)} km`}</span>
+        <span className="font-mono">{ride.finishPoints > 0 ? `+${ride.finishPoints} at the finish` : ride.kmToNextPoint === null ? 'max reached' : `next in ${ride.kmToNextPoint.toFixed(1)} km`}</span>
       </div>
       {challenge && (
         <div>

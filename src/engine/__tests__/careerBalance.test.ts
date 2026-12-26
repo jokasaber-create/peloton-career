@@ -16,6 +16,7 @@ import { buildRaceStory } from '../raceStory';
 import { isOneSided } from '../rival';
 import { isGoalMet, isGoalSecure } from '../seasonGoals';
 import { raceStakes } from '../stakes';
+import { PRO_TT } from './timeTrials';
 
 const sign = (c: CareerState = Career.createInitialCareer('Test Rider', 'DEN')) => Career.applyContract(c, Career.generateContractOffers(c)[0]);
 const nextStage = (c: CareerState) => buildStageFromCalendarEvent(getSeasonCalendar(c.seasonTier)[c.calendarIndex]);
@@ -232,7 +233,7 @@ describe('briefing', () => {
 
   it('gives the power targets the race display shows', () => {
     for (const scale of [0.28, 0.56]) {
-      const tt = stageOf('proteam', 'pro-3-chrono');
+      const tt = PRO_TT;
       const s = new CourseSpline(tt, scale);
       const rise = s.sampleAtDistance(s.totalLengthM).position.y - s.sampleAtDistance(0).position.y;
       const t = planTimeTrial(s.totalLengthM, (rise / s.totalLengthM) * 100, rider.ftp, rider.weightKg, rider.bikeKg);

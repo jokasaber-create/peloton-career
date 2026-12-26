@@ -291,7 +291,7 @@ export function App() {
     };
     setActiveWorkout(workout);
     if (workout.freeRide) {
-      setSelectedStage(getStageById(workout.id === 'free-ride-hill-hunter' ? 'ardennes-vejle-hills' : 'nordic-coastal-classic'));
+      setSelectedStage(getStageById(workout.route?.id ?? (workout.id === 'free-ride-hill-hunter' ? 'ardennes-vejle-hills' : 'nordic-coastal-classic')));
     } else {
       const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
       const nextStage = buildStageFromCalendarEvent(calendar[Math.min(calendar.length - 1, career.calendarIndex)]);

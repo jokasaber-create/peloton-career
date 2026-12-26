@@ -37,7 +37,7 @@ describe('calendar that changes', () => {
     for (const tier of ['continental', 'proteam', 'worldtour'] as TeamTier[]) {
       const [even, odd] = [getSeasonCalendar(tier), getSeasonCalendar(tier, 1)];
       expect(odd.map((e) => [e.id, e.dateLabel, e.format])).toEqual(even.map((e) => [e.id, e.dateLabel, e.format]));
-      expect(odd.filter((e, i) => e.name !== even[i].name)).toHaveLength(tier === 'worldtour' ? 4 : 2);
+      expect(odd.filter((e, i) => e.name !== even[i].name)).toHaveLength({ continental: 2, proteam: 3, worldtour: 4 }[tier]);
       expect(getSeasonCalendar(tier, 2)).toBe(even);
       for (const e of odd) {
         expect(STAGES.some((s) => s.id === e.baseStageId)).toBe(true);

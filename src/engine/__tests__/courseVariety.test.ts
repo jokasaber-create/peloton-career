@@ -11,6 +11,7 @@ import { PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
 import { buildStartList } from '../startList';
 import { computeAbilityMultipliers, computeEquipmentStats } from '../physiology';
 import { getRaceDirector } from '../raceDirector';
+import { PRO_TT } from './timeTrials';
 
 const TIERS: TeamTier[] = ['continental', 'proteam', 'worldtour'];
 const TEAM = { continental: 'coloquick', proteam: 'tudor', worldtour: 'uae' };
@@ -63,13 +64,13 @@ describe('course variety', () => {
   });
 
   it('asks for something that fits the race', () => {
-    const plan = (tier: TeamTier, i: number) =>
-      planStageObjectives(stageOf(tier, i), { role: 'free_role', teamId: TEAM[tier] }).map((o) => `${o.type} ${o.targetValue}`);
+    const plan = (tier: TeamTier, i: number, stage = stageOf(tier, i)) =>
+      planStageObjectives(stage, { role: 'free_role', teamId: TEAM[tier] }).map((o) => `${o.type} ${o.targetValue}`);
     expect(plan('continental', 0)).toEqual(['sprint_top 10', 'chase_breakaway 10']);
     expect(plan('continental', 3)).toEqual(['finish_top 10', 'sprint_top 10']); // decided on the stones
     expect(plan('proteam', 0)).toEqual(['finish_top 12', 'sprint_top 10']); // decided by the wind
     expect(plan('proteam', 1)).toEqual(['finish_top 12', 'kom_top 6']);
-    expect(plan('proteam', 2)).toEqual(['finish_top 19', 'beat_rival 1']);
+    expect(plan('proteam', 2, PRO_TT)).toEqual(['finish_top 19', 'beat_rival 1']);
     expect(plan('proteam', 3)).toEqual(['finish_top 12', 'chase_breakaway 10']); // made for a break
     expect(plan('worldtour', 1)).toEqual(['finish_top 15', 'kom_top 20']);
   });

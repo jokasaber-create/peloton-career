@@ -1,0 +1,130 @@
+import React, { useMemo, useState } from 'react';
+import { Check, MapPin } from 'lucide-react';
+import { ABILITY_META } from '../data/equipmentAndSkills';
+import { LAND, MAP_HEIGHT, MAP_WIDTH, toMap } from '../data/routeMapLand';
+import { TRAINING_ROUTES } from '../data/trainingRoutes';
+import { isRouteDone, routeInfo, RouteInfo, routesDone, routeWorkout } from '../engine/trainingRoutes';
+import { CareerState, WorkoutDefinition } from '../types/game';
+import { cx, Modal, ProgressLine } from './ui';
+
+const pointsText = (n: number) => `${n} skill point${n === 1 ? '' : 's'}`;
+
+const Profile: React.FC<{ info: RouteInfo }> = ({ info: { profile } }) => {
+  const elevs = profile.map((p) => p.elevM);
+  const low = Math.min(...elevs);
+  const span = Math.max(60, Math.max(...elevs) - low);
+  const total = profile[profile.length - 1].distM;
+  const line = profile.map((p) => `${((p.distM / total) * 300).toFixed(1)} ${(58 - ((p.elevM - low) / span) * 50).toFixed(1)}`).join('L');
+  return (
+    <svg viewBox="0 0 300 62" preserveAspectRatio="none" className="w-full h-16 block" aria-hidden>
+      <path d={`M${line}L300 62L0 62Z`} className="fill-raised" />
+      <path d={`M${line}`} fill="none" className="stroke-maillot" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+};
+
+/** Every training route on a map of Europe. Each gives skill points once a season for riding it to the end. */
+export const RouteMapModal: React.FC<{
+  career: CareerState;
+  onClose: () => void;
+  onRide: (workout: WorkoutDefinition) => void;
+}> = ({ career, onClose, onRide }) => {
+  const routes = useMemo(() => TRAINING_ROUTES.map((r) => routeInfo(r, career.distanceScale)), [career.distanceScale]);
+  const [pickedId, setPickedId] = useState(() => (TRAINING_ROUTES.find((r) => !isRouteDone(career, r.id)) ?? TRAINING_ROUTES[0]).id);
+  const picked = routes.find((r) => r.route.id === pickedId)!;
+  const doneCount = routesDone(career);
+  const isPickedDone = isRouteDone(career, pickedId);
+
+  return (
+    <Modal onClose={onClose} title="Route map" icon={<MapPin className="w-5 h-5" aria-hidden />} ariaLabel="Route map" maxWidth="xl">
+      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_21rem] gap-5">
+        <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className="h-[66vh] max-h-[52rem] w-auto max-w-full mx-auto rounded-lg bg-chrome border border-rule/60" role="group" aria-label="Map of the routes">
+          {LAND.map((c) => (
+            <path key={c.country} d={c.d} className={cx('stroke-rule', c.isHost ? 'fill-raised' : 'fill-panel')} strokeWidth={1.2} strokeLinejoin="round" />
+          ))}
+          {routes.map(({ route }) => {
+            const { x, y } = toMap(route.lat, route.lon);
+            const isPicked = route.id === pickedId;
+            const isDone = isRouteDone(career, route.id);
+            return (
+              <g
+                key={route.id}
+                transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
+                role="button"
+                tabIndex={0}
+                aria-pressed={isPicked}
+                aria-label={`${route.name}${isDone ? ', done this season' : ''}`}
+                className="cursor-pointer"
+                onClick={() => setPickedId(route.id)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault();
+                  setPickedId(route.id);
+                }}
+              >
+                <circle r={24} fill="transparent" />
+                {isPicked && <circle r={21} fill="none" className="stroke-hi" strokeWidth={3} />}
+                <circle r={14} className={cx('stroke-chrome', isDone ? 'fill-good' : 'fill-maillot')} strokeWidth={3} />
+                {isDone && <path d="M-5.5 0.5L-1.5 4.5L6 -4.5" fill="none" className="stroke-chrome" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />}
+              </g>
+            );
+          })}
+        </svg>
+
+        <div className="flex flex-col gap-4 min-w-0">
+          <div>
+            <div className="flex items-baseline justify-between gap-2 text-meta">
+              <span className="font-semibold">Ridden this season</span>
+              <span className="font-mono tabular-nums">{doneCount} of {routes.length}</span>
+            </div>
+            <div className="mt-1.5">
+              <ProgressLine pct={(doneCount / routes.length) * 100} done={doneCount === routes.length} label={`${doneCount} of ${routes.length} routes ridden`} />
+            </div>
+          </div>
+
+          <section className="rounded-xl bg-card border border-rule/55 p-4 space-y-3" aria-live="polite">
+            <div>
+              <h3 className="font-display text-title font-bold leading-tight">{picked.route.name}</h3>
+              <p className="text-meta text-mid">{picked.route.place}</p>
+            </div>
+            <Profile info={picked} />
+            <p className="text-meta font-mono tabular-nums">
+              {picked.km.toFixed(1)} km · {picked.climbM} m up · about {picked.minutes} min
+            </p>
+            <p className="text-meta text-mid">{picked.route.text}</p>
+            <p className={cx('text-meta font-semibold', isPickedDone ? 'text-good' : 'text-maillot')}>
+              {isPickedDone ? (
+                <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4" aria-hidden />Done. New points next season</span>
+              ) : (
+                `${pointsText(picked.points)} at the finish`
+              )}
+            </p>
+            <p className="text-meta text-mid">Trains {ABILITY_META.find((a) => a.key === picked.route.skill)?.shortName}. Money and form as on any Free Ride.</p>
+            <button type="button" className="btn btn-primary w-full" onClick={() => onRide(routeWorkout(picked))}>
+              Ride this route
+            </button>
+          </section>
+
+          <ul className="space-y-0.5 max-h-44 overflow-y-auto" aria-label="All routes">
+            {routes.map(({ route, points }) => (
+              <li key={route.id}>
+                <button
+                  type="button"
+                  onClick={() => setPickedId(route.id)}
+                  className={cx('w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-left text-meta cursor-pointer', route.id === pickedId ? 'bg-raised' : 'hover:bg-card')}
+                >
+                  <span className="truncate">{route.name}</span>
+                  {isRouteDone(career, route.id) ? (
+                    <Check className="w-4 h-4 text-good shrink-0" aria-label="Done this season" />
+                  ) : (
+                    <span className="font-mono text-mid shrink-0">+{points} SP</span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </Modal>
+  );
+};

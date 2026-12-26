@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Award, BarChart3, Bike, Compass, Sparkles, Trophy, User, Users } from 'lucide-react';
+import { Award, BarChart3, Bike, Compass, MapPin, Sparkles, Trophy, User, Users } from 'lucide-react';
 import { CampKind, CareerState, OffDayKind, SavingTarget, StageDefinition, WorkoutDefinition } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getDistanceScaleFactor } from '../data/stages';
@@ -18,11 +18,14 @@ import { hasOwnJob } from '../engine/roles';
 import { isGoalMet, leadGap, sortStandings } from '../engine/seasonGoals';
 import { firstName, talentOf } from '../engine/protege';
 import { raceStakes } from '../engine/stakes';
+import { routesDone } from '../engine/trainingRoutes';
+import { TRAINING_ROUTES } from '../data/trainingRoutes';
 import { formatOrdinal, formatRole, formatSurname, formatTierLabel, formatTierTeam } from '../utils/format';
 import type { AppView } from '../App';
 import { CourseProfile } from './CourseProfile';
 import { GoalList } from './GoalList';
 import { RoadbookModal } from './RoadbookModal';
+import { RouteMapModal } from './RouteMapModal';
 import { SeasonRoad } from './SeasonRoad';
 import { SetupSteps } from './SetupSteps';
 import { ConditionBar, cx, Empty, formatEuro, Modal, Page, Panel, ProgressLine, Stakes, useEnterKey } from './ui';
@@ -66,6 +69,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const raceTime = estimateMinutes(stage, career.distanceScale, career);
   const objectives = planStageObjectives(stage, career);
   const [prepOpen, setPrepOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
   const [seasonModalOpen, setSeasonModalOpen] = useState(false);
   const [roadbook, setRoadbook] = useState<{ mode: 'preview' | 'walkthrough'; index: number; isSeasonStart?: boolean } | null>(() =>
     isRoadbookTourDue(career) ? { mode: 'walkthrough', index: 0, isSeasonStart: true } : null
@@ -290,6 +294,15 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                   </span>
                 </button>
               )}
+              {!career.seasonCompleted && (
+                <button type="button" className="btn btn-secondary btn-md w-full text-meta" onClick={() => setMapOpen(true)}>
+                  <MapPin className="w-4 h-4 text-maillot" aria-hidden />
+                  <span>Route map</span>
+                  <span className="ml-auto text-[13.5px] font-mono text-mid tabular-nums">
+                    {routesDone(career)} of {TRAINING_ROUTES.length} ridden
+                  </span>
+                </button>
+              )}
             </div>
           </section>
         </div>
@@ -454,6 +467,17 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           }}
           onPickBigRace={onPickBigRace}
           onOpenBriefing={(s) => onSelectStage(s)}
+        />
+      )}
+
+      {mapOpen && !career.seasonCompleted && (
+        <RouteMapModal
+          career={career}
+          onClose={() => setMapOpen(false)}
+          onRide={(w) => {
+            setMapOpen(false);
+            onStartWorkout(w);
+          }}
         />
       )}
 

@@ -8,6 +8,7 @@ import {
   applyContract,
   applyRaceCompletion,
   applyOffDay,
+  offDaysFor,
   applyWorkoutCompletion,
   createInitialCareer,
   generateContractOffers,
@@ -26,6 +27,7 @@ import { getRaceDirector } from '../raceDirector';
 import { WORKOUT_CATALOG } from '../../data/workouts';
 import { buildRaceStory } from '../raceStory';
 import { generateSeasonGoals, goalValue, isGoalMet } from '../seasonGoals';
+import { PRO_TT, TOUR_TT } from './timeTrials';
 
 const signed = (c: CareerState = createInitialCareer('Test Rider', 'DEN')) => applyContract(c, generateContractOffers(c)[0]);
 
@@ -215,10 +217,7 @@ describe('days off the bike', () => {
   });
 
   it('keep recon and team day out of a time trial', () => {
-    const tt = { ...signed(), seasonTier: 'proteam' as const, calendarIndex: 2 };
-    expect(applyOffDay(tt, 'recon')).toBe(tt);
-    expect(applyOffDay(tt, 'team')).toBe(tt);
-    expect(applyOffDay(tt, 'sponsor')).not.toBe(tt);
+    expect(offDaysFor(PRO_TT, 'tudor')).toEqual(['sponsor']);
   });
 
   it('bring the kind of day found on recon to the race, every time it is started', () => {
@@ -254,9 +253,7 @@ describe('course insight and race story', () => {
     ['conti-2-ardennes', 'long', 1550],
     ['wt-3-tdf-1', 'long', 717],
   ] as const)('estimates %s %s around the ridden time', (id, scale, sec) => {
-    const tier = id.startsWith('wt-') ? 'worldtour' : 'continental';
-    const ev = getSeasonCalendar(tier).find((e) => e.id === id)!;
-    const { low, high } = estimateMinutes(buildStageFromCalendarEvent(ev), scale, createInitialCareer());
+    const { low, high } = estimateMinutes(id === TOUR_TT.id ? TOUR_TT : stageOf(id), scale, createInitialCareer());
     expect(low).toBeLessThanOrEqual(sec / 60 + 2);
     expect(high).toBeGreaterThanOrEqual(sec / 60 - 2);
     expect(high / low).toBeLessThan(1.35);
@@ -270,7 +267,7 @@ describe('course insight and race story', () => {
       climbingPreset: { ...base.equipped, frame: 'frame-climb-wt', wheels: 'wheels-climb-32' },
     };
     const wtStage = (id: string) => buildStageFromCalendarEvent(getSeasonCalendar('worldtour').find((e) => e.id === id)!);
-    expect(compareSetups(wtStage('wt-3-tdf-1'), 1, c).faster).toBe('aero');
+    expect(compareSetups(TOUR_TT, 1, c).faster).toBe('aero');
     expect(compareSetups(wtStage('wt-5-tdf-3'), 1, c).faster).toBe('climbing');
     expect(compareSetups(stageOf('conti-1-skagen'), 1, base)).toEqual({ faster: 'same', seconds: 0 });
     const t0 = referenceTimes(c.calibration, base.equipped, c.abilities);

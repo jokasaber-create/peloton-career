@@ -274,6 +274,8 @@ export interface WorkoutDefinition {
   rehearsalStageId?: string; // a rehearsal is ridden on the road of this race
   freeRide?: boolean; // unlimited between races, does not consume trainingDaysLeft
   freeRideChallenge?: { kind: 'distance_km' | 'elevation_m' | 'steady_min'; target: number; label: string };
+  /** A route from the map: ridden on its own course, with skill points for the first finish of a season. */
+  route?: { id: string; points: number };
 }
 
 export interface RaceResultEntry {
@@ -550,6 +552,8 @@ export interface CareerState {
   trainingDaysLeft: number;
   freeRideSpThisBlock?: number;
   freeRideSegmentPrs?: Record<string, number>;
+  /** The last season each route on the map was ridden to the end. */
+  routesRidden?: Record<string, number>;
   calendarResults: Record<string, CalendarRaceResult>;
   seasonCompleted: boolean;
   calibrated: boolean;

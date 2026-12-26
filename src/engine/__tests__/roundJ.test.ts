@@ -8,6 +8,7 @@ import { applyEffectivePower, computeAbilityMultipliers } from '../physiology';
 import { createReaderInput, RaceReader } from '../raceReader';
 import { komTarget } from '../raceTasks';
 import { createSprintCoach, SprintCoachInput, updateSprintCoach } from '../sprintCoach';
+import { TOUR_TT } from './timeTrials';
 
 const team = () => 'Lidl';
 
@@ -92,7 +93,7 @@ describe('jobs a rider on target can do', () => {
   it('allows more time on a longer time trial', () => {
     const gaps = (['short', 'long'] as const).map((distanceScale) => {
       for (let seasonNumber = 1; seasonNumber < 9; seasonNumber++) {
-        const o = planStageObjectives(stage('worldtour', 2), { ...createInitialCareer(), seasonNumber, distanceScale }).find((x) => x.type === 'finish_gap');
+        const o = planStageObjectives(TOUR_TT, { ...createInitialCareer(), seasonNumber, distanceScale }).find((x) => x.type === 'finish_gap');
         if (o) return o.targetValue;
       }
       return NaN;

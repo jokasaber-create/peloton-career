@@ -23,6 +23,7 @@ import { PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
 import { buildStartList } from '../startList';
 import { computeAbilityMultipliers, computeEquipmentStats } from '../physiology';
 import { buildRaceResults } from '../raceResults';
+import { PRO_TT, TOUR_TT } from './timeTrials';
 
 const DT = 1 / 60;
 
@@ -253,11 +254,10 @@ describe('one source for objectives', () => {
   });
 
   it.each([
-    ['proteam', 'pro-3-chrono', 'tudor', 'Niklas Larsen'],
-    ['worldtour', 'wt-3-tdf-1', 'uae', 'Remco Evenepoel'],
-    ['worldtour', 'wt-3-tdf-1', 'redbull-bora', 'Filippo Ganna'],
-  ] as const)('picks the strongest featured time trialist in %s %s for %s', (tier, eventId, teamId, rival) => {
-    const stage = buildStageFromCalendarEvent(getSeasonCalendar(tier).find((e) => e.id === eventId)!);
+    ['proteam', PRO_TT, 'tudor', 'Niklas Larsen'],
+    ['worldtour', TOUR_TT, 'uae', 'Remco Evenepoel'],
+    ['worldtour', TOUR_TT, 'redbull-bora', 'Filippo Ganna'],
+  ] as const)('picks the strongest featured time trialist in a %s time trial', (_tier, stage, teamId, rival) => {
     const objective = planStageObjectives(stage, { role: 'free_role', teamId }).find((o) => o.type === 'beat_rival')!;
     expect(objective.rivalName).toBe(rival);
   });
