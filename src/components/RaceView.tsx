@@ -85,6 +85,7 @@ import {
   Situation,
   spotPlayer,
 } from '../engine/raceHud';
+import { AdvicePlace, OrderAdvisor, PLACE_WINDOW_M } from '../engine/orderAdvice';
 import { ChaserHold, ContactHold, CueHold } from '../engine/cueHold';
 import {
   createPowerTestMoment,
@@ -112,7 +113,7 @@ import { getHudLayout } from '../utils/hudLayout';
 import { attackText, getRaceDirector, isAtSprint, MOVE_ATTACK } from '../engine/raceDirector';
 import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
-import { riderEnergyPct, shortReservePct } from '../engine/teamEnergy';
+import { riderEnergyPct } from '../engine/teamEnergy';
 import { buildStartBoxBriefing, createStartBox, START_BOX_ROLLOUT_MS, stepStartBox } from '../engine/startBox';
 import { computeLiveNp, formatRole, formatSurname, formatOrdinal, formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
@@ -484,7 +485,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
       isPlayerInBreak: false,
       chasingTeamCode: undefined,
     };
-    const gapTrend = new GapTrend();
+    const breakTrend = GapTrend.forBreak();
+    const bridgeTrend = new GapTrend();
     const sprintCoach = createSprintCoach();
     const coachInput: SprintCoachInput = {
       elapsedSec: 0,
@@ -503,7 +505,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const contact = new ContactHold();
     const missedLines = new Set<string>();
     let hasWarnedPlace = false;
-    let wasBridging = false;
 
     const readBreakaway = () => {
       const isCaught = breakawayFormed && !stepMetrics.isBreakEstablished;
@@ -568,6 +569,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const testMoment = createPowerTestMoment();
     const hudTestMoment = createPowerTestMoment();
     const cueHold = new CueHold();
+    const advisor = new OrderAdvisor();
     const chaserHold = new ChaserHold();
     let wasOnBridge = false;
     // Zero-GC 3-second rolling power ring buffers (180 ticks @ 60 Hz)
@@ -625,7 +627,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let startBoxRadioLine = startBoxBrief.intro;
     let startBoxLastGradeSec = -1;
     let calledThreeKm = false;
-    let calledTrain = false;
     // Nobody lines up a train for a wall
     const lastM = 500 * spline.scaleFactor;
     const isUphillFinish = ((spline.sampleAtDistance(spline.totalLengthM).position.y - spline.sampleAtDistance(spline.totalLengthM - lastM).position.y) / lastM) * 100 > 3;
@@ -1033,6 +1034,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
       isAnnounced: false,
     }));
     const cobbles = (paveRaceSectors(stage) ?? []).map((c) => ({ startM: c.fromKm * 1000 * spline.scaleFactor, endM: c.toKm * 1000 * spline.scaleFactor }));
+    /** Where being far back costs, in the order they come; an intermediate sprint only where the coach has asked for it. */
+    const advicePlaces: Array<{ kind: AdvicePlace['kind']; atM: number }> = [
+      ...crosswinds.map((c) => ({ kind: 'crosswind' as const, atM: c.startM })),
+      ...cobbles.map((c) => ({ kind: 'cobbles' as const, atM: c.startM })),
+      ...climbCalls.map((c) => ({ kind: 'climb' as const, atM: c.startM })),
+      ...(objectives.some((o) => o.type === 'sprint_top') ? features.filter((f) => f.kind === 'sprint').map((f) => ({ kind: 'sprint' as const, atM: f.atM })) : []),
+    ].sort((a, b) => a.atM - b.atM);
+    const findAdvicePlace = (playerM: number): AdvicePlace | null => {
+      const next = advicePlaces.find((p) => p.atM - playerM >= PLACE_WINDOW_M[p.kind][0]);
+      return next ? { kind: next.kind, inM: next.atM - playerM } : null;
+    };
+    const advisedEscort = (player: LiveRiderSimState, leftM: number): string | null => {
+      const i = director && leftM > escortUntilM(spline.totalLengthM) ? findEscort(director, activeRiders, player) : -1;
+      return i >= 0 ? formatSurname(activeRiders[i].name) : null;
+    };
     let lastPace: PaceState | null = null;
     /** Target power and how the legs compare, on climbs and all through a time trial. */
     const readPace = (player: LiveRiderSimState, power3sW: number): PaceHud | null => {
@@ -1610,13 +1626,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 calledThreeKm = true;
                 say(spokenDistance(3, stage.biome !== 'alpine' && stage.biome !== 'hills', isPlayerDropped ? 'dropped' : stepMetrics.isPlayerInBreak ? 'front' : 'bunch'), 3);
               }
-              if (!calledTrain && toGoM <= 1900 && stage.format === 'road' && stage.biome !== 'alpine' && !isUphillFinish) {
-                calledTrain = true;
-                const fresh = activeRiders.filter((r) => r.isTeammate && !r.isStar && !r.isSpent && !r.finished && Math.abs(r.distanceM - player.distanceM) < 60 && shortReservePct(r) > 40).length;
-                if (fresh >= 2 && !isPlayerDropped && teamOrderRef.current === 'sit_in' && !stepMetrics.isPlayerInBreak && ['leader', 'sprinter', 'free_role'].includes(career.role)) {
-                  sayRadio('This is the moment for the train. Press E for Leadout', 'info', 3);
-                }
-              }
               if (!hasReminded && !isPlayerDropped && Math.abs(player.distanceM - stepMetrics.pelotonDist) < 40 && player.distanceM > spline.totalLengthM * 0.55 && player.distanceM < spline.totalLengthM * 0.8 && toGoM > 1200 && Math.abs(toGoM - 3000) > 300) {
                 hasReminded = true;
                 say(objectives.map((o) => spokenReminder(o, objectives, career.role)).find((x) => x !== null) ?? null, 3);
@@ -1968,18 +1977,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
           const markerDots = readMarkerDots(activeRiders, rivalId);
 
-          // Closing rate: player → break while bridging, otherwise peloton → break
           const playerToBreakM = stepMetrics.playerToBreakM ?? null;
-          const isBridging = playerToBreakM !== null;
-          if (isBridging !== wasBridging || stepMetrics.breakawayCount === 0) gapTrend.reset();
-          wasBridging = isBridging;
-          if (stepMetrics.breakawayCount > 0) {
-            gapTrend.sample(
-              elapsedSec,
-              isBridging ? player.distanceM : stepMetrics.pelotonDist,
-              isBridging ? stepMetrics.playerToBreakSec ?? 0 : stepMetrics.breakawayGapSec
-            );
-          }
+          if (playerToBreakM === null) bridgeTrend.reset();
+          else bridgeTrend.sample(elapsedSec, player.distanceM, stepMetrics.playerToBreakSec ?? 0);
+          // An attack that is still being chased has no trend yet: the minute starts when the break is let go
+          const isBreakOn = stepMetrics.breakawayCount > 0 && !!stepMetrics.isBreakEstablished;
+          if (!isBreakOn) breakTrend.reset();
+          else breakTrend.sample(elapsedSec, stepMetrics.pelotonDist, stepMetrics.breakawayGapSec);
 
           // What is going on, what to do about it and how hard to ride, in that order of importance
           let situation: Situation | null = null;
@@ -2149,6 +2153,34 @@ export const RaceView: React.FC<RaceViewProps> = ({
               say(line.spoken, 3);
               if (crack.kind === 'dropped') story.moment(player.distanceM, `${crack.names.join(' and ')} dropped, you stayed`, 2);
             }
+            const advice = startBox.active
+              ? null
+              : advisor.update({
+                  nowSec: elapsedSec,
+                  order: teamOrderRef.current,
+                  role: career.role,
+                  tier: stage.tier,
+                  objectives,
+                  riders: activeRiders,
+                  playerM: player.distanceM,
+                  leftM,
+                  isInBunch: isInBunch && !isDropped,
+                  isQuiet: nextAction === null && windCue === null && shownMessage === null && !read && !crack && isOffClimb && power3sW < ftp * 1.15,
+                  isUrgent: nextAction?.isUrgent === true || (shownMessage !== null && shownMessage.priority >= 3),
+                  breakGapSec: readerInput.breakGapSec,
+                  closingSecPerKm: breakTrend.closingSecPerKm(),
+                  isSprintFinish: director.isFlat && !isUphillFinish,
+                  sprintMult: abilitiesMult.sprintPowerMult,
+                  linePlace: player.linePlace ?? 1,
+                  place: findAdvicePlace(player.distanceM),
+                  escortName: advisedEscort(player, leftM),
+                });
+            if (advice) {
+              reader.noteMessage(elapsedSec);
+              messages.push(advice.screen, 'radio', elapsedSec, 1, 7);
+              audio.playRadio('info');
+              say(advice.spoken, 2);
+            }
             action = startBox.active ? null : cueHold.update(nextAction ?? windCue, elapsedSec, pace !== null, isDropped);
 
             // The moments to read back after the race
@@ -2211,7 +2243,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             objectives: objectives.map((o) => ({ ...o })),
             breakawayCount: stepMetrics.breakawayCount,
             gapToBreakSec: stepMetrics.breakawayGapSec,
-            closingSecPerKm: gapTrend.closingSecPerKm(),
+            breakTrend: breakTrend.label(elapsedSec),
+            bridgeTrend: bridgeTrend.label(elapsedSec),
             playerToBreakM,
             pelotonPaceLabel: stepMetrics.pelotonPaceLabel,
             nearestAheadM,
