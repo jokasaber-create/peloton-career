@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Check, X } from 'lucide-react';
 import { Team } from '../types/game';
+import { useBikeButtons } from './bikeButtons';
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');
 
@@ -189,13 +190,17 @@ export const Page: React.FC<{ children: React.ReactNode; narrow?: boolean }> = (
   <div className={cx('menu-enter mx-auto px-5 sm:px-8 py-7 space-y-7', narrow ? 'max-w-[1120px]' : 'max-w-[1480px]')}>{children}</div>
 );
 
+/** Dialogs and menus take the keys before the page under them does. */
+const OPEN_LAYER = '[role="dialog"], [role="menu"], [aria-label="Save file menu"][aria-expanded="true"]';
+
 /** Escape goes one step back, unless it is needed to close a dialog or menu. */
 export function useEscapeKey(onEscape: () => void) {
   const latest = useRef(onEscape);
   latest.current = onEscape;
+  useBikeButtons(null, () => !document.querySelector(OPEN_LAYER) && latest.current());
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.repeat && !document.querySelector('[role="dialog"], [role="menu"], [aria-label="Save file menu"][aria-expanded="true"]')) latest.current();
+      if (e.key === 'Escape' && !e.repeat && !document.querySelector(OPEN_LAYER)) latest.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -203,9 +208,10 @@ export function useEscapeKey(onEscape: () => void) {
 }
 
 /** Enter presses the one main button of a page, unless something else has the focus or a dialog is open. */
-export function useEnterKey(onEnter: (() => void) | null) {
+export function useEnterKey(onEnter: (() => void) | null, bikeGuardMs?: number) {
   const latest = useRef(onEnter);
   latest.current = onEnter;
+  useBikeButtons(() => !document.querySelector(OPEN_LAYER) && latest.current?.(), null, bikeGuardMs);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !latest.current) return;
@@ -233,6 +239,8 @@ export interface ModalProps {
   maxWidth?: 'md' | 'lg' | 'xl';
   ariaLabel?: string;
   footer?: React.ReactNode;
+  /** What the front button on the bars does here. The back one always closes. */
+  onBikeFront?: () => void;
   children: React.ReactNode;
 }
 
@@ -245,11 +253,13 @@ export const Modal: React.FC<ModalProps> = ({
   maxWidth = 'lg',
   ariaLabel,
   footer,
+  onBikeFront,
   children,
 }) => {
   const closeRef = useRef<HTMLButtonElement>(null);
   const latestClose = useRef(onClose);
   latestClose.current = onClose;
+  useBikeButtons(onBikeFront ?? null, onClose);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

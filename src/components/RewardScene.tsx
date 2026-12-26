@@ -17,6 +17,7 @@ import { uiSound } from '../renderer/uiSound';
 import { formatGap, formatOrdinal, formatSurname, formatTierTeam, formatTime } from '../utils/format';
 import { ConfettiCanvas } from './ConfettiCanvas';
 import { ChallengeStone } from './ChallengeStone';
+import { AFTER_RIDE_GUARD_MS, BikeButtonHint, useBikeButtons } from './bikeButtons';
 import { cx, formatEuro, letteringOn } from './ui';
 
 interface Bar {
@@ -122,6 +123,10 @@ export const RewardScene: React.FC<{
     skipGuardUntilRef.current = performance.now() + 260;
     setT(endAt);
   };
+  const goOn = () => {
+    if (performance.now() >= skipGuardUntilRef.current) onReport();
+  };
+  useBikeButtons(() => (isDone ? goOn() : triggerSkip()), null, AFTER_RIDE_GUARD_MS);
 
   useEffect(() => {
     if (isDone) {
@@ -351,10 +356,7 @@ export const RewardScene: React.FC<{
                   ref={finishRef}
                   type="button"
                   className="btn btn-primary w-full"
-                  onClick={() => {
-                    if (performance.now() < skipGuardUntilRef.current) return;
-                    onReport();
-                  }}
+                  onClick={goOn}
                 >
                   Continue to Ride Report
                 </button>
@@ -367,6 +369,7 @@ export const RewardScene: React.FC<{
             ) : (
               <div className="flex items-center justify-between gap-4">
                 <p className="text-mid">Tap, or press Space / Enter / Esc to skip</p>
+                <BikeButtonHint front="goes on" />
                 <button type="button" onClick={triggerSkip} className="btn btn-secondary btn-sm">
                   Skip animation
                 </button>
