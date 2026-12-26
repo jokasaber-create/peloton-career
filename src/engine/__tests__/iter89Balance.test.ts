@@ -8,6 +8,7 @@ import { CourseSpline } from '../CourseSpline';
 import { PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
 import { buildCalibration, computeAbilityMultipliers, computeEquipmentStats } from '../physiology';
 import { buildStartList, fieldProgressIn } from '../startList';
+import { riderEnergyPct } from '../teamEnergy';
 
 const DT = 1 / 20;
 const FTP = 265;
@@ -15,6 +16,8 @@ const FTP = 265;
 interface Ride {
   event: number;
   isCalm?: boolean;
+  /** Skill level of the player, 4 when left out. */
+  level?: number;
   fieldProgress?: number;
   order?: (sec: number) => TeamOrder;
   /** Player's watts as a share of FTP. */
@@ -22,13 +25,13 @@ interface Ride {
   untilSec: number;
 }
 
-function ride({ event, isCalm, fieldProgress = 0, order, power, untilSec }: Ride, each?: (sec: number, riders: ReturnType<typeof buildStartList>, m: PelotonStepMetrics) => void) {
+function ride({ event, isCalm, level = 4, fieldProgress = 0, order, power, untilSec }: Ride, each?: (sec: number, riders: ReturnType<typeof buildStartList>, m: PelotonStepMetrics) => void) {
   const base = buildStageFromCalendarEvent(getSeasonCalendar('proteam')[event]);
   const stage = isCalm ? { ...base, crosswindSectors: undefined, windSpeedMs: 1 } : base;
   const career = createInitialCareer();
   career.teamId = 'tudor';
   career.calibration = buildCalibration(FTP, 800, 74);
-  for (const key of Object.keys(career.abilities) as (keyof typeof career.abilities)[]) career.abilities[key] = 4;
+  for (const key of Object.keys(career.abilities) as (keyof typeof career.abilities)[]) career.abilities[key] = level;
   for (const slot of Object.keys(career.equipped) as EquipmentItem['slot'][]) {
     const best = EQUIPMENT_CATALOG.filter((i) => i.slot === slot && i.tier <= 3).pop();
     if (best) career.equipped[slot] = best.id;
@@ -58,27 +61,41 @@ function ride({ event, isCalm, fieldProgress = 0, order, power, untilSec }: Ride
 const follow = (_: number, behindM: number) => Math.max(0.3, Math.min(1.3, 0.62 + behindM * 0.03));
 
 describe('Iteration 89 — balance from the pro season notes', () => {
-  it('lets the field share at most half of the upgrades, season by season', () => {
-    expect([1, 2, 3, 8].map(fieldProgressIn)).toEqual([0.25, 0.4, 0.5, 0.5]);
+  it('makes the field stronger season by season, whatever the player has bought', () => {
+    expect([1, 2, 3, 4, 5, 9].map(fieldProgressIn)).toEqual([0.1, 0.25, 0.4, 0.5, 0.6, 0.6]);
     const without = ride({ event: 0, isCalm: true, power: follow, untilSec: 300 }).m.pelotonDist;
     const withHalf = ride({ event: 0, isCalm: true, fieldProgress: 0.5, power: follow, untilSec: 300 }).m.pelotonDist;
     expect(withHalf).toBeGreaterThan(without + 30);
+    // The player rides off the back in both, so only the field itself decides how far the bunch gets
+    const alone = { event: 0, isCalm: true, fieldProgress: 0.4, power: () => 0.2, untilSec: 200 };
+    const novice = ride({ ...alone, level: 1 }).m.pelotonDist;
+    const star = ride({ ...alone, level: 8 }).m.pelotonDist;
+    expect(Math.abs(star - novice)).toBeLessThan(15);
   });
 
-  it('ends the help after one honest pull per mate, never at sprint power', () => {
+  it('lets the energy of a helper decide how hard and how long he pulls', () => {
     const pullSec = new Map<string, number>();
+    const energy = new Map<string, { first: number; last: number }>();
     let hardest = 0;
+    let hardestWhenTired = 0;
     ride({ event: 0, isCalm: true, power: (sec) => (sec < 60 ? 0.62 : sec < 110 ? 0.2 : 0.85), untilSec: 700 }, (_, riders) => {
       const player = riders.find((r) => r.isPlayer)!;
       for (const r of riders) {
         if (!r.isHelpingPlayer) continue;
-        hardest = Math.max(hardest, r.powerW / r.weightKg);
+        const now = riderEnergyPct(r);
+        const wkg = r.powerW / r.weightKg;
+        hardest = Math.max(hardest, wkg);
+        if (now < 40) hardestWhenTired = Math.max(hardestWhenTired, wkg);
+        energy.set(r.id, { first: energy.get(r.id)?.first ?? now, last: now });
         if (r.distanceM - player.distanceM < 10) pullSec.set(r.id, (pullSec.get(r.id) ?? 0) + DT);
       }
     });
     expect(pullSec.size).toBeGreaterThan(0);
-    for (const sec of pullSec.values()) expect(sec).toBeLessThanOrEqual(101);
+    // A long pull is paid for: nobody rides in the wind for minutes and is still fresh
+    for (const [id, sec] of pullSec) if (sec > 120) expect(energy.get(id)!.last).toBeLessThan(energy.get(id)!.first - 25);
+    expect([...energy.values()].some((e) => e.last < 40)).toBe(true);
     expect(hardest).toBeLessThan(6.3);
+    expect(hardestWhenTired).toBeLessThan(hardest * 0.9);
   });
 
   it('keeps the bunch in one piece when it chases on a calm flat road', () => {

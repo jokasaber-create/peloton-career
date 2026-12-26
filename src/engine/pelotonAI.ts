@@ -19,6 +19,7 @@ import { createPunch, punchAccel, punchShelter, stepPunch } from './playerPunch'
 import {
   AbilityMultipliers,
   applyEffectivePower,
+  computeAbilityMultipliers,
   computeEquipmentStats,
   estimateHeartRate,
   stepStamina,
@@ -38,7 +39,7 @@ import {
 import { compareByDistDesc, fieldFtpWkg, ttPacingMult } from './startList';
 import { hasTrain, isInTrain, stepRivalTrains, trainLane } from './rivalTrains';
 import { sprintGoDistanceM } from './sprintCoach';
-import { CHASE_DUTY_COST, energyState, LEADOUT_DUTY_COST, kickLegs, leadoutLegs, riderEnergyPct, settleReserve, workingLegs } from './teamEnergy';
+import { CHASE_DUTY_COST, energyState, HELPER_DUTY_COST, LEADOUT_DUTY_COST, kickLegs, leadoutLegs, riderEnergyPct, settleReserve, workingLegs } from './teamEnergy';
 
 const _aiSample: CourseSample = {
   position: new THREE.Vector3(),
@@ -344,7 +345,7 @@ export interface PelotonStepContext {
   playerLateralSteer: number; // -1..1
   teamOrder?: TeamOrder;
   playerRole?: RiderRole;
-  /** Share of the player's own bike and skill gains that the rest of the field has as well, 0-1. */
+  /** How far the rest of the field has come towards a top bike and top skills, 0-1. */
   fieldProgress?: number;
   linesCrossed: Set<string>;
   onLineCrossed?: (lineId: string, label: string, type: string, rider: LiveRiderSimState, rankAtLine: number) => void;
@@ -511,16 +512,14 @@ const ATTACK_CLIMB_EASE = 0.14;
 const ATTACK_FADE_PER_SEC = 0.0062;
 const ATTACK_FADE_MAX = 0.3;
 
-/** The mate who paces the player back: how hard he picks up speed, and what he can ride for that long. */
+/** The mate who paces the player back: how hard he picks up speed. */
 const HELPER_PUSH_MS2 = 0.5;
-const HELPER_MAX_PCT = 1.3;
-/** For a moment more, when the player comes past him. */
-const HELPER_CATCH_PCT = 1.5;
+/** His hardest pull with empty and with fresh legs. In between his energy decides, and the pull is paid from it. */
+const HELPER_EMPTY_PCT = 0.95;
+const HELPER_FRESH_PCT = 1.5;
 /** How gently he matches speed, so the player rolls onto the wheel instead of past it. */
 const HELPER_MATCH_MS2 = 0.13;
 const HELPER_BRAKE_MS2 = 0.8;
-/** Pacing one man back is steady work, not a chase at the front of the bunch. */
-const HELPER_DUTY_COST = 0.95;
 /** This far behind the bunch a rider is on his own and looks for others to share the wind with. */
 const OFF_BACK_M = 22;
 const OFF_BACK_WHEEL_M = 2.1;
@@ -533,12 +532,16 @@ const HELPER_LEAD_M = 3;
 /** Shelter every rider in the field knows how to find. */
 const AI_DRAFT_BONUS = 0.02;
 
-/** A value for the field: its own, moved towards the player's when that is better (lower). */
-const withProgress = (base: number, players: number, share: number) => base + Math.min(0, players - base) * share;
+/** What the best teams ride on and train towards. The field gets a share of it that grows with the seasons. */
+const TOP_SKILLS = computeAbilityMultipliers({ sprintExplosiveness: 6, enduranceTank: 6, climbingEfficiency: 6, pelotonDrafting: 6, aeroDescending: 6 });
+const TOP_BIKE = { bikeWeightKg: 6.73, totalCdaDelta: -0.061, crr: 0.0023 };
 
-/** What the field's share of the player's skills does to its power, by the same rules as for the player. */
-function fieldPowerGain(mults: AbilityMultipliers, intensity: number, gradePct: number, share: number): number {
-  return 1 + (applyEffectivePower(intensity, 1, gradePct, mults) - intensity) / intensity * share;
+/** A value for the field: its own, moved towards that of a top kit when that is better (lower). */
+const withProgress = (base: number, top: number, share: number) => base + Math.min(0, top - base) * share;
+
+/** What the field's share of the top skills does to its power, by the same rules as for the player. */
+function fieldPowerGain(intensity: number, gradePct: number, share: number): number {
+  return 1 + (applyEffectivePower(intensity, 1, gradePct, TOP_SKILLS) - intensity) / intensity * share;
 }
 
 /** Share of his FTP a man in a line needs to reach `wantMs` and hold it, within what his short reserve allows. */
@@ -1148,7 +1151,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         : 0;
     const crosswindShiftM = !isTT && cross > 0 ? Math.sign(signedCross) * Math.min(0.85, cross * 0.85) : 0;
 
-    const draftBonus = r.isPlayer ? abilitiesMult.draftBonusAdd : Math.max(AI_DRAFT_BONUS, AI_DRAFT_BONUS + (abilitiesMult.draftBonusAdd - AI_DRAFT_BONUS) * fieldProgress);
+    const draftBonus = r.isPlayer ? abilitiesMult.draftBonusAdd : AI_DRAFT_BONUS + (TOP_SKILLS.draftBonusAdd - AI_DRAFT_BONUS) * fieldProgress;
     r.draftFactor = isTT ? 0 : computeFieldDraft(i, riders.length, _distM, _latM, draftBonus, crosswindShiftM);
     let inGutter = false;
     let isInSideWind = false;
@@ -1616,7 +1619,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           const airMs = wantMs + headwindMs;
           const holdN = 0.5 * 1.2 * 0.295 * (1 - r.draftFactor) * airMs * Math.abs(airMs) + (r.weightKg + bikeKg) * 9.81 * (0.004 + sample.grade);
           const needW = (holdN + (r.weightKg + bikeKg) * Math.max(-1, Math.min(HELPER_PUSH_MS2, (wantMs - r.speedMs) * 0.9))) * wantMs / 0.97;
-          targetPct = Math.max(0.2, Math.min(leadM < 1.5 ? HELPER_CATCH_PCT : HELPER_MAX_PCT, needW / Math.max(1, baseAiFtp)));
+          targetPct = Math.max(0.2, Math.min(HELPER_EMPTY_PCT + (HELPER_FRESH_PCT - HELPER_EMPTY_PCT) * workingLegs(riderEnergyPct(r)), needW / Math.max(1, baseAiFtp)));
           intent = 'protect';
           onDuty = leadM < 10;
         }
@@ -1835,7 +1838,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         else aiWatts = Math.min(aiWatts, baseAiFtp * 0.55);
       }
       if (r.leadoutPeelSide !== undefined) aiWatts = Math.min(aiWatts, baseAiFtp * LEADOUT_SIT_UP_PCT);
-      effectivePower = fieldProgress > 0 ? aiWatts * fieldPowerGain(abilitiesMult, aiWatts / baseAiFtp, grade, fieldProgress) : aiWatts;
+      effectivePower = fieldProgress > 0 ? aiWatts * fieldPowerGain(aiWatts / baseAiFtp, grade, fieldProgress) : aiWatts;
       r.powerW = Math.round(aiWatts);
       r.aiIntent = intent;
       if (
@@ -1991,14 +1994,14 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
       speedMs: r.speedMs,
       powerW: effectivePower,
       riderWeightKg: r.weightKg,
-      bikeWeightKg: r.isPlayer ? bikeWeight : withProgress(bikeWeight, equipmentStats.bikeWeightKg, fieldProgress),
+      bikeWeightKg: r.isPlayer ? bikeWeight : withProgress(bikeWeight, TOP_BIKE.bikeWeightKg, fieldProgress),
       grade: sample.grade,
       surface: sample.surface,
       altitudeM: sample.position.y,
       baseCda: isTT ? 0.245 : 0.295, // Realistic pro road/TT aerodynamics (400W flat solo ≈ 45 km/h)
-      cdaMult: r.isPlayer ? abilitiesMult.cdaMult : withProgress(1, abilitiesMult.cdaMult, fieldProgress),
-      cdaDelta: r.isPlayer ? cdaDelta : withProgress(cdaDelta, equipmentStats.totalCdaDelta, fieldProgress),
-      crr: r.isPlayer ? crr : withProgress(crr, equipmentStats.crr, fieldProgress),
+      cdaMult: r.isPlayer ? abilitiesMult.cdaMult : withProgress(1, TOP_SKILLS.cdaMult, fieldProgress),
+      cdaDelta: r.isPlayer ? cdaDelta : withProgress(cdaDelta, TOP_BIKE.totalCdaDelta, fieldProgress),
+      crr: r.isPlayer ? crr : withProgress(crr, TOP_BIKE.crr, fieldProgress),
       draftFactor: Math.max(r.draftFactor, punchDraft),
       accelMult: punchMult,
       windHeadwindMs: headwindMs,

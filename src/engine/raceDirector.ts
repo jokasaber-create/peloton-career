@@ -123,8 +123,6 @@ export interface RaceDirector {
   /** Mate who has dropped back for the player, -1 for none. */
   helper: number;
   /** Seconds he has paced the player, and how many mates have done it. */
-  helperPullSec: number;
-  helpsGiven: number;
   playerLostSec: number;
   nextHelpSec: number;
   /** Hard seconds each team has worked on the front of the bunch. They cost its sprinter his helpers. */
@@ -389,8 +387,6 @@ export function attachRaceDirector(
     ordersDone: 0,
     lastOrder: 'sit_in',
     helper: -1,
-    helperPullSec: 0,
-    helpsGiven: 0,
     playerLostSec: 0,
     nextHelpSec: 0,
     teamWorkSec: new Float32Array(teamIds.length),
@@ -1012,11 +1008,6 @@ export function offBackLimitM(flatM: number, gradePct: number, bunchMs: number):
   return gradePct < -2 ? Math.max(flatM, DESCENT_LOST_SEC * bunchMs) : flatM;
 }
 
-/** How long a mate can pace the player, what that leaves him, and how many do it in one race. */
-const HELPER_PULL_SEC = 100;
-const HELPER_LEFT_PCT = 18;
-const HELPS_PER_RACE = 3;
-
 /** A mate drops back for a player who has lost the bunch, and paces them back up to it. */
 function runHelper(
   d: RaceDirector,
@@ -1033,14 +1024,7 @@ function runHelper(
     d.canCallHelp = false;
     const h = riders[d.helper];
     const isBack = playerAheadM > -HELP_TO_M;
-    const leadM = h.distanceM - (pelotonDistM + playerAheadM);
-    if (leadM < 10) d.helperPullSec += dtSec;
-    // One honest pull is all a man has in him, also when the bunch is still up the road
-    if (!isBack && d.helperPullSec > HELPER_PULL_SEC) {
-      h.isSpent = true;
-      h.staminaPct = Math.min(h.staminaPct, HELPER_LEFT_PCT);
-      h.staminaCapPct = Math.min(h.staminaCapPct ?? 100, HELPER_LEFT_PCT);
-    }
+    // He pulls until his energy is gone, see `isSpent`
     if (isBack || h.isSpent || h.finished || playerAheadM < -HELP_REACH_M * 1.6 || (order !== 'sit_in' && order !== 'attack')) {
       h.isHelpingPlayer = false;
       d.helper = -1;
@@ -1050,7 +1034,7 @@ function runHelper(
     }
     return;
   }
-  const isOut = playerAheadM < -lostFromM && playerAheadM > -HELP_REACH_M && toGoM > 1500 && d.helpsGiven < HELPS_PER_RACE;
+  const isOut = playerAheadM < -lostFromM && playerAheadM > -HELP_REACH_M && toGoM > 1500;
   if (isOut && order !== 'sit_in' && !d.canCallHelp) say(d, nowSec, 'You are losing the bunch. Press 1 and one of us drops back for you', true);
   d.canCallHelp = isOut && order !== 'sit_in';
   const isLost = isOut && order === 'sit_in';
@@ -1070,8 +1054,6 @@ function runHelper(
   }
   if (best < 0) return;
   d.helper = best;
-  d.helperPullSec = 0;
-  d.helpsGiven++;
   riders[best].isHelpingPlayer = true;
   say(d, nowSec, `${surname(riders[best].name)} drops back for you. Take the wheel!`, true);
 }

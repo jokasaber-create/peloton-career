@@ -7,6 +7,8 @@ const PERMANENT_COST = 0.6;
 /** Working in the wind for others costs this much more than the watts alone. */
 export const CHASE_DUTY_COST = 3;
 export const LEADOUT_DUTY_COST = 1.4;
+/** Pacing one man back costs more than a turn at the front of the bunch, as nobody relieves him. */
+export const HELPER_DUTY_COST = 4;
 const SPENT_BELOW_PCT = 20;
 const TIRED_BELOW_PCT = 48;
 const RECOVERED_ABOVE_PCT = 32;
