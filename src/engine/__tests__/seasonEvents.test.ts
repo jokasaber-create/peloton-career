@@ -6,6 +6,7 @@ import { careerStorage } from '../../storage/careerStorage';
 import * as Career from '../career';
 import { planStageObjectives } from '../objectives';
 import { answerSeasonEvent, eventInRace, pendingSeasonEvent } from '../seasonEvents';
+import { raceStakes } from '../stakes';
 import { selectStartListEntries } from '../startList';
 
 const stageOf = (c: CareerState) => buildStageFromCalendarEvent(getSeasonCalendar(c.seasonTier, c.calendarVariant)[c.calendarIndex]);
@@ -101,6 +102,10 @@ describe('the turning point of a season', () => {
     const lead = answerSeasonEvent(c, 0);
     expect(lead.role).toBe('leader');
     expect(eventInRace(lead, stageOf(lead).id)).not.toBeNull();
+    // The one who lends his place away for a day is not promised it back as a prize
+    const lent: CareerState = { ...lead, role: 'free_role', managerTrust: 99, leaderOffer: 'none', reputation: 130 };
+    expect(raceStakes(lent, stageOf(lent)) ?? '').not.toMatch(/leader place|protected leader/);
+    expect(raceStakes({ ...lent, seasonEvent: null }, stageOf(lent)) ?? '').toMatch(/leader place|protected leader/);
     const won = race(lead, 3).career;
     expect(won.role).toBe('free_role');
     expect(won.contract).toEqual(c.contract);

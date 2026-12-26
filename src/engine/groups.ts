@@ -12,6 +12,8 @@ export interface PlayerGroups {
   headM: number;
   /** Riders in the group at the front of the race. */
   frontSize: number;
+  /** Metres to the next rider up the road in the same group, 0 when the player leads it. */
+  wheelGapM: number;
   /** Seconds to the front of the race, 0 when the player is in the front group. */
   toFrontSec: number;
   /** Seconds to the last rider of the group ahead and back to the first of the group behind; null if there is none. */
@@ -41,6 +43,7 @@ export function readGroups(riders: LiveRiderSimState[], out: PlayerGroups): Play
   out.groupSize = out.frontSize = out.aheadSize = out.behindSize = 0;
   out.aheadSec = out.behindSec = null;
   out.toFrontSec = 0;
+  out.wheelGapM = 0;
   out.headM = 0;
   let player: LiveRiderSimState | null = null;
   let start = 0;
@@ -61,6 +64,8 @@ export function readGroups(riders: LiveRiderSimState[], out: PlayerGroups): Play
       out.groupNumber = out.groupCount;
       out.groupSize = size;
       out.headM = _order[start].distanceM;
+      const k = _order.indexOf(player);
+      if (k > start) out.wheelGapM = _order[k - 1].distanceM - player.distanceM;
       if (out.groupCount > 1) {
         out.aheadSize = prevSize;
         out.aheadSec = (prevTail - player.distanceM) / speed;
@@ -79,7 +84,7 @@ export function readGroups(riders: LiveRiderSimState[], out: PlayerGroups): Play
 
 export function createPlayerGroups(): PlayerGroups {
   return {
-    groupNumber: 0, groupCount: 0, groupSize: 0, headM: 0, frontSize: 0, toFrontSec: 0,
+    groupNumber: 0, groupCount: 0, groupSize: 0, headM: 0, frontSize: 0, wheelGapM: 0, toFrontSec: 0,
     aheadSec: null, aheadSize: 0, behindSec: null, behindSize: 0, finishedCount: 0, place: 0,
   };
 }

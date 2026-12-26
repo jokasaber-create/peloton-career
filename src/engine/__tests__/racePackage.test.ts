@@ -188,6 +188,8 @@ describe('race HUD texts', () => {
     expect(chasing).toMatchObject({ groupNumber: 2, groupSize: 2, frontSize: 2, aheadSize: 2, behindSize: 1 });
     expect(describeFinale(chasing)).toMatchObject({ lead: 'FRONT GROUP (2)', detail: 'you are 6s back' });
     expect(describeFinale(readGroups(road(1000, 900), out))?.lead).toBe('YOU ARE ALONE IN FRONT');
+    // Eight metres off the wheel he is on his way out of the group
+    expect(describeFinale(readGroups(road(992, 1000, 990), out))).toMatchObject({ lead: 'FRONT GROUP (3)', detail: 'hold the wheel', tone: 'neutral' });
   });
 
   it('shows one action at a time, the sprint first', () => {

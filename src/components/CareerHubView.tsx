@@ -109,7 +109,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const hasSpendAction = Boolean(hint) || skillReady || partReady;
   const topNews = career.news[0] ?? null;
 
-  const enter = roadbook || prepOpen || seasonModalOpen ? null : career.seasonCompleted ? onOpenSeasonReview : career.leaderOffer === 'open' ? null : () => onSelectStage(stage);
+  // A turning point is a real choice, so one press must not ride past it
+  const enter = roadbook || seasonEvent || prepOpen || seasonModalOpen ? null : career.seasonCompleted ? onOpenSeasonReview : career.leaderOffer === 'open' ? null : () => onSelectStage(stage);
   useEnterKey(enter);
 
   const goSkills = () => (onOpenSkills ? onOpenSkills() : onNavigate ? onNavigate('skills') : onOpenGarage());

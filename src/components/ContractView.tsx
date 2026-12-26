@@ -74,15 +74,15 @@ const Squad: React.FC<{ teamId: string; protege?: Protege | null }> = ({ teamId,
 );
 
 const Terms: React.FC<{ role: string; fee: number; bonus: number }> = ({ role, fee, bonus }) => (
-  <dl className="grid grid-cols-3 gap-4">
+  <dl className="grid grid-cols-3 gap-2 sm:gap-4">
     {[
       ['Your role', formatRole(role)],
       ['Fee per race', formatEuro(fee)],
       ['Extra prize for a win', `${bonus}%`],
     ].map(([k, v]) => (
-      <div key={k} className="rounded-lg bg-well border border-rule/50 px-3.5 py-2.5">
+      <div key={k} className="min-w-0 rounded-lg bg-well border border-rule/50 px-2.5 sm:px-3.5 py-2.5">
         <dt className="text-[13.5px] text-mid">{k}</dt>
-        <dd className="font-display text-title font-bold text-hi tabular-nums leading-tight mt-0.5">{v}</dd>
+        <dd className="font-display text-[19px] sm:text-title font-bold text-hi tabular-nums leading-tight mt-0.5">{v}</dd>
       </div>
     ))}
   </dl>

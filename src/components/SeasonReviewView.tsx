@@ -9,7 +9,8 @@ import { MAX_DEMAND, sortStandings } from '../engine/seasonGoals';
 import { formatOrdinal, formatTierLabel, formatTierTeam } from '../utils/format';
 import { goalRewardText } from './GoalList';
 import { SeasonRoad } from './SeasonRoad';
-import { cx, DoneMark, formatEuro, Page, Panel, TeamBadge } from './ui';
+import { BikeButtonHint } from './bikeButtons';
+import { cx, DoneMark, formatEuro, Page, Panel, TeamBadge, useEnterKey } from './ui';
 
 /** Podium steps for the final top three. */
 const STEPS = [
@@ -25,6 +26,7 @@ export const SeasonReviewView: React.FC<{
   onExportSave: () => void;
   onChangeScale?: (scale: DistanceScale) => void;
 }> = ({ career, onStartNextSeason, onChooseType, onExportSave, onChangeScale }) => {
+  useEnterKey(onStartNextSeason);
   const review = buildSeasonReview(career);
   const { entry } = review;
   const standings = sortStandings(career);
@@ -41,6 +43,7 @@ export const SeasonReviewView: React.FC<{
 
   return (
     <Page>
+      <BikeButtonHint front="goes to the contracts" />
       <section className="paper on-paper px-6 sm:px-9 pt-7 grid grid-cols-1 lg:grid-cols-[1.15fr_1fr] gap-x-10 gap-y-8">
         <div className="pb-7 flex flex-col">
           <div className="flex items-center gap-3">

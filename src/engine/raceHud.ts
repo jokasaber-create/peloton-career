@@ -17,6 +17,9 @@ export interface Situation {
 const riders = (n: number) => (n === 1 ? '1 rider' : `${n} riders`);
 const sec = (s: number) => `${Math.max(1, Math.round(s))}s`;
 
+/** A hole this big to the next rider means he is losing the group rather than riding in it. */
+const LOSING_WHEEL_M = 6;
+
 /** Who is in front and where that leaves the player, in the last two kilometres. */
 export function describeFinale(g: PlayerGroups): Situation | null {
   if (g.groupNumber === 0) return null;
@@ -33,6 +36,8 @@ export function describeFinale(g: PlayerGroups): Situation | null {
         tone: 'good',
       };
     }
+    // Still counted with the group, but the wheel in front is going
+    if (g.wheelGapM > LOSING_WHEEL_M) return { lead: `FRONT GROUP (${g.groupSize})`, detail: 'hold the wheel', tone: 'neutral' };
     return {
       lead: `FRONT GROUP (${g.groupSize}) · YOU ARE IN IT`,
       detail: g.behindSec === null || g.groupSize > 20 ? '' : `next group ${sec(g.behindSec)} back`,
