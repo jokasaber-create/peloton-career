@@ -87,7 +87,6 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridg
       : 'They want you to pull through.';
   }
   if ((m = text.match(/^Crosswind on the (.+?)\./))) return 'Crosswind coming up. Move to the front now, before it splits.';
-  if (text.startsWith('This is the moment for the train')) return 'This is the moment. Send the train to the front!';
   if (text.startsWith('Your turn')) return 'Now! Go, go, go!';
   if (/joins the break$/.test(text)) return null;
   if (text.length > 90) return null;
