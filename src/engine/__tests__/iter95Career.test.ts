@@ -3,6 +3,10 @@ import { CareerState, ContractOffer, RiderRole, TeamTier } from '../../types/gam
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
 import { FREE_RIDE_CATALOG } from '../../data/workouts';
 import { getTeamsByTier } from '../../data/teamsAndRiders';
+import { getDistanceScaleFactor, STAGES } from '../../data/stages';
+import { TRAINING_ROUTES } from '../../data/trainingRoutes';
+import { CourseSpline } from '../CourseSpline';
+import { routeInfo } from '../trainingRoutes';
 import * as Career from '../career';
 import { getCourse, getRaceKind, planRider, racePlan, raceSummary } from '../courseInsight';
 import { planStageObjectives } from '../objectives';
@@ -78,5 +82,19 @@ describe('offers to a proven leader', () => {
       expect(requestRole(c, rich[0], 'leader').accepted).toBe(false);
       expect(requestRole(c, rich[0], 'free_role').offer.salaryPerRace).toBeLessThan(rich[0].salaryPerRace);
     }
+  });
+});
+
+describe('climbing on the pages', () => {
+  it('is what the road really climbs, so every page can show the same number', () => {
+    for (const s of STAGES) {
+      const p = new CourseSpline(s, 1).sampleElevationProfile(600);
+      const climbed = p.reduce((sum, q, i) => sum + (i > 0 ? Math.max(0, q.elevM - p[i - 1].elevM) : 0), 0);
+      expect(Math.abs(climbed - s.elevationGainM)).toBeLessThan(1.5);
+    }
+    const skagen = getSeasonCalendar('continental', 0)[0];
+    const factor = getDistanceScaleFactor('long');
+    const route = routeInfo(TRAINING_ROUTES.find((r) => r.id === skagen.baseStageId)!, 'long');
+    expect(route.climbM).toBe(Math.round(buildStageFromCalendarEvent(skagen).elevationGainM * factor));
   });
 });

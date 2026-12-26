@@ -207,7 +207,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             {memory && <p className="mt-1.5 text-meta">{memory}</p>}
             {stakes && <Stakes text={stakes} />}
             <div className="mt-auto pt-3">
-              <CourseProfile stage={stage} course={course} height={96} />
+              <div className="lg:hidden"><CourseProfile stage={stage} course={course} height={96} /></div>
+              <div className="max-lg:hidden"><CourseProfile stage={stage} course={course} height={220} detailed /></div>
             </div>
             <dl className="mt-3 pt-2.5 border-t-2 border-print grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-2">
               <div>
