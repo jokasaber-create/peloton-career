@@ -311,6 +311,48 @@ const FreeRideCard: React.FC<{ ride: NonNullable<HudState['freeRide']>; onFinish
         </div>
       )}
 
+      {ride.segment ? (
+        <div
+          className={`mt-2.5 rounded-xl border px-3 py-2 flex items-center justify-between gap-3 ${
+            ride.segment.state === 'done'
+              ? 'border-emerald-400/60 bg-emerald-950/60'
+              : ride.segment.kind === 'kom'
+              ? 'border-rose-400/50 bg-rose-950/50'
+              : 'border-amber-400/50 bg-amber-950/50'
+          }`}
+        >
+          <div className="min-w-0 flex items-center gap-2">
+            <span
+              className={`shrink-0 px-1.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider ${
+                ride.segment.kind === 'kom' ? 'bg-rose-500 text-white' : 'bg-amber-400 text-slate-950'
+              }`}
+            >
+              {ride.segment.kind === 'kom' ? 'KOM' : 'SPRINT'}
+            </span>
+            <span className="text-sm font-bold text-white truncate">{ride.segment.name}</span>
+          </div>
+          <div className="shrink-0 flex items-baseline gap-2.5 font-mono tabular-nums text-sm">
+            <span className="font-extrabold text-white">{ride.segment.elapsedSec.toFixed(1)}s</span>
+            <span className="text-slate-300">{ride.segment.avgWatts} W</span>
+            {ride.segment.state === 'active' ? (
+              <span className="text-amber-300 font-bold">{ride.segment.distLeftM} m left</span>
+            ) : (
+              <span className="text-emerald-300 font-bold">
+                {ride.segment.isNewPr ? 'NEW PR! ' : ''}
+                {ride.segment.deltaSec !== null
+                  ? `${ride.segment.deltaSec <= 0 ? '' : '+'}${ride.segment.deltaSec.toFixed(1)}s `
+                  : ''}
+                {ride.segment.bonusCash > 0 ? `+€${ride.segment.bonusCash}` : ''}
+              </span>
+            )}
+          </div>
+        </div>
+      ) : ride.nextSegment && ride.nextSegment.distToStartM <= 600 ? (
+        <div className="mt-2 text-xs font-mono text-amber-300/90">
+          Next {ride.nextSegment.kind === 'kom' ? 'KOM' : 'Sprint'}: {ride.nextSegment.name} in {ride.nextSegment.distToStartM} m
+        </div>
+      ) : null}
+
       <div className="mt-3 flex items-center justify-between gap-3">
         <span className={`min-w-0 text-base leading-snug ${sprint?.isNow ? 'text-amber-300 font-bold' : 'text-slate-300'}`}>
           {sprint

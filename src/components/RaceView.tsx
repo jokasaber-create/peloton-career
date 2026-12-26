@@ -19,6 +19,7 @@ import { CourseSpline } from '../engine/CourseSpline';
 import { escortUntilM, findEscort, paveRaceSectors, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
 import { buildStartList } from '../engine/startList';
 import { freeRideLive, getWorkoutPlannedSec, racePrep } from '../engine/career';
+import { FreeRideSegmentTracker } from '../engine/freeRideSegments';
 import { hasGoldCuffs } from '../engine/seasonGoals';
 import { GapClock } from '../engine/gapClock';
 import { GapTrend } from '../engine/gapTrend';
@@ -148,7 +149,8 @@ interface RaceViewProps {
     durationSec: number,
     recorded?: RecordedRidePayload,
     inZoneSec?: number,
-    blocks?: RiddenBlock[]
+    blocks?: RiddenBlock[],
+    freeRideExtras?: { segmentBonusCash: number; segmentPrs: Record<string, number> }
   ) => void;
   onFinishCalibration: (result: PowerTestResult, recorded?: RecordedRidePayload) => void;
 }
@@ -1053,13 +1055,20 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let isChallengeHit = false;
     const getCompliancePct = () => (wattSamples > 0 ? Math.round((inZoneSamples / wattSamples) * 100) : 100);
 
+    const freeRideTracker = isFreeRide
+      ? new FreeRideSegmentTracker(stage.id, spline.totalLengthM, career.freeRideSegmentPrs)
+      : null;
+
     const FIXED_DT = 1 / 60; // 60 Hz physics
     const handleCompleteWorkout = () => {
       if (ended) return;
       ended = true;
       bleTrainer.sendSimGrade(0, 100, { immediate: true }); // never leave the rider against the last target
       const avg = wattSamples > 0 ? wattSum / wattSamples : career.calibration.ftp * 0.7;
-      onFinishWorkout(avg, getCompliancePct(), elapsedSec, buildRecordedPayload(), inZoneSamples * FIXED_DT, blockLog.ridden());
+      const freeRideExtras = freeRideTracker
+        ? { segmentBonusCash: freeRideTracker.getSessionBonusCash(), segmentPrs: freeRideTracker.getUpdatedPrs() }
+        : undefined;
+      onFinishWorkout(avg, getCompliancePct(), elapsedSec, buildRecordedPayload(), inZoneSamples * FIXED_DT, blockLog.ridden(), freeRideExtras);
     };
 
     const handleCompleteCalibration = () => {
@@ -1083,7 +1092,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           if (!alive) return;
           setLoadPct(pct);
           setLoadLabel(lbl);
-        }, { seasonNumber: career.seasonNumber, look: career.look, style: career.style, cuffs: hasGoldCuffs(career), fan: fanSupport(career), weatherOverride });
+        }, { seasonNumber: career.seasonNumber, look: career.look, style: career.style, cuffs: hasGoldCuffs(career), fan: fanSupport(career), weatherOverride, isFreeRide });
       } catch (err) {
         console.warn('Stage asset load warning:', err);
       }
@@ -1444,6 +1453,22 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
             powerBufIdx = (powerBufIdx + 1) % 180;
 
+            if (freeRideTracker) {
+              const segDone = freeRideTracker.step(player.distanceM, appliedW, FIXED_DT);
+              if (segDone) {
+                audio.playBeep(segDone.isNewPr ? 1320 : 1040, 0.25, 0.24);
+                const bonusTxt = segDone.bonusCash > 0 ? ` +€${segDone.bonusCash}` : '';
+                showToast(
+                  `${segDone.name}: ${segDone.timeSec.toFixed(1)}s${segDone.isNewPr ? ' · NEW PR!' : ''}${bonusTxt}`,
+                  'good',
+                  4
+                );
+                if (segDone.isNewPr) {
+                  say(`New personal record on ${segDone.name}, ${segDone.timeSec.toFixed(1)} seconds!`, 3);
+                }
+              }
+            }
+
             // Loop scenic road smoothly during Workouts / Calibration
             if (mode !== 'race' && player.distanceM >= spline.totalLengthM - 250) {
               const wrapDelta = spline.totalLengthM - 600;
@@ -1453,6 +1478,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 r.finished = false;
               }
               activityRecorder.markWrap();
+              freeRideTracker?.onWrap();
             }
 
             if (mode === 'race') {
@@ -1837,14 +1863,27 @@ export const RaceView: React.FC<RaceViewProps> = ({
           let woInfo: HudState['woInfo'];
           let freeRide: HudState['freeRide'];
           if (isFreeRide && workout) {
-            const live = freeRideLive(career, workout, activityRecorder.liveDistanceM / 1000, activityRecorder.liveAscentM, elapsedSec);
+            const live = freeRideLive(
+              career,
+              workout,
+              activityRecorder.liveDistanceM / 1000,
+              activityRecorder.liveAscentM,
+              elapsedSec,
+              freeRideTracker?.getSessionBonusCash() ?? 0
+            );
             if (live.challenge?.isHit && !isChallengeHit) {
               isChallengeHit = true;
               audio.playBeep(1180, 0.4, 0.26);
               showToast('CHALLENGE DONE', 'good', 3);
               say('Challenge done. Ride on, or stop whenever you like.', 3);
             }
-            freeRide = { ...live, elapsedSec, ...readFreeRideCue(workout, workoutCursorSec) };
+            freeRide = {
+              ...live,
+              elapsedSec,
+              ...readFreeRideCue(workout, workoutCursorSec),
+              segment: freeRideTracker?.getHudSnapshot() ?? null,
+              nextSegment: freeRideTracker?.getNextSegment(player.distanceM) ?? null,
+            };
           } else if (mode === 'workout' && workout) {
             woInfo = readWorkoutInfo({
               workout,

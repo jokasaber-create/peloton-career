@@ -359,7 +359,7 @@ export class RaceSceneController {
     spline: CourseSpline,
     riders: LiveRiderSimState[],
     onProgress?: (pct: number, label: string) => void,
-    opts: { seasonNumber?: number; look?: RiderLook; style?: RiderStyle; cuffs?: boolean; fan?: FanSupport; weatherOverride?: StageWeather } = {}
+    opts: { seasonNumber?: number; look?: RiderLook; style?: RiderStyle; cuffs?: boolean; fan?: FanSupport; weatherOverride?: StageWeather; isFreeRide?: boolean } = {}
   ) {
     this.vehicles?.dispose();
     this.vehicles = null;
@@ -373,7 +373,7 @@ export class RaceSceneController {
     this.spline = spline;
     const weather = opts.weatherOverride ?? getStageWeather(stage, opts.seasonNumber);
     this.sunOffset.copy(getSunOffset(weather));
-    this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan);
+    this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan, Boolean(opts.isFreeRide));
     this.isTimeTrial = stage.format === 'tt';
     if (weather === 'rain') this.spray = new RoadSpray(this.scene);
     let highestM = -Infinity;

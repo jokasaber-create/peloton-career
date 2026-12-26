@@ -748,6 +748,7 @@ export interface FreeRideRewards extends WorkoutRewards {
   spCapRemaining: number;
   distanceKm: number;
   elevationGainM: number;
+  segmentBonusCash?: number;
 }
 
 /**
@@ -759,11 +760,13 @@ export function computeFreeRideRewards(
   workout: WorkoutDefinition,
   distanceKm: number,
   elevationGainM: number,
-  durationSec: number
+  durationSec: number,
+  segmentBonusCash = 0
 ): FreeRideRewards {
   const safeKm = Math.max(0, distanceKm);
   const safeElev = Math.max(0, elevationGainM);
   const safeDur = Math.max(0, durationSec);
+  const safeSegBonus = Math.max(0, Math.round(segmentBonusCash));
   const ch = workout.freeRideChallenge;
   // Time only counts while the bike moves: standing still pays nothing
   const isRolling = safeKm * 3600 >= safeDur * LEAST_FREE_RIDE_KMH;
@@ -783,7 +786,8 @@ export function computeFreeRideRewards(
       : Math.min(100, Math.round((safeDur / Math.max(1, ch.target * 60)) * 100))
     : Math.min(100, Math.round((safeDur / Math.max(1, getWorkoutPlannedSec(workout))) * 100));
 
-  const cash = safeDur < FREE_RIDE_PAYS_FROM_SEC ? 0 : Math.round(safeKm * 18 + (safeElev / 100) * 45 + (challengeHit ? 140 : 0));
+  const baseCash = safeDur < FREE_RIDE_PAYS_FROM_SEC ? 0 : Math.round(safeKm * 18 + (safeElev / 100) * 45 + (challengeHit ? 140 : 0));
+  const cash = baseCash + safeSegBonus;
   const gain = hasPerk(career, 'trainers') ? TRAINERS_GAIN : 1;
   const skillXp = safeDur < FREE_RIDE_PAYS_FROM_SEC ? 0 : Math.round(Math.min(55, safeKm * 2.5 + safeElev * 0.08 + (challengeHit ? 15 : 0)) * gain);
   const skill = trainedSkill(career, workout.targetSkill);
@@ -810,6 +814,7 @@ export function computeFreeRideRewards(
     spCapRemaining: Math.max(0, spRoom - skillPoints),
     distanceKm: Number(safeKm.toFixed(1)),
     elevationGainM: Math.round(safeElev),
+    segmentBonusCash: safeSegBonus,
   };
 }
 
@@ -831,11 +836,12 @@ export function freeRideLive(
   workout: WorkoutDefinition,
   distanceKm: number,
   elevationGainM: number,
-  durationSec: number
+  durationSec: number,
+  segmentBonusCash = 0
 ): FreeRideLive {
   // The finished ride is paid for whole metres climbed
   const elevationM = Math.round(elevationGainM);
-  const r = computeFreeRideRewards(career, workout, distanceKm, elevationM, durationSec);
+  const r = computeFreeRideRewards(career, workout, distanceKm, elevationM, durationSec, segmentBonusCash);
   const ch = workout.freeRideChallenge;
   // Rounded down, so the target is never shown as reached before it is
   const progressText = !ch
@@ -861,9 +867,11 @@ export function applyFreeRideCompletion(
   avgWatts: number,
   durationSec: number,
   distanceKm: number,
-  elevationGainM: number
+  elevationGainM: number,
+  segmentBonusCash = 0,
+  segmentPrs?: Record<string, number>
 ): { career: CareerState; log: WorkoutLogRecord; rewards: FreeRideRewards } {
-  const rewards = computeFreeRideRewards(career, workout, distanceKm, elevationGainM, durationSec);
+  const rewards = computeFreeRideRewards(career, workout, distanceKm, elevationGainM, durationSec, segmentBonusCash);
   const skill = trainedSkill(career, workout.targetSkill);
   const nextLevel = career.abilities[skill] + (rewards.leveledUp ? 1 : 0);
   const remXp = career.skillXp[skill] + rewards.skillXp - (rewards.leveledUp ? xpForNextLevel(career.abilities[skill]) : 0);
@@ -884,6 +892,10 @@ export function applyFreeRideCompletion(
     freeRide: true,
   };
 
+  const mergedPrs = segmentPrs
+    ? { ...(career.freeRideSegmentPrs ?? {}), ...segmentPrs }
+    : career.freeRideSegmentPrs;
+
   return {
     log,
     rewards,
@@ -893,6 +905,7 @@ export function applyFreeRideCompletion(
       fitness: (career.fitness ?? 62) + rewards.fitnessDelta,
       skillPoints: career.skillPoints + rewards.skillPoints,
       freeRideSpThisBlock: (career.freeRideSpThisBlock ?? 0) + rewards.skillPoints,
+      freeRideSegmentPrs: mergedPrs,
       abilities: { ...career.abilities, [skill]: nextLevel },
       skillXp: { ...career.skillXp, [skill]: remXp },
       workoutLogs: [log, ...career.workoutLogs].slice(0, 40),

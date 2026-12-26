@@ -1,5 +1,6 @@
 import { CoachObjective, LiveRiderSimState } from '../../types/game';
 import { FreeRideLive } from '../../engine/career';
+import { FreeRideSegmentHud } from '../../engine/freeRideSegments';
 import { PaceState } from '../../engine/pacing';
 import { NextAction, Situation } from '../../engine/raceHud';
 import { EnergyState, TeammateJob } from '../../engine/teamEnergy';
@@ -121,6 +122,8 @@ export interface HudState {
     cue: string;
     /** The next optional sprint, or the one going on. */
     sprint: { label: string; sec: number; isNow: boolean } | null;
+    segment?: FreeRideSegmentHud | null;
+    nextSegment?: { name: string; kind: 'sprint' | 'kom'; distToStartM: number } | null;
   };
   calInfo?: {
     label: string;

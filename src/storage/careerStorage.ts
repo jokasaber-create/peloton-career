@@ -89,6 +89,14 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     calendarIndex: typeof partial.calendarIndex === 'number' ? partial.calendarIndex : 0,
     trainingDaysLeft: typeof partial.trainingDaysLeft === 'number' ? partial.trainingDaysLeft : 2,
     freeRideSpThisBlock: typeof partial.freeRideSpThisBlock === 'number' ? Math.max(0, partial.freeRideSpThisBlock) : 0,
+    freeRideSegmentPrs: (() => {
+      if (!partial.freeRideSegmentPrs || typeof partial.freeRideSegmentPrs !== 'object') return {};
+      const out: Record<string, number> = {};
+      for (const [k, v] of Object.entries(partial.freeRideSegmentPrs)) {
+        if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[k] = v;
+      }
+      return out;
+    })(),
     calendarResults: partial.calendarResults && typeof partial.calendarResults === 'object' ? partial.calendarResults : {},
     seasonCompleted: Boolean(partial.seasonCompleted),
     fitness: typeof partial.fitness === 'number' ? Math.max(0, Math.min(100, partial.fitness)) : 62,

@@ -545,6 +545,7 @@ export interface CareerState {
   calendarIndex: number;
   trainingDaysLeft: number;
   freeRideSpThisBlock?: number;
+  freeRideSegmentPrs?: Record<string, number>;
   calendarResults: Record<string, CalendarRaceResult>;
   seasonCompleted: boolean;
   calibrated: boolean;

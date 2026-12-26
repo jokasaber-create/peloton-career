@@ -454,7 +454,8 @@ export function App() {
     durationSec: number,
     recorded?: RecordedRidePayload,
     inZoneSec?: number,
-    blocks?: RiddenBlock[]
+    blocks?: RiddenBlock[],
+    freeRideExtras?: { segmentBonusCash: number; segmentPrs: Record<string, number> }
   ) => {
     if (!activeWorkout) {
       setView('hub');
@@ -471,7 +472,9 @@ export function App() {
         avgWatts,
         durationSec,
         distanceKm,
-        elevationGainM
+        elevationGainM,
+        freeRideExtras?.segmentBonusCash ?? 0,
+        freeRideExtras?.segmentPrs
       );
       updateCareer(next);
       const activityId = persistRecordedRide('workout', selectedStage, recorded, {

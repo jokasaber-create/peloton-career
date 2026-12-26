@@ -9,6 +9,7 @@ import { StageWeather } from '../data/weather';
 import { applyWeather, Weather } from './atmosphere';
 import { planLandscape, stretchAt } from '../engine/landscape';
 import { planAsphaltPaints, planDistanceBoards, planKomSmokeSpots } from '../engine/routeMarkers';
+import { resolveCourseSegments } from '../engine/freeRideSegments';
 import { addTrees } from './trees';
 import { addHouses } from './houses';
 import {
@@ -476,7 +477,8 @@ export async function buildRaceWorld(
   spline: CourseSpline,
   onProgress?: (pct: number, label: string) => void,
   weather: StageWeather = 'sunny',
-  fan: FanSupport = NO_FANS
+  fan: FanSupport = NO_FANS,
+  isFreeRide = false
 ): Promise<BuiltWorld> {
   const root = new THREE.Group();
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
@@ -1064,6 +1066,61 @@ export async function buildRaceWorld(
       root.add(decal);
       track.mats.add(paintMat);
       track.texs.add(paintTex);
+    }
+  }
+
+  // Roadside 3D Town-Sign Sprint & KOM start/finish signposts during Free Ride
+  if (isFreeRide) {
+    const freeRideSegs = resolveCourseSegments(stage.id, spline.totalLengthM);
+    if (freeRideSegs.length > 0) {
+      const segPostGeo = new THREE.CylinderGeometry(0.055, 0.055, 2.55, 6);
+      const segSignGeo = new THREE.BoxGeometry(2.1, 1.05, 0.09);
+      const segPostMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45, metalness: 0.65 });
+      track.geos.add(segPostGeo).add(segSignGeo);
+      track.mats.add(segPostMat);
+      const side = stage.biome === 'coastal' ? -1 : 1;
+      const lat = side * (ROAD_HALF_WIDTH + 2.45);
+      for (const seg of freeRideSegs) {
+        const isKom = seg.kind === 'kom';
+        const markers: Array<{ distM: number; label: string; bg: string; fg: string; hdr: string; sub: string }> = [
+          {
+            distM: seg.startM,
+            label: isKom ? 'KOM' : 'SPRINT',
+            bg: '#f8fafc',
+            fg: '#0f172a',
+            hdr: isKom ? '#dc2626' : '#16a34a',
+            sub: `START · ${seg.name.toUpperCase()}`,
+          },
+          {
+            distM: seg.endM,
+            label: 'FINISH',
+            bg: '#facc15',
+            fg: '#0f172a',
+            hdr: isKom ? '#dc2626' : '#16a34a',
+            sub: seg.name.toUpperCase(),
+          },
+        ];
+        for (const m of markers) {
+          const ms = spline.sampleAtDistance(m.distM);
+          const terrY = computeTerrainOffsetY(stage.biome, lat, m.distM, ms.position.y);
+          const grp = new THREE.Group();
+          grp.position.copy(ms.position).addScaledVector(ms.right, lat);
+          grp.position.y = ms.position.y + terrY - 0.1;
+          grp.rotation.y = ms.headingRad;
+          const pL = new THREE.Mesh(segPostGeo, segPostMat);
+          pL.position.set(-0.78, 1.25, 0);
+          const pR = new THREE.Mesh(segPostGeo, segPostMat);
+          pR.position.set(0.78, 1.25, 0);
+          const tex = createKmBoardTexture(m.label, m.bg, m.fg, m.hdr, m.sub);
+          const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.08 });
+          const board = new THREE.Mesh(segSignGeo, mat);
+          board.position.set(0, 2.38, 0);
+          grp.add(pL, pR, board);
+          root.add(grp);
+          track.mats.add(mat);
+          track.texs.add(tex);
+        }
+      }
     }
   }
 
