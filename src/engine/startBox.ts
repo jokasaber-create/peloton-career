@@ -3,6 +3,57 @@ import { formatRole } from '../utils/format';
 import { isResultFocusedRace, spokenBriefing } from './coachVoice';
 
 export const START_BOX_DURATION_SEC = 25;
+/** Gentle neutral rollout speed (m/s) so the pack rolls visibly under the start arch without altering gaps. */
+export const START_BOX_ROLLOUT_MS = 2.0;
+
+export interface StartBoxCameraPose {
+  forwardM: number;
+  rightM: number;
+  upM: number;
+  lookForwardM: number;
+  lookUpM: number;
+  blendToChase: number;
+}
+
+const CHASE_POSE: StartBoxCameraPose = {
+  forwardM: -7.4,
+  rightM: 0.25,
+  upM: 3.5,
+  lookForwardM: 16,
+  lookUpM: -0.25,
+  blendToChase: 1,
+};
+
+/**
+ * Pure camera sweep for the rolling Start Box (0..1):
+ * - 0.0 -> 0.6: low TV front-to-side sweep showcasing the start arch and peloton.
+ * - 0.6 -> 1.0: smoothstep blend directly into the chase camera right before flag drop.
+ */
+export function computeStartBoxCameraPose(progress: number): StartBoxCameraPose {
+  const t = Math.max(0, Math.min(1, progress));
+  if (t < 0.6) {
+    const s = t / 0.6;
+    const ease = s * s * (3 - 2 * s);
+    return {
+      forwardM: 13.5 + (2.0 - 13.5) * ease,
+      rightM: 6.2 + (4.6 - 6.2) * ease,
+      upM: 5.4 + (3.6 - 5.4) * ease,
+      lookForwardM: 2.0 + (4.0 - 2.0) * ease,
+      lookUpM: 1.2,
+      blendToChase: 0,
+    };
+  }
+  const k = (t - 0.6) / 0.4;
+  const ease = k * k * (3 - 2 * k);
+  return {
+    forwardM: 2.0 + (CHASE_POSE.forwardM - 2.0) * ease,
+    rightM: 4.6 + (CHASE_POSE.rightM - 4.6) * ease,
+    upM: 3.6 + (CHASE_POSE.upM - 3.6) * ease,
+    lookForwardM: 4.0 + (CHASE_POSE.lookForwardM - 4.0) * ease,
+    lookUpM: 1.2 + (CHASE_POSE.lookUpM - 1.2) * ease,
+    blendToChase: ease,
+  };
+}
 
 export interface StartBoxState {
   active: boolean;

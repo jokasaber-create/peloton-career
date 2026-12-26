@@ -20,6 +20,7 @@ import { RaceVehicles } from './raceVehicles';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { formatSurname } from '../utils/format';
 import { isUnderHud } from '../utils/hudLayout';
+import { computeStartBoxCameraPose } from '../engine/startBox';
 
 export type GraphicsQuality = 'auto' | 'high' | 'balanced' | 'performance';
 const GFX_QUALITY_KEY = 'peloton-career-gfx-quality';
@@ -157,6 +158,8 @@ export class RaceSceneController {
   /** Optional IDs used to highlight season rivals and live attackers on nameplates. */
   rivalRiderId: string | null = null;
   activeAttackerId: string | null = null;
+  /** 0..1 while the rolling Start Box intro camera sweep is active, null during racing. */
+  startBoxProgress: number | null = null;
   /** The man whose wheel the player is asked to take. */
   wheelRiderId: string | null = null;
   private camTuckDrop = 0;
@@ -716,6 +719,19 @@ export class RaceSceneController {
         }
       }
 
+      if (this.startBoxProgress !== null && !this.finish && replaySec === null) {
+        const sbPose = computeStartBoxCameraPose(this.startBoxProgress);
+        this.camPos
+          .copy(this.pPos)
+          .addScaledVector(this.smoothTangent, sbPose.forwardM)
+          .addScaledVector(this.smoothRight, sbPose.rightM);
+        this.camPos.y += sbPose.upM;
+        this.camLook
+          .copy(this.pPos)
+          .addScaledVector(this.smoothTangent, sbPose.lookForwardM);
+        this.camLook.y += sbPose.lookUpM;
+      }
+
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
 
@@ -733,7 +749,7 @@ export class RaceSceneController {
       // Update pooled nameplate DOM elements directly (0 React state calls per frame!)
       if (nameplateEls && nameplateEls.length > 0) {
         let used = 0;
-        if (this.cameraMode !== 'fpv') {
+        if (this.cameraMode !== 'fpv' && this.startBoxProgress === null) {
           const w = this.renderer.domElement.clientWidth || 1280;
           const h = this.renderer.domElement.clientHeight || 720;
 

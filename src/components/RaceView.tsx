@@ -109,7 +109,7 @@ import { attackText, getRaceDirector, isAtSprint, MOVE_ATTACK } from '../engine/
 import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct, shortReservePct } from '../engine/teamEnergy';
-import { buildStartBoxBriefing, createStartBox, stepStartBox } from '../engine/startBox';
+import { buildStartBoxBriefing, createStartBox, START_BOX_ROLLOUT_MS, stepStartBox } from '../engine/startBox';
 import { computeLiveNp, formatRole, formatSurname, formatOrdinal, formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
@@ -1182,6 +1182,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
               player.powerW = rawWatts;
               player.cadenceRpm = cadenceRpm;
               const spinRpm = cadenceRpm > 5 ? cadenceRpm : rawWatts > 15 ? Math.min(95, 55 + rawWatts * 0.12) : 0;
+              const rollDeltaM = START_BOX_ROLLOUT_MS * FIXED_DT;
+              const maxRollDistM = Math.max(0, spline.totalLengthM - 100);
+              player.prevDistanceM = player.distanceM;
+              player.distanceM = Math.min(maxRollDistM, player.distanceM + rollDeltaM);
+              player.speedMs = rawWatts > 15 ? 5.5 : 3.5;
               player.prevCrankAngleRad = player.crankAngleRad;
               player.crankAngleRad = (player.crankAngleRad + ((spinRpm / 60) * Math.PI * 2) * FIXED_DT) % (Math.PI * 2);
               player.prevLateralOffsetM = player.lateralOffsetM;
@@ -1190,6 +1195,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
               for (let ri = 0; ri < activeRiders.length; ri++) {
                 const ar = activeRiders[ri];
                 if (ar.isPlayer) continue;
+                ar.prevDistanceM = ar.distanceM;
+                ar.distanceM = Math.min(maxRollDistM, ar.distanceM + rollDeltaM);
+                ar.speedMs = 5.5;
                 ar.prevCrankAngleRad = ar.crankAngleRad;
                 ar.crankAngleRad = (ar.crankAngleRad + aiCrankStep) % (Math.PI * 2);
               }
@@ -1648,6 +1656,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
         }
         const skipPausedRender = pausedRef.current && !ended && pausedFrameRenderedRef.current;
         if (!skipPausedRender) {
+          sceneCtrl.startBoxProgress = startBox.active
+            ? (startBox.totalSec - startBox.leftSec) / Math.max(1, startBox.totalSec)
+            : null;
           const { crowdIntensity, fps } = sceneCtrl.renderFrame(
             drawnRiders,
             pausedRef.current && !ended ? 0 : frameDt,
