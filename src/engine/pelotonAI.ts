@@ -39,7 +39,7 @@ import {
 import { compareByDistDesc, fieldFtpWkg, ttPacingMult } from './startList';
 import { hasTrain, isInTrain, stepRivalTrains, trainLane } from './rivalTrains';
 import { sprintGoDistanceM } from './sprintCoach';
-import { CHASE_DUTY_COST, energyState, HELPER_DUTY_COST, LEADOUT_DUTY_COST, kickLegs, leadoutLegs, riderEnergyPct, settleReserve, workingLegs } from './teamEnergy';
+import { CHASE_DUTY_COST, energyState, helperDutyCost, LEADOUT_DUTY_COST, kickLegs, leadoutLegs, riderEnergyPct, settleReserve, workingLegs } from './teamEnergy';
 
 const _aiSample: CourseSample = {
   position: new THREE.Vector3(),
@@ -514,7 +514,7 @@ const ATTACK_FADE_MAX = 0.3;
 
 /** The mate who paces the player back: how hard he picks up speed. */
 const HELPER_PUSH_MS2 = 0.5;
-/** His hardest pull with empty and with fresh legs. In between his energy decides, and the pull is paid from it. */
+/** His hardest pull with empty and with fresh legs, as a share of his FTP, which follows the player's. In between his energy decides, and the pull is paid from it. */
 const HELPER_EMPTY_PCT = 0.95;
 const HELPER_FRESH_PCT = 1.5;
 /** How gently he matches speed, so the player rolls onto the wheel instead of past it. */
@@ -1622,6 +1622,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           targetPct = Math.max(0.2, Math.min(HELPER_EMPTY_PCT + (HELPER_FRESH_PCT - HELPER_EMPTY_PCT) * workingLegs(riderEnergyPct(r)), needW / Math.max(1, baseAiFtp)));
           intent = 'protect';
           onDuty = leadM < 10;
+          // Points on the way are not for him today
+          sprintLineM = Infinity;
+          r.sprintLaunchSec = undefined;
         }
 
         // PCM Tactical Team Radio orders for active teammates
@@ -1862,7 +1865,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         dtSec,
         0.92 + (r.ratings.stamina - 65) * 0.015
       );
-      if (!isTT) settleReserve(r, reserveBefore, !onDuty ? 1 : intent === 'chase' ? CHASE_DUTY_COST : r.isHelpingPlayer ? HELPER_DUTY_COST : LEADOUT_DUTY_COST);
+      if (!isTT) settleReserve(r, reserveBefore, !onDuty ? 1 : intent === 'chase' ? CHASE_DUTY_COST : r.isHelpingPlayer ? helperDutyCost(totalDist) : LEADOUT_DUTY_COST);
       // A planned effort lasts as long as it was planned for: only what goes beyond it eats into the reserve
       r.wPrimeJ = stepWPrime(r.wPrimeJ, r.wPrimeMaxJ, aiWatts, baseAiFtp * plannedPct, dtSec, r.staminaPct < 30 ? 0.6 : 1.0);
       r.cadenceRpm = Math.round(80 + Math.min(34, (targetPct - 0.6) * 30 - grade * 1.1));

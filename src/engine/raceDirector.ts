@@ -1008,6 +1008,10 @@ export function offBackLimitM(flatM: number, gradePct: number, bunchMs: number):
   return gradePct < -2 ? Math.max(flatM, DESCENT_LOST_SEC * bunchMs) : flatM;
 }
 
+/** Energy a mate needs before he drops back for the player, and what he keeps for himself. */
+const HELPER_STARTS_PCT = 45;
+const HELPER_KEEPS_PCT = 35;
+
 /** A mate drops back for a player who has lost the bunch, and paces them back up to it. */
 function runHelper(
   d: RaceDirector,
@@ -1024,8 +1028,9 @@ function runHelper(
     d.canCallHelp = false;
     const h = riders[d.helper];
     const isBack = playerAheadM > -HELP_TO_M;
-    // He pulls until his energy is gone, see `isSpent`
-    if (isBack || h.isSpent || h.finished || playerAheadM < -HELP_REACH_M * 1.6 || (order !== 'sit_in' && order !== 'attack')) {
+    // He pulls for as long as his energy allows, and keeps the last of it to reach the finish himself
+    const isDone = h.isSpent || riderEnergyPct(h) < HELPER_KEEPS_PCT;
+    if (isBack || isDone || h.finished || playerAheadM < -HELP_REACH_M * 1.6 || (order !== 'sit_in' && order !== 'attack')) {
       h.isHelpingPlayer = false;
       d.helper = -1;
       d.playerLostSec = 0;
@@ -1041,7 +1046,7 @@ function runHelper(
   d.playerLostSec = isLost ? d.playerLostSec + dtSec : 0;
   if (d.playerLostSec < 3 || nowSec < d.nextHelpSec) return;
   let best = -1;
-  let bestEnergy = 35;
+  let bestEnergy = HELPER_STARTS_PCT;
   for (let i = 0; i < riders.length; i++) {
     const r = riders[i];
     if (!r.isTeammate || r.isStar || r.finished || r.isBreakawayRider || r.isSpent || d.move[i] !== MOVE_NONE) continue;

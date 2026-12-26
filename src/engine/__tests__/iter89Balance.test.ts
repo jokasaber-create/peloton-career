@@ -18,6 +18,8 @@ interface Ride {
   isCalm?: boolean;
   /** Skill level of the player, 4 when left out. */
   level?: number;
+  ftp?: number;
+  length?: 'short' | 'long';
   fieldProgress?: number;
   order?: (sec: number) => TeamOrder;
   /** Player's watts as a share of FTP. */
@@ -25,18 +27,18 @@ interface Ride {
   untilSec: number;
 }
 
-function ride({ event, isCalm, level = 4, fieldProgress = 0, order, power, untilSec }: Ride, each?: (sec: number, riders: ReturnType<typeof buildStartList>, m: PelotonStepMetrics) => void) {
+function ride({ event, isCalm, level = 4, ftp = FTP, length = 'short', fieldProgress = 0, order, power, untilSec }: Ride, each?: (sec: number, riders: ReturnType<typeof buildStartList>, m: PelotonStepMetrics) => void) {
   const base = buildStageFromCalendarEvent(getSeasonCalendar('proteam')[event]);
   const stage = isCalm ? { ...base, crosswindSectors: undefined, windSpeedMs: 1 } : base;
   const career = createInitialCareer();
   career.teamId = 'tudor';
-  career.calibration = buildCalibration(FTP, 800, 74);
+  career.calibration = buildCalibration(ftp, 800, 74);
   for (const key of Object.keys(career.abilities) as (keyof typeof career.abilities)[]) career.abilities[key] = level;
   for (const slot of Object.keys(career.equipped) as EquipmentItem['slot'][]) {
     const best = EQUIPMENT_CATALOG.filter((i) => i.slot === slot && i.tier <= 3).pop();
     if (best) career.equipped[slot] = best.id;
   }
-  const spline = new CourseSpline(stage, getDistanceScaleFactor('short'));
+  const spline = new CourseSpline(stage, getDistanceScaleFactor(length));
   const riders = buildStartList({ stage, career, spline, seed: 7919 });
   const player = riders.find((r) => r.isPlayer)!;
   const m: PelotonStepMetrics = { breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 12, pelotonSpeedMs: 10, maxBreakDist: 0 };
@@ -48,7 +50,7 @@ function ride({ event, isCalm, level = 4, fieldProgress = 0, order, power, until
       abilitiesMult: computeAbilityMultipliers(career.abilities),
       equipmentStats: computeEquipmentStats(career.equipped),
       elapsedSec: sec, dtSec: DT,
-      playerRawWatts: FTP * power(sec, m.pelotonDist - player.distanceM),
+      playerRawWatts: ftp * power(sec, m.pelotonDist - player.distanceM),
       playerCadenceRpm: 95, playerHrBpm: 150, playerLateralSteer: 0,
       teamOrder: order?.(sec) ?? 'sit_in', playerRole: 'free_role',
       lineCrossCounts: {}, outMetrics: m,
@@ -97,6 +99,28 @@ describe('Iteration 89 — balance from the pro season notes', () => {
     expect(hardest).toBeLessThan(6.3);
     expect(hardestWhenTired).toBeLessThan(hardest * 0.9);
   });
+
+  it('measures a helper by the FTP of the player, and lets him last longer in a long race', () => {
+    const firstPull = (ftp: number, length: 'short' | 'long') => {
+      let id = '';
+      let sec = 0;
+      let hardest = 0;
+      ride({ event: 0, isCalm: true, ftp, length, power: (t) => (t < 60 ? 0.62 : t < 110 ? 0.2 : 0.8), untilSec: 330 }, (_, riders) => {
+        const player = riders.find((r) => r.isPlayer)!;
+        const helper = riders.find((r) => r.isHelpingPlayer);
+        if (!helper || (id && helper.id !== id)) return;
+        id = helper.id;
+        if (helper.distanceM - player.distanceM < 10) sec += DT;
+        hardest = Math.max(hardest, helper.powerW / helper.weightKg / (ftp / 74));
+      });
+      return { sec, hardest };
+    };
+    const [light, strong, long] = [firstPull(200, 'short'), firstPull(340, 'short'), firstPull(FTP, 'long')];
+    for (const { sec } of [light, strong, long]) expect(sec).toBeGreaterThan(20);
+    expect(Math.abs(light.hardest - strong.hardest)).toBeLessThan(0.15);
+    for (const { hardest } of [light, strong, long]) expect(hardest).toBeLessThan(1.7);
+    expect(long.sec).toBeGreaterThan(Math.max(light.sec, strong.sec) * 1.3);
+  }, 180_000);
 
   it('keeps the bunch in one piece when it chases on a calm flat road', () => {
     const { riders, m } = ride({ event: 0, isCalm: true, order: (sec) => (sec > 60 ? 'chase' : 'sit_in'), power: follow, untilSec: 240 });

@@ -7,8 +7,15 @@ const PERMANENT_COST = 0.6;
 /** Working in the wind for others costs this much more than the watts alone. */
 export const CHASE_DUTY_COST = 3;
 export const LEADOUT_DUTY_COST = 1.4;
-/** Pacing one man back costs more than a turn at the front of the bunch, as nobody relieves him. */
-export const HELPER_DUTY_COST = 4;
+/** Pacing one man back through the wind, as nobody relieves him. */
+const HELPER_DUTY_COST = 1.7;
+/** Race length that cost belongs to: a road race on the long setting. */
+const HELPER_RACE_M = 13000;
+
+/** A short race packs the same day into less road, so there a pull takes more out of him and is over sooner. */
+export function helperDutyCost(raceM: number): number {
+  return HELPER_DUTY_COST * Math.max(0.5, Math.min(2.5, HELPER_RACE_M / Math.max(1, raceM)));
+}
 const SPENT_BELOW_PCT = 20;
 const TIRED_BELOW_PCT = 48;
 const RECOVERED_ABOVE_PCT = 32;
