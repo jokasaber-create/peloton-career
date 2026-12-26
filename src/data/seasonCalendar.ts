@@ -296,6 +296,11 @@ const ODD_SEASONS: Record<string, Pick<CalendarEvent, 'name' | 'region' | 'baseS
     name: 'West Coast GP', region: 'West Jutland, Denmark', baseStageId: 'polder-crosswind',
     description: 'The season opens on exposed dyke roads. Hold a place near the front when the wind comes from the side.',
   },
+  // The side wind already opens this season, so the third race goes over the stones instead
+  'conti-3-kattegat-wind': {
+    name: 'Canal Stones GP', region: 'Scheldt Valley, Belgium', baseStageId: 'canal-cobbles',
+    description: 'Flat roads along the canal, then narrow cobbled sectors late in the race. Be near the front before the stones, and sprint against whoever is left.',
+  },
   'conti-4-escaut': {
     name: 'Vineyard GP', region: 'Loire Valley, France', baseStageId: 'vineyard-rolling',
     description: 'Small hills between the vines, made for a break. The sprinters need their teams to bring it back.',

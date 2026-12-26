@@ -98,3 +98,14 @@ describe('climbing on the pages', () => {
     expect(route.climbM).toBe(Math.round(buildStageFromCalendarEvent(skagen).elevationGainM * factor));
   });
 });
+
+describe('the calendar', () => {
+  it('never uses a course twice in a season, and keeps its ids', () => {
+    for (const tier of ['continental', 'proteam', 'worldtour'] as const)
+      for (const v of [0, 1]) {
+        const events = getSeasonCalendar(tier, v);
+        expect(new Set(events.map((e) => e.baseStageId)).size).toBe(events.length);
+        expect(events.map((e) => e.id)).toEqual(getSeasonCalendar(tier, 0).map((e) => e.id));
+      }
+  });
+});
