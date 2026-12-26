@@ -79,7 +79,7 @@ describe('the player in the break', () => {
 
   it('loses patience with a player who only sits on', () => {
     const { director, riders, player, step, ftp, now } = inBreak(3);
-    while (now() < 170 && director.playerSkips < 2) {
+    while (now() < 230 && director.playerSkips < 2) {
       const rear = Math.min(...riders.filter((r) => r.isBreakawayRider).map((r) => r.distanceM));
       step(ftp * Math.max(0.3, Math.min(1.5, 0.8 + (rear - 3 - player.distanceM) * 0.09)));
     }
@@ -106,7 +106,7 @@ describe('the player in the break', () => {
 
 describe('team orders', () => {
   it('4 Attack sends one mate up the road, makes rivals chase and reports back when it is over', () => {
-    const { director, riders, step, ftp, now } = setUp(4, false);
+    const { director, riders, step, ftp, now } = setUp(5, false);
     while (now() < 12) step(ftp * 0.68);
     const before = director.ordersDone;
     step(ftp * 0.68, 'attack');

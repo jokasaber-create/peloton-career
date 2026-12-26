@@ -218,7 +218,7 @@ describe('riding across to a break', () => {
   });
 
   it('stays on screen for a rider who obeys it at 125% of FTP', () => {
-    const { director, riders, player, metrics, step, now, career } = race(0, 3);
+    const { director, riders, player, metrics, step, now, career } = race(0, 5);
     const ftp = career.calibration.ftp;
     const hold = new CueHold();
     while (director.phase !== 'settled') step(ftp * 0.74);

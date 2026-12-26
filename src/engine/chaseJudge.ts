@@ -1,0 +1,62 @@
+/**
+ * How a bunch judges the chase behind a break on a flat road. It works back from the line: so many metres to close
+ * with so much road left asks for a certain speed. While that is little nobody hurries; from then on the pace goes up
+ * until the gap closes as fast as it has to. Some days they have a poor eye for it, or start too late, or the legs of
+ * the men in front do not allow it, and then the break stays away.
+ */
+export interface ChaseJudge {
+  /** How much of the speed that is needed they believe in: below 1 they think they have more time than they have. */
+  eye: number;
+  /** Hardest tempo the teams are willing to ride for it. */
+  hardest: number;
+  /** Closing speed at which the chase starts, m/s. */
+  startMs: number;
+  isOn: boolean;
+  push: number;
+  closingMs: number;
+  lastGapM: number;
+}
+
+/** They want him back this far from the line, in time to line up for the sprint. */
+const CATCH_AT_M = 1100;
+const CLOSING_TAU_SEC = 8;
+const BASE_TEMPO = 0.9;
+const PUSH_PER_SEC = 0.012;
+const PUSH_BACK_PER_SEC = 0.02;
+
+/** `will` is -1 for teams that look at each other, 1 for ruthless ones; `hunt` comes from the kind of day. */
+export function drawChaseJudge(will: number, hunt: number, raceM: number, rng: () => number): ChaseJudge {
+  const day = rng() + rng() - 1;
+  // On a short course there is little time to get organised
+  const hurry = Math.max(0, Math.min(1, (12000 - raceM) / 5000));
+  return {
+    eye: Math.max(0.35, 0.92 + will * 0.1 + day * 0.25 + hunt * 2.5 - hurry * 0.28),
+    hardest: 1.12 + will * 0.05 + day * 0.06 + hunt - hurry * 0.045,
+    startMs: 0.42 - will * 0.1 + rng() * 0.25 + hurry * 0.25,
+    isOn: false,
+    push: 0,
+    closingMs: 0,
+    lastGapM: -1,
+  };
+}
+
+/** Speed at which the gap has to close from here, m/s. */
+export function neededClosingMs(gapM: number, toGoM: number, bunchMs: number): number {
+  return Math.max(0, gapM) / Math.max(20, (toGoM - CATCH_AT_M) / Math.max(5, bunchMs));
+}
+
+/** Bunch tempo for the catch, or null while there is no hurry. Call it in every step while the break is away. */
+export function stepChaseJudge(j: ChaseJudge, gapM: number, toGoM: number, bunchMs: number, dtSec: number): number | null {
+  if (j.lastGapM >= 0) {
+    // A man who joins the break or drops out of it moves the gap by a jump that says nothing about the pace
+    const ms = Math.max(-3, Math.min(3, (j.lastGapM - gapM) / Math.max(1e-6, dtSec)));
+    j.closingMs += (ms - j.closingMs) * Math.min(1, dtSec / CLOSING_TAU_SEC);
+  }
+  j.lastGapM = gapM;
+  const wantMs = neededClosingMs(gapM, toGoM, bunchMs) * j.eye;
+  if (!j.isOn && wantMs < j.startMs) return null;
+  j.isOn = true;
+  const missMs = wantMs - j.closingMs;
+  j.push = Math.max(0, Math.min(j.hardest - BASE_TEMPO, j.push + missMs * (missMs > 0 ? PUSH_PER_SEC : PUSH_BACK_PER_SEC) * dtSec));
+  return BASE_TEMPO + j.push;
+}

@@ -90,6 +90,9 @@ function pick(t: RivalTrains, riders: LiveRiderSimState[], move: Uint8Array, fro
       t.trainOf[next] = t.count;
       train.men[train.size++] = next;
     }
+    // Whoever is furthest up takes the first pull, so nobody has to come past his own men
+    const men = Array.from(train.men).slice(0, train.size).sort((a, b) => riders[b].distanceM - riders[a].distanceM);
+    for (let n = 0; n < men.length; n++) train.men[n] = men[n];
     t.count++;
   }
 }
@@ -164,6 +167,11 @@ export function trainLane(train: RivalTrain, playerLaneM: number | null): number
 export function isInTrain(t: RivalTrains, i: number, toGoM: number): boolean {
   const k = t.trainOf[i];
   return k >= 0 && toGoM <= t.trains[k].startM && t.trains[k].size > 0;
+}
+
+/** `other` rides in the same train and has his place in front of `i`. Anybody else has to be passed. */
+export function isMyWheel(t: RivalTrains, i: number, other: number): boolean {
+  return other >= 0 && t.trainOf[i] >= 0 && t.trainOf[other] === t.trainOf[i] && t.placeOf[other] < t.placeOf[i];
 }
 
 /** One of the sprinters who got a train today. */

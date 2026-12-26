@@ -55,7 +55,7 @@ export const fieldFtpWkg = (wkg: number) => (wkg <= FIELD_PAR_WKG ? wkg : FIELD_
 const FIELD_PROGRESS = [0.1, 0.25, 0.4, 0.5, 0.6];
 export const fieldProgressIn = (seasonNumber: number) => FIELD_PROGRESS[Math.max(0, Math.min(FIELD_PROGRESS.length, seasonNumber) - 1)];
 
-function seededRandom(seed: number): () => number {
+export function seededRandom(seed: number): () => number {
   let s = seed % 2147483647;
   if (s <= 0) s += 2147483646;
   return () => {

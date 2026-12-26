@@ -38,7 +38,7 @@ import {
 } from './raceDirector';
 import { compareByDistDesc, fieldFtpWkg, ttPacingMult } from './startList';
 import { createRoom, lookAround, sidewaysMs, wayRound } from './roadSpace';
-import { hasTrain, isInTrain, stepRivalTrains, trainLane } from './rivalTrains';
+import { hasTrain, isInTrain, isMyWheel, stepRivalTrains, trainLane } from './rivalTrains';
 import { sprintGoDistanceM } from './sprintCoach';
 import { CHASE_DUTY_COST, energyState, helperDutyCost, LEADOUT_DUTY_COST, kickLegs, leadoutLegs, riderEnergyPct, settleReserve, workingLegs } from './teamEnergy';
 
@@ -88,7 +88,7 @@ const _room = createRoom();
 /** Room to the next rider that has to be closed, how far he looks for him, and the most he gives for it. */
 const HOLE_AFTER_SEC = 8;
 const HOLE_FROM_M = 2.8;
-const HOLE_REACH_M = 30;
+const HOLE_REACH_M = 40;
 const HOLE_DESCENT_REACH_M = 40;
 const HOLE_DESCENT_PCT = -1.5;
 const HOLE_MAX_GRADE_PCT = 2.5;
@@ -99,9 +99,9 @@ function isInBunch(r: LiveRiderSimState, director: RaceDirector | undefined, idx
   return !r.finished && !r.isBreakawayRider && (!director || director.move[idx] === MOVE_NONE) && r.distanceM < pelotonDistM + (r.isPlayer ? 8 : 35);
 }
 /** Nobody is pushed along by the riders behind him, so whoever is in the wind has to set the pace himself. */
-const FRONT_PULL = 1.2;
+const FRONT_PULL = 1.17;
 const FRONT_PULL_TO_PCT = 1.02;
-const FRONT_PULL_LEAST = 1.06;
+const FRONT_PULL_LEAST = 1.08;
 const FRONT_PULL_TOWED = 1.24;
 /** Clear of the others he waits instead. */
 const FRONT_WAIT_FROM_M = 16;
@@ -114,6 +114,11 @@ function frontPullPct(basePct: number, aheadM: number, isTowed: boolean): number
 /** How hard a rider brakes for the wheel in front of him, and the pick-up of speed he has to miss behind it before he looks for a way round. */
 const WHEEL_BRAKE_MS2 = 1.6;
 const HELD_BACK_MS2 = 0.1;
+/** He waits behind a wheel that is no slower than this against the bunch. */
+const SLOW_WHEEL_MS = 0.3;
+const ELBOW_MS = 0.55;
+/** Uphill the wheel saves little, so nobody waits behind a man who climbs slower. */
+const WAY_ROUND_CLIMB_PCT = 3;
 const WAY_ROUND_SEC = 2.5;
 /** The lane he found is his for this long, so he does not swing straight back. */
 const NEW_LANE_SEC = 14;
@@ -221,8 +226,8 @@ const LATE_CLIMB_TEMPO = 1.04;
 
 /** On the run-in to a flat finish nobody without a job lets the wheel in front go while there is something left. */
 const RUN_IN_HOLD_FROM_M = 4;
-const RUN_IN_HOLD_TO_M = 60;
-const RUN_IN_HOLD_MAX_PCT = 1.06;
+const RUN_IN_HOLD_TO_M = 130;
+const RUN_IN_HOLD_MAX_PCT = 1.12;
 const RUN_IN_HOLD_RESERVE = 0.12;
 
 /**
@@ -309,14 +314,14 @@ const INTERMEDIATE_EFFORT = 0.85;
 /** Continental riders without a sprint roll in behind the ones who have one. */
 const NO_SPRINTER_EFFORT = 0.88;
 /** Riders without a sprint to ride for roll over the line in the bunch. */
-const PASSENGER_EFFORT = 0.74;
-const PASSENGER_PCT = 1.12;
+const PASSENGER_EFFORT = 0.82;
+const PASSENGER_PCT = 1.2;
 const PASSENGER_BELOW: Record<TeamTier, number> = { continental: 69, proteam: 73, worldtour: 75 };
 /** Sprinters come fresher off their own train, which must not make the sprint harder to win. */
 const TRAIN_SPRINT_SHARE = 1;
 const SPRINT_SIT_UP_MIN_SEC = 26;
 const SPRINT_SIT_UP_MAX_SEC = 45;
-const SPRINT_TIER_MULT: Record<TeamTier, number> = { continental: 1.2, proteam: 1.16, worldtour: 1.09 };
+const SPRINT_TIER_MULT: Record<TeamTier, number> = { continental: 1.21, proteam: 1.25, worldtour: 1.09 };
 
 /**
  * Peak sprint watts, scaled from the player's 6 s W/kg. The best Continental sprinters (72-73) nearly match
@@ -494,7 +499,7 @@ function bunchAnchorIndex(riders: LiveRiderSimState[], stage: StageDefinition): 
 
 /** A team that has chased hard all day has nobody left to help its sprinter, and the bunch behind it suffers too. */
 const TEAM_WORK_MAX_LOSS = 0.04;
-const BUNCH_WORK_MAX_LOSS = 0.08;
+const BUNCH_WORK_MAX_LOSS = 0.04;
 /** And it arrives fresher when the player's team has done the towing. */
 const FREE_RIDE_MAX_GAIN = 0.08;
 /** Hard chasing, as a share of the race, that costs all of it. */
@@ -508,9 +513,11 @@ const BREAK_FRONT_PCT = 0.9;
  */
 const BREAK_AI_PCT: Record<TeamTier, number> = { continental: 0, proteam: 0.085, worldtour: 0.067 };
 /** As above on a race of 8 km, up to this much more on a full-length one, where there is more time to be caught. */
-const BREAK_AI_LONG_GAIN = 1;
+const BREAK_AI_LONG_GAIN = 0.25;
 /** Just after being let go, and again when it smells the finish. */
-const BREAK_START_BOOST = 0.25;
+const BREAK_START_BOOST = 0.4;
+/** Uphill the bunch is slow enough as it is. */
+const BREAK_START_BOOST_HILLS = 0.25;
 const BREAK_START_SEC = 170;
 const BREAK_FINALE_BOOST = 0.19;
 /** With the player in the break: how much willing or unwilling company changes its pace. */
@@ -1454,7 +1461,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const sinceSettledSec = director ? elapsedSec - director.settledSec : Infinity;
             const phaseBoost =
               sinceSettledSec < BREAK_START_SEC
-                ? BREAK_START_BOOST * (1 - sinceSettledSec / BREAK_START_SEC)
+                ? (isHills ? BREAK_START_BOOST_HILLS : BREAK_START_BOOST) * (1 - sinceSettledSec / BREAK_START_SEC)
                 : BREAK_FINALE_BOOST * Math.max(0, Math.min(1, (raceProgress - 0.7) / 0.15)) * legs;
             const chaseResponse = isPlayerOrderedChase
               ? BREAK_CHASE_RESPONSE * Math.max(0, Math.min(1, (200 - gapAhead) / 80))
@@ -1766,7 +1773,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           } else if (place > 0) {
             const front = riders[train.men[place - 1]];
             const slotM = front.distanceM - RIVAL_TRAIN_GAP_M - r.distanceM;
-            targetPct = linePct(r, front.speedMs + Math.max(-1, Math.min(1.4, slotM * 0.22)), headwindMs, sample.grade, baseAiFtp);
+            // Whoever is ahead of his place drifts back gently, as others are on his wheel
+            targetPct = linePct(r, front.speedMs + Math.max(-0.4, Math.min(1.4, slotM * 0.22)), headwindMs, sample.grade, baseAiFtp);
           }
           intent = 'leadout';
         }
@@ -1812,7 +1820,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
       // A hole in the bunch is closed before it grows. Uphill, on stones and in the gutter the legs decide who stays
       if (
-        !isTT && elapsedSec > HOLE_AFTER_SEC && _room.next >= 0 && intent === 'cruise' && !isBreakActive && !r.isBreakawayRider && !r.isSpent && !r.isHelpingPlayer && !isInSideWind && !isOnStones &&
+        !isTT && elapsedSec > HOLE_AFTER_SEC && _room.next >= 0 && (intent === 'cruise' || (intent === 'leadout' && !isTrainRider && teamOrder !== 'leadout')) && !isBreakActive && !r.isBreakawayRider && !r.isSpent && !r.isHelpingPlayer && !isInSideWind && !isOnStones &&
         grade < HOLE_MAX_GRADE_PCT && _room.nextM > HOLE_FROM_M && _room.nextM < (grade < HOLE_DESCENT_PCT ? HOLE_DESCENT_REACH_M : HOLE_REACH_M) &&
         r.wPrimeJ > r.wPrimeMaxJ * RUN_IN_HOLD_RESERVE && isInBunch(riders[_room.next], director, _room.next, pelotonDist)
       ) {
@@ -1999,11 +2007,15 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           const push = (isOwnLine ? 0.08 : isInSideWind ? ROOM_PUSH_M * 0.3 : ROOM_PUSH_M) * near;
           desiredLat += dy >= 0 ? push : -push;
         }
-        if ((r.heldBackMs2 ?? 0) > HELD_BACK_MS2 && (intent !== 'cruise' || (_room.wheel >= 0 && riders[_room.wheel].speedMs < pelotonSpeedMs - 0.5))) {
+        // Who rides in a line stays in it, unless a stranger holds up the train
+        const isInLine = (trains !== null && isTrainRider && isMyWheel(trains, i, _room.wheel)) || isBreakPacelineRider || isOffBack;
+        const laneSec = isTrainRider ? WAY_ROUND_SEC + 1 : NEW_LANE_SEC;
+        if (isInLine) r.wayRoundM = undefined;
+        else if ((r.heldBackMs2 ?? 0) > HELD_BACK_MS2 && (intent !== 'cruise' || grade > WAY_ROUND_CLIMB_PCT || (_room.wheel >= 0 && riders[_room.wheel].speedMs < pelotonSpeedMs - SLOW_WHEEL_MS))) {
           // Once he has picked a side he sticks to it for a while
-          if (r.wayRoundM === undefined || elapsedSec > (r.wayRoundUntilSec ?? 0) - NEW_LANE_SEC + WAY_ROUND_SEC) {
+          if (r.wayRoundM === undefined || elapsedSec > (r.wayRoundUntilSec ?? 0) - laneSec + WAY_ROUND_SEC) {
             r.wayRoundM = wayRound(i, riders, _distM, _latM, desiredLat, 3.05) ?? undefined;
-            r.wayRoundUntilSec = elapsedSec + NEW_LANE_SEC;
+            r.wayRoundUntilSec = elapsedSec + laneSec;
           }
         } else if (elapsedSec > (r.wayRoundUntilSec ?? 0)) r.wayRoundM = undefined;
         if (r.wayRoundM !== undefined) desiredLat = r.wayRoundM;
@@ -2014,7 +2026,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         const slackM = isCruising && r.wayRoundM === undefined ? HOLD_LINE_M : 0;
         const topLatMs = isInSideWind ? 1.05 : 0.85; // the echelon forms at once
         const wantLatMs = Math.abs(offLineM) <= slackM ? 0 : Math.max(-topLatMs, Math.min(topLatMs, (offLineM - Math.sign(offLineM) * slackM) * 1.15));
-        const roomLatMs = sidewaysMs(_room, wantLatMs);
+        // A train takes its lane with the elbows out, and the others make room
+        const freeLatMs = sidewaysMs(_room, wantLatMs);
+        const roomLatMs = intent === 'leadout' && Math.abs(wantLatMs) > Math.abs(freeLatMs) ? Math.sign(wantLatMs) * Math.max(Math.sign(wantLatMs) * freeLatMs, Math.min(ELBOW_MS, Math.abs(wantLatMs))) : freeLatMs;
         const latAccel = (roomLatMs !== wantLatMs ? 1.8 : isCruising ? 0.5 : isInSideWind ? 2.5 : 4) * dtSec;
         r.lateralSpeedMs = (r.lateralSpeedMs ?? 0) + Math.max(-latAccel, Math.min(latAccel, roomLatMs - (r.lateralSpeedMs ?? 0)));
         const nextLatM = r.lateralOffsetM + r.lateralSpeedMs * dtSec;
@@ -2110,8 +2124,9 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     }
 
     if (!r.isPlayer && !isTT) {
-      // In the sprint he squeezes by, as the player can
-      const wheelMs = _room.wheelMs + (r.aiIntent === 'sprint' ? BOXED_SQUEEZE_MS : 0);
+      // In the sprint he squeezes by, as the player can, and a train does not queue behind strangers
+      const isSqueezing = r.aiIntent === 'sprint' || (r.aiIntent === 'leadout' && _room.wheel >= 0 && (riders[_room.wheel].teamId !== r.teamId || (trains !== null && !isMyWheel(trains, i, _room.wheel))));
+      const wheelMs = _room.wheelMs + (isSqueezing ? BOXED_SQUEEZE_MS : 0);
       const overMs = Math.max(0, nextSpeed - wheelMs);
       const missedMs2 = Math.min(1, overMs / dtSec);
       r.heldBackMs2 = (r.heldBackMs2 ?? 0) + (missedMs2 - (r.heldBackMs2 ?? 0)) * Math.min(1, dtSec / 0.6);
