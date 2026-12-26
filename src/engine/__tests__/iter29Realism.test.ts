@@ -177,7 +177,8 @@ describe('Iteration 29 cycling realism & Zwift workout mechanics', () => {
       lineCrossCounts: {},
       outMetrics: metrics,
     };
-    for (let i = 0; i < 60; i++) {
+    // Nobody slides through his neighbour, so the fan takes a few seconds to open
+    for (let i = 0; i < 300; i++) {
       ctx.elapsedSec = 1 + i / 60;
       stepPelotonSimulation(ctx);
     }

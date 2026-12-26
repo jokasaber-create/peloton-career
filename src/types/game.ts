@@ -683,6 +683,11 @@ export interface LiveRiderSimState {
   prevLateralOffsetM: number;
   /** Sideways speed of an AI rider, positive to the right. */
   lateralSpeedMs?: number;
+  /** Pick-up of speed an AI rider misses because of the wheel in front of him, smoothed. */
+  heldBackMs2?: number;
+  /** Lane he has picked to get round somebody, and until when he sticks to it. */
+  wayRoundM?: number;
+  wayRoundUntilSec?: number;
   targetLateralM: number;
   speedMs: number;
   powerW: number;

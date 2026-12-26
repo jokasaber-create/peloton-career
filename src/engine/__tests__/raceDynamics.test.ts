@@ -43,7 +43,8 @@ function rideUntilSettled(seed: number) {
   const radio: string[] = [];
   let seq = 0;
   let firstAttackSec = 0;
-  while (race.director.phase === 'attacks' && race.now() < 240) {
+  // The radio waits until the riders in front are really clear
+  while ((race.director.phase === 'attacks' || !race.director.isBreakAnnounced) && race.now() < 240) {
     race.step(race.career.calibration.ftp * 0.68);
     if (race.director.attackCount > 0 && !firstAttackSec) firstAttackSec = race.now();
     if (race.director.radioSeq !== seq) {
