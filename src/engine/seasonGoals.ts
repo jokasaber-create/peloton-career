@@ -127,12 +127,12 @@ export function generateSeasonGoals(
   if (tier === 'worldtour') return [top10s(2), teamPodiums(), rank(15)];
   if (tier === 'proteam') return [top10s(3), teamPodiums(), rank(15)];
 
-  // Out of reach for races alone, within reach for a rider who trains between them
+  // Out of reach for races alone, within reach for a rider who takes a few Free Rides between them
   const fitnessTarget = Math.round(career.fitness) + 13;
   if (career.seasonNumber === 1 && fitnessTarget <= 90) {
     return [
       top10s(3),
-      make('fitness', fitnessTarget, `Reach form ${fitnessTarget}`, 'Races alone will not get you there, so use the training days. Judged after the last race.', 0.8),
+      make('fitness', fitnessTarget, `Reach form ${fitnessTarget}`, 'Races alone will not get you there. Free Rides between them add form too. Judged after the last race.', 0.8),
       rank(10),
     ];
   }

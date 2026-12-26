@@ -6,9 +6,9 @@ import { getDistanceScaleFactor } from '../data/stages';
 import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { FREE_RIDE_CATALOG } from '../data/workouts';
-import { FREE_RIDE_SP_BLOCK_CAP, getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, bigRaceTip, CAMP_FORM, CAMP_RACES, CAMP_TRUST, campOffer, campTip, offDaysFor, offDaysUsed, isRoadbookTourDue, roadbookTip, seasonDecision } from '../engine/career';
+import { freeRideSpCap, getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, bigRaceTip, CAMP_FORM, CAMP_RACES, CAMP_TRUST, campOffer, campTip, offDaysFor, offDaysUsed, isRoadbookTourDue, roadbookTip, seasonDecision } from '../engine/career';
 import { formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayText, teamGivesText } from '../engine/condition';
-import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
+import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT, raceSummary } from '../engine/courseInsight';
 import { computeEquipmentStats } from '../engine/physiology';
 import { raceMemory } from '../engine/raceMemory';
 import { planStageObjectives } from '../engine/objectives';
@@ -65,7 +65,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const event = calendar[Math.min(calendar.length - 1, career.calendarIndex)];
   const stage = useMemo(() => buildStageFromCalendarEvent(event), [event]);
   const course = useMemo(() => getCourse(stage, getDistanceScaleFactor(career.distanceScale)), [stage, career.distanceScale]);
-  const kind = RACE_KIND_TEXT[getRaceKind(stage, course)];
+  const kindId = getRaceKind(stage, course);
+  const kind = RACE_KIND_TEXT[kindId];
   const raceTime = estimateMinutes(stage, career.distanceScale, career);
   const objectives = planStageObjectives(stage, career);
   const [prepOpen, setPrepOpen] = useState(false);
@@ -79,7 +80,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const offDays = offDaysFor(stage, career.teamId);
   const usedOffDays = offDaysUsed(career);
   const teamGives = teamGivesText(stage, career.teamId);
-  const freeRideSpLeft = Math.max(0, FREE_RIDE_SP_BLOCK_CAP - (career.freeRideSpThisBlock ?? 0));
+  const freeRideSp = freeRideSpCap(career);
+  const freeRideSpLeft = Math.max(0, freeRideSp - (career.freeRideSpThisBlock ?? 0));
   const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
   const partReady = EQUIPMENT_CATALOG.some((item) => !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item));
   const hint = useMemo(() => spendHint(career), [career]);
@@ -200,7 +202,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             </p>
             <h1 className="font-display text-[clamp(2.35rem,3.4vw,3.65rem)] leading-none font-extrabold mt-1">{event.name}</h1>
             <p className="text-body mt-1.5">
-              <b>{kind.label}.</b> {kind.summary}
+              <b>{kind.label}.</b> {raceSummary(kindId, objectives[0])}
             </p>
             {memory && <p className="mt-1.5 text-meta">{memory}</p>}
             {stakes && <Stakes text={stakes} />}
@@ -494,7 +496,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-meta text-mid">Ride any wattage you like · no ERG locks · never uses a prep day</p>
               <span className="px-2.5 py-1 rounded-full bg-raised border border-rule/60 text-[13.5px] font-mono font-semibold text-maillot tabular-nums">
-                {freeRideSpLeft} / {FREE_RIDE_SP_BLOCK_CAP} bonus SP left before next race
+                {freeRideSpLeft} / {freeRideSp} bonus SP left before next race
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -537,7 +539,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           </section>
 
           <p className="border-t border-rule/45 pt-3.5 text-meta text-mid">
-            No ERG targets and no prep days used — spin at your own pace and stop whenever you like. Earns € per km, climbing metres, skill XP, and up to {FREE_RIDE_SP_BLOCK_CAP} bonus SP per race block.
+            No ERG targets and no prep days used — spin at your own pace and stop whenever you like. Earns € per km, climbing metres, skill XP, and up to {freeRideSp} bonus SP per race block.
           </p>
         </Modal>
       )}

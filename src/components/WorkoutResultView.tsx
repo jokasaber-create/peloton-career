@@ -1,7 +1,7 @@
 import React from 'react';
 import { CareerState, WorkoutDefinition } from '../types/game';
 import { ABILITY_META, MAX_ABILITY } from '../data/equipmentAndSkills';
-import { FREE_RIDE_SP_BLOCK_CAP, FreeRideRewards, WorkoutRewards } from '../engine/career';
+import { freeRideSpCap, FreeRideRewards, WorkoutRewards } from '../engine/career';
 import { RiddenBlock } from '../engine/blockLog';
 import { skillCap, trainedSkill } from '../engine/riderType';
 import { xpForNextLevel } from '../engine/upgrades';
@@ -153,7 +153,7 @@ export const WorkoutResultView: React.FC<{
           </div>
           {isFreeRide && (
             <p className="text-meta text-mid mt-2">
-              {freeRide!.spCapRemaining} / {FREE_RIDE_SP_BLOCK_CAP} bonus SP left before next race.
+              {freeRide!.spCapRemaining} / {freeRideSpCap(before)} bonus SP left before next race.
             </p>
           )}
         </Panel>
@@ -172,7 +172,7 @@ export const WorkoutResultView: React.FC<{
               <div className="my-1.5">
                 <ProgressLine pct={(xp / need) * 100} label={`${xp} of ${need} towards a free level`} />
               </div>
-              <p className="text-meta text-mid">This workout added {rewards.skillXp}.</p>
+              <p className="text-meta text-mid">This ride added {rewards.skillXp}.</p>
             </>
           )}
         </Panel>

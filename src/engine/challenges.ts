@@ -28,7 +28,7 @@ export const CHALLENGES: ChallengeDef[] = [
   { id: 'climb', title: 'Everest', task: (t) => `Climb ${n(t)} m in races`, unit: 'm', levels: [500, 2000, 5000, 8848], pays: 'cash', value: (c) => c.totals.climbM },
   { id: 'distance', title: 'Long road', task: (t) => `Race ${n(t)} km`, unit: 'km', levels: [50, 200, 600, 1500], pays: 'cash', value: (c) => c.totals.raceKm },
   { id: 'rival', title: 'Bragging rights', task: (t) => `Beat your rival in ${t} races`, unit: 'duels', levels: [3, 10, 25, 60], pays: 'sp', value: (c) => c.totals.rivalWins },
-  { id: 'workouts', title: 'Winter miles', task: (t) => `Ride ${t} workouts`, unit: 'workouts', levels: [5, 25, 60, 150], pays: 'cash', value: (c) => c.totals.workouts },
+  { id: 'workouts', title: 'Winter miles', task: (t) => `Finish ${t} Free Rides`, unit: 'rides', levels: [5, 25, 60, 150], pays: 'cash', value: (c) => c.totals.workouts },
 ];
 
 export const getChallenge = (id: ChallengeId): ChallengeDef => CHALLENGES.find((c) => c.id === id)!;

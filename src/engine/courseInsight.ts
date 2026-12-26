@@ -1,4 +1,4 @@
-import { AbilityKey, CareerState, EquippedLoadout, StageDefinition, SurfaceType } from '../types/game';
+import { AbilityKey, CareerState, CoachObjective, EquippedLoadout, StageDefinition, SurfaceType } from '../types/game';
 import { getDistanceScaleFactor, getStageHazards } from '../data/stages';
 import { CourseSpline } from './CourseSpline';
 import { airDensityAtAltitude, DRIVETRAIN_EFFICIENCY, GRAVITY } from './physics';
@@ -90,6 +90,17 @@ export const RACE_KIND_TEXT: Record<RaceKind, { label: string; summary: string }
   late_climb: { label: 'Late climb, flat finish', summary: 'The last climb splits the field well before the line. Those who hang on sprint for it.' },
   flat: { label: 'Flat race', summary: 'Fast and open. The draft is worth more than extra watts.' },
 };
+
+export type MainJob = Pick<CoachObjective, 'type' | 'targetValue'>;
+
+/** Jobs that put the rider in front of the bunch, where advice about saving energy in it makes no sense. */
+const isUpTheRoad = (job?: MainJob) => job?.type === 'breakaway_time' || job?.type === 'join_attack';
+
+/** What kind of day it is, and never the opposite of what the coach asks for. */
+export function raceSummary(kind: RaceKind, job?: MainJob): string {
+  if ((kind === 'bunch_sprint' || kind === 'flat') && isUpTheRoad(job)) return 'The sprinters want it together at the finish. Your job is to be up the road before that.';
+  return RACE_KIND_TEXT[kind].summary;
+}
 
 interface SpeedInput {
   watts: number;
@@ -290,7 +301,30 @@ function climbName(stage: StageDefinition, climb: Climb, scale: number): string 
  * Three or four things to remember on the bike. Every power target comes from the same pacing plan the race display
  * follows. `sprintGoM` is where the sprint coach will call the sprint.
  */
-export function racePlan(stage: StageDefinition, course: Course, rider: PlanRider, sprintGoM: number | null): PlanStep[] {
+export function racePlan(stage: StageDefinition, course: Course, rider: PlanRider, sprintGoM: number | null, job?: MainJob): PlanStep[] {
+  if (isUpTheRoad(job)) return awayPlan(stage, course, rider, job!);
+  const plan = coursePlan(stage, course, rider, sprintGoM);
+  if (job?.type !== 'pull_front') return plan;
+  const turn: PlanStep = { when: 'Your turn on the front', what: `Do your ${job.targetValue} s at the head of the bunch early, while the road is easy. Then go back into the shelter.` };
+  return [turn, ...plan.slice(plan.length > 3 ? 1 : 0)];
+}
+
+/** The plan for a day in front: when to go, how to stay there, and what to do once it is over. */
+function awayPlan(stage: StageDefinition, course: Course, rider: PlanRider, job: MainJob): PlanStep[] {
+  const last = [...course.climbs].sort((a, b) => b.endM - b.startM - (a.endM - a.startM))[0];
+  const t = last && getRaceKind(stage, course) === 'summit' ? planClimb(last, rider.ftp, rider.weightKg, rider.bikeKg) : null;
+  return [
+    { when: 'From the start', what: 'Stay in the first 10 riders and be ready to go with a move.' },
+    { when: 'When someone attacks', what: 'Follow at once, or go yourself. Three or four riders together have the best chance. You can also send a teammate with Attack (R) and go with them.' },
+    {
+      when: 'In front',
+      what: job.type === 'breakaway_time' ? `Take short turns and keep the gap. The job is done after ${job.targetValue} s in front, and it does not have to be in one go.` : 'Take short turns. The job is done as soon as you are clear of the bunch.',
+    },
+    { when: 'After that', what: t ? `Go back to the shelter. On the last climb, ride ${watts(t)}.` : 'If they catch you, go back to the shelter and save your legs for the finish.' },
+  ];
+}
+
+function coursePlan(stage: StageDefinition, course: Course, rider: PlanRider, sprintGoM: number | null): PlanStep[] {
   const km = (m: number) => `km ${(m / 1000).toFixed(1)}`;
   const scale = course.totalM / 1000 / stage.baseDistanceKm;
   const target = (c: Climb) => planClimb(c, rider.ftp, rider.weightKg, rider.bikeKg);
@@ -341,9 +375,9 @@ export function racePlan(stage: StageDefinition, course: Course, rider: PlanRide
     }
     case 'rolling':
       return [
-        { when: 'First third', what: 'Attacks go one after the other. Follow one with three or four riders in it, or send a teammate with key 4.' },
+        { when: 'First third', what: 'Attacks go one after the other. Follow one with three or four riders in it, or send a teammate with Attack (R).' },
         { when: 'In the break', what: 'Take your turns so the others keep riding. If you only sit on, they will attack you.' },
-        { when: 'In the bunch', what: 'If your team has nobody up front, call Chase (key 2) before the gap grows too big. Then sprint.' },
+        { when: 'In the bunch', what: 'If your team has nobody up front, call Chase (W) before the gap grows too big. Then sprint.' },
       ];
     case 'late_climb': {
       const last = course.climbs[course.climbs.length - 1];
@@ -380,7 +414,7 @@ export function racePlan(stage: StageDefinition, course: Course, rider: PlanRide
   }
   return [
     { when: 'From the start', what: 'Stay close behind a wheel. It should feel easy.' },
-    { when: '1.5 km to go', what: 'Move up into the first 8 riders. Call Leadout (key 3) for a fast wheel.' },
+    { when: '1.5 km to go', what: 'Move up into the first 8 riders. Press E (Move up, or Leadout near the finish) for a fast wheel.' },
     { when: 'Last kilometre', what: 'Hold the wheel in front and save your legs.' },
     sprint,
   ];

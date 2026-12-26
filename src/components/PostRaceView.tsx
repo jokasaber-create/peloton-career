@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, RaceStory, RiderCalibration, StageDefinition } from '../types/game';
 import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
-import { getNextTierProgress, objectiveReward, rankTourGc } from '../engine/career';
+import { FORGIVEN_PLACE, getNextTierProgress, objectiveReward, rankTourGc } from '../engine/career';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { adviseFtpAdjustment } from '../engine/ftpAdvisor';
 import { buildRaceStory, buildRideReport, RideMark } from '../engine/raceStory';
@@ -355,7 +355,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
                         <p className="text-meta text-mid">
                           {o.completed
                             ? `Done. ${formatEuro(objectiveReward(o).cash)}, ${objectiveReward(o).sp} skill points, ${objectiveReward(o).rep} reputation`
-                            : `Missed. It was worth ${formatEuro(objectiveReward(o).cash)}.`}
+                            : `Missed. It was worth ${formatEuro(objectiveReward(o).cash)}.${o.kind === 'primary' && record.position <= FORGIVEN_PLACE ? ' Your place made up for it, so you lose no trust.' : ''}`}
                         </p>
                       </div>
                     </li>

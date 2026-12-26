@@ -6,7 +6,7 @@ import { getEquipmentById } from '../data/equipmentAndSkills';
 import { getRiderById, getTeamById } from '../data/teamsAndRiders';
 import { getTourJerseyForRider, selectStartListEntries } from '../engine/startList';
 import { formatFormEffect, formEffectPct } from '../engine/condition';
-import { compareSetups, estimateMinutes, getCourse, getRaceKind, planRider, RACE_KIND_TEXT, racePlan } from '../engine/courseInsight';
+import { compareSetups, estimateMinutes, getCourse, getRaceKind, planRider, RACE_KIND_TEXT, racePlan, raceSummary } from '../engine/courseInsight';
 import { objectiveReward, racePrep } from '../engine/career';
 import { bigFiveLine } from '../engine/trophies';
 import { raceMemory } from '../engine/raceMemory';
@@ -29,9 +29,6 @@ interface BriefingViewProps {
   onBack: () => void;
   onStartRace: () => void;
 }
-
-/** Jobs that take the rider out of the shelter the plan asks for. */
-const WORK_TASKS = new Set(['breakaway_time', 'join_attack', 'pull_front']);
 
 /** For riders without a trainer. The same keys as in the race. */
 const KEYS: [string[], string][] = [
@@ -61,14 +58,14 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
   useEnterKey(onStartRace);
   useEscapeKey(onBack);
   const scaleFactor = getDistanceScaleFactor(career.distanceScale);
+  const objectives = useMemo(() => planStageObjectives(stage, career), [stage, career.role, career.teamId, career.distanceScale]);
   const { course, kind, plan } = useMemo(() => {
     const c = getCourse(stage, scaleFactor);
     const k = getRaceKind(stage, c);
     // Rounded to what a rider can judge on the road
     const goM = k === 'bunch_sprint' || k === 'crosswind' ? Math.round(sprintGoDistanceM(TYPICAL_RUN_IN_MS, c.finalKmGradePct) / 10) * 10 : null;
-    return { course: c, kind: k, plan: racePlan(stage, c, planRider(career), goM) };
-  }, [stage, scaleFactor, career.calibration, career.equipped]);
-  const objectives = useMemo(() => planStageObjectives(stage, career), [stage, career.role, career.teamId, career.distanceScale]);
+    return { course: c, kind: k, plan: racePlan(stage, c, planRider(career), goM, objectives[0]) };
+  }, [stage, scaleFactor, career.calibration, career.equipped, objectives]);
   const starters = useMemo(() => selectStartListEntries(stage, career.teamId, career.protege), [stage, career.teamId, career.protege]);
   const setups = useMemo(() => compareSetups(stage, scaleFactor, career), [stage, scaleFactor, career]);
 
@@ -111,7 +108,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
           <div className="flex-1 min-w-80">
             <p className="font-semibold text-print-mid">{formatTierLabel(stage.tier)}, {stage.region} · {WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)]}</p>
             <h1 className="font-display text-hero font-extrabold mt-1">{stage.name}</h1>
-            <p className="text-lead mt-1.5 max-w-[68ch]"><b>{kindText.label}.</b> {kindText.summary}</p>
+            <p className="text-lead mt-1.5 max-w-[68ch]"><b>{kindText.label}.</b> {raceSummary(kind, objectives[0])}</p>
             {intelChips.length > 0 && (
               <div className="flex flex-wrap gap-2 mt-3" aria-label="Race intel">
                 {intelChips.map((chip) => (
@@ -228,8 +225,8 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
       {!career.seenTips.includes('radio') && stage.format !== 'tt' && (
         <Tip title="You can call your team on the radio">
           <p>
-            During the race, press <b className="text-hi">Q</b> to sit in the bunch, <b className="text-hi">W</b> to have teammates chase a
-            breakaway, <b className="text-hi">E</b> to have a teammate bring you to the front, or lead you out in the finale, and <b className="text-hi">R</b> to send one of them on the attack. For a first race, stay on Q and keep close to a wheel.
+            During the race, press <b className="text-hi">Q</b> (Sit In) to stay in the bunch, <b className="text-hi">W</b> (Chase) to have teammates chase a
+            breakaway, <b className="text-hi">E</b> (Move up, later Leadout) to have a teammate bring you to the front, or lead you out in the finale, and <b className="text-hi">R</b> (Attack) to send one of them on the attack. For a first race, stay on Sit In and keep close to a wheel.
           </p>
         </Tip>
       )}
@@ -247,9 +244,6 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
               </li>
             ))}
           </ol>
-          {kind === 'bunch_sprint' && WORK_TASKS.has(objectives[0].type) && (
-            <p className="mt-4 pt-3 border-t-2 border-raised">The coach’s job comes first. Go back to this plan once it is done.</p>
-          )}
         </Panel>
 
         <Panel title="What the coach wants">

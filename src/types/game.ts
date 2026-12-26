@@ -241,6 +241,8 @@ export interface ContractOffer {
   negotiatedRole?: boolean;
   acceptedCounter?: boolean;
   baseSalaryPerRace?: number;
+  /** The team has its own captain and only wants a helper, however good the rider is. */
+  hasCaptain?: boolean;
   roleFeeMult?: number; // share of the team's normal fee that goes with the role
   bonusRaisePct?: number; // what asking for better pay added to the win bonus
   agreedRoles?: { role: RiderRole; feeMult: number; winBonusPct: number }[]; // roles the team has said yes to
