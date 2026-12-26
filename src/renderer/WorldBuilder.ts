@@ -8,6 +8,7 @@ import { assetUrl } from '../utils/assetUrl';
 import { StageWeather } from '../data/weather';
 import { applyWeather, Weather } from './atmosphere';
 import { planLandscape, stretchAt } from '../engine/landscape';
+import { planAsphaltPaints, planDistanceBoards, planKomSmokeSpots } from '../engine/routeMarkers';
 import { addTrees } from './trees';
 import { addHouses } from './houses';
 import {
@@ -153,26 +154,59 @@ function createRoadChalkTexture(text: string): THREE.CanvasTexture {
   return tex;
 }
 
-function createKmBoardTexture(label: string): THREE.CanvasTexture {
+function createKmBoardTexture(
+  label: string,
+  bgHex = '#f8fafc',
+  fgHex = '#0f172a',
+  headerHex = '#dc2626',
+  sub = 'TO FINISH'
+): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 160;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#f8fafc';
+  ctx.fillStyle = bgHex;
   ctx.fillRect(0, 0, 256, 160);
-  ctx.fillStyle = '#dc2626';
+  ctx.fillStyle = headerHex;
   ctx.fillRect(0, 0, 256, 30);
-  ctx.strokeStyle = '#dc2626';
+  ctx.strokeStyle = headerHex;
   ctx.lineWidth = 10;
   ctx.strokeRect(5, 5, 246, 150);
   ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 20px Arial, sans-serif';
+  ctx.font = 'bold 19px Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('TO FINISH', 128, 16);
-  ctx.fillStyle = '#0f172a';
-  ctx.font = '900 72px "Barlow Condensed", Arial, sans-serif';
+  ctx.fillText(sub, 128, 16);
+  ctx.fillStyle = fgHex;
+  ctx.font = '900 70px "Barlow Condensed", Arial, sans-serif';
   ctx.fillText(label, 128, 98);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createAsphaltPaintTexture(label: string, fgHex: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 192;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 512, 192);
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(15,23,42,0.28)';
+  ctx.fillRect(28, 22, 456, 12);
+  ctx.fillRect(28, 158, 456, 12);
+  ctx.fillStyle = fgHex;
+  ctx.globalAlpha = 0.88;
+  ctx.fillRect(28, 24, 456, 8);
+  ctx.fillRect(28, 160, 456, 8);
+  ctx.font = '900 74px "Barlow Condensed", Arial, sans-serif';
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(15,23,42,0.35)';
+  ctx.strokeText(label, 256, 98, 460);
+  ctx.fillText(label, 256, 98, 460);
+  ctx.restore();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -965,19 +999,18 @@ export async function buildRaceWorld(
     root.add(createArchGantry(line.label, sub, bg, '#f8fafc', ls.position, ls.headingRad, false, track));
   }
 
-  // Crisp roadside km-to-go marker boards (5 KM, 4 KM, 3 KM, 2 KM, 1 KM) safely off the verge
+  // Crisp roadside distance-to-go marker boards (5 KM..1 KM, yellow 500 M, red 200 M)
   const kmPostGeo = new THREE.CylinderGeometry(0.055, 0.055, 2.35, 6);
   const kmSignGeo = new THREE.BoxGeometry(1.55, 0.96, 0.08);
   const kmPostMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5, metalness: 0.6 });
+  const boards = planDistanceBoards(spline.totalLengthM);
   let anyKmBoard = false;
-  for (const km of [5, 4, 3, 2, 1]) {
-    const distM = spline.totalLengthM - km * 1000;
-    if (distM < 180) continue;
+  for (const board of boards) {
     anyKmBoard = true;
-    const ms = spline.sampleAtDistance(distM);
+    const ms = spline.sampleAtDistance(board.distM);
     const side = stage.biome === 'coastal' ? -1 : 1;
     const lat = side * (ROAD_HALF_WIDTH + 2.35);
-    const terrY = computeTerrainOffsetY(stage.biome, lat, distM, ms.position.y);
+    const terrY = computeTerrainOffsetY(stage.biome, lat, board.distM, ms.position.y);
     const boardGroup = new THREE.Group();
     boardGroup.position.copy(ms.position).addScaledVector(ms.right, lat);
     boardGroup.position.y = ms.position.y + terrY - 0.1;
@@ -987,7 +1020,7 @@ export async function buildRaceWorld(
     pL.position.set(-0.56, 1.15, 0);
     const pR = new THREE.Mesh(kmPostGeo, kmPostMat);
     pR.position.set(0.56, 1.15, 0);
-    const kmTex = createKmBoardTexture(`${km} KM`);
+    const kmTex = createKmBoardTexture(board.label, board.bgHex, board.fgHex, board.headerHex, board.sub);
     const kmFaceMat = new THREE.MeshStandardMaterial({ map: kmTex, roughness: 0.45, metalness: 0.05 });
     const sign = new THREE.Mesh(kmSignGeo, kmFaceMat);
     sign.position.set(0, 2.22, 0);
@@ -995,8 +1028,8 @@ export async function buildRaceWorld(
     root.add(boardGroup);
     track.mats.add(kmFaceMat);
     track.texs.add(kmTex);
-    if (km === 1 && stage.format === 'road') {
-      crowdLineDists.push(distM);
+    if (board.isLastKm && stage.format === 'road') {
+      crowdLineDists.push(board.distM);
       root.add(createLastKmArch(ms.position, ms.headingRad, track));
     }
   }
@@ -1007,6 +1040,31 @@ export async function buildRaceWorld(
     kmPostGeo.dispose();
     kmSignGeo.dispose();
     kmPostMat.dispose();
+  }
+
+  // Painted asphalt warnings 200m ahead of FINISH, SPRINT, and KOM lines
+  const asphaltPaints = planAsphaltPaints(spline.totalLengthM, stage.lines, spline.scaleFactor);
+  if (asphaltPaints.length > 0) {
+    const paintGeo = new THREE.PlaneGeometry(6.2, 2.35);
+    track.geos.add(paintGeo);
+    for (const p of asphaltPaints) {
+      const ps = spline.sampleAtDistance(p.distM);
+      const paintTex = createAsphaltPaintTexture(p.label, p.fgHex);
+      const paintMat = new THREE.MeshBasicMaterial({
+        map: paintTex,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+      });
+      const decal = new THREE.Mesh(paintGeo, paintMat);
+      decal.rotation.set(-Math.PI / 2 + Math.atan(ps.grade), ps.headingRad, 0, 'YXZ');
+      decal.position.copy(ps.position);
+      decal.position.y += 0.048;
+      root.add(decal);
+      track.mats.add(paintMat);
+      track.texs.add(paintTex);
+    }
   }
 
   const finSample = spline.sampleAtDistance(spline.totalLengthM - 1);
@@ -1100,7 +1158,8 @@ export async function buildRaceWorld(
   }
   addBarriers(detail, barrierFromM, L + 45, stage.name);
   const people = [...crowdInZones(detail, zones), ...addFinishVillage(detail)];
-  const moveCrowd = buildCrowd(detail, await loadCrowdModel(), people, fan);
+  const komDists = planKomSmokeSpots(stage.lines, spline.scaleFactor, L);
+  const moveCrowd = buildCrowd(detail, await loadCrowdModel(), people, fan, komDists);
   spectatorAnimators.push((_t, playerDistM) => moveCrowd(playerDistM));
 
   const atmosphere = applyWeather(weather, stage.biome, { scene, sun: sunLight, hemi, roadMats });

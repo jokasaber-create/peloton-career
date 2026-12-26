@@ -294,7 +294,13 @@ function placePictures(ctx: DetailContext, geo: THREE.BufferGeometry, tex: THREE
 }
 
 /** Puts everyone along the road. Returns what has to run each frame. */
-export function buildCrowd(ctx: DetailContext, data: ArrayBuffer | null, people: Spectator[], fan: FanSupport): (playerDistM: number) => void {
+export function buildCrowd(
+  ctx: DetailContext,
+  data: ArrayBuffer | null,
+  people: Spectator[],
+  fan: FanSupport,
+  komDistsM: number[] = []
+): (playerDistM: number) => void {
   if (!data || !people.length) return () => {};
   const rider = { value: new THREE.Vector3() };
   const group = new THREE.Group();
@@ -408,7 +414,7 @@ export function buildCrowd(ctx: DetailContext, data: ArrayBuffer | null, people:
     ctx.track.mats.add(mat);
   }
 
-  const smoke = has('smoke') ? addSmoke(ctx, fan.shirt) : null;
+  const smoke = has('smoke') ? addSmoke(ctx, fan.shirt, komDistsM) : null;
 
   const scratch = ctx.spline.sampleAtDistance(0);
   return (playerDistM) => {
@@ -424,24 +430,45 @@ export function buildCrowd(ctx: DetailContext, data: ArrayBuffer | null, people:
       for (let k = 0; k < b.near.length; k++) b.near[k].visible = want === 'near';
       for (let k = 0; k < b.far.length; k++) b.far[k].visible = want === 'far';
     }
-    if (smoke) smoke.visible = playerDistM > L - 900;
+    if (smoke) {
+      let showSmoke = playerDistM > L - 900;
+      if (!showSmoke && komDistsM.length > 0) {
+        for (let k = 0; k < komDistsM.length; k++) {
+          const kd = komDistsM[k];
+          if (playerDistM > kd - 600 && playerDistM < kd + 180) {
+            showSmoke = true;
+            break;
+          }
+        }
+      }
+      smoke.visible = showSmoke;
+    }
   };
 }
 
-/** Flares behind the barriers: puffs that rise, spread and thin out, all on the GPU. */
-function addSmoke(ctx: DetailContext, hex: string): THREE.Points {
+/** Flares behind the barriers and on KOM climbs: puffs that rise, spread and thin out, all on the GPU. */
+function addSmoke(ctx: DetailContext, hex: string, komDistsM: number[] = []): THREE.Points {
   const L = ctx.spline.totalLengthM;
   const puffs = 70;
   const base: number[] = [];
   const age: number[] = [];
-  const spots = [
+  const spots: Array<[number, number]> = [];
+  const finishOffsets: Array<[number, number]> = [
     [70, 1], [82, -1], [165, -1], [180, 1], [290, 1], [310, -1],
-  ].filter(([back]) => back < L * 0.4);
-  for (const [back, side] of spots) {
-    const s = ctx.spline.sampleAtDistance(L - back);
+  ];
+  for (const [back, side] of finishOffsets) {
+    if (back < L * 0.4) spots.push([L - back, side]);
+  }
+  for (const komD of komDistsM) {
+    spots.push([Math.max(40, komD - 85), -1]);
+    spots.push([Math.max(40, komD - 35), 1]);
+    spots.push([Math.max(40, komD - 12), -1]);
+  }
+  for (const [distM, side] of spots) {
+    const s = ctx.spline.sampleAtDistance(distM);
     const lat = side * 7.6;
     const at = s.position.clone().addScaledVector(s.right, lat);
-    at.y += ctx.offsetY(lat, L - back, s.position.y) + 1.7;
+    at.y += ctx.offsetY(lat, distM, s.position.y) + 1.7;
     for (let i = 0; i < puffs; i++) {
       base.push(at.x, at.y, at.z);
       age.push(i / puffs + Math.random() * 0.01, Math.random());
