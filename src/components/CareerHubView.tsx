@@ -17,6 +17,7 @@ import { canRaiseSkill, spendHint } from '../engine/upgrades';
 import { hasOwnJob } from '../engine/roles';
 import { isGoalMet, leadGap, sortStandings } from '../engine/seasonGoals';
 import { firstName, talentOf } from '../engine/protege';
+import { eventInRace, pendingSeasonEvent } from '../engine/seasonEvents';
 import { raceStakes } from '../engine/stakes';
 import { routesDone } from '../engine/trainingRoutes';
 import { TRAINING_ROUTES } from '../data/trainingRoutes';
@@ -28,6 +29,7 @@ import { RoadbookModal } from './RoadbookModal';
 import { RouteMapModal } from './RouteMapModal';
 import { SeasonRoad } from './SeasonRoad';
 import { SetupSteps } from './SetupSteps';
+import { BikeButtonHint } from './bikeButtons';
 import { ConditionBar, cx, Empty, formatEuro, Modal, Page, Panel, ProgressLine, Stakes, useEnterKey } from './ui';
 
 interface CareerHubViewProps {
@@ -43,6 +45,7 @@ interface CareerHubViewProps {
   onAnswerLeaderOffer: (accept: boolean) => void;
   onSeenTip: (id: string) => void;
   onCamp: (kind: CampKind) => void;
+  onAnswerEvent: (pick: 0 | 1) => void;
 }
 
 const LINK = 'min-h-11 py-2 text-left font-semibold underline underline-offset-4 decoration-2';
@@ -60,6 +63,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   onAnswerLeaderOffer,
   onSeenTip,
   onCamp,
+  onAnswerEvent,
 }) => {
   const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
   const event = calendar[Math.min(calendar.length - 1, career.calendarIndex)];
@@ -86,6 +90,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const partReady = EQUIPMENT_CATALOG.some((item) => !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item));
   const hint = useMemo(() => spendHint(career), [career]);
   const decision = seasonDecision(career);
+  const seasonEvent = decision === 'event' ? pendingSeasonEvent(career) : null;
+  const atStake = eventInRace(career, stage.id);
   const progress = getNextTierProgress(career);
   const stakes = raceStakes(career, stage);
   const memory = raceMemory(career, stage.name);
@@ -101,7 +107,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const hasSpendAction = Boolean(hint) || skillReady || partReady;
   const topNews = career.news[0] ?? null;
 
-  useEnterKey(roadbook || prepOpen || seasonModalOpen ? null : career.seasonCompleted ? onOpenSeasonReview : career.leaderOffer === 'open' ? null : () => onSelectStage(stage));
+  const enter = roadbook || prepOpen || seasonModalOpen ? null : career.seasonCompleted ? onOpenSeasonReview : career.leaderOffer === 'open' ? null : () => onSelectStage(stage);
+  useEnterKey(enter);
 
   const goSkills = () => (onOpenSkills ? onOpenSkills() : onNavigate ? onNavigate('skills') : onOpenGarage());
   const goRoom = (view: AppView) => (onNavigate ? onNavigate(view) : onOpenGarage());
@@ -174,6 +181,19 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
       )}
 
       {decision === 'camp' && <WinterCamp career={career} onCamp={onCamp} onStayHome={() => onSeenTip(campTip(career))} />}
+      {seasonEvent && (
+        <Panel title={seasonEvent.title} aside="The turning point of your season">
+          <p className="text-mid max-w-[75ch]">{seasonEvent.text}</p>
+          <ul className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+            {seasonEvent.choices.map((c, i) => (
+              <li key={c.label} className="rounded-lg border-2 border-rule/60 bg-card px-4 py-3 flex flex-col gap-3 justify-between">
+                <p>{c.text}</p>
+                <button type="button" className="btn btn-secondary w-full" onClick={() => onAnswerEvent(i as 0 | 1)}>{c.label}</button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
       {decision === 'bigrace' && (
         <Panel title="Pick your big race" aside="One a season">
           <BigRaceChoices career={career} onPick={onPickBigRace} />
@@ -206,6 +226,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             </p>
             {memory && <p className="mt-1.5 text-meta">{memory}</p>}
             {stakes && <Stakes text={stakes} />}
+            {atStake && <Stakes text={`${atStake.title}. ${atStake.task}`} />}
             <div className="mt-auto pt-3">
               <div className="lg:hidden"><CourseProfile stage={stage} course={course} height={96} /></div>
               <div className="max-lg:hidden"><CourseProfile stage={stage} course={course} height={220} detailed /></div>
@@ -456,6 +477,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         />
         {!firstRace && decision === null && career.leaderOffer !== 'open' && <BigRaceLater career={career} onPick={onPickBigRace} />}
       </section>
+
+      {enter && <BikeButtonHint front={career.seasonCompleted ? 'opens the season review' : 'opens the race briefing'} />}
 
       {/* Roadbook Preview / Pre-season Walkthrough Modal */}
       {roadbook && (

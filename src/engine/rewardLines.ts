@@ -23,6 +23,8 @@ export function earnings(career: CareerState, objectives: CoachObjective[], reco
     },
   ];
   for (const o of objectives) if (o.completed) lines.push({ label: o.title, ...objectiveReward(o) });
+  const turn = record.turningPoint;
+  if (turn && (turn.cash || turn.sp || turn.rep)) lines.push({ label: turn.title, cash: turn.cash, sp: turn.sp, rep: turn.rep });
   const steps = record.challengeSteps ?? [];
   const paid = steps.reduce(
     (s, x) => {

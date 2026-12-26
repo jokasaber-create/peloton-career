@@ -13,11 +13,13 @@ import { raceMemory } from '../engine/raceMemory';
 import { RECON_TEXT } from '../engine/racePlot';
 import { planStageObjectives } from '../engine/objectives';
 import { seasonLeaderId } from '../engine/seasonGoals';
+import { eventInRace } from '../engine/seasonEvents';
 import { raceStakes } from '../engine/stakes';
 import { sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
 import { formatRole, formatSurname, formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { getStageWeather, WEATHER_LABEL } from '../data/weather';
+import { BikeButtonHint } from './bikeButtons';
 import { cx, formatEuro, Page, Panel, TeamBadge, Tip, useEnterKey, useEscapeKey } from './ui';
 
 interface BriefingViewProps {
@@ -75,6 +77,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     .filter((r) => r.teamId !== career.teamId);
   const rivalStarts = career.rival && starters.some((s) => s.rider.id === career.rival!.riderId) ? career.rival : null;
   const stakes = raceStakes(career, stage);
+  const atStake = eventInRace(career, stage.id);
   const leaderId = seasonLeaderId(career);
   const inJersey =
     !leaderId || getTourJerseyForRider(leaderId, career) !== 'leader' ? null
@@ -91,6 +94,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
 
   const intelChips: { text: string; accent?: boolean }[] = [
     ...(stakes ? [{ text: stakes, accent: true }] : []),
+    ...(atStake ? [{ text: `${atStake.label}: ${atStake.task}`, accent: true }] : []),
     ...(inJersey ? [{ text: inJersey, accent: true }] : []),
     ...(bigFive ? [{ text: bigFive }] : []),
     ...(memory ? [{ text: memory }] : []),
@@ -99,6 +103,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
 
   return (
     <Page>
+      <BikeButtonHint front="starts the race" back="goes back to Base" />
       <button type="button" onClick={onBack} className="inline-flex items-center gap-2 font-semibold min-h-11 -my-2 hover:underline underline-offset-4">
         <ArrowLeft className="w-5 h-5" aria-hidden /> Back to the season
       </button>

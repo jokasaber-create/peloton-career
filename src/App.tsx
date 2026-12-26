@@ -56,6 +56,7 @@ import { bleTrainer } from './hardware/bleTrainer';
 import { HeaderBar } from './components/HeaderBar';
 import { CalibrationView } from './components/CalibrationView';
 import { buyFanGear, wearStyle } from './engine/fans';
+import { answerSeasonEvent } from './engine/seasonEvents';
 import { chooseType, raiseSignature } from './engine/riderType';
 import { pickProtege, raiseProtege } from './engine/protege';
 import { buyPaint, saveFor } from './engine/upgrades';
@@ -748,6 +749,11 @@ export function App() {
             onOpenSkills={() => setView('skills')}
             onNavigate={handleNavigate}
             onAnswerLeaderOffer={(accept) => updateCareer(answerLeaderOffer(career, accept))}
+            onAnswerEvent={(pick) => {
+              const next = answerSeasonEvent(career, pick);
+              updateCareer(next);
+              if (next.seasonEvent) notify(next.seasonEvent.outcome?.text ?? `${next.seasonEvent.label}. It is settled in the race.`);
+            }}
             onCamp={(kind) => {
               updateCareer(takeCamp(career, kind));
               notify('You are back from the camp.');

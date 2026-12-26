@@ -141,6 +141,14 @@ export const SeasonReviewView: React.FC<{
           )}
         </Panel>
 
+        {career.seasonEvent?.seasonNumber === career.seasonNumber && career.seasonEvent.outcome && (
+          <Panel title="The turning point">
+            <div className="font-display text-lead font-bold">{career.seasonEvent.title}</div>
+            <p className="font-semibold">You chose: {career.seasonEvent.label}</p>
+            <p className="text-mid">{career.seasonEvent.outcome.text}</p>
+          </Panel>
+        )}
+
         <Panel title="What opens up">
           <div className="font-display text-lead font-bold">
             {review.promoted ? `${formatTierTeam(review.nextTier)} contracts are open` : `Next season you race with ${formatTierTeam(review.nextTier, true)} again`}

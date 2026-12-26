@@ -350,6 +350,7 @@ export interface RaceResultRecord {
   newPaints?: string[];
   newTrophies?: { id: TrophyId; grade: TrophyGrade; from?: TrophyGrade }[];
   protege?: { name: string; position: number; isBest: boolean };
+  turningPoint?: { title: string; choice: string; done: boolean; text: string; cash: number; rep: number; sp: number; trust: number };
   leaderOffered?: boolean; // the team asked, the rider decides
   avgSpeedKmh?: number;
   workKj?: number;
@@ -394,6 +395,25 @@ export interface RivalState {
   wins: number;   // times the player finished ahead
   losses: number;
   lastMeeting: RivalMeeting | null;
+}
+
+export type SeasonEventId = 'bigger_team' | 'captain_out' | 'give_lead' | 'sponsor_break' | 'national_camp' | 'pay_swap';
+
+/** The turning point of a season: what was asked, what the rider chose and what came of it. */
+export interface SeasonEventState {
+  id: SeasonEventId;
+  seasonNumber: number;
+  title: string;
+  choice: 0 | 1 | null; // null when he never answered
+  label: string;
+  task: string;
+  raceId: string | null; // where it is settled
+  teamId?: string;
+  fee: number;
+  rankTarget?: number;
+  /** The job he has when he is not lent another one for the race. */
+  lentFrom?: RiderRole;
+  outcome: { done: boolean; text: string } | null;
 }
 
 export type SeasonGoalKind =
@@ -613,6 +633,7 @@ export interface CareerState {
   achievements: Record<string, { seasonNumber: number }>;
   totals: CareerTotals;
   rival: RivalState | null;
+  seasonEvent: SeasonEventState | null; // this season's turning point, or last season's until the next one
   news: NewsItem[]; // newest first
   seenTips: string[];
 }

@@ -31,6 +31,7 @@ import { applyRaceDepth, closeSeason, goalReputation, newSeasonGoals, withAchiev
 import { addNews, previewNews } from './news';
 import { EMPTY_TOTALS } from './palmares';
 import { rivalForSeason } from './rival';
+import { pendingSeasonEvent, promisedTeamId, settleSeasonEvent } from './seasonEvents';
 import { demandFor, leaderGoal, seasonLeadChange, seasonLeaderId, sortStandings } from './seasonGoals';
 import { BUDGET_FEE, hasPerk, LOYAL_YEARS, partPrice, perkOf, TRAINERS_GAIN } from './teamPerks';
 import { xpForNextLevel } from './upgrades';
@@ -163,6 +164,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     achievements: {},
     totals: { ...EMPTY_TOTALS },
     rival: null,
+    seasonEvent: null,
     news: [],
     seenTips: [],
   };
@@ -226,14 +228,17 @@ function termsForProvenLeader(teams: Team[], feeOf: (t: Team) => number, ownTeam
 export function generateContractOffers(career: CareerState): ContractOffer[] {
   const offers: ContractOffer[] = [];
   const standing = goalReputation(career);
+  // A place earned last season stands, also with a team one level up
+  const promisedId = promisedTeamId(career);
   const top = TIER_ORDER.indexOf(career.seasonTier);
   // Teams two levels down are no real choice any more, unless nobody else wants the rider
   const isWanted = getTeamsByTier(TIER_ORDER[Math.max(0, top - 1)]).some((t) => career.reputation >= t.minReputation);
-  const tiers = TIER_ORDER.slice(isWanted ? Math.max(0, top - 1) : 0, top + 1).reverse();
+  const reach = promisedId ? Math.max(top, TIER_ORDER.indexOf(getTeamById(promisedId).tier)) : top;
+  const tiers = TIER_ORDER.slice(isWanted ? Math.max(0, top - 1) : 0, reach + 1).reverse();
 
   for (const tier of tiers) {
     const teams = getTeamsByTier(tier);
-    const isOpen = (t: Team) => career.reputation >= t.minReputation;
+    const isOpen = (t: Team) => career.reputation >= t.minReputation || t.id === promisedId;
     // Continental: a diverse mix of Danish, Norwegian, German, Dutch, Belgian, and French teams.
     // Above that: every team at the top level that wants the rider and the nearest one out of reach, and two from the level below.
     const pickIds =
@@ -249,12 +254,12 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
     }
 
     const feeOf = (t: Team) => t.baseSalary * (perkOf(t.id) === 'budget' ? BUDGET_FEE : 1);
-    const wanting = pickIds.flatMap((id) => teams.find((t) => t.id === id && isOpen(t)) ?? []);
+    const wanting = pickIds.flatMap((id) => teams.find((t) => t.id === id && career.reputation >= t.minReputation) ?? []);
     const proven = standing.provenLeader ? termsForProvenLeader(wanting, feeOf, career.teamId, tier === career.seasonTier) : null;
     for (const id of pickIds) {
       const team = teams.find((t) => t.id === id) ?? getTeamById(id);
       if (!team) continue;
-      const eligible = career.reputation >= team.minReputation;
+      const eligible = isOpen(team);
       const terms = proven?.get(id);
       const openRoles = teamOpenRoles(team.id);
       const defaultRole: RiderRole = openRoles.includes('free_role')
@@ -278,7 +283,7 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
         salaryPerRace: Math.round((terms?.fee ?? feeOf(team) * (role === 'leader' ? leaderFeeMult(team) : 1)) * standing.payMult),
         hasBudgetFee: perkOf(team.id) === 'budget' || undefined,
         racesPerSeason: 5,
-        minReputation: team.minReputation,
+        minReputation: id === promisedId ? Math.min(career.reputation, team.minReputation) : team.minReputation,
         hasCaptain: terms?.role === 'domestique' || undefined,
         summary: terms?.role === 'domestique'
           ? `${team.shortName} (${team.country}) have their captain and pay the most of all. You would ride for him.`
@@ -1032,10 +1037,11 @@ export function bigRaceChoices(career: CareerState): CalendarEvent[] {
 
 export const bigRaceTip = (career: Pick<CareerState, 'seasonNumber'>) => `bigrace-${career.seasonNumber}`;
 
-/** The one choice for the season that is waiting for an answer. One at a time: the camp, then the big race. */
-export function seasonDecision(career: CareerState): 'camp' | 'bigrace' | null {
+/** The one choice for the season that is waiting for an answer. One at a time: the camp, the turning point, then the big race. */
+export function seasonDecision(career: CareerState): 'camp' | 'event' | 'bigrace' | null {
   if (career.seasonCompleted || career.leaderOffer === 'open') return null;
   if (campOffer(career)) return 'camp';
+  if (pendingSeasonEvent(career)) return 'event';
   const isAsked = career.totals.races === 0 || career.bigRaceId !== null || career.seenTips.includes(bigRaceTip(career));
   return !isAsked && bigRaceChoices(career).length > 0 ? 'bigrace' : null;
 }
@@ -1379,7 +1385,8 @@ export function applyRaceCompletion(
     history: [record, ...career.history].slice(0, 50),
   };
   record.seasonLead = seasonLeadChange(seasonLeaderId(career), seasonLeaderId(next));
-  return applyRaceDepth(career, withScouting(next), stage, results, objectives, record);
+  const told = applyRaceDepth(career, withScouting(next), stage, results, objectives, record);
+  return settleSeasonEvent(career, told.career, stage, results, objectives, told.record);
 }
 
 /** Everyone starts the season fresh: form moves halfway back to neutral. */
