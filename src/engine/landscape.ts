@@ -1,4 +1,4 @@
-import { StageBiome } from '../types/game';
+import { StageBiome, StageLandscape } from '../types/game';
 
 export type StretchKind = 'open' | 'avenue' | 'wood' | 'hedges' | 'village';
 
@@ -17,6 +17,14 @@ const MIX: Record<StageBiome, Array<[StretchKind, number]>> = {
   coastal: [['open', 0.46], ['wood', 0.24], ['hedges', 0.14], ['village', 0.16]],
   alpine: [['wood', 0.52], ['open', 0.36], ['village', 0.12]],
 };
+/** A landscape of its own brings its own mix: here a wood may be an olive grove, and hedges a vineyard. */
+const LAND_MIX: Record<StageLandscape, Array<[StretchKind, number]>> = {
+  tuscany: [['avenue', 0.26], ['hedges', 0.24], ['open', 0.22], ['wood', 0.18], ['village', 0.1]],
+  riviera: [['village', 0.27], ['open', 0.26], ['wood', 0.19], ['hedges', 0.16], ['avenue', 0.12]],
+  fjord: [['open', 0.36], ['wood', 0.28], ['village', 0.2], ['hedges', 0.08], ['avenue', 0.08]],
+  sierra: [['open', 0.52], ['wood', 0.2], ['village', 0.16], ['hedges', 0.12]],
+  autumn: [['wood', 0.4], ['avenue', 0.2], ['open', 0.18], ['village', 0.12], ['hedges', 0.1]],
+};
 const LENGTH: Record<StretchKind, [number, number]> = {
   open: [260, 520],
   avenue: [280, 560],
@@ -31,14 +39,15 @@ export function landRand(n: number): number {
 }
 
 /** Splits a course into woods, open country, avenues and villages. The same course always looks the same. */
-export function planLandscape(biome: StageBiome, totalM: number, courseSeed: number): Stretch[] {
+export function planLandscape(biome: StageBiome, totalM: number, courseSeed: number, landscape?: StageLandscape): Stretch[] {
+  const mix = landscape ? LAND_MIX[landscape] : MIX[biome];
   const out: Stretch[] = [];
   let d = 0;
   let last: StretchKind | null = null;
   for (let i = 0; d < totalM; i++) {
     const roll = landRand(courseSeed + i * 3.7 + 1);
     // Never the same twice in a row, so there is always something new coming
-    const options = MIX[biome].filter(([k]) => k !== last);
+    const options = mix.filter(([k]) => k !== last);
     const sum = options.reduce((a, [, w]) => a + w, 0);
     let pick = options[options.length - 1][0];
     let acc = 0;

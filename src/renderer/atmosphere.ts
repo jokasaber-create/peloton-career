@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { StageWeather } from '../data/weather';
 import { StageBiome } from '../types/game';
+import type { LandLook } from './landscapeLooks';
 
 export interface AtmosphereTargets {
   scene: THREE.Scene;
@@ -18,7 +19,7 @@ const LOOK: Record<StageWeather, { sun: string; sunI: number; hemiI: number; env
 };
 
 /** Painted sky panorama: scattered clouds in fair weather, a closed layered deck otherwise. */
-function createCloudSky(kind: StageWeather): THREE.CanvasTexture {
+function createCloudSky(kind: StageWeather, fair?: LandLook['sky']): THREE.CanvasTexture {
   const W = 1024;
   const H = 512;
   const c = document.createElement('canvas');
@@ -33,7 +34,8 @@ function createCloudSky(kind: StageWeather): THREE.CanvasTexture {
   const [zenith, mid, horizon, cloudLit, cloudShade] =
     kind === 'golden'
       ? [[70, 104, 158], [150, 160, 182], [250, 205, 150], [255, 226, 190], [176, 150, 156]]
-      : [[42, 98, 176], [110, 164, 218], [205, 225, 240], [255, 255, 255], [186, 200, 216]];
+      : [fair?.zenith ?? [42, 98, 176], fair?.mid ?? [110, 164, 218], fair?.horizon ?? [205, 225, 240], [255, 255, 255], [186, 200, 216]];
+  const cloudFrom = (kind === 'sunny' && fair?.cloudFrom) || 0.53;
   let seed = dark ? 11 : 29;
   for (let i = 0; i < grid.length; i++) {
     seed = (seed * 16807) % 2147483647;
@@ -63,8 +65,8 @@ function createCloudSky(kind: StageWeather): THREE.CanvasTexture {
         img.data[i + 1] = lum * 0.99;
         img.data[i + 2] = lum * 1.06;
       } else {
-        const cover = Math.max(0, Math.min(1, (n - 0.53) * 6.5)) * Math.min(1, up * 9);
-        const body = Math.max(0, Math.min(1, (n - 0.56) * 5));
+        const cover = Math.max(0, Math.min(1, (n - cloudFrom) * 6.5)) * Math.min(1, up * 9);
+        const body = Math.max(0, Math.min(1, (n - cloudFrom - 0.03) * 5));
         const t = Math.pow(1 - up, 3.2);
         for (let ch = 0; ch < 3; ch++) {
           const base = up > 0.45 ? zenith[ch] + (mid[ch] - zenith[ch]) * ((1 - up) / 0.55) : mid[ch] + (horizon[ch] - mid[ch]) * ((0.45 - up) / 0.45);
@@ -102,10 +104,11 @@ export function mistFactor(heightShare: number): number {
 }
 
 /** Tunes light, haze and road surface to the weather. Returns a per-frame updater for falling rain, if any. */
-export function applyWeather(weather: StageWeather, biome: StageBiome, t: AtmosphereTargets): Weather {
+export function applyWeather(weather: StageWeather, biome: StageBiome, t: AtmosphereTargets, land?: LandLook): Weather {
   const L = LOOK[weather];
-  t.sun.color.set(L.sun);
-  t.sun.intensity *= L.sunI;
+  const isFair = weather === 'sunny';
+  t.sun.color.set(land && isFair ? land.sun.color : L.sun);
+  t.sun.intensity *= L.sunI * (land && isFair ? land.sun.strength : 1);
   t.hemi.intensity *= L.hemiI;
   t.scene.environmentIntensity = L.env;
   t.scene.backgroundIntensity = L.sky;
@@ -116,9 +119,9 @@ export function applyWeather(weather: StageWeather, biome: StageBiome, t: Atmosp
   let sky: THREE.CanvasTexture | null = null;
   const closed = weather === 'overcast' || weather === 'rain' || weather === 'mist';
   // The hill and city photo skies carry blurred trees and haze on the horizon, so those biomes get a painted one;
-  // so do the mountains in the evening, whose photo sky is blue
-  if (closed || biome === 'hills' || biome === 'boulevard' || (biome === 'alpine' && weather === 'golden')) {
-    sky = createCloudSky(weather);
+  // so do the mountains in the evening, whose photo sky is blue, and every landscape with a light of its own
+  if (closed || land || biome === 'hills' || biome === 'boulevard' || (biome === 'alpine' && weather === 'golden')) {
+    sky = createCloudSky(weather, land?.sky);
     t.scene.background = sky;
     t.scene.backgroundIntensity = closed ? L.sky : 1;
     if (closed || biome === 'boulevard') t.scene.environment = sky;

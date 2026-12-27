@@ -1,0 +1,265 @@
+import type { StageLandscape } from '../types/game';
+import type { HouseLook } from './houses';
+import type { Planting } from './landscapePlanting';
+
+type Rgb = [number, number, number];
+
+export interface ReliefLayer {
+  r: number;
+  base: number;
+  amp: number;
+  min: number;
+  rough: number;
+  low: string;
+  high: string;
+  rock?: string;
+  /** Share of the height from which the top colour lies in patches; above 1 the colours blend instead. */
+  snow: number;
+}
+
+/** The ring of distant country round the rider. */
+export interface Relief {
+  isCraggy: boolean;
+  segments: number;
+  rows: number;
+  layers: ReliefLayer[];
+  /** On a coast the land sinks away on the sea side, unless there is a far shore. */
+  hasFarShore?: boolean;
+  /** Bare cliffs up to this height above the sea, and a headland running out into it. */
+  cliffsM?: number;
+}
+
+/** How the ground is coloured, in linear light where it goes straight into the shader. */
+export interface GroundLook {
+  grass: string;
+  shore: string;
+  /** Five kinds of field; without them the slopes are left wild. */
+  crops?: [Rgb, Rgb, Rgb, Rgb, Rgb];
+  /** Bare earth or fallen leaves showing through in patches. */
+  soil: Rgb;
+  soilShare: number;
+  /** Gravel at the edge of the asphalt. */
+  shoulder: Rgb;
+  /** Steepness where rock begins and where it is all rock, and the colour of the stone. */
+  rock?: { from: number; to: number; tint: Rgb };
+  /** Bare tops above this share of the climb. */
+  top?: { fromShare: number; color: Rgb };
+}
+
+export interface LandLook {
+  key: StageLandscape;
+  fog: { color: string; density: number };
+  /** Sun and sky on a fair day; other weather keeps its own. */
+  sun: { color: string; strength: number };
+  sky: { zenith: Rgb; mid: Rgb; horizon: Rgb; cloudFrom: number };
+  ground: GroundLook;
+  relief: Relief;
+  planting: Planting;
+  houses: HouseLook;
+  verge: { grass: string[]; flowers: string[]; hasLeaves?: boolean };
+  /** Tint of the boulders */
+  boulder?: Rgb;
+  livestock: 'cow' | 'sheep';
+  water?: { sea: string; ripple: string; shallows: string; shallowsToM: number };
+  /** A few still lakes beside the road, where it runs level. */
+  hasLakes?: boolean;
+  /** Sectors of rough road are white gravel, not stones. */
+  hasGravel?: boolean;
+  roadCalls?: string[];
+}
+
+export const LAND_LOOKS: Record<StageLandscape, LandLook> = {
+  tuscany: {
+    key: 'tuscany',
+    fog: { color: '#ecdcc0', density: 0.00118 },
+    sun: { color: '#ffe9c2', strength: 1.12 },
+    sky: { zenith: [44, 100, 176], mid: [112, 164, 214], horizon: [226, 224, 210], cloudFrom: 0.55 },
+    ground: {
+      grass: '#cbb267',
+      shore: '#d8c698',
+      crops: [[0.6, 0.45, 0.17], [0.64, 0.53, 0.28], [0.31, 0.34, 0.12], [0.36, 0.25, 0.16], [0.56, 0.42, 0.14]],
+      soil: [0.52, 0.38, 0.17],
+      soilShare: 0.5,
+      shoulder: [0.36, 0.29, 0.18],
+    },
+    relief: {
+      isCraggy: false,
+      segments: 260,
+      rows: 9,
+      layers: [
+        { r: 880, base: -60, amp: 130, min: 92, rough: 0.35, low: '#8b9a86', high: '#a3a894', snow: 2 },
+        { r: 690, base: -60, amp: 70, min: 62, rough: 0.25, low: '#a8955a', high: '#c9b06c', snow: 2 },
+      ],
+    },
+    planting: {
+      wood: { mix: [['olive', 1]], stepM: 7.5, rows: 6, rowGapM: 7, edgeM: 10.5, size: 1.05, fill: 0.88, isGrove: true },
+      avenue: { species: ['cypress'], stepM: 8, latM: 8.2 },
+      rows: { species: 'vine', stepM: 2.9, latM: 10, rows: 7, rowGapM: 2.9, size: 1, lone: [['cypress', 2], ['olive', 1]], loneEveryM: 40 },
+      village: [['cypress', 3], ['umbrella', 2], ['olive', 1]],
+      open: { clump: [['cypress', 5], ['umbrella', 1], ['olive', 2]], everyM: 80, size: 0.95, shrubs: [['scrub', 3], ['bush', 1]], shrubEveryM: 13, shrubChance: 0.3 },
+      far: { row: [['cypress', 3], ['olive', 1]], copse: [['cypress', 1], ['olive', 2], ['umbrella', 1]], copseSize: 1.05 },
+      seaside: [],
+      tints: { vine: ['#ffffff', '#f3f0c8', '#dbe8c0'] },
+    },
+    houses: { walls: ['#d3ac76', '#c4986a', '#b89272', '#dcbd8c'], roofs: ['#b4633f', '#a8583b', '#bd7450'], trim: '#e3d3b4', shutters: ['#5d6d48', '#6e4b36', '#7c8968'], pitch: 0.34, eaves: 0.45, storeys: [1, 2], isPlain: true },
+    verge: { grass: ['#d9c47c', '#c8b666', '#e2d194'], flowers: ['#dc2626', '#dc2626', '#facc15'] },
+    livestock: 'sheep',
+    hasGravel: true,
+  },
+  riviera: {
+    key: 'riviera',
+    fog: { color: '#d8e8f0', density: 0.00092 },
+    sun: { color: '#fff4d8', strength: 1.16 },
+    sky: { zenith: [28, 92, 184], mid: [92, 160, 224], horizon: [206, 230, 242], cloudFrom: 0.6 },
+    ground: {
+      grass: '#a2a75e',
+      shore: '#e4d9bf',
+      crops: [[0.3, 0.33, 0.12], [0.4, 0.36, 0.17], [0.2, 0.28, 0.1], [0.42, 0.33, 0.2], [0.27, 0.31, 0.12]],
+      soil: [0.44, 0.36, 0.23],
+      soilShare: 0.5,
+      shoulder: [0.36, 0.32, 0.24],
+      rock: { from: 0.05, to: 0.17, tint: [1.42, 1.32, 1.12] },
+    },
+    relief: {
+      isCraggy: true,
+      segments: 300,
+      rows: 14,
+      cliffsM: 34,
+      layers: [
+        { r: 880, base: -20, amp: 260, min: 95, rough: 0.6, low: '#6f8456', high: '#ddd4c0', rock: '#a9aa8c', snow: 0.56 },
+        { r: 690, base: -14, amp: 105, min: 40, rough: 0.5, low: '#7d8c54', high: '#d8cfb6', rock: '#94a066', snow: 0.62 },
+      ],
+    },
+    planting: {
+      wood: { mix: [['umbrella', 5], ['olive', 2]], stepM: 9, rows: 6, rowGapM: 7, edgeM: 11, size: 0.95, fill: 0.72, under: [['oleander', 1]] },
+      avenue: { species: ['palm'], stepM: 12, latM: 8.4 },
+      rows: { species: 'oleander', stepM: 2.6, latM: 8.9, rows: 1, rowGapM: 0, size: 1, lone: [['palm', 2], ['umbrella', 1]], loneEveryM: 26 },
+      village: [['palm', 3], ['umbrella', 2]],
+      open: { clump: [['umbrella', 3], ['olive', 3], ['palm', 1]], everyM: 62, size: 0.95, shrubs: [['oleander', 3], ['agave', 2]], shrubEveryM: 11, shrubChance: 0.42 },
+      far: { row: [['cypress', 1], ['umbrella', 2], ['olive', 2]], copse: [['umbrella', 2], ['olive', 2]], copseSize: 1 },
+      seaside: ['oleander', 'palm', 'agave'],
+      tints: { oleander: ['#ffffff', '#ffe3ea', '#f0ffe4'] },
+    },
+    houses: { walls: ['#d97f64', '#e6b052', '#e0a08a', '#c96a54', '#ecd6b4', '#de8f78'], roofs: ['#bb6a49', '#b0603f', '#c67b57'], trim: '#fbf6ea', shutters: ['#4f8a83', '#5f8fb0', '#6b8f5a'], pitch: 0.28, eaves: 0.4, storeys: [2, 3], isPlain: true },
+    verge: { grass: ['#c9c784', '#b3b86f', '#ddd29a'], flowers: ['#e0559a', '#f8fafc', '#a855c7'] },
+    boulder: [1.75, 1.8, 1.8],
+    livestock: 'sheep',
+    water: { sea: '#ffffff', ripple: '#0b5f9e', shallows: '45, 205, 200', shallowsToM: 120 },
+  },
+  fjord: {
+    key: 'fjord',
+    fog: { color: '#c4d6e2', density: 0.00068 },
+    sun: { color: '#f4f6ff', strength: 1.0 },
+    sky: { zenith: [48, 98, 158], mid: [128, 170, 206], horizon: [214, 228, 236], cloudFrom: 0.52 },
+    ground: {
+      grass: '#8fae66',
+      shore: '#8a8c84',
+      crops: [[0.27, 0.38, 0.12], [0.33, 0.43, 0.15], [0.21, 0.33, 0.1], [0.24, 0.35, 0.13], [0.38, 0.41, 0.17]],
+      soil: [0.25, 0.27, 0.17],
+      soilShare: 0.35,
+      shoulder: [0.2, 0.205, 0.2],
+      rock: { from: 0.09, to: 0.22, tint: [0.78, 0.82, 0.88] },
+    },
+    relief: {
+      isCraggy: true,
+      segments: 300,
+      rows: 18,
+      hasFarShore: true,
+      layers: [
+        { r: 890, base: -8, amp: 370, min: 165, rough: 0.8, low: '#31493f', high: '#e9f0f6', rock: '#56636f', snow: 0.5 },
+        { r: 720, base: -8, amp: 120, min: -30, rough: 0.55, low: '#2f4a35', high: '#5d6d62', rock: '#3f5a42', snow: 0.8 },
+      ],
+    },
+    planting: {
+      wood: { mix: [['birch', 5], ['spruce', 4]], stepM: 7.5, rows: 6, rowGapM: 6.4, edgeM: 12, size: 0.92, fill: 0.8, under: [['bush', 1]] },
+      avenue: { species: ['birch'], stepM: 10, latM: 9 },
+      rows: { species: 'bush', stepM: 1.9, latM: 8.9, rows: 1, rowGapM: 0, size: 0.8, lone: [['birch', 2], ['spruce', 1]], loneEveryM: 28 },
+      village: [['birch', 3], ['spruce', 1]],
+      open: { clump: [['birch', 3], ['spruce', 2]], everyM: 70, size: 0.9, shrubs: [['bush', 1]], shrubEveryM: 14, shrubChance: 0.24 },
+      far: { row: [['spruce', 3], ['birch', 1]], copse: [['spruce', 4], ['birch', 1]], copseSize: 1.05 },
+      seaside: ['bush'],
+      tints: { spruce: ['#ffffff', '#dbe8ea', '#cfe0d4'], birch: ['#a3bd96', '#b8c99c', '#94b28c'] },
+    },
+    houses: { walls: ['#97352a', '#f1eee6', '#f4f1ea', '#97352a', '#8e3026', '#d3a04a'], roofs: ['#3d4147', '#4a4d52', '#5a463c'], trim: '#f8f6f0', shutters: ['#f8f6f0', '#2f4a45', '#8e3026'], pitch: 0.72, eaves: 0.35, storeys: [1, 2], hasBoards: true, isPlain: true },
+    verge: { grass: ['#93b76a', '#a9c47a', '#7fa659'], flowers: ['#c084fc', '#f8fafc', '#e879c8'] },
+    boulder: [0.75, 0.9, 1.1],
+    livestock: 'sheep',
+    water: { sea: '#7fb0bc', ripple: '#0d4460', shallows: '40, 98, 108', shallowsToM: 60 },
+  },
+  sierra: {
+    key: 'sierra',
+    fog: { color: '#e6dccb', density: 0.00086 },
+    sun: { color: '#fff3d6', strength: 1.24 },
+    sky: { zenith: [30, 86, 172], mid: [104, 158, 210], horizon: [232, 224, 206], cloudFrom: 0.68 },
+    ground: {
+      grass: '#c4a266',
+      shore: '#d8c698',
+      soil: [0.45, 0.22, 0.11],
+      soilShare: 0.75,
+      shoulder: [0.36, 0.26, 0.17],
+      rock: { from: 0.16, to: 0.34, tint: [1.2, 0.93, 0.7] },
+      top: { fromShare: 0.72, color: [1.05, 0.86, 0.68] },
+    },
+    relief: {
+      isCraggy: true,
+      segments: 420,
+      rows: 24,
+      layers: [
+        { r: 880, base: -190, amp: 400, min: 280, rough: 0.9, low: '#a88a68', high: '#d9c8ae', rock: '#b99a7c', snow: 0.72 },
+        { r: 660, base: -190, amp: 190, min: 180, rough: 0.6, low: '#9a7a4c', high: '#b8794f', rock: '#a87f52', snow: 0.7 },
+      ],
+    },
+    planting: {
+      wood: { mix: [['olive', 1]], stepM: 8.5, rows: 6, rowGapM: 7.6, edgeM: 11, size: 1, fill: 0.8, isGrove: true, under: [['scrub', 1]] },
+      avenue: { species: ['cypress'], stepM: 9, latM: 8.4 },
+      rows: { species: 'agave', stepM: 2.2, latM: 8.2, rows: 1, rowGapM: 0, size: 1, lone: [['olive', 1]], loneEveryM: 30 },
+      village: [['olive', 2], ['palm', 1], ['cypress', 1]],
+      open: { clump: [['olive', 3], ['umbrella', 1]], everyM: 70, size: 0.95, shrubs: [['scrub', 4], ['agave', 1]], shrubEveryM: 5, shrubChance: 0.5 },
+      far: { row: [], copse: [], copseSize: 1, scatter: { mix: [['scrub', 6], ['olive', 2]], everyM: 6, perStep: 5, chance: 0.62 } },
+      seaside: [],
+      treelineShare: 0.68,
+      tints: { scrub: ['#ffffff', '#e8cfa0', '#d6d9a8', '#f0b98a'] },
+    },
+    houses: { walls: ['#f8f5ee', '#f3efe5', '#fbf9f4'], roofs: ['#b86e4b', '#aa6244', '#c27d58'], trim: '#e6dfcf', shutters: ['#3f6390', '#5f4838', '#4c6e52'], pitch: 0.26, eaves: 0.28, storeys: [1, 2], isPlain: true },
+    verge: { grass: ['#d6bd7c', '#c4a765', '#e0cc94'], flowers: ['#facc15', '#f8fafc', '#facc15'] },
+    livestock: 'sheep',
+    roadCalls: ['¡VAMOS!', '¡VENGA!', '¡ÁNIMO!', '¡ARRIBA!', '¡DALE!'],
+  },
+  autumn: {
+    key: 'autumn',
+    fog: { color: '#e3d9c8', density: 0.00165 },
+    sun: { color: '#ffe2b4', strength: 0.98 },
+    sky: { zenith: [92, 126, 164], mid: [160, 182, 200], horizon: [234, 226, 212], cloudFrom: 0.5 },
+    ground: {
+      grass: '#a3a65c',
+      shore: '#d8c698',
+      crops: [[0.36, 0.34, 0.14], [0.45, 0.36, 0.17], [0.26, 0.32, 0.11], [0.27, 0.18, 0.12], [0.3, 0.32, 0.13]],
+      soil: [0.44, 0.23, 0.08],
+      soilShare: 0.8,
+      shoulder: [0.25, 0.21, 0.15],
+    },
+    relief: {
+      isCraggy: false,
+      segments: 260,
+      rows: 9,
+      layers: [
+        { r: 880, base: -60, amp: 120, min: 84, rough: 0.35, low: '#8c8c86', high: '#a5988a', snow: 2 },
+        { r: 690, base: -60, amp: 66, min: 60, rough: 0.25, low: '#8d6c40', high: '#b07f46', snow: 2 },
+      ],
+    },
+    planting: {
+      wood: { mix: [['goldBeech', 7], ['goldBirch', 2], ['spruce', 1]], stepM: 7.5, rows: 7, rowGapM: 6.4, edgeM: 10.5, size: 1.02, fill: 0.78, under: [['bush', 1]] },
+      avenue: { species: ['goldBeech'], stepM: 13, latM: 8.8 },
+      rows: { species: 'bush', stepM: 1.7, latM: 8.9, rows: 1, rowGapM: 0, size: 1, lone: [['goldBeech', 3], ['goldBirch', 1]], loneEveryM: 34 },
+      village: [['goldBeech', 1], ['goldBirch', 1]],
+      open: { clump: [['goldBeech', 4], ['goldBirch', 2]], everyM: 80, size: 0.92, shrubs: [['bush', 1]], shrubEveryM: 13, shrubChance: 0.26 },
+      far: { row: [['goldBeech', 1]], copse: [['goldBeech', 5], ['spruce', 2], ['goldBirch', 1]], copseSize: 1.08 },
+      seaside: [],
+      tints: { goldBeech: ['#ecdcc8', '#dd9a72', '#dccb8c', '#c47a56', '#bcbc7e'], goldBirch: ['#efe6d0', '#e2d294'], bush: ['#dcc78c', '#f0b47c', '#d4966a'] },
+    },
+    houses: { walls: ['#9d9486', '#cbbfa8', '#dcd1bb', '#8c8478'], roofs: ['#363c46', '#404650', '#30363f'], trim: '#e6dfd0', shutters: ['#6e2f28', '#3f4f42', '#4b5a68'], pitch: 0.58, eaves: 0.28, storeys: [1, 2] },
+    verge: { grass: ['#a7a95c', '#bcae62', '#8f9a52'], flowers: ['#c8702a', '#dc9a34', '#a84e22', '#e0b448'], hasLeaves: true },
+    livestock: 'cow',
+    hasLakes: true,
+  },
+};

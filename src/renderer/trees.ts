@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { landRand as rand, Stretch } from '../engine/landscape';
-import { animate, DetailContext, merge, Placed, placeChunked, standAt, tinted } from './worldDetails';
+import { plantLandscape, PutTree } from './landscapePlanting';
+import { buildTree, isLow, isNeedled, Species } from './treeShapes';
+import { animate, DetailContext, Placed, placeChunked, standAt } from './worldDetails';
 
 const FULL_DETAIL_M = 460;
-
-type Species = 'poplar' | 'plane' | 'beech' | 'birch' | 'pine' | 'spruce' | 'snowSpruce' | 'bush';
 
 /** Leaf sprays as an alpha map. Colour is kept under the transparent pixels, so edges never turn black. */
 function leafTexture(needles: boolean): THREE.DataTexture {
@@ -60,162 +60,34 @@ function leafTexture(needles: boolean): THREE.DataTexture {
   return t;
 }
 
-class Cards {
-  private pos: number[] = [];
-  private nor: number[] = [];
-  private uv: number[] = [];
-  private col: number[] = [];
-  private readonly q = new THREE.Quaternion();
-  private readonly v = new THREE.Vector3();
-
-  quad(center: THREE.Vector3, rot: THREE.Euler, w: number, h: number, normal: THREE.Vector3, color: THREE.Color) {
-    this.q.setFromEuler(rot);
-    const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
-    for (const [x, y] of corners) {
-      this.v.set(x * w, y * h, 0).applyQuaternion(this.q).add(center);
-      this.pos.push(this.v.x, this.v.y, this.v.z);
-      this.nor.push(normal.x, normal.y, normal.z);
-      this.uv.push(x + 0.5, y + 0.5);
-      this.col.push(color.r, color.g, color.b);
-    }
-  }
-
-  build(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    return g;
-  }
-}
-
-interface Lobe {
-  at: [number, number, number];
-  r: [number, number, number];
-  n: number;
-}
-interface Shape {
-  lobes: Lobe[];
-  card: number;
-  low: string;
-  high: string;
-  trunk: string;
-  trunkR: number;
-  trunkH: number;
-  limbs?: number;
-}
-
-const SHAPES: Record<'poplar' | 'plane' | 'beech' | 'birch' | 'pine' | 'bush', Shape> = {
-  poplar: { lobes: [{ at: [0, 4.4, 0], r: [1.15, 2.7, 1.15], n: 34 }, { at: [0, 8.6, 0], r: [1.3, 3.6, 1.3], n: 44 }, { at: [0, 13, 0], r: [0.75, 2.7, 0.75], n: 24 }], card: 1.75, low: '#61773c', high: '#93ac52', trunk: '#75695a', trunkR: 0.24, trunkH: 9 },
-  plane: { lobes: [{ at: [0, 7.4, 0], r: [3, 2.5, 3], n: 56 }, { at: [1.6, 6.2, 0.9], r: [1.9, 1.5, 1.9], n: 22 }, { at: [-1.5, 6.4, -1.1], r: [1.9, 1.6, 1.9], n: 22 }, { at: [0.2, 9.4, -0.2], r: [1.9, 1.5, 1.9], n: 20 }], card: 2.3, low: '#647d41', high: '#a3bb5f', trunk: '#a39a84', trunkR: 0.34, trunkH: 6.6, limbs: 4 },
-  beech: { lobes: [{ at: [0, 6.6, 0], r: [3.4, 3, 3.4], n: 58 }, { at: [2, 5, 1.2], r: [2.2, 1.8, 2.2], n: 24 }, { at: [-2, 5.4, -0.8], r: [2.2, 1.9, 2.2], n: 24 }, { at: [0.3, 9.4, 0.2], r: [2.3, 1.9, 2.3], n: 26 }], card: 2.6, low: '#526b32', high: '#9ab857', trunk: '#6f6a5e', trunkR: 0.36, trunkH: 6, limbs: 4 },
-  birch: { lobes: [{ at: [0, 5, 0], r: [1.7, 2.1, 1.7], n: 34 }, { at: [0.2, 7.9, 0], r: [1.3, 2, 1.3], n: 26 }], card: 1.7, low: '#6f8846', high: '#b2c56b', trunk: '#dcd9d0', trunkR: 0.15, trunkH: 7.4 },
-  pine: { lobes: [{ at: [0.6, 6.6, 0], r: [2.3, 0.95, 2.1], n: 34 }, { at: [-0.9, 7.8, 0.5], r: [1.8, 0.85, 1.7], n: 26 }, { at: [0.5, 8.8, -0.3], r: [1.3, 0.75, 1.3], n: 16 }], card: 1.8, low: '#4d653c', high: '#7b9054', trunk: '#96694a', trunkR: 0.22, trunkH: 7.8, limbs: 3 },
-  bush: { lobes: [{ at: [0, 0.75, 0], r: [1, 0.75, 1], n: 20 }, { at: [0.7, 0.55, 0.2], r: [0.7, 0.5, 0.7], n: 9 }], card: 1.05, low: '#566e36', high: '#93ad52', trunk: '#5b4a38', trunkR: 0.05, trunkH: 0.5 },
-};
-
-function broadleaf(s: Shape, share: number): { leaves: THREE.BufferGeometry; wood: THREE.BufferGeometry } {
-  const cards = new Cards();
-  const low = new THREE.Color(s.low);
-  const high = new THREE.Color(s.high);
-  const minY = Math.min(...s.lobes.map((l) => l.at[1] - l.r[1]));
-  const maxY = Math.max(...s.lobes.map((l) => l.at[1] + l.r[1]));
-  const mid = new THREE.Vector3(0, (minY + maxY) / 2 - (maxY - minY) * 0.12, 0);
-  const at = new THREE.Vector3();
-  const nor = new THREE.Vector3();
-  const col = new THREE.Color();
-  let k = 0;
-  s.lobes.forEach((l, li) => {
-    const n = Math.max(5, Math.round(l.n * share));
-    for (let i = 0; i < n; i++) {
-      k++;
-      // Even spread over the lobe's skin
-      const y = 1 - (2 * (i + 0.5)) / n;
-      const ring = Math.sqrt(1 - y * y);
-      const a = i * 2.39996 + li;
-      const inset = 0.72 + rand(k + 3) * 0.26;
-      at.set(l.at[0] + Math.cos(a) * ring * l.r[0] * inset, l.at[1] + y * l.r[1] * inset, l.at[2] + Math.sin(a) * ring * l.r[2] * inset);
-      nor.set(Math.cos(a) * ring, y, Math.sin(a) * ring).multiplyScalar(0.55).add(at.clone().sub(mid).normalize()).normalize();
-      // Light filters down through a crown: its underside is never as dark as a solid ball's
-      nor.y += 0.45;
-      nor.normalize();
-      const up = (at.y - minY) / (maxY - minY);
-      col.copy(low).lerp(high, Math.min(1, Math.max(0, up * 0.72 + y * 0.2 + (rand(k + 11) - 0.5) * 0.28 + 0.1)));
-      const size = (s.card * (0.8 + rand(k + 19) * 0.45)) / Math.sqrt(Math.min(1, share * 1.15));
-      cards.quad(at, new THREE.Euler((rand(k + 31) - 0.5) * 1.5 - y * 0.6, -a + Math.PI / 2 + (rand(k + 41) - 0.5) * 1.3, rand(k + 53) * 6.28), size, size, nor, col);
-    }
-  });
-  const bark = (p: THREE.BufferGeometry) => tinted(p, (x, y, z) => new THREE.Color(s.trunk).multiplyScalar(0.78 + rand(Math.round(y * 3) + Math.round((x + z) * 9)) * 0.34));
-  const wood = [bark(new THREE.CylinderGeometry(s.trunkR * 0.45, s.trunkR, s.trunkH, share < 1 ? 4 : 7, 3).translate(0, s.trunkH / 2 - 0.15, 0))];
-  if (share === 1) {
-    for (let i = 0; i < (s.limbs ?? 0); i++) {
-      const len = s.trunkH * 0.5;
-      wood.push(bark(new THREE.CylinderGeometry(s.trunkR * 0.18, s.trunkR * 0.42, len, 5).translate(0, len / 2, 0).rotateZ(0.75).rotateY(i * ((Math.PI * 2) / (s.limbs ?? 1)) + 0.4).translate(0, s.trunkH * 0.58, 0)));
-    }
-  }
-  return { leaves: cards.build(), wood: merge(wood) };
-}
-
-function conifer(snow: boolean, share: number): { leaves: THREE.BufferGeometry; wood: THREE.BufferGeometry } {
-  const cards = new Cards();
-  const low = new THREE.Color('#3a5434');
-  const high = new THREE.Color('#76955a');
-  const white = new THREE.Color('#e4ebf2');
-  const H = 13;
-  const tiers = share < 1 ? 7 : 13;
-  const at = new THREE.Vector3();
-  const nor = new THREE.Vector3();
-  const col = new THREE.Color();
-  let k = 0;
-  for (let t = 0; t < tiers; t++) {
-    const u = t / (tiers - 1);
-    const y = 1.3 + u * (H - 2.1);
-    const len = 0.45 + Math.pow(1 - u, 0.85) * 2.9;
-    const n = share < 1 ? 4 : u > 0.8 ? 5 : 7;
-    for (let i = 0; i < n; i++) {
-      k++;
-      const a = (i / n) * Math.PI * 2 + t * 0.9 + rand(k) * 0.4;
-      const l = len * (0.82 + rand(k + 7) * 0.32);
-      at.set((Math.cos(a) * l) / 2, y - l * 0.16 + (rand(k + 13) - 0.5) * 0.3, (Math.sin(a) * l) / 2);
-      nor.set(Math.cos(a) * 0.8, 0.75, Math.sin(a) * 0.8).normalize();
-      col.copy(low).lerp(high, 0.18 + u * 0.4 + rand(k + 17) * 0.36);
-      if (snow) col.lerp(white, 0.3 + rand(k + 23) * 0.4);
-      const h = Math.min(2.3, l * 0.95 + 0.55) * (share < 1 ? 1.4 : 1);
-      // A hanging branch, tilted out from the trunk so it also closes the tree from above
-      cards.quad(at, new THREE.Euler(-0.62 + rand(k + 29) * 0.24, -a, -0.26, 'YXZ'), l, h, nor, col);
-    }
-  }
-  for (const a of [0, 1.05, 2.1]) cards.quad(at.set(0, H - 0.55, 0), new THREE.Euler(0, a, Math.PI / 2), 1.5, 0.75, nor.set(0, 1, 0), col.copy(snow ? white : high));
-  const wood = tinted(new THREE.CylinderGeometry(0.05, 0.24, H - 0.8, share < 1 ? 4 : 6).translate(0, (H - 0.8) / 2 - 0.15, 0), '#5d4a3a');
-  return { leaves: cards.build(), wood };
-}
-
 /** Woods, avenues, hedges and lone trees along the course, following the plan of its landscape. */
 export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: number) => void {
-  const { biome, spline } = ctx;
+  const { biome, spline, land } = ctx;
   const L = spline.totalLengthM;
+  const tint = new THREE.Color();
   const near = new Map<Species, Placed[]>();
   const far = new Map<Species, Placed[]>();
   let k = 0;
   const highest = Math.max(1, ...Array.from({ length: 40 }, (_, i) => spline.sampleAtDistance((i / 39) * L).position.y));
 
-  const put = (sp: Species, d: number, lat: number, size = 1, orderly = false) => {
+  const put: PutTree = (sp, d, lat, size = 1, orderly = false, yaw) => {
     k++;
     const abs = Math.abs(lat);
-    if (d < 6 || d > L - 6 || abs > ctx.reach(d, lat) - 1) return;
+    if (d < 6 || d > L - 6 || abs > ctx.reach(d, lat) - 1 || ctx.isWater?.(d, lat)) return;
     // The streets of the finish and the city belong to houses and crowds; keep the view to the sea
     if ((d > L - 290 && abs < 40) || (d > ctx.cityFromM - 12 && abs < 62)) return;
-    if (biome === 'coastal' && lat > 0 && (abs > 15 || sp !== 'bush')) return;
+    if (biome === 'coastal' && lat > 0 && (abs > 15 || !(land ? land.planting.seaside.includes(sp) : sp === 'bush'))) return;
     const wild = orderly ? 0.08 : 0.34;
     const s = size * (1 - wild / 2 + rand(k + 0.7) * wild);
     const shade = 0.82 + rand(k + 91) * 0.3;
     const warm = (rand(k + 57) - 0.4) * 0.2;
     const item: Placed = {
       distM: d,
-      matrix: standAt(ctx, d, lat, rand(k + 33) * 6.28, new THREE.Vector3(s, s * (0.94 + rand(k + 3) * 0.14), s), -0.12),
+      matrix: standAt(ctx, d, lat, yaw ?? rand(k + 33) * 6.28, new THREE.Vector3(s, s * (0.94 + rand(k + 3) * 0.14), s), -0.12),
       color: new THREE.Color(shade * (1 + warm), shade, shade * (1 - warm * 0.6)),
     };
+    const tints = land?.planting.tints?.[sp];
+    if (tints) item.color!.multiply(tint.set(tints[Math.floor(rand(k + 19) * tints.length)]));
     const store = abs > 34 ? far : near;
     const list = store.get(sp);
     if (list) list.push(item);
@@ -232,7 +104,7 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
   const forest = (d: number, r: number): Species =>
     biome === 'alpine' ? (r > 0.93 ? 'birch' : treeline(d)) : biome === 'coastal' ? (r > 0.3 ? 'pine' : 'birch') : biome === 'hills' ? (r > 0.62 ? 'spruce' : r > 0.12 ? 'beech' : 'birch') : r > 0.2 ? 'beech' : 'birch';
 
-  plan.forEach((s, si) => {
+  const usual = (s: Stretch, si: number) => {
     const edge = biome === 'coastal' ? 12 : 9.5;
     if (s.kind === 'avenue') {
       const sp: Species = biome === 'hills' ? 'beech' : s.seed > 0.45 ? 'poplar' : 'plane';
@@ -300,7 +172,9 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
         }
       }
     }
-  });
+  };
+  if (land) plantLandscape(ctx, land.planting, plan, put);
+  else plan.forEach(usual);
 
   const leafMaps = [leafTexture(false), leafTexture(true)];
   const bark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
@@ -322,15 +196,14 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
   const full: THREE.InstancedMesh[] = [];
   const light: THREE.InstancedMesh[] = [];
   const plant = (sp: Species, items: Placed[], share: number, shadow: boolean): THREE.InstancedMesh[] => {
-    const isConifer = sp === 'spruce' || sp === 'snowSpruce';
-    const { leaves, wood } = isConifer ? conifer(sp === 'snowSpruce', share) : broadleaf(SHAPES[sp], share);
-    const made = placeChunked(ctx, leaves, leafMats[isConifer ? 1 : 0], items, false, shadow);
+    const { leaves, wood } = buildTree(sp, share);
+    const made = leaves ? placeChunked(ctx, leaves, leafMats[isNeedled(sp) ? 1 : 0], items, false, shadow) : [];
     // Bark keeps its own colour
-    if (sp !== 'bush') made.push(...placeChunked(ctx, wood, bark, items.map((i) => ({ distM: i.distM, matrix: i.matrix })), false, shadow));
+    if (wood) made.push(...placeChunked(ctx, wood, bark, items.map((i) => ({ distM: i.distM, matrix: i.matrix })), false, shadow));
     return made;
   };
   for (const [sp, items] of near) {
-    full.push(...plant(sp, items, 1, sp !== 'bush'));
+    full.push(...plant(sp, items, 1, !isLow(sp)));
     light.push(...plant(sp, items, 0.34, false));
   }
   for (const [sp, items] of far) plant(sp, items, 0.34, false);

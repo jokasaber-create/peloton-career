@@ -12,6 +12,10 @@ import { planAsphaltPaints, planDistanceBoards, planKomSmokeSpots } from '../eng
 import { resolveCourseSegments } from '../engine/freeRideSegments';
 import { addTrees } from './trees';
 import { addHouses } from './houses';
+import { addLandscapeExtras } from './landscapeExtras';
+import { LAND_LOOKS } from './landscapeLooks';
+import { createGravelMaterial } from './gravel';
+import { addLakes, isOnLake, planLakes, sinkLakes } from './lakes';
 import {
   addBarriers,
   crowdInZones,
@@ -213,12 +217,12 @@ function createAsphaltPaintTexture(label: string, fgHex: string): THREE.CanvasTe
   return tex;
 }
 
-function createWaveRippleTexture(): THREE.CanvasTexture {
+function createWaveRippleTexture(base = '#0284c7'): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#0284c7';
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, 256, 256);
   // Subtle organic wave crests and glints (tileable sine bands)
   for (let y = 0; y < 256; y += 8) {
@@ -247,24 +251,34 @@ function createWaveRippleTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createShorelineEdgeTexture(): THREE.CanvasTexture {
+/** Sand, foam and shallow water; with `shallows` (r, g, b) the shallows reach far out and carry no wide foam. */
+function createShorelineEdgeTexture(shallows?: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 128;
   const ctx = c.getContext('2d')!;
   const grad = ctx.createLinearGradient(0, 0, 256, 0);
-  grad.addColorStop(0.0, 'rgba(216, 198, 152, 0.0)');
-  grad.addColorStop(0.22, 'rgba(216, 198, 152, 0.42)');
-  grad.addColorStop(0.45, 'rgba(224, 242, 254, 0.58)');
-  grad.addColorStop(0.68, 'rgba(56, 189, 248, 0.42)');
-  grad.addColorStop(1.0, 'rgba(2, 132, 199, 0.0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 128);
-  // Subtle foam streaks
-  ctx.fillStyle = 'rgba(248, 250, 252, 0.45)';
-  for (let y = 0; y < 128; y += 16) {
-    const fx = 104 + Math.sin((y / 128) * Math.PI * 4) * 14;
-    ctx.fillRect(fx, y, 8, 10);
+  if (shallows) {
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    grad.addColorStop(0.1, `rgba(${shallows}, 0.95)`);
+    grad.addColorStop(0.45, `rgba(${shallows}, 0.75)`);
+    grad.addColorStop(1, `rgba(${shallows}, 0)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 128);
+  } else {
+    grad.addColorStop(0.0, 'rgba(216, 198, 152, 0.0)');
+    grad.addColorStop(0.22, 'rgba(216, 198, 152, 0.42)');
+    grad.addColorStop(0.45, 'rgba(224, 242, 254, 0.58)');
+    grad.addColorStop(0.68, 'rgba(56, 189, 248, 0.42)');
+    grad.addColorStop(1.0, 'rgba(2, 132, 199, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 128);
+    // Subtle foam streaks
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.45)';
+    for (let y = 0; y < 128; y += 16) {
+      const fx = 104 + Math.sin((y / 128) * Math.PI * 4) * 14;
+      ctx.fillRect(fx, y, 8, 10);
+    }
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -481,6 +495,7 @@ export async function buildRaceWorld(
   isFreeRide = false
 ): Promise<BuiltWorld> {
   const root = new THREE.Group();
+  const land = stage.landscape ? LAND_LOOKS[stage.landscape] : undefined;
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const track = {
     geos: new Set<THREE.BufferGeometry>(),
@@ -494,7 +509,7 @@ export async function buildRaceWorld(
   scene.background = hdri.rawBg;
   scene.backgroundBlurriness = 0;
 
-  const fogConfig = {
+  const fogConfig = land?.fog ?? {
     coastal: { color: '#cfe4f7', density: 0.00132 },
     hills: { color: '#cce0cb', density: 0.00152 },
     boulevard: { color: '#f0cbb0', density: 0.00148 },
@@ -537,7 +552,8 @@ export async function buildRaceWorld(
   ]);
 
   // Road and ground carry on past the finish so riders can roll out
-  const cityFromM = stage.biome === 'boulevard' ? spline.totalLengthM * 0.68 : Infinity;
+  // A landscape keeps its own villages to the end instead of the big city
+  const cityFromM = stage.biome === 'boulevard' && !land ? spline.totalLengthM * 0.68 : Infinity;
   const groundLengthM = spline.totalLengthM + 170;
   const segs = Math.min(1500, Math.max(180, Math.floor(groundLengthM / 10)));
 
@@ -546,6 +562,8 @@ export async function buildRaceWorld(
   const roadUvs: number[] = [];
   const roadIndices: number[] = [];
   const lineUvs: number[] = [];
+  const lineIndices: number[] = [];
+  const roughHalfM = ROAD_HALF_WIDTH + (land?.hasGravel ? 0.12 : -0.15);
   const cobblePositions: number[] = [];
   const cobbleNormals: number[] = [];
   const cobbleUvs: number[] = [];
@@ -581,15 +599,21 @@ export async function buildRaceWorld(
     const arr = reachBySide[side < 0 ? 0 : 1];
     return arr[i] + (arr[i + 1] - arr[i]) * (x - i);
   };
+  const plan = planLandscape(stage.biome, spline.totalLengthM, stage.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0), stage.landscape);
+  const lakes = land?.hasLakes ? planLakes(spline, plan, reach) : [];
+  const groundY = (lat: number, distM: number, elev: number) => {
+    const y = computeTerrainOffsetY(stage.biome, lat, distM, elev);
+    return lakes.length > 0 ? sinkLakes(lakes, y, lat, distM, elev) : y;
+  };
   const terrainPos: number[] = [];
   const terrainUvs: number[] = [];
   const terrainColors: number[] = [];
   const terrainIdx: number[] = [];
 
   const cGrass = new THREE.Color(
-    { boulevard: '#9dba66', coastal: '#b3ba7c', hills: '#93b35c', alpine: '#94b266' }[stage.biome]
+    land?.ground.grass ?? { boulevard: '#9dba66', coastal: '#b3ba7c', hills: '#93b35c', alpine: '#94b266' }[stage.biome]
   );
-  const cSand = new THREE.Color('#d8c698');
+  const cSand = new THREE.Color(land?.ground.shore ?? '#d8c698');
   const cTmp = new THREE.Color();
 
   for (let i = 0; i <= segs; i++) {
@@ -607,15 +631,17 @@ export async function buildRaceWorld(
     if (i < segs) {
       const a = i * 2;
       roadIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      // Nobody paints lines on gravel
+      if (!land?.hasGravel || s.surface !== 'cobbles') lineIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
 
     if (s.surface === 'cobbles' && i < segs) {
       const sNext = spline.sampleAtDistance(((i + 1) / segs) * groundLengthM);
       const b = cobblePositions.length / 3;
-      const cL0 = s.position.clone().addScaledVector(s.right, -ROAD_HALF_WIDTH + 0.15);
-      const cR0 = s.position.clone().addScaledVector(s.right, ROAD_HALF_WIDTH - 0.15);
-      const cL1 = sNext.position.clone().addScaledVector(sNext.right, -ROAD_HALF_WIDTH + 0.15);
-      const cR1 = sNext.position.clone().addScaledVector(sNext.right, ROAD_HALF_WIDTH - 0.15);
+      const cL0 = s.position.clone().addScaledVector(s.right, -roughHalfM);
+      const cR0 = s.position.clone().addScaledVector(s.right, roughHalfM);
+      const cL1 = sNext.position.clone().addScaledVector(sNext.right, -roughHalfM);
+      const cR1 = sNext.position.clone().addScaledVector(sNext.right, roughHalfM);
       cobblePositions.push(
         cL0.x, cL0.y + 0.025, cL0.z,
         cR0.x, cR0.y + 0.025, cR0.z,
@@ -630,7 +656,7 @@ export async function buildRaceWorld(
     for (let c = 0; c < terrainCols; c++) {
       const lat = Math.sign(crossOffsets[c]) * Math.min(Math.abs(crossOffsets[c]), reach(d, crossOffsets[c]));
       const tp = s.position.clone().addScaledVector(s.right, lat);
-      tp.y += computeTerrainOffsetY(stage.biome, lat, d, s.position.y);
+      tp.y += groundY(lat, d, s.position.y);
 
       terrainPos.push(tp.x, tp.y, tp.z);
       terrainUvs.push((lat + 180) / 30, d / 30);
@@ -680,6 +706,7 @@ export async function buildRaceWorld(
   const roadLineTex = createRoadLineTexture();
   const lineGeo = roadGeo.clone();
   lineGeo.setAttribute('uv', new THREE.Float32BufferAttribute(lineUvs, 2));
+  lineGeo.setIndex(lineIndices);
   const lineMat = new THREE.MeshBasicMaterial({
     map: roadLineTex,
     transparent: true,
@@ -701,21 +728,24 @@ export async function buildRaceWorld(
     cobGeo.setAttribute('normal', new THREE.Float32BufferAttribute(cobbleNormals, 3));
     cobGeo.setAttribute('uv', new THREE.Float32BufferAttribute(cobbleUvs, 2));
     cobGeo.setIndex(cobbleIndices);
-    const cobMat = new THREE.MeshStandardMaterial({
-      color: '#d4d4d8',
-      map: cobbleTex.map,
-      normalMap: cobbleTex.normalMap,
-      normalScale: new THREE.Vector2(1.3, 1.3),
-      roughnessMap: cobbleTex.roughnessMap,
-      roughness: 0.92,
-      metalness: 0.02,
-    });
+    const cobMat = land?.hasGravel
+      ? createGravelMaterial(asphaltTex.normalMap, weather === 'rain')
+      : new THREE.MeshStandardMaterial({
+          color: '#d4d4d8',
+          map: cobbleTex.map,
+          normalMap: cobbleTex.normalMap,
+          normalScale: new THREE.Vector2(1.3, 1.3),
+          roughnessMap: cobbleTex.roughnessMap,
+          roughness: 0.92,
+          metalness: 0.02,
+        });
     const cobMesh = new THREE.Mesh(cobGeo, cobMat);
     cobMesh.receiveShadow = true;
     root.add(cobMesh);
     track.geos.add(cobGeo);
     track.mats.add(cobMat);
-    roadMats.push(cobMat);
+    // Gravel soaks up the rain; it never shines like stones do
+    if (!land?.hasGravel) roadMats.push(cobMat);
   }
 
   const terrGeo = new THREE.BufferGeometry();
@@ -725,7 +755,13 @@ export async function buildRaceWorld(
   terrGeo.setIndex(terrainIdx);
   terrGeo.computeVertexNormals();
 
-  const terrMat = createTerrainMaterial(stage.biome, grassTex, cliffTex, 1450 * spline.scaleFactor, cityFromM);
+  let snowFromM = 1450 * spline.scaleFactor;
+  if (land) {
+    const heights = Array.from({ length: 60 }, (_, i) => spline.sampleAtDistance((i / 59) * spline.totalLengthM).position.y);
+    const lowest = Math.min(...heights);
+    snowFromM = land.ground.top ? lowest + (Math.max(...heights) - lowest) * land.ground.top.fromShare : 1e6;
+  }
+  const terrMat = createTerrainMaterial(stage.biome, grassTex, cliffTex, snowFromM, cityFromM, land);
   const terrMesh = new THREE.Mesh(terrGeo, terrMat);
   terrMesh.receiveShadow = true;
   root.add(terrMesh);
@@ -736,10 +772,11 @@ export async function buildRaceWorld(
 
   // Sparkling North Sea water plane with scrolling ripples & soft shoreline edge for coastal stages
   if (stage.biome === 'coastal') {
-    const waveTex = createWaveRippleTexture();
+    const water = land?.water;
+    const waveTex = createWaveRippleTexture(water?.ripple);
     const seaGeo = new THREE.PlaneGeometry(spline.totalLengthM * 2.5, spline.totalLengthM * 2.5);
     const seaMat = new THREE.MeshStandardMaterial({
-      color: '#0ea5e9',
+      color: water?.sea ?? '#0ea5e9',
       map: waveTex,
       roughness: 0.22,
       metalness: 0.22,
@@ -762,7 +799,7 @@ export async function buildRaceWorld(
       const d = (i / shoreSegs) * groundLengthM;
       const ss = spline.sampleAtDistance(d);
       const inner = ss.position.clone().addScaledVector(ss.right, 24);
-      const outer = ss.position.clone().addScaledVector(ss.right, 52);
+      const outer = ss.position.clone().addScaledVector(ss.right, water?.shallowsToM ?? 52);
       shorePos.push(inner.x, -1.42, inner.z, outer.x, -1.48, outer.z);
       shoreUvs.push(0, d / 40, 1, d / 40);
       if (i < shoreSegs) {
@@ -775,7 +812,7 @@ export async function buildRaceWorld(
     shoreGeo.setAttribute('uv', new THREE.Float32BufferAttribute(shoreUvs, 2));
     shoreGeo.setIndex(shoreIdx);
     shoreGeo.computeVertexNormals();
-    const shoreTex = createShorelineEdgeTexture();
+    const shoreTex = createShorelineEdgeTexture(water?.shallows);
     const shoreMat = new THREE.MeshBasicMaterial({
       map: shoreTex,
       transparent: true,
@@ -803,11 +840,13 @@ export async function buildRaceWorld(
     root,
     spline,
     biome: stage.biome,
+    land,
     track,
     roadHalfWidth: ROAD_HALF_WIDTH,
-    offsetY: (lat, distM, elev) => computeTerrainOffsetY(stage.biome, lat, distM, elev),
+    offsetY: groundY,
     time,
     reach,
+    isWater: lakes.length > 0 ? (distM, lat) => isOnLake(lakes, distM, lat) : undefined,
     cityFromM,
   };
   const followHorizon = addHorizon(detail);
@@ -817,11 +856,12 @@ export async function buildRaceWorld(
   });
   addVerge(detail);
   addRoadFurniture(detail);
-  const plan = planLandscape(stage.biome, spline.totalLengthM, stage.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0));
   addFarmLife(detail, plan);
   const updateTrees = addTrees(detail, plan);
   spectatorAnimators.push((_t, playerDistM) => updateTrees(playerDistM));
   addHouses(detail, plan);
+  addLandscapeExtras(detail, plan);
+  addLakes(root, spline, lakes, track);
 
   // --- 2. LOAD & SCATTER CC0 GLB/GLTF MODELS ON EXACT TERRAIN HEIGHT ---
   onProgress?.(55, 'Loading 3D trees, villages & buildings...');
@@ -831,7 +871,7 @@ export async function buildRaceWorld(
     { key: 'fence', url: 'assets/models/Fence.glb', baseH: 1.3 },
   ];
 
-  const neededKeys = new Set<string>(['fence', ...(stage.biome === 'boulevard' ? ['bldg2', 'bldg3'] : [])]);
+  const neededKeys = new Set<string>(['fence', ...(stage.biome === 'boulevard' && !land ? ['bldg2', 'bldg3'] : [])]);
   const [assets, proceduralBoulder] = await Promise.all([
     assetManager.preloadBiomeModels(
       modelSpecs.filter((m) => neededKeys.has(m.key)),
@@ -845,6 +885,7 @@ export async function buildRaceWorld(
   ]);
   assets.set('lamp1', createLampAsset(track));
   if (proceduralBoulder) {
+    if (land?.boulder) (proceduralBoulder.parts[0].material as THREE.MeshStandardMaterial).color.setRGB(...land.boulder);
     assets.set('boulder', proceduralBoulder);
   }
 
@@ -856,7 +897,7 @@ export async function buildRaceWorld(
     const wx = s.position.x + s.right.x * lat;
     const wz = s.position.z + s.right.z * lat;
     const sinkM = key === 'boulder' ? 0.38 * BOULDER_BASE_H * scaleMult : 0.14;
-    const wy = s.position.y + computeTerrainOffsetY(stage.biome, lat, d, s.position.y) - sinkM;
+    const wy = s.position.y + groundY(lat, d, s.position.y) - sinkM;
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0));
     m.compose(new THREE.Vector3(wx, wy, wz), q, new THREE.Vector3(scaleMult, scaleMult, scaleMult));
@@ -921,11 +962,11 @@ export async function buildRaceWorld(
       }
 
       // Coastal 3-blade wind turbines inland (shared tower/rotor materials, oriented into breeze!)
-      if (stage.biome === 'coastal' && side < 0 && seedIdx % 28 === 0) {
+      if (stage.biome === 'coastal' && !land && side < 0 && seedIdx % 28 === 0) {
         const lat = -78 - r2 * 30;
         const wx = s.position.x + s.right.x * lat;
         const wz = s.position.z + s.right.z * lat;
-        const wy = s.position.y + computeTerrainOffsetY(stage.biome, lat, d, s.position.y) - 0.4;
+        const wy = s.position.y + groundY(lat, d, s.position.y) - 0.4;
 
         const turbineGroup = new THREE.Group();
         turbineGroup.position.set(wx, wy, wz);
@@ -1012,7 +1053,7 @@ export async function buildRaceWorld(
     const ms = spline.sampleAtDistance(board.distM);
     const side = stage.biome === 'coastal' ? -1 : 1;
     const lat = side * (ROAD_HALF_WIDTH + 2.35);
-    const terrY = computeTerrainOffsetY(stage.biome, lat, board.distM, ms.position.y);
+    const terrY = groundY(lat, board.distM, ms.position.y);
     const boardGroup = new THREE.Group();
     boardGroup.position.copy(ms.position).addScaledVector(ms.right, lat);
     boardGroup.position.y = ms.position.y + terrY - 0.1;
@@ -1102,7 +1143,7 @@ export async function buildRaceWorld(
         ];
         for (const m of markers) {
           const ms = spline.sampleAtDistance(m.distM);
-          const terrY = computeTerrainOffsetY(stage.biome, lat, m.distM, ms.position.y);
+          const terrY = groundY(lat, m.distM, ms.position.y);
           const grp = new THREE.Group();
           grp.position.copy(ms.position).addScaledVector(ms.right, lat);
           grp.position.y = ms.position.y + terrY - 0.1;
@@ -1164,7 +1205,7 @@ export async function buildRaceWorld(
   }
 
   if (stage.biome === 'alpine') {
-    const chalkTexts = [
+    const chalkTexts = land?.roadCalls ?? [
       'ALLEZ!', 'TURN 12', 'TURN 10', 'TURN 8', 'DUTCH CORNER',
       'TURN 6', 'TURN 4', 'ALLEZ VINGEGAARD', 'ALLEZ POGAČAR', 'TURN 2', "ALPE D'HUEZ",
     ];
@@ -1219,7 +1260,7 @@ export async function buildRaceWorld(
   const moveCrowd = buildCrowd(detail, await loadCrowdModel(), people, fan, komDists);
   spectatorAnimators.push((_t, playerDistM) => moveCrowd(playerDistM));
 
-  const atmosphere = applyWeather(weather, stage.biome, { scene, sun: sunLight, hemi, roadMats });
+  const atmosphere = applyWeather(weather, stage.biome, { scene, sun: sunLight, hemi, roadMats }, land);
 
   scene.add(root);
   onProgress?.(100, 'Course ready');

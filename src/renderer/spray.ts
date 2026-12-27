@@ -4,7 +4,7 @@ const RIDERS = 8;
 const PER_RIDER = 12;
 const MIN_MS = 7;
 
-/** Water off the back wheels in the rain: one cloud of points, moved by the graphics card. */
+/** Water off the back wheels in the rain, or dust off a gravel road: one cloud of points, moved by the graphics card. */
 export class RoadSpray {
   private readonly at = Array.from({ length: RIDERS }, () => new THREE.Vector4(0, 0, 0, 0));
   private readonly uniforms = { uT: { value: 0 }, uAt: { value: this.at }, uBack: { value: new THREE.Vector3() }, uPx: { value: 700 } };
@@ -13,7 +13,7 @@ export class RoadSpray {
   private readonly points: THREE.Points;
   private used = 0;
 
-  constructor(private readonly scene: THREE.Scene) {
+  constructor(private readonly scene: THREE.Scene, readonly isDust = false) {
     const n = RIDERS * PER_RIDER;
     const seed = new Float32Array(n * 3);
     for (let i = 0; i < n * 3; i++) seed[i] = Math.random();
@@ -26,21 +26,34 @@ export class RoadSpray {
       transparent: true,
       depthWrite: false,
       // xyz is where the back wheel meets the road, w the speed; zero speed hides the slot
+      defines: isDust ? { DUST: '' } : {},
       vertexShader: `
         attribute float slot; uniform float uT; uniform float uPx; uniform vec4 uAt[${RIDERS}]; uniform vec3 uBack; varying float vA;
         void main() {
           vec4 at = uAt[int(slot + 0.5)];
+          #ifdef DUST
+          float age = fract(uT * (0.55 + position.x * 0.35) + position.y);
+          #else
           float age = fract(uT * (2.2 + position.x) + position.y);
+          #endif
           float force = clamp((at.w - ${MIN_MS.toFixed(1)}) / 6.0, 0.0, 1.0);
           vec3 p = at.xyz + uBack * (0.1 + age * (0.7 + 0.6 * force));
           p.y += 0.06 + (0.35 + 0.4 * position.z) * force * age * (1.5 - age);
           p.x += (position.x - 0.5) * 0.3 * age; p.z += (position.z - 0.5) * 0.3 * age;
+          #ifdef DUST
+          // Hangs in the air and spreads as the rider leaves it behind
+          p += uBack * age * 2.2; p.y += 0.25 * age; p.x += (position.x - 0.5) * age; p.z += (position.z - 0.5) * age;
+          #endif
           vA = at.w > ${MIN_MS.toFixed(1)} ? (0.4 + 0.6 * force) * (1.0 - age) * smoothstep(0.0, 0.12, age) : 0.0;
           vec4 mv = viewMatrix * vec4(p, 1.0);
           gl_Position = vA > 0.0 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
+          #ifdef DUST
+          gl_PointSize = min(150.0, uPx * (0.12 + 0.75 * age) / max(0.5, -mv.z));
+          #else
           gl_PointSize = min(60.0, uPx * (0.05 + 0.13 * age) / max(0.5, -mv.z));
+          #endif
         }`,
-      fragmentShader: 'varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(0.84, 0.88, 0.92, vA * 0.5 * (1.0 - smoothstep(0.1, 1.0, d))); }',
+      fragmentShader: `varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(${isDust ? '0.86, 0.81, 0.7, vA * 0.36' : '0.84, 0.88, 0.92, vA * 0.5'} * (1.0 - smoothstep(0.1, 1.0, d))); }`,
     });
     this.points = new THREE.Points(this.geo, this.mat);
     this.points.frustumCulled = false;
