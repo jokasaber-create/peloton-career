@@ -112,7 +112,7 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
           </button>
           <h1 className="font-display text-hero font-extrabold mt-1">Quick Race</h1>
           <p className="text-lead text-mid mt-1 max-w-[65ch]">
-            Ride any of the 12 courses immediately. Raw power and .FIT telemetry are saved; career standings stay untouched.
+            Ride any of the {STAGES.length} courses immediately. Raw power and .FIT telemetry are saved; career standings stay untouched.
           </p>
         </div>
       </div>

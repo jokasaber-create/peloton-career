@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { CareerState, ProRider, StageDefinition } from '../types/game';
-import { getDistanceScaleFactor } from '../data/stages';
+import { getDistanceScaleFactor, getStageHazards } from '../data/stages';
 import { getEquipmentById } from '../data/equipmentAndSkills';
 import { getRiderById, getTeamById } from '../data/teamsAndRiders';
 import { getTourJerseyForRider, selectStartListEntries } from '../engine/startList';
@@ -46,7 +46,7 @@ function rivalStatBadges(stage: StageDefinition, r: ProRider): [string, number][
   if (stage.format === 'tt') return [['TT', g.tt], ['FLT', g.flat]];
   if (stage.biome === 'alpine' || stage.biome === 'hills') return [['MTN', g.mountain], ['HLL', g.hills]];
   if (stage.biome === 'boulevard') return [['SPR', g.sprint], ['FLT', g.flat]];
-  return [['COB', g.cobbles], ['FLT', g.flat]];
+  return [getStageHazards(stage).hasPave ? ['COB', g.cobbles] : ['SPR', g.sprint], ['FLT', g.flat]];
 }
 
 export const BriefingView: React.FC<BriefingViewProps> = ({

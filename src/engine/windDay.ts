@@ -36,8 +36,10 @@ const FADE_CHANCE = 0.4;
 const TURN_CHANCE = 0.22;
 /** The radio is this far ahead of the change, about two and a half minutes. */
 const TELL_BEFORE_M = 1700;
-/** A side wind needs a road that keeps its direction. */
+/** A side wind needs a road that keeps its direction, and no climb, where the hill already decides. */
 const STRAIGHT_RAD = 0.5;
+const LEVEL_PCT = 2.5;
+const LEVEL_BEFORE_M = 300;
 const DROP_OVER_M = 900;
 const DEG = 180 / Math.PI;
 
@@ -55,6 +57,13 @@ function headingOf(spline: CourseSpline, fromM: number, toM: number): { rad: num
   const rad = Math.atan2(y, x);
   const spread = Math.max(...headings.map((h) => Math.abs(Math.atan2(Math.sin(h - rad), Math.cos(h - rad)))));
   return { rad, spread };
+}
+
+/** The steepest place of a stretch, up or down, in percent. */
+function steepestOf(spline: CourseSpline, fromM: number, toM: number): number {
+  let steepest = 0;
+  for (let i = 0; i <= 16; i++) steepest = Math.max(steepest, Math.abs(spline.sampleAtDistance(Math.max(0, fromM + ((toM - fromM) * i) / 16)).gradePct));
+  return steepest;
 }
 
 /** The same direction, written so that the wind takes the short way round. */
@@ -94,6 +103,7 @@ export function drawWindDay(stage: StageDefinition, spline: CourseSpline, rng: (
       const a = totalM * (0.46 + rng() * 0.18);
       const b = a + totalM * (0.08 + rng() * 0.03);
       const h = headingOf(spline, a, b);
+      if (steepestOf(spline, a - LEVEL_BEFORE_M, b) > LEVEL_PCT) continue;
       if (!best || h.spread < best.spread) best = { a, b, ...h };
     }
     if (best && best.spread < STRAIGHT_RAD) {

@@ -878,7 +878,6 @@ export const STAGES: StageDefinition[] = [
     subtitle: 'Five Short Walls & a Village Kick',
     region: 'Basque Country, Spain',
     biome: 'hills',
-    landscape: 'autumn',
     hdri: 'assets/hdri/meadow_2_1k.hdr',
     tier: 'proteam',
     format: 'road',

@@ -207,6 +207,7 @@ export interface NextAction {
 
 /** A mate further ahead than this is waiting, his wheel cannot be taken yet. */
 const HELPER_WAITS_M = 10;
+const HELPER_BEHIND_M = -3;
 
 export interface NextActionInput {
   sprintCue: SprintCue | null;
@@ -331,7 +332,8 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
     case 'solo':
       return ridePace(i, null);
   }
-  if (i.helperName) {
+  // A helper who is still behind has no wheel to give yet
+  if (i.helperName && i.helperAheadM > HELPER_BEHIND_M) {
     if (i.helperAheadM > HELPER_WAITS_M) return { text: 'RIDE UP TO YOUR HELPER', detail: `${i.helperName} waits, ${metres(i.helperAheadM)}`, tone: 'push', isUrgent: false };
     return { text: 'TAKE THE WHEEL', detail: `${i.helperName} brings you back`, tone: 'push', isUrgent: false };
   }
