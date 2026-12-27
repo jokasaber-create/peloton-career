@@ -219,13 +219,13 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
     }),
   },
   home_town: {
-    fits: ({ career }) => (career.seasonNumber >= SETTLED && hasDays(career) && career.fitness < 97 ? 2 : 0),
+    fits: ({ career }) => (career.seasonNumber >= SETTLED && hasDays(career) ? 2 : 0),
     make: ({ next, pay }) => ({
       title: 'Your home town asks for you',
-      text: `They name the road you used to train on after you, in the week before ${next.name}.`,
+      text: `They name the road you used to train on after you, just before ${next.name}.`,
       choices: [
         { label: 'Be there', text: `${pay(12)} reputation. It uses all your prep days.`, now: { rep: pay(12) }, usesDays: true, after: 'The whole town was out, and there is a road with your name on it now.' },
-        { label: 'Send a jersey', text: 'You keep your prep days, and a quiet week gives 4 form.', now: { form: 4 }, after: 'Your jersey hangs in the town hall, next to the road sign.' },
+        { label: 'Send a jersey', text: 'You keep your prep days, and your own team is glad to have you there: 4 trust.', now: { trust: 4 }, after: 'Your jersey hangs in the town hall, next to the road sign.' },
       ],
     }),
   },
@@ -266,7 +266,7 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
     fits: ({ career }) => (career.club.youth.stage > 0 && career.club.youth.lessons < MAX_LESSONS && hasDays(career) ? 4 : 0),
     make: ({ next }) => ({
       title: 'Your youth team has its big week',
-      text: `Six young riders with your name on the jersey ride the Junior Cup, in the days before ${next.name}.`,
+      text: `Six young riders with your name on the jersey ride the Junior Cup, just before ${next.name}.`,
       choices: [
         { label: 'Stand by the road', text: 'You see every stage and talk with them each evening. It counts as a lesson for the team, and uses all your prep days.', now: { lessons: 1 }, usesDays: true, after: 'You were there all week, and they rode with their heads up.' },
         { label: 'Call them instead', text: 'You keep your prep days, and an evening of stories gives you 2 form.', now: { form: 2 }, after: 'They put you on the loudspeaker and asked about every race you ever won.' },

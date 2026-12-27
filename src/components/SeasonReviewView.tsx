@@ -5,9 +5,11 @@ import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview, goalReputation } from '../engine/careerDepth';
 import { getNextTierProgress, nextSeasonForm } from '../engine/career';
 import { canChooseType } from '../engine/riderType';
-import { rankProgress } from '../engine/standing';
+import { titleOf } from '../engine/legacy';
+import { seasonHeadline, seasonStory } from '../engine/seasonStory';
+import { rankOf, rankProgress } from '../engine/standing';
 import { MAX_DEMAND, sortStandings } from '../engine/seasonGoals';
-import { formatOrdinal, formatTierLabel, formatTierTeam } from '../utils/format';
+import { formatTierLabel, formatTierTeam } from '../utils/format';
 import { goalRewardText } from './GoalList';
 import { SeasonRoad } from './SeasonRoad';
 import { BikeButtonHint } from './bikeButtons';
@@ -36,12 +38,8 @@ export const SeasonReviewView: React.FC<{
   const rank = rankProgress(entry);
   const outlook = goalReputation({ seasonNumber: career.seasonNumber + 1, seasonHistory: [entry] });
 
-  const headline =
-    entry.rank === 1
-      ? 'You won the season'
-      : entry.rank !== null
-      ? `${formatOrdinal(entry.rank)} in the season standings`
-      : 'Season finished, points still to come';
+  const headline = seasonHeadline(entry, career.seasonHistory[0]);
+  const name = [rankOf(entry)?.name, titleOf(career)].filter(Boolean).join(', ');
 
   return (
     <Page>
@@ -57,6 +55,8 @@ export const SeasonReviewView: React.FC<{
             {entry.races} races, {entry.wins} {entry.wins === 1 ? 'win' : 'wins'}, {entry.podiums} on the podium, {entry.top10s} in the top 10.
             Your reputation grew by {entry.reputationGained}.
           </p>
+          <p className="mt-3 max-w-[60ch]">{seasonStory(career, entry).join(' ')}</p>
+          {name && <p className="mt-3 font-semibold">{career.riderName}, {name}</p>}
           {entry.rank === 1 && (
             <p className="mt-3 self-start rounded px-3 py-1 font-semibold text-white bg-[#6d28d9]">
               {review.promoted ? 'Gold cuffs from now on.' : 'You start next season in the leader’s jersey.'}

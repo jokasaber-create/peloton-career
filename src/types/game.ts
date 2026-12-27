@@ -488,6 +488,7 @@ export interface NewsItem {
   kind: NewsKind;
   headline: string;
   body?: string;
+  tpl?: string; // which text it is
 }
 
 /** Counters over the whole career. `history` and `workoutLogs` are capped, these are not. */
@@ -675,6 +676,7 @@ export interface CareerState {
   pastEvents?: SeasonEventId[]; // turning points already met, oldest first
   seasonEvent: SeasonEventState | null; // this season's turning point, or last season's until the next one
   news: NewsItem[]; // newest first
+  newsUsed?: { seasonNumber: number; ids: string[] }; // texts already read this season
   club: ClubState;
   rankTold: number; // the highest rank he has been told about
   legacy: Record<string, LegacyMark>; // by long goal

@@ -15,6 +15,7 @@ import { formatSurname, formatTierTeam } from '../utils/format';
 import { getNextSeasonTier } from './career';
 import { challengeMoves, challengePay, ChallengeStep, getChallenge, payChallenges } from './challenges';
 import { addNews, raceNews } from './news';
+import { SEASON_CLOSED } from './newsText';
 import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
 import { duelPay, isDuelRace, rivalForSeason, updateRival } from './rival';
 import { rideTogether } from './protege';
@@ -193,7 +194,10 @@ export function closeSeason(career: CareerState): { career: CareerState; review:
   const news = addNews(paid, [
     {
       kind: 'team',
-      headline: `${entry.year} season closed: ${entry.goalsTotal > 0 ? `${entry.goalsMet} of ${entry.goalsTotal} team goals met` : `${entry.races} races finished`}`,
+      headline: SEASON_CLOSED[entry.seasonNumber % SEASON_CLOSED.length].text({
+        year: entry.year, you: formatSurname(career.riderName), team: getTeamById(entry.teamId).shortName,
+        met: entry.goalsTotal > 0 ? `${entry.goalsMet} of ${entry.goalsTotal} team goals met` : `${entry.races} races finished`,
+      }),
       body: review.promoted ? `You can sign with a ${formatTierTeam(review.nextTier)} for ${entry.year + 1}.` : undefined,
     },
   ]);
