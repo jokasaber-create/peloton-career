@@ -40,7 +40,7 @@ describe('the run-in to a flat finish', () => {
     let lined = 0;
     let samples = 0;
     let trains = 0;
-    const seeds = [7919, 15838, 23757];
+    const seeds = [7919, 15838, 23757, 31676, 39595];
     for (const seed of seeds) {
       const r = race(0, seed);
       const radio = new Set<string>();

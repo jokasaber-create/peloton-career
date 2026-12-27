@@ -410,7 +410,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             : (r.ratings.cobbles - 70) * 0.005 + 0.03;
         }
 
-        if (upcomingLine) {
+        // Your own men save their legs for your orders. Only one who is up the road goes for the points
+        if (upcomingLine && (!r.isTeammate || r.isBreakawayRider)) {
           const distToLine = upcomingLine.distKm * 1000 * spline.scaleFactor - r.distanceM;
           if (distToLine > 0 && distToLine < INTERMEDIATE_WINDUP_M) {
             if (upcomingLine.type === 'sprint' && (r.role === 'sprinter' || r.isStar) && r.wPrimeJ > r.wPrimeMaxJ * 0.2) {
