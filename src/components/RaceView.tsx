@@ -47,6 +47,8 @@ import { bleTrainer } from '../hardware/bleTrainer';
 import { VirtualTrainerState } from '../hardware/virtualTrainer';
 import { getGraphicsQuality, GraphicsQuality, NAMEPLATE_POOL_SIZE, RaceSceneController, saveGraphicsQuality } from '../renderer/RaceScene';
 import { AudioEngine, getSoundLevel, saveSoundLevel } from '../renderer/AudioEngine';
+import { LoadingCard } from './race/LoadingCard';
+import { useRaceShell } from './race/useRaceShell';
 import { RaceCenter } from './race/RaceCenter';
 import { RaceDock } from './race/RaceDock';
 import { RaceLeftColumn } from './race/RaceLeftColumn';
@@ -104,11 +106,10 @@ import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../e
 import { CrackWatch } from '../engine/crackWatch';
 import { coachRead, crackLine, isBunchNews, isPersonalNews, isResultFocusedRace, MISSED_LINE, SESSION_DONE, spokenBlock, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
 import { placeLine, welcomeLine, winnerLine } from '../engine/announcer';
-import { getStageWeather, StageWeather, WEATHER_LABEL } from '../data/weather';
+import { getStageWeather, StageWeather } from '../data/weather';
 import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
 import { TEAMS_2026 } from '../data/teamsAndRiders';
 import { findClimbs } from '../engine/pacing';
-import { getCourse } from '../engine/courseInsight';
 import { getHudLayout } from '../utils/hudLayout';
 import { secondEchelonSec } from '../engine/peloton/echelon';
 import { attackText, getRaceDirector, isAtSprint, MOVE_ATTACK, stageNow } from '../engine/raceDirector';
@@ -116,9 +117,7 @@ import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
 import { buildStartBoxBriefing, createStartBox, START_BOX_ROLLOUT_MS, stepStartBox } from '../engine/startBox';
-import { computeLiveNp, formatRole, formatSurname, formatOrdinal, formatTierLabel, sentenceCase } from '../utils/format';
-import { CourseProfile } from './CourseProfile';
-import { WorkoutProfileSvg } from './WorkoutProfileSvg';
+import { computeLiveNp, formatRole, formatSurname, formatOrdinal, sentenceCase } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
 const isCapturedRaceKey = (key: string) => key === ' ' || key.startsWith('Arrow');
@@ -234,29 +233,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const isFreeRide = mode === 'workout' && Boolean(workout?.freeRide);
   /** A route from the map has a finish; any other Free Ride goes round until the rider stops it. */
   const route = isFreeRide ? workout?.route : undefined;
-  const scaleFactorForLoad = mode === 'race' ? getDistanceScaleFactor(career.distanceScale) : 1;
-  const loadCourse = React.useMemo(
-    () => (loading && mode === 'race' ? getCourse(stage, scaleFactorForLoad) : null),
-    [loading, mode, stage, scaleFactorForLoad]
-  );
-  const loadObjective = React.useMemo(
-    () => (loading && mode === 'race' ? planStageObjectives(stage, career)[0] : null),
-    [loading, mode, stage, career.role, career.teamId, career.distanceScale]
-  );
-  const loadTip = React.useMemo(() => {
-    if (isFreeRide) return 'Tip: There is no clock and no target. Ride as long as you like, then finish to bank your euros.';
-    if (mode === 'workout') return 'Tip: Press [ and ] to tweak ERG bias ±5%, or E to switch between ERG and Slope mode.';
-    if (mode === 'calibration') return 'Tip: Keep the 8-minute block even and comfortably hard. You should have something left at the end.';
-    if (stage.format === 'tt') return 'Tip: Aero tuck on fast descents and stay close to your target watts on every rise.';
-    const tips = [
-      'Tip: Sit inside the draft to save 30–40% of your power on flat roads.',
-      'Tip: Use team radio 1/Q Sit In, 2/W Chase, 3/E Move up / Leadout, and 4/R Attack.',
-      'Tip: Press C to cycle cameras (Chase, Peloton, Heli, Moto, First-Person).',
-      'Tip: On crosswind sectors, move into the front 15 before the echelons split.',
-    ];
-    return tips[stage.name.length % tips.length];
-  }, [mode, isFreeRide, stage.format, stage.name]);
-
   const [muted, setMuted] = useState(isSoundMuted);
   const [coachVoice, setCoachVoice] = useState(isCoachVoiceOn);
   const speakerRef = useRef<CoachSpeaker | null>(null);
@@ -328,16 +304,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
     });
   };
 
-  useEffect(() => {
-    let lastLink = bleTrainer.link;
-    return bleTrainer.subscribeLink(() => {
-      if (bleTrainer.link !== lastLink) {
-        lastLink = bleTrainer.link;
-        setBleLinkTick((n) => n + 1);
-      }
-    });
-  }, []);
-
   const cancelPendingOrder = () => {
     window.clearTimeout(orderTimerRef.current);
     pendingOrderRef.current = null;
@@ -352,68 +318,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     triggerOrderToastRef.current?.(next);
   };
 
-  // A slip on the close button must not end the ride
-  useEffect(() => {
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
-  }, []);
-
-  // The picture can drop out for a moment, for example when the computer switches graphics: wait for it
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const onLost = () => setPaused(true);
-    canvas?.addEventListener('webglcontextlost', onLost);
-    return () => canvas?.removeEventListener('webglcontextlost', onLost);
-  }, []);
-
-  // Keep the screen awake: hands are on the bars, not on the mouse
-  useEffect(() => {
-    let lock: { release: () => Promise<void> } | null = null;
-    let alive = true;
-    const hold = async () => {
-      const wl = (navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;
-      if (!wl || document.visibilityState !== 'visible') return;
-      try {
-        const next = await wl.request('screen');
-        if (alive) lock = next;
-        else void next.release();
-      } catch {
-        // Not allowed right now, for example on low battery
-      }
-    };
-    void hold();
-    document.addEventListener('visibilitychange', hold);
-    return () => {
-      alive = false;
-      document.removeEventListener('visibilitychange', hold);
-      void lock?.release().catch(() => {});
-    };
-  }, []);
-
-  useEffect(() => {
-    if (paused || loading || controlsDisabled) {
-      virtualRef.current.clearInputs();
-    }
-  }, [paused, loading, controlsDisabled]);
-
-  useEffect(() => {
-    if (paused) {
-      audioRef.current?.fadeAmbient();
-      speakerRef.current?.stop();
-    }
-  }, [paused]);
-
-  // A hidden tab stands still, so the wind and the voice must not go on without it; the next frame brings the sound back
-  useEffect(() => {
-    const onHide = () => {
-      if (document.visibilityState !== 'hidden') return;
-      audioRef.current?.fadeAmbient();
-      speakerRef.current?.stop();
-    };
-    document.addEventListener('visibilitychange', onHide);
-    return () => document.removeEventListener('visibilitychange', onHide);
-  }, []);
+  useRaceShell({ canvasRef, virtualRef, audioRef, speakerRef, paused, loading, controlsDisabled, setPaused, setBleLinkTick });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -2407,81 +2312,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
         </div>
       )}
 
-      {/* Broadcast Stage Loading Card */}
       {loading && (
-        <div className="menus absolute inset-0 z-50 flex items-center justify-center bg-road px-5 py-6">
-          <div className="w-full max-w-3xl space-y-5">
-            <div className="paper on-paper px-6 sm:px-8 py-6 shadow-2xl">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-meta font-semibold text-print-mid">
-                <span>
-                  {mode === 'workout'
-                    ? 'Structured Workout'
-                    : mode === 'calibration'
-                    ? 'Guided Power Test'
-                    : `${formatTierLabel(stage.tier)} · ${stage.region}`}
-                </span>
-                <span>{WEATHER_LABEL[weatherOverride ?? getStageWeather(stage, career.seasonNumber)]}</span>
-              </div>
-              <h1 className="font-display text-[clamp(2.25rem,5vw,3.5rem)] leading-[0.96] font-extrabold mt-1">
-                {mode === 'workout' && workout ? workout.name : mode === 'calibration' ? '11-Min Calibration Ride' : stage.name}
-              </h1>
-              {mode === 'race' && loadCourse && (
-                <>
-                  <div className="mt-4">
-                    <CourseProfile stage={stage} course={loadCourse} height={124} />
-                  </div>
-                  <dl className="mt-3 pt-3 border-t-2 border-print grid grid-cols-3 gap-4">
-                    <div>
-                      <dt className="text-meta text-print-mid">Distance</dt>
-                      <dd className="font-display text-title font-bold">{(stage.baseDistanceKm * scaleFactorForLoad).toFixed(1)} km</dd>
-                    </div>
-                    <div>
-                      <dt className="text-meta text-print-mid">Climbing</dt>
-                      <dd className="font-display text-title font-bold">{Math.round(stage.elevationGainM * scaleFactorForLoad)} m</dd>
-                    </div>
-                    <div>
-                      <dt className="text-meta text-print-mid">Main objective</dt>
-                      <dd className="font-display text-lead font-bold truncate">{loadObjective?.title ?? 'Finish strong'}</dd>
-                    </div>
-                  </dl>
-                </>
-              )}
-              {isFreeRide && workout && <p className="text-lead text-print-mid mt-2">{workout.description}</p>}
-              {mode === 'workout' && workout && !isFreeRide && (
-                <div className="mt-4 rounded bg-road/90 px-2 py-2">
-                  <WorkoutProfileSvg
-                    intervals={workout.intervals.map((iv) => ({
-                      durationSec: iv.durationSec,
-                      pct: iv.targetFtpPct,
-                      pctEnd: iv.targetFtpPctEnd,
-                      mode: iv.mode,
-                    }))}
-                    height={56}
-                  />
-                </div>
-              )}
-              {mode === 'calibration' && (
-                <p className="text-lead text-print-mid mt-2">
-                  3-minute easy warm-up followed by 8 minutes comfortably hard (7/10 RPE) — leaves legs fresh to race.
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2 px-1">
-              <div className="h-3 rounded-sm bg-panel border border-rule overflow-hidden">
-                <div
-                  className="h-full bg-maillot transition-all duration-200"
-                  style={{ width: `${loadPct}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between gap-4 text-meta font-mono tabular-nums text-mid">
-                <span>{loadLabel}</span>
-                <span className="font-bold text-hi">{loadPct}%</span>
-              </div>
-              <p className="text-meta text-mid text-center pt-1">{loadTip}</p>
-            </div>
-          </div>
-        </div>
+        <LoadingCard mode={mode} stage={stage} career={career} workout={workout} weatherOverride={weatherOverride} pct={loadPct} label={loadLabel} />
       )}
 
       {/* Race HUD, scaled as one piece so it can be read from the bike */}
