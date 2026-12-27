@@ -260,7 +260,7 @@ describe('race story', () => {
 describe('new stage profiles', () => {
   it('makes the polder a crosswind race with too little shelter at the back', () => {
     const stage = getStageById('polder-crosswind');
-    expect(STAGES.filter((s) => s.windSpeedMs > 4)).toEqual([stage]);
+    expect(STAGES.filter((s) => s.windSpeedMs > 4).map((s) => s.id)).toEqual(['polder-crosswind', 'fjord-road']);
     const career = createInitialCareer();
     const spline = new CourseSpline(stage, 0.25);
     const riders = buildStartList({ stage, career, spline, seed: 5, plot: 'classic' });

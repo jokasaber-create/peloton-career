@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
+import { buildStageFromCalendarEvent, EDITION_COUNT, getSeasonCalendar } from '../../data/seasonCalendar';
 import { STAGES } from '../../data/stages';
 import { careerStorage } from '../../storage/careerStorage';
 import { CareerState, CoachObjective, RaceResultEntry, TeamTier } from '../../types/game';
@@ -38,7 +38,7 @@ describe('calendar that changes', () => {
       const [even, odd] = [getSeasonCalendar(tier), getSeasonCalendar(tier, 1)];
       expect(odd.map((e) => [e.id, e.dateLabel, e.format])).toEqual(even.map((e) => [e.id, e.dateLabel, e.format]));
       expect(odd.filter((e, i) => e.name !== even[i].name)).toHaveLength({ continental: 3, proteam: 3, worldtour: 4 }[tier]);
-      expect(getSeasonCalendar(tier, 2)).toBe(even);
+      expect(getSeasonCalendar(tier, EDITION_COUNT)).toBe(even);
       for (const e of odd) {
         expect(STAGES.some((s) => s.id === e.baseStageId)).toBe(true);
         expect(buildStageFromCalendarEvent(e).format).toBe(STAGES.find((s) => s.id === e.baseStageId)!.format);

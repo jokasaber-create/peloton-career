@@ -123,7 +123,7 @@ function haversineM(lat1: number, lng1: number, lat2: number, lng2: number): num
 
 describe('stage geographic anchors', () => {
   it('gives every stage valid real-world lat/lng coordinates', () => {
-    expect(STAGES.length).toBe(12);
+    expect(STAGES.length).toBe(20);
     for (const stage of STAGES) {
       expect(stage.geo, `${stage.id} missing geo anchor`).toBeDefined();
       expect(stage.geo!.lat).toBeGreaterThanOrEqual(-90);
