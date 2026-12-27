@@ -345,7 +345,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
     const isSafe = i.linePlace <= ECHELON_SAFE_PLACE;
     return {
       text: `CROSSWIND · ${Math.max(10, Math.round(i.crosswindInM / 10) * 10)} m`,
-      detail: isSafe ? 'well placed' : `move up now${i.canBringUp ? ' · 3 for help' : ''}`,
+      detail: isSafe ? 'well placed' : `move up now${i.canBringUp ? ' · E for help' : ''}`,
       tone: isSafe ? 'calm' : 'push',
       isUrgent: false,
       isInstant: true,
@@ -358,7 +358,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
     const isSafe = i.linePlace <= COBBLES_SAFE_PLACE;
     return {
       text: `${(i.roughWord ?? 'cobbles').toUpperCase()} · ${Math.max(10, Math.round(i.cobblesInM / 10) * 10)} m`,
-      detail: isSafe ? 'well placed' : `move up${i.canBringUp ? ' · 3 for help' : ''}`,
+      detail: isSafe ? 'well placed' : `move up${i.canBringUp ? ' · E for help' : ''}`,
       tone: isSafe ? 'calm' : 'push',
       isUrgent: false,
       isInstant: true,

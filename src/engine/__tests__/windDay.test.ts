@@ -17,6 +17,8 @@ describe('wind that turns during a race', () => {
       let days = 0;
       for (let s = 1; s <= 200; s++) if (drawWindDay(stage, spline, seededRandom(s * 7919))) days++;
       if (stage.format === 'tt') expect(days).toBe(0);
+      // A course with one windy stretch is made for it, so that one always blows
+      else if (stage.crosswindSectors?.length === 1) expect(days).toBe(0);
       else expect(days).toBeGreaterThan(20);
       expect(days).toBeLessThan(110);
     }

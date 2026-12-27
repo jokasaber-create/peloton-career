@@ -207,7 +207,7 @@ describe('3 early in the race', () => {
     expect(at(-6).detail).toBe('he is coming past you');
     expect(at(2.6).text).toBe("ON REX'S WHEEL");
     const wind = (canBringUp: boolean) => pickNextAction({ ...createNextActionInput(), crosswindInM: 300, linePlace: 25, canBringUp })!.detail;
-    expect([wind(true), wind(false)]).toEqual(['move up now · 3 for help', 'move up now']);
+    expect([wind(true), wind(false)]).toEqual(['move up now · E for help', 'move up now']);
     expect(spokenRadio('Rex brings you up. Take his wheel', () => undefined)).toBe('Rex is coming past you. Get on his wheel.');
     expect(teammateJob({ staminaPct: 90, wPrimeJ: 1, wPrimeMaxJ: 1 } as LiveRiderSimState, 'leadout', true)).toBe('BRINGS YOU UP');
   });
