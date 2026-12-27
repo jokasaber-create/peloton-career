@@ -6,6 +6,7 @@ import { CourseSpline } from '../CourseSpline';
 import { PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
 import { computeAbilityMultipliers, computeEquipmentStats } from '../physiology';
 import { getRaceDirector, RaceDirector } from '../raceDirector';
+import { createNextActionInput, pickNextAction } from '../raceHud';
 import { buildStartList } from '../startList';
 
 const DT = 1 / 20;
@@ -72,5 +73,13 @@ describe('the second echelon', () => {
     });
     expect(said.filter((s) => s.startsWith('Second echelon, ')).length).toBeGreaterThan(0);
     expect(said.filter((s) => s.startsWith('Good turn')).length).toBeLessThan(6);
+  });
+});
+
+describe('the cue in the second echelon', () => {
+  it('asks for work instead of a chase after the group ahead', () => {
+    const cue = pickNextAction({ ...createNextActionInput(), secondEchelonSec: 4.2, spot: { kind: 'dropped' }, groupAheadSec: 4, groupAheadSize: 16 });
+    expect(cue?.text).toBe('SHARE THE WORK');
+    expect(cue?.detail).toContain('4');
   });
 });

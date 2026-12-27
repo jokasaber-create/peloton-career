@@ -252,6 +252,8 @@ export interface NextActionInput {
   /** One of them could come if the player asked. */
   canBringUp: boolean;
   isInGutter: boolean;
+  /** Seconds from the second echelon, which he rides in, to the first. Null anywhere else. */
+  secondEchelonSec: number | null;
   /** The wheel to follow into a bunch sprint. */
   wheel: { name: string; aheadM: number; sideM: number; isOn: boolean } | null;
 }
@@ -261,7 +263,7 @@ export function createNextActionInput(): NextActionInput {
     sprintCue: null, breakCue: null, breakTurnSec: 0, isPaced: false, pullLowW: 0, pullHighW: 0, breakAttackerName: null, breakAttackerM: 0,
     sitLowW: 0, sitHighW: 0, easeW: 0, toWheelM: Infinity, soloW: null, spot: { kind: 'bunch' }, openMove: null,
     groupAheadSec: null, groupAheadSize: 0, canCallHelp: false, crosswindInM: null, cobblesInM: null, isOnCobbles: false, gapAheadM: Infinity, linePlace: 1, leftM: Infinity,
-    isSurging: false, helperName: null, helperAheadM: 0, escort: null, canBringUp: false, isInGutter: false, wheel: null,
+    isSurging: false, helperName: null, helperAheadM: 0, escort: null, canBringUp: false, isInGutter: false, secondEchelonSec: null, wheel: null,
   };
 }
 
@@ -360,6 +362,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
       isInstant: true,
     };
   }
+  if (i.secondEchelonSec !== null) return { text: 'SHARE THE WORK', detail: `second echelon, ${sec(i.secondEchelonSec)} back`, tone: 'work', isUrgent: false };
   if (i.isInGutter) return { text: 'MOVE UP', detail: 'no shelter this far back', tone: 'warn', isUrgent: true };
   if (i.openMove) {
     if (i.openMove.hasMate) return { text: 'LET HIM GO · SIT ON', detail: '', tone: 'calm', isUrgent: false };

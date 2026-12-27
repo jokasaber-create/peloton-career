@@ -239,6 +239,11 @@ export function stepSecondEchelon(
   } else if (e.gapSec > LOST_SEC) dissolve(e);
 }
 
+/** The gap in seconds while he rides in the second echelon and it is a real gap, otherwise null. */
+export function secondEchelonSec(d: RaceDirector): number | null {
+  return d.second.isOn && d.second.isGapTold && d.second.isMember[d.playerIdx] === 1 && d.second.gapSec >= 1 ? d.second.gapSec : null;
+}
+
 /** What a man of the second echelon gives: his turn in the wind, or what it takes to stay on the wheel. */
 export function secondEchelonPct(
   d: RaceDirector, riders: LiveRiderSimState[], i: number, isWindy: boolean, headwindMs: number, grade: number, ftpW: number

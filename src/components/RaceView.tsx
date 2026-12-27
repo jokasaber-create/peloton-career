@@ -110,6 +110,7 @@ import { TEAMS_2026 } from '../data/teamsAndRiders';
 import { findClimbs } from '../engine/pacing';
 import { getCourse } from '../engine/courseInsight';
 import { getHudLayout } from '../utils/hudLayout';
+import { secondEchelonSec } from '../engine/peloton/echelon';
 import { attackText, getRaceDirector, isAtSprint, MOVE_ATTACK, stageNow } from '../engine/raceDirector';
 import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
@@ -2109,6 +2110,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             const isInGutter = !!stepMetrics.isPlayerInGutter && isLoose;
             actionInput.isInGutter = isInGutter && wasInGutter;
             wasInGutter = isInGutter;
+            actionInput.secondEchelonSec = secondEchelonSec(director);
             const target = wheel.target >= 0 ? activeRiders[wheel.target] : null;
             actionInput.wheel = target && wheel.aheadM > 0.5 ? { name: formatSurname(target.name), aheadM: wheel.aheadM, sideM: wheel.sideM, isOn: wheel.isOn } : null;
 
