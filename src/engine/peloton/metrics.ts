@@ -25,7 +25,7 @@ function writeMetrics(t: Tick, out: PelotonStepMetrics, pelAnchor: LiveRiderSimS
   const pelDistOut = pelAnchor?.distanceM ?? 0;
   const refSpeed = pelAnchor?.finished
     ? Math.max(9.5, pelAnchor.speedMs)
-    : Math.max(5, pelAnchor?.speedMs ?? 10);
+    : Math.max(2, pelAnchor?.speedMs ?? 10); // a bunch of light engines climbs a wall at 3 m/s
   out.breakawayCount = breakawayCount;
   out.maxBreakDist = maxBreakDist;
   out.pelotonDist = pelDistOut;

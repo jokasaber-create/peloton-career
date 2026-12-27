@@ -99,7 +99,7 @@ export function readChasers(riders: Riders, player: LiveRiderSimState, m: Peloto
   const leadM = player.distanceM - m.pelotonDist;
   if (leadM <= 10) return undefined;
   const count = riders.filter((r) => !r.isPlayer && r.groupLabel === 'Peloton' && r.distanceM < player.distanceM).length;
-  return count > 0 ? { label: 'PELOTON', distM: Math.round(leadM), gapSec: leadM / Math.max(4, m.pelotonSpeedMs), count } : undefined;
+  return count > 0 ? { label: 'PELOTON', distM: Math.round(leadM), gapSec: leadM / Math.max(2, m.pelotonSpeedMs), count } : undefined;
 }
 
 export function readTeammates(riders: Riders, order: TeamOrder, escortIdx: number | undefined): HudState['teammates'] {
