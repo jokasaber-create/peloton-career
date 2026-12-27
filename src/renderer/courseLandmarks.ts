@@ -129,26 +129,40 @@ export function buildFort(): THREE.BufferGeometry {
   return merge(parts);
 }
 
-/** Round towers of bare rock standing shoulder to shoulder, red in dry country and grey elsewhere. */
+/** Table rocks: upright walls in level bands, flat on top, with a slope of scree at the foot. Red in dry country and grey elsewhere. */
 export function buildRocks(_look: HouseLook, isRed: boolean): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const [deep, pale] = [new THREE.Color(isRed ? '#9c4327' : '#55534d'), new THREE.Color(isRed ? '#d98a55' : '#8b8678')];
-  const towers = [[-27, -6, 8, 26], [-15, 1, 9, 39], [-2, -5, 10, 47], [9, 3, 7.5, 33], [20, -4, 9, 41], [31, 0, 6.5, 23], [4, 11, 5, 15], [-22, 9, 5, 13], [18, 9, 4, 11]];
-  towers.forEach(([x, z, r, h], t) => {
-    const g = new THREE.CylinderGeometry(r, r * 1.35, h + 14, 20, 20);
+  const bands = (isRed ? ['#a34a2c', '#c4693f', '#8f3f27', '#d28a5a', '#b2562f'] : ['#6b6861', '#827e74', '#5d5b55', '#959083', '#77736a']).map((c) => new THREE.Color(c));
+  const scree = new THREE.Color(isRed ? '#94613c' : '#6f6d60');
+  // Middle x and z, half length, half depth, height
+  const tables = [[-14, -4, 21, 12, 36], [16, -7, 15, 11, 27], [31, 3, 8, 7, 16], [-33, 5, 7, 6, 14]];
+  // Height as a share of the rock, and how far out the wall stands there: scree, wall, ledge, wall, cap.
+  // The lowest ring goes deep into the ground, which may fall away under the edge
+  const profile = [[-1, 1.62], [0, 1.4], [0.24, 1.14], [0.26, 1.06], [0.46, 1.01], [0.6, 0.98], [0.61, 0.88], [0.78, 0.85], [0.92, 0.82], [0.93, 0.87], [1, 0.85], [1.001, 0]];
+  const SIDES = 34;
+  tables.forEach(([x, z, long, deep, h], t) => {
+    const g = new THREE.CylinderGeometry(1, 1, 1, SIDES, profile.length - 1, true);
     const p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
-      const u = p.getY(i) / (h + 14) + 0.5;
-      const a = Math.atan2(p.getZ(i), p.getX(i));
-      // Rounded shoulders, bulging bands and gullies from top to foot
-      const top = Math.pow(Math.max(0, 1 - Math.pow(Math.max(0, u - 0.8) / 0.205, 2.4)), 0.6);
-      const k = top * (1 + Math.sin(a * 3 + t * 2 + u * 2) * 0.12 - Math.pow(Math.abs(Math.sin(a * 2.5 + t)), 9) * 0.2 + Math.sin(a * 7 + t + u * 5) * 0.04 + Math.sin(u * h * 0.9 + t + a) * 0.03);
-      p.setXYZ(i, p.getX(i) * k + x, u * (h + 14) - 14, p.getZ(i) * k + z);
+      const row = profile.length - 1 - Math.floor(i / (SIDES + 1));
+      const side = (i % (SIDES + 1)) % SIDES;
+      const [up, out] = profile[row];
+      const a = (side / SIDES) * Math.PI * 2;
+      // Square shoulders with clefts and buttresses that run from top to foot
+      const square = 1 / Math.pow(Math.pow(Math.abs(Math.cos(a)), 3.2) + Math.pow(Math.abs(Math.sin(a)), 3.2), 1 / 3.2);
+      const cleft = rand(side * 3 + t * 41) < 0.24 ? 0.8 : 0.94 + rand(side + t * 17) * 0.14;
+      const k = out * square * (up < 0.1 ? 0.97 : cleft) * (1 + (rand(side * 7 + row * 13 + t) - 0.5) * 0.05);
+      const rim = up >= 0.6 ? (rand(Math.floor(side / 4) + t * 9) - 0.5) * 0.09 : 0;
+      p.setXYZ(i, x + Math.cos(a) * long * k, up < 0 ? -26 : (up + rim) * h, z - Math.sin(a) * deep * k);
     }
-    g.computeVertexNormals();
-    parts.push(tinted(g, (px, y, pz) => deep.clone().lerp(pale, THREE.MathUtils.clamp(0.4 + Math.sin(y * 0.34 + t + px * 0.05) * 0.26 + Math.sin(px * 0.9 - pz * 0.7 + t) * 0.2, 0, 1))));
+    const land = g.toNonIndexed();
+    land.computeVertexNormals();
+    parts.push(tinted(land, (px, y, pz) => {
+      const u = y / h;
+      if (u < 0.2) return scree.clone().multiplyScalar(0.88 + rand(Math.round(px * 2 + pz * 3)) * 0.2);
+      return bands[Math.floor(u * 11 + t) % bands.length].clone().multiplyScalar(0.93 + rand(Math.round(px + pz * 2)) * 0.14);
+    }));
   });
-  for (let i = 0; i < 9; i++) parts.push(tinted(new THREE.DodecahedronGeometry(1 + rand(i) * 1.7).translate(-30 + i * 7.6, 0.2, 14 + rand(i + 5) * 6), isRed ? '#b4613c' : '#75716a'));
   return merge(parts);
 }
 
