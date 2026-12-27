@@ -421,7 +421,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           </div>
           <p className="text-[14px] text-mid leading-snug truncate">
             {hint?.kind === 'buy'
-              ? `Open Bike Garage · ${formatEuro(career.cash)} on hand`
+              ? `Open ${hint.target.kind === 'club' ? 'Your Name' : hint.target.kind === 'teammate' ? 'Team Bus' : 'Bike Garage'} · ${formatEuro(career.cash)} on hand`
               : skillReady
                 ? `Open Skill Lab · ${formatEuro(career.cash)} on hand`
                 : partReady

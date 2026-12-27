@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AbilityKey, CareerState, EquipmentItem, EquipmentSlot, RiderTypeId, SavingTarget } from '../types/game';
+import { OWN_PAINT } from '../engine/club';
 import { ALL_PAINTS, FRAME_PAINTS, PRIZE_PAINTS, EQUIPMENT_CATALOG, EQUIPMENT_SLOTS, getEquipmentById } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { BikeSetup, presetOf } from '../engine/career';
@@ -80,7 +81,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
   const eqStats = computeEquipmentStats(career.equipped);
   const look = computeEquipmentStats(tryOn?.item ? { ...career.equipped, [tryOn.item.slot]: tryOn.item.id } : career.equipped);
   const lookPaint = tryOn?.paint !== undefined ? tryOn.paint : tryOn?.item?.slot === 'frame' ? null : career.framePaint;
-  const lookFrame = frameColor({ framePaint: lookPaint }, look.frameColorHex);
+  const lookFrame = frameColor({ ...career, framePaint: lookPaint }, look.frameColorHex);
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -282,7 +283,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
           {activeTab === 'paint' ? (
             <Panel title="Frame paint" aside="For looks only">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" onMouseLeave={() => setTryOn(null)}>
-                {[{ id: null, name: 'Standard finish', hex: eqStats.frameColorHex, price: 0 }, ...FRAME_PAINTS, ...PRIZE_PAINTS.filter((p) => career.ownedPaints.includes(p.id))].map((p) => {
+                {[{ id: null, name: 'Standard finish', hex: eqStats.frameColorHex, price: 0 }, ...FRAME_PAINTS, ...PRIZE_PAINTS.filter((p) => career.ownedPaints.includes(p.id)), ...(career.club.bikeHex ? [{ id: OWN_PAINT, name: 'Your own colour', hex: career.club.bikeHex, price: 0 }] : [])].map((p) => {
                   const owned = p.id === null || career.ownedPaints.includes(p.id);
                   const isOn = career.framePaint === p.id;
                   const isShort = !owned && career.cash < p.price;

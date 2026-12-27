@@ -9,16 +9,18 @@ import { formatOrdinal, formatTierLabel, formatTime } from '../utils/format';
 import { ActivityList } from './ActivityList';
 import { ChallengeDef, challengePay, CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
 import { titleOf } from '../engine/legacy';
+import { ClubPanel } from './ClubPanel';
 import { LegacyPanel } from './LegacyPanel';
 import { STONE_CAP } from './ChallengeStone';
 import { TrophyShelf } from './TrophyShelf';
 import { cx, DoneMark, Empty, formatEuro, Page, Panel, ProgressLine, TeamBadge } from './ui';
 
-export type PalmaresTab = 'seasons' | 'legacy' | 'challenges' | 'rides';
+export type PalmaresTab = 'seasons' | 'legacy' | 'club' | 'challenges' | 'rides';
 
 const PALMARES_TABS: ReadonlyArray<{ id: PalmaresTab; label: string }> = [
   { id: 'seasons', label: 'Seasons & Bests' },
   { id: 'legacy', label: 'Legacy' },
+  { id: 'club', label: 'Your Name' },
   { id: 'challenges', label: 'Challenges & Milestones' },
   { id: 'rides', label: 'Recorded Rides' },
 ];
@@ -28,8 +30,14 @@ const rewardText = (def: ChallengeDef, level: number) => {
   return pay.sp > 0 ? `${pay.sp} skill points` : formatEuro(pay.cash);
 };
 
-export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => void; onWearTitle: (id: string) => void }> = ({ career, onOpenStrava, onWearTitle }) => {
-  const [tab, setTab] = useState<PalmaresTab>('seasons');
+export const PalmaresView: React.FC<{
+  career: CareerState;
+  tab: PalmaresTab;
+  onTab: (tab: PalmaresTab) => void;
+  onOpenStrava: () => void;
+  onWearTitle: (id: string) => void;
+  onClub: (next: CareerState) => void;
+}> = ({ career, tab, onTab, onOpenStrava, onWearTitle, onClub }) => {
   const [activities, setActivities] = useState<RecordedActivity[]>([]);
   const [stravaConnected, setStravaConnected] = useState(() => stravaClient.isConnected());
   const [uploadingId, setUploadingId] = useState<string | null>(null);
@@ -97,14 +105,14 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
 
       <TrophyShelf career={career} />
 
-      <div role="tablist" aria-label="Palmares sections" className="grid grid-cols-2 lg:grid-cols-4 gap-1 rounded-xl bg-well border border-rule/50 p-1 max-w-4xl">
+      <div role="tablist" aria-label="Palmares sections" className="grid grid-cols-2 lg:grid-cols-5 gap-1 rounded-xl bg-well border border-rule/50 p-1 max-w-5xl">
         {PALMARES_TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             role="tab"
             aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
+            onClick={() => onTab(t.id)}
             className={cx(
               'min-h-11 px-3 rounded-lg font-semibold text-meta cursor-pointer transition-colors',
               tab === t.id ? 'bg-hi text-print shadow-sm' : 'text-mid hover:text-hi'
@@ -248,6 +256,12 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
       {tab === 'legacy' && (
         <div role="tabpanel">
           <LegacyPanel career={career} onWearTitle={onWearTitle} />
+        </div>
+      )}
+
+      {tab === 'club' && (
+        <div role="tabpanel">
+          <ClubPanel career={career} onChange={onClub} />
         </div>
       )}
 

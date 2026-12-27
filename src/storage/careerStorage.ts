@@ -6,6 +6,7 @@ import { createInitialCareer, normalizeSeasonContract, withScouting } from '../e
 import { BUDGET_FEE, hasPerk } from '../engine/teamPerks';
 import { migrateCareerDepth } from '../engine/careerDepth';
 import { readSpecialty } from '../engine/riderType';
+import { readClub } from '../engine/club';
 import { readProtege } from '../engine/protege';
 import { readSeasonEvent } from '../engine/seasonEvents';
 import { readSavingFor } from '../engine/upgrades';
@@ -108,6 +109,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     raceRecords: partial.raceRecords && typeof partial.raceRecords === 'object' ? partial.raceRecords : {},
     tourRecord: partial.tourRecord && typeof partial.tourRecord.best === 'number' ? partial.tourRecord : null,
     protege: readProtege(partial.protege),
+    club: readClub(partial.club),
     titleHolder: partial.titleHolder?.riderId ? partial.titleHolder : null,
     camp: partial.camp && typeof partial.camp.seasonNumber === 'number' ? partial.camp : null,
     savingFor: readSavingFor(partial),

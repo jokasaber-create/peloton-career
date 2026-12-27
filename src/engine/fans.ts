@@ -3,11 +3,14 @@ import { FAN_GEAR, FanGearId, STYLE_ITEMS, StyleItem, StyleSlot } from '../data/
 import { getTeamById } from '../data/teamsAndRiders';
 import { getChallenge } from './challenges';
 
-type Known = Pick<CareerState, 'reputation' | 'wins' | 'podiums' | 'totals'>;
+type Known = Pick<CareerState, 'reputation' | 'wins' | 'podiums' | 'totals'> & { club?: Pick<CareerState['club'], 'fanDays' | 'youth'> };
+
+const FAN_DAY_FANS = 900;
+const YOUTH_FANS = 600;
 
 /** Everyone who turns up for the rider. Grows with the name he makes, never falls. */
 export function countFans(c: Known): number {
-  return Math.round(40 + c.reputation * 14 + c.wins * 160 + c.podiums * 60 + c.totals.frontKm * 12);
+  return Math.round(40 + c.reputation * 14 + c.wins * 160 + c.podiums * 60 + c.totals.frontKm * 12 + (c.club ? c.club.fanDays * FAN_DAY_FANS + c.club.youth.stage * YOUTH_FANS : 0));
 }
 
 export interface FanSupport {

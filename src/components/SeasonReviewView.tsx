@@ -162,7 +162,7 @@ export const SeasonReviewView: React.FC<{
           </p>
           {outlook.text && <p className="mt-3">{outlook.text.replace('last season', 'this season')}</p>}
           <p className="mt-3 text-mid">
-            Everyone starts the season fresh: your form goes from {Math.round(career.fitness)} to {nextSeasonForm(career)}.
+            Everyone starts the season fresh: your form goes from {Math.round(career.fitness)} to {nextSeasonForm(career)}{career.club.houses.length > 0 ? ', your training houses included' : ''}.
           </p>
           {review.trustDelta !== 0 && (
             <p className="mt-3 text-mid">The manager’s trust {review.trustDelta > 0 ? 'goes up' : 'goes down'} by {Math.abs(review.trustDelta)}.</p>

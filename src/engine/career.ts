@@ -28,6 +28,7 @@ import { buildStageFromCalendarEvent, CalendarEvent, getSeasonCalendar } from '.
 import { buildCalibration, FORM_NEUTRAL } from './physiology';
 import { drawPlotKind } from './racePlot';
 import { applyRaceDepth, closeSeason, goalReputation, newSeasonGoals, withAchievements } from './careerDepth';
+import { closeClubYear, HOUSE_FORM, houseOfRoute, NO_CLUB } from './club';
 import { addNews, previewNews, transferNews } from './news';
 import { EMPTY_TOTALS } from './palmares';
 import { rivalAfterSigning, rivalForSeason } from './rival';
@@ -166,6 +167,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     rival: null,
     seasonEvent: null,
     news: [],
+    club: NO_CLUB,
     legacy: {},
     winWays: [],
     title: null,
@@ -847,7 +849,8 @@ export function computeFreeRideRewards(
 
   const fitness = career.fitness ?? 62;
   const rawFormGain = !isRolling ? 0 : safeDur >= 1500 ? 3 : safeDur >= 720 ? 2 : safeDur >= 180 ? 1 : 0;
-  const fitnessDelta = Math.min(FORM_CEILING, fitness + rawFormGain) - fitness;
+  const houseGain = route && routePoints > 0 && career.club.houses.includes(houseOfRoute(route.id)?.id ?? '') ? HOUSE_FORM : 0;
+  const fitnessDelta = Math.min(FORM_CEILING, fitness + rawFormGain + houseGain) - fitness;
 
   return {
     completedPct: pct,
@@ -1393,14 +1396,16 @@ export function applyRaceCompletion(
   return settleSeasonEvent(career, told.career, stage, results, objectives, told.record);
 }
 
-/** Everyone starts the season fresh: form moves halfway back to neutral. */
-export function nextSeasonForm(career: Pick<CareerState, 'fitness'>): number {
-  return Math.round((career.fitness + FORM_NEUTRAL) / 2);
+/** Everyone starts the season fresh: form moves halfway back to neutral. Winters in his own houses add a little. */
+export function nextSeasonForm(career: Pick<CareerState, 'fitness' | 'club'>): number {
+  return Math.min(FORM_CEILING, Math.round((career.fitness + FORM_NEUTRAL) / 2) + career.club.houses.length * HOUSE_FORM);
 }
 
 /** Pays the season goals, files the season and opens the next one unsigned. */
 export function startNextSeason(finished: CareerState): CareerState {
-  const { career, review } = closeSeason(finished);
+  const closed = closeSeason(finished);
+  const { review } = closed;
+  const career = closeClubYear(closed.career);
   const [champion] = sortStandings(finished);
   return {
     ...career,

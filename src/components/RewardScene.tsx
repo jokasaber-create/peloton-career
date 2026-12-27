@@ -3,6 +3,7 @@ import { CareerState, CoachObjective, RaceResultRecord, StageDefinition } from '
 import { formatChallengeValue, getChallenge, viewChallenge } from '../engine/challenges';
 import { getNextTierProgress } from '../engine/career';
 import { newInShop } from '../engine/fans';
+import { lessonCost } from '../engine/club';
 import { LEGACY_GOALS, paintOf } from '../engine/legacy';
 import { ALL_PAINTS, LEGEND_PAINT } from '../data/equipmentAndSkills';
 import { STYLE_SLOTS } from '../data/style';
@@ -69,7 +70,8 @@ export const RewardScene: React.FC<{
   const total = lines.reduce((s, l) => ({ cash: s.cash + l.cash, sp: s.sp + l.sp, rep: s.rep + l.rep }), { cash: 0, sp: 0, rep: 0 });
   const bars = useMemo(() => {
     const out: Bar[] = [];
-    const skill = nextPointsBuy(career);
+    const lesson = lessonCost(career.club);
+    const skill = nextPointsBuy(career) ?? (lesson === null ? undefined : { name: 'Youth team lessons,', level: career.club.youth.lessons + 1, cost: lesson });
     if (skill)
       out.push({
         kind: 'skill',
@@ -80,7 +82,7 @@ export const RewardScene: React.FC<{
     if (part)
       out.push({
         kind: 'part',
-        label: part.isPicked ? `Saving for: ${part.name}` : part.name, done: part.isPicked ? `You have saved enough: ${part.name}` : `You can buy the ${part.name}`,
+        label: part.isPicked ? `Saving for: ${part.name}` : part.name, done: part.isPicked || part.isClub ? `You have saved enough: ${part.name}` : `You can buy the ${part.name}`,
         from: career.cash - total.cash, to: career.cash, target: part.price, format: (v) => (v >= part.price ? `It costs ${formatEuro(part.price)}, you have ${formatEuro(v)}` : `${formatEuro(v)} of ${formatEuro(part.price)}`),
       });
     const { nextTier, nextReq } = getNextTierProgress(career);

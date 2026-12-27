@@ -570,13 +570,29 @@ export type CampKind = 'form' | 'skills' | 'team';
 
 /** The one thing the player is saving for. */
 export interface SavingTarget {
-  kind: 'part' | 'paint' | 'teammate';
+  kind: 'part' | 'paint' | 'teammate' | 'club';
   id: string;
+}
+
+/** What the rider has put his name to. Nothing here has to be paid for twice. */
+export interface ClubState {
+  youth: {
+    stage: number; // 0 is none, 4 is all there is
+    lessons: number;
+    rider: string | null; // the best of them, by the name the player gave
+    graduates: string[]; // those who went on to ride with him, newest last
+    results: { seasonNumber: number; place: number }[]; // newest first
+  };
+  houses: string[];
+  bikeHex: string | null; // his own finish; null until bought
+  fanDays: number;
+  lastFanDay: number | null; // season
 }
 
 /** The young teammate the player brings up. */
 export interface Protege {
   id: string;
+  name?: string; // only for one from his own youth team
   level: number; // 1..5
   races: number; // ridden together
   best: number | null;
@@ -655,6 +671,7 @@ export interface CareerState {
   rival: RivalState | null;
   seasonEvent: SeasonEventState | null; // this season's turning point, or last season's until the next one
   news: NewsItem[]; // newest first
+  club: ClubState;
   legacy: Record<string, LegacyMark>; // by long goal
   winWays: WinWay[]; // each way of winning once
   title: string | null; // the long goal whose title he wears
