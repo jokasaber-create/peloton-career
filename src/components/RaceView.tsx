@@ -14,9 +14,9 @@ import {
 } from '../types/game';
 import { getDistanceScaleFactor } from '../data/stages';
 import { getIntervalTargetFtpPct, isWorkBlock, lastRoundIdx } from '../data/workouts';
-import { BlockLog, ergResumeFactor, RiddenBlock } from '../engine/blockLog';
+import { BlockLog, RiddenBlock } from '../engine/blockLog';
 import { CourseSpline } from '../engine/CourseSpline';
-import { escortUntilM, findEscort, paveRaceSectors, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
+import { escortUntilM, paveRaceSectors, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
 import { buildStartList, fieldProgressIn } from '../engine/startList';
 import { freeRideLive, getWorkoutPlannedSec, racePrep } from '../engine/career';
 import { FreeRideSegmentTracker } from '../engine/freeRideSegments';
@@ -28,17 +28,7 @@ import { isSoundMuted, setSoundMuted } from '../renderer/uiSound';
 import { fanSupport } from '../engine/fans';
 import { evaluateObjectives, planStageObjectives } from '../engine/objectives';
 import { buildRaceResults } from '../engine/raceResults';
-import {
-  COACH_COMPANY_M,
-  createSprintCoach,
-  createWheelState,
-  sprintGoDistanceM,
-  SprintCoachInput,
-  SprintCue,
-  updateSprintCoach,
-  updateWheel,
-  WHEEL_FROM_M,
-} from '../engine/sprintCoach';
+import { createSprintCoach, createWheelState, SprintCue } from '../engine/sprintCoach';
 import {
   computeAbilityMultipliers,
   computeEquipmentStats,
@@ -49,8 +39,17 @@ import { getGraphicsQuality, GraphicsQuality, NAMEPLATE_POOL_SIZE, RaceSceneCont
 import { AudioEngine, getSoundLevel, saveSoundLevel } from '../renderer/AudioEngine';
 import { LoadingCard } from './race/LoadingCard';
 import { RideMeters } from './race/rideMeters';
-import { createRaceCalls, CROSSWIND_WARN_M } from './race/raceCalls';
+import { createRaceCalls } from './race/raceCalls';
 import { createRaceRadio } from './race/raceRadio';
+import { createActionReader } from './race/actionInput';
+import { createMomentReader } from './race/raceMoments';
+import { createPaceReader } from './race/racePace';
+import { createSprintCueReader } from './race/sprintCue';
+import { readPowerTestInfo } from './race/powerTestInfo';
+import { createQuietRadio } from './race/quietRadio';
+import { createRaceTv, TvShot } from './race/raceTv';
+import { createStartBoxStep } from './race/startBoxStep';
+import { createTrainerControl, TrainerHold } from './race/trainerControl';
 import { createRaceSession } from './race/raceSession';
 import { useRaceShell } from './race/useRaceShell';
 import { RaceCenter } from './race/RaceCenter';
@@ -59,7 +58,7 @@ import { RaceLeftColumn } from './race/RaceLeftColumn';
 import { RaceRightColumn } from './race/RaceRightColumn';
 import { RaceTopBar } from './race/RaceTopBar';
 import { PauseOverlay } from './race/PauseOverlay';
-import { HudState, PaceHud } from './race/hudState';
+import { HudState } from './race/hudState';
 import {
   FREE_SPRINT_FROM_PCT,
   readChasers,
@@ -73,29 +72,21 @@ import {
   readWorkoutInfo,
 } from './race/hudSnapshot';
 import { isRoadRaceReservedKey, resolveTeamOrderKey } from './race/raceKeys';
-import { createPlayerGroups, readGroups } from '../engine/groups';
+import { createPlayerGroups } from '../engine/groups';
 import { MessageQueue, RaceMessage } from '../engine/messageQueue';
-import { PaceState, paceState, PaceTarget, planCoursePacing, planSolo, terrainShiftPct } from '../engine/pacing';
+import { planCoursePacing } from '../engine/pacing';
 import {
-  createNextActionInput,
   describeClimb,
   describeDropped,
   describeFinale,
   FINALE_GROUPS_M,
-  findOpenMove,
-  isBridgingToBreak,
-  isLooseOnRoad,
-  NextActionInput,
   pickNextAction,
-  RoadSpot,
   Situation,
-  spotPlayer,
 } from '../engine/raceHud';
-import { AdvicePlace, OrderAdvisor, PLACE_WINDOW_M } from '../engine/orderAdvice';
-import { ChaserHold, ContactHold, CueHold } from '../engine/cueHold';
+import { AdvicePlace, PLACE_WINDOW_M } from '../engine/orderAdvice';
+import { ChaserHold, CueHold } from '../engine/cueHold';
 import {
   createPowerTestMoment,
-  POWER_TEST_PHASES,
   POWER_TEST_SEC,
   PowerTestRecorder,
   PowerTestResult,
@@ -103,23 +94,20 @@ import {
   readPowerTest,
 } from '../engine/powerTest';
 import { RaceStoryRecorder } from '../engine/raceTracker';
-import { createReaderInput, RaceReader, RoadFeature } from '../engine/raceReader';
-import { hasTrain } from '../engine/rivalTrains';
+import { RaceReader, RoadFeature } from '../engine/raceReader';
 import { sectorText, TT_ORDER_FROM_SEC, TtDuel } from '../engine/ttDuel';
 import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../engine/activityRecorder';
-import { CrackWatch } from '../engine/crackWatch';
-import { coachRead, crackLine, isResultFocusedRace, SESSION_DONE, spokenBlock, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
+import { SESSION_DONE, spokenBlock, spokenTtPlace } from '../engine/coachVoice';
 import { placeLine, welcomeLine, winnerLine } from '../engine/announcer';
 import { getStageWeather, StageWeather } from '../data/weather';
 import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
 import { TEAMS_2026 } from '../data/teamsAndRiders';
 import { findClimbs } from '../engine/pacing';
 import { getHudLayout } from '../utils/hudLayout';
-import { secondEchelonSec } from '../engine/peloton/echelon';
-import { getRaceDirector, isAtSprint, MOVE_ATTACK, stageNow } from '../engine/raceDirector';
+import { getRaceDirector, stageNow } from '../engine/raceDirector';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
-import { buildStartBoxBriefing, createStartBox, START_BOX_ROLLOUT_MS, stepStartBox } from '../engine/startBox';
+import { buildStartBoxBriefing, createStartBox } from '../engine/startBox';
 import { formatRole, formatSurname, formatOrdinal, sentenceCase } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
@@ -168,14 +156,6 @@ interface RaceViewProps {
   onFinishCalibration: (result: PowerTestResult, recorded?: RecordedRidePayload) => void;
 }
 
-/** So far past an intermediate sprint the rider still rolls out of it. */
-const SPRINT_COAST_M = 350;
-/** Own lead-out man this close ahead: the player is in the train. */
-const TRAIN_WHEEL_M = 9;
-const COBBLES_WARN_M = 250;
-/** Seconds between two spoken words about wheels before a sprint. */
-const WAIT_CUE_VOICE_SEC = 12;
-
 const FULL_VIEW_KEY = 'peloton-race-full-view';
 
 function isFullView(): boolean {
@@ -193,9 +173,6 @@ function setFullView(on: boolean) {
     // Not remembered then
   }
 }
-
-/** Why the ride stands still although nobody paused it. */
-type TrainerHold = 'pedal' | 'lost' | null;
 
 export const RaceView: React.FC<RaceViewProps> = ({
   mode,
@@ -218,7 +195,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
   callbacksRef.current = { onKeepRide, onFinishRace, onFinishWorkout, onFinishCalibration };
   const virtualRef = useRef(new VirtualTrainerState());
   const audioRef = useRef<AudioEngine | null>(null);
-  const [tvShot, setTvShot] = useState<{ x: number; y: number; w: number; h: number; title: string } | null>(null);
+  const [tvShot, setTvShot] = useState<TvShot | null>(null);
   const [isReplay, setIsReplay] = useState(false);
   const [soundLevel, setSoundLevel] = useState(getSoundLevel);
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(getGraphicsQuality);
@@ -385,20 +362,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const breakTrend = GapTrend.forBreak();
     const bridgeTrend = new GapTrend();
     const sprintCoach = createSprintCoach();
-    const coachInput: SprintCoachInput = {
-      elapsedSec: 0,
-      finishM: Infinity,
-      intermediateM: Infinity,
-      speedMs: 0,
-      gradePct: 0,
-      powerW: 0,
-      ftp: career.calibration.ftp,
-      companyCount: 0,
-      groupPlace: 1,
-      hasWheelAhead: false,
-    };
-    let announcedLeadoutGo = false;
-    const contact = new ContactHold();
 
     const readBreakaway = () => {
       const isCaught = session.breakawayFormed && !stepMetrics.isBreakEstablished;
@@ -452,14 +415,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let skipWorkoutPending = false;
     const powerTest = new PowerTestRecorder();
     const testMoment = createPowerTestMoment();
-    const hudTestMoment = createPowerTestMoment();
     const cueHold = new CueHold();
-    const advisor = new OrderAdvisor();
     const chaserHold = new ChaserHold();
     const meters = new RideMeters();
     let wasAudioFaded = false;
     const audioSampleScratch = spline.sampleAtDistance(0);
-    let hasPedalled = false;
     let ended = false;
     let skipFinish: (() => void) | null = null;
 
@@ -485,17 +445,17 @@ export const RaceView: React.FC<RaceViewProps> = ({
       Math.random()
     );
     session.startBoxRadioLine = startBoxBrief.intro;
-    let startBoxLastGradeSec = -1;
     // Nobody lines up a train for a wall
     const lastM = 500 * spline.scaleFactor;
     const isUphillFinish = ((spline.sampleAtDistance(spline.totalLengthM).position.y - spline.sampleAtDistance(spline.totalLengthM - lastM).position.y) / lastM) * 100 > 3;
     let hasNamedWinner = false;
     let cheeredAttacker: string | null = null;
-    let waitCueSaidSec = -Infinity;
 
     const sceneCtrl = new RaceSceneController(canvas);
     sceneCtrl.rivalRiderId = career.rival?.riderId ?? null;
     sceneRef.current = sceneCtrl;
+
+    const tv = createRaceTv({ session, scene: sceneCtrl, activeRiders, stepMetrics, spline, hudPanelEls: hudPanelElsRef.current, setShot: setTvShot });
 
     const messages = new MessageQueue();
     let shownMessage: RaceMessage | null = null;
@@ -513,28 +473,21 @@ export const RaceView: React.FC<RaceViewProps> = ({
       }
     }
     const reader = new RaceReader(features);
-    const readerInput = createReaderInput();
-    const crackWatch = director ? new CrackWatch(director, activeRiders, spline.totalLengthM) : null;
     const duel = isTimeTrial
       ? new TtDuel(activeRiders, spline.totalLengthM, stage.lines.filter((l) => l.type === 'split').map((l) => l.distKm * 1000 * spline.scaleFactor))
       : null;
     const wheel = createWheelState();
-    const isMovingRider = (i: number) => director?.move[i] === MOVE_ATTACK;
-    const isTrainSprinter = (i: number) => !!director && hasTrain(director.rivalTrains, i);
+    const groups = createPlayerGroups();
     let lastHudSec = 0;
-    let wasInBreak = false;
-    let wasLost = false;
-    let contactSec = 0;
-    let movesLaunched = 0;
-    let movesFollowed = 0;
     const radio = createRaceRadio({ session, reader, messages, speaker, audio, sprintCoach, teamNames, role: career.role });
     const { say, showToast, sayRadio, wantsAway } = radio;
+    const getOrder = () => teamOrderRef.current;
     const resetOrder = () => {
       if (teamOrderRef.current === 'sit_in') return;
       teamOrderRef.current = 'sit_in';
       setTeamOrder('sit_in');
     };
-    const calls = createRaceCalls({ session, radio, audio, career, stage, spline, activeRiders, stepMetrics, director, climbCalls, getOrder: () => teamOrderRef.current, resetOrder });
+    const calls = createRaceCalls({ session, radio, audio, career, stage, spline, activeRiders, stepMetrics, director, climbCalls, getOrder, resetOrder });
     const story = new RaceStoryRecorder(career.calibration.ftp, spline.totalLengthM);
     const activityRecorder = new ActivityRecorder(stage.geo ?? DEFAULT_GEO_ANCHOR, Date.now(), career.calibration.ftp);
     const recSampleScratch = spline.sampleAtDistance(0);
@@ -684,32 +637,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
       }
     });
 
-    /** A television picture above the dock on the right, when there is room for it and the action is out of sight. */
-    let tvUntilSec = -1;
-    let tvNextSec = 0;
-    let tvAttackerId: string | null = null;
-    let hasShownWinnerTv = false;
-    let hasShownMove = false;
-    const endTv = () => {
-      if (!sceneCtrl.tv) return;
-      sceneCtrl.tv = null;
-      setTvShot(null);
-    };
-    const showTv = (riderId: string, title: string, isAtLine: boolean, sec: number) => {
-      const right = hudPanelElsRef.current[2]?.getBoundingClientRect();
-      const dock = hudPanelElsRef.current[3]?.getBoundingClientRect();
-      if (!right || !dock || !sceneCtrl.hasPowerToSpare || window.innerWidth < 1000) return;
-      const top = right.bottom + 12;
-      const h = Math.min(dock.top - 14 - top, right.width * 0.5625);
-      if (h < 110) return;
-      const w = h * (16 / 9);
-      const box = { x: Math.round(right.right - w), y: Math.round(top), w: Math.round(w), h: Math.round(h) };
-      sceneCtrl.tv = { riderId, isAtLine, ...box };
-      setTvShot({ ...box, title });
-      tvUntilSec = session.elapsedSec + sec;
-      tvNextSec = session.elapsedSec + 45;
-    };
-
     /** Once, when the first man is over the line. A time trial has no winner before everybody is in. */
     const nameWinner = () => {
       if (hasNamedWinner || mode !== 'race' || stage.format !== 'road') return;
@@ -722,7 +649,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const handleCompleteRace = () => {
       if (ended || !session.gapClock) return;
       ended = true;
-      endTv();
+      tv.end();
       for (let sector = duel?.takeSector(); sector; sector = duel?.takeSector()) story.sector(sector.sector, sector.place, sector.gapSec);
       const results = buildRaceResults({
         riders: activeRiders,
@@ -853,11 +780,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       onLineCrossed,
     };
 
-    const pacing = mode === 'race' ? planCoursePacing(stage, spline, career.calibration, equipmentStats.bikeWeightKg) : null;
-    const climbs = pacing?.climbs ?? [];
-    const groups = createPlayerGroups();
-    let pacedClimb = -1;
-    let paceTarget: PaceTarget | null = pacing && stage.format === 'tt' ? pacing.key : null;
+    const readPace = createPaceReader(mode === 'race' ? planCoursePacing(stage, spline, career.calibration, equipmentStats.bikeWeightKg) : null, stage.format === 'tt', spline.totalLengthM);
     // The next crosswind sector in race metres, with one warning each
     const windStage = stageNow(activeRiders, stage); // the wind can turn on the way
     let windSectors = windStage.crosswindSectors;
@@ -880,44 +803,24 @@ export const RaceView: React.FC<RaceViewProps> = ({
       const next = advicePlaces.find((p) => p.atM - playerM >= PLACE_WINDOW_M[p.kind][0]);
       return next ? { kind: next.kind, inM: next.atM - playerM, word: next.kind === 'cobbles' ? stage.roughWord : undefined } : null;
     };
-    const advisedEscort = (player: LiveRiderSimState, leftM: number): string | null => {
-      const i = director && leftM > escortUntilM(spline.totalLengthM) ? findEscort(director, activeRiders, player) : -1;
-      return i >= 0 ? formatSurname(activeRiders[i].name) : null;
-    };
-    let lastPace: PaceState | null = null;
-    /** Target power and how the legs compare, on climbs and all through a time trial. */
-    const readPace = (player: LiveRiderSimState, power3sW: number): PaceHud | null => {
-      if (mode !== 'race') return null;
-      const isTT = stage.format === 'tt';
-      const d = player.distanceM;
-      if (!isTT) {
-        let idx = -1;
-        for (let i = 0; i < climbs.length; i++) if (d >= climbs[i].climb.startM && d < climbs[i].climb.endM) idx = i;
-        if (idx !== pacedClimb) {
-          pacedClimb = idx;
-          lastPace = null;
-          paceTarget = idx < 0 ? null : climbs[idx].target;
-        }
-      }
-      // The last metres are a sprint, whatever the plan said
-      if (!paceTarget || spline.totalLengthM - d < 400) return null;
-      const shift = isTT ? terrainShiftPct(player.gradePct) : 0;
-      lastPace = paceState(power3sW, paceTarget, shift, lastPace);
-      const lowW = Math.round((paceTarget.lowW * (1 + shift)) / 5) * 5;
-      const highW = Math.round((paceTarget.highW * (1 + shift)) / 5) * 5;
-      const climb = climbs[pacedClimb]?.climb;
-      return {
-        title: isTT ? 'TARGET' : `CLIMB ${((climb.endM - d) / 1000).toFixed(1)} km · ${climb.avgGradePct.toFixed(1)}%`,
-        lowW,
-        highW,
-        state: lastPace,
-        needle: Math.max(0.01, Math.min(0.99, 0.5 + ((power3sW - (lowW + highW) / 2) / Math.max(1, highW - lowW)) * 0.2)),
-      };
-    };
-
-    const actionInput: NextActionInput = { ...createNextActionInput(), roughWord: stage.roughWord };
-    const BUNCH_SPOT: RoadSpot = { kind: 'bunch' };
-    let wasInGutter = false;
+    const readSprintCue = createSprintCueReader({
+      session, radio, audio, scene: sceneCtrl, story, spline, activeRiders, stepMetrics, director, sprintCoach, groups, wheel,
+      ftp: career.calibration.ftp, getOrder,
+    });
+    const actionReader = director
+      ? createActionReader({
+          session, director, activeRiders, spline, stepMetrics, groups, wheel, cobbles, roughWord: stage.roughWord,
+          ftp: career.calibration.ftp, getOrder, wantsAway,
+        })
+      : null;
+    const readQuietRadio = director && actionReader
+      ? createQuietRadio({
+          session, radio, reader, messages, speaker, audio, story, startBox, spline, activeRiders, stepMetrics, director,
+          actionInput: actionReader.actionInput, breakTrend, role: career.role, tier: stage.tier, ftp: career.calibration.ftp,
+          sprintMult: abilitiesMult.sprintPowerMult, isUphillFinish, findAdvicePlace, getOrder,
+        })
+      : null;
+    const readMoments = director ? createMomentReader(session, director, story, groups) : null;
 
     const workoutPlannedSec = workout ? getWorkoutPlannedSec(workout) : 0;
     const workoutIntervalsSummary = workout
@@ -947,6 +850,15 @@ export const RaceView: React.FC<RaceViewProps> = ({
         : undefined;
 
     const FIXED_DT = 1 / 60; // 60 Hz physics
+    const stepBox = createStartBoxStep({
+      session, startBox, brief: startBoxBrief, radio, audio, trainer: bleTrainer, virtual: virtualRef.current, useVirtualRef, controlsDisabledRef,
+      calibration: career.calibration, spline, activeRiders, stepContext,
+    });
+    const trainerControl = createTrainerControl({
+      session, trainer: bleTrainer, mode, isFreeRide, startBox, spline, windStage, crr: equipmentStats.crr,
+      useVirtualRef, pausedRef, ergFollowRef, trainerDifficultyRef, holdRef, setHold,
+    });
+
     const handleCompleteWorkout = () => {
       if (ended) return;
       ended = true;
@@ -1006,34 +918,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
         const player = activeRiders.find((x) => x.isPlayer)!;
 
-        // A real rider needs a moment to clip in, and must never be moved by watts nobody pushes
-        if (!useVirtualRef.current && !ended) {
-          if (bleTrainer.powerW >= 25) hasPedalled = true;
-          const next: TrainerHold =
-            bleTrainer.link !== 'connected'
-              ? 'lost'
-              : !startBox.active && !hasPedalled && bleTrainer.powerW < 25
-              ? 'pedal'
-              : null;
-          if (next === null && !startBox.active) hasPedalled = true;
-          if (next !== holdRef.current) {
-            holdRef.current = next;
-            setHold(next);
-          }
-          if (next !== null || pausedRef.current) {
-            if (
-              (mode === 'workout' && ergFollowRef.current && session.lastActiveIvMode !== 'free' && session.lastTargetErgWatts > 0) ||
-              (mode === 'calibration' && !session.lastSelfPaced && session.lastTargetErgWatts > 0)
-            ) {
-              bleTrainer.sendErgTarget(Math.min(90, session.lastTargetErgWatts));
-            } else {
-              bleTrainer.sendSimGrade(0, 100);
-            }
-          }
-        } else if (holdRef.current !== null) {
-          holdRef.current = null;
-          setHold(null);
-        }
+        trainerControl.hold(ended);
 
         const frameWallMs = Date.now();
         const isPausedOrHeld = pausedRef.current || holdRef.current !== null;
@@ -1052,69 +937,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           while (accumulator >= FIXED_DT) {
             accumulator -= FIXED_DT;
             if (startBox.active) {
-              const sb = stepStartBox(startBox, FIXED_DT);
-              let rawWatts = 0;
-              let cadenceRpm = 0;
-              const bleSteer = controlsDisabledRef.current ? 0 : bleTrainer.steerInput;
-              let steer = 0;
-              if (!useVirtualRef.current) {
-                rawWatts = bleTrainer.powerW;
-                cadenceRpm = bleTrainer.cadenceRpm;
-                steer = bleSteer !== 0 ? bleSteer : virtualRef.current.lateralSteer;
-                if (Math.floor(startBox.leftSec) !== startBoxLastGradeSec) {
-                  startBoxLastGradeSec = Math.floor(startBox.leftSec);
-                  bleTrainer.sendSimGrade(0, 100);
-                }
-              } else {
-                const vs = virtualRef.current.step(FIXED_DT, career.calibration.ftp, career.calibration.power6s);
-                rawWatts = vs.powerW;
-                cadenceRpm = vs.cadenceRpm;
-                steer = bleSteer !== 0 ? bleSteer : vs.lateralSteer;
-              }
-              session.lastRawWatts = rawWatts;
-              player.powerW = rawWatts;
-              player.cadenceRpm = cadenceRpm;
-              const spinRpm = cadenceRpm > 5 ? cadenceRpm : rawWatts > 15 ? Math.min(95, 55 + rawWatts * 0.12) : 0;
-              const rollDeltaM = START_BOX_ROLLOUT_MS * FIXED_DT;
-              const maxRollDistM = Math.max(0, spline.totalLengthM - 100);
-              player.prevDistanceM = player.distanceM;
-              player.distanceM = Math.min(maxRollDistM, player.distanceM + rollDeltaM);
-              player.speedMs = rawWatts > 15 ? 5.5 : 3.5;
-              player.prevCrankAngleRad = player.crankAngleRad;
-              player.crankAngleRad = (player.crankAngleRad + ((spinRpm / 60) * Math.PI * 2) * FIXED_DT) % (Math.PI * 2);
-              player.prevLateralOffsetM = player.lateralOffsetM;
-              player.lateralOffsetM = Math.max(-3.2, Math.min(3.2, player.lateralOffsetM + steer * 1.8 * FIXED_DT));
-              const aiCrankStep = ((75 / 60) * Math.PI * 2) * FIXED_DT;
-              for (let ri = 0; ri < activeRiders.length; ri++) {
-                const ar = activeRiders[ri];
-                if (ar.isPlayer) continue;
-                ar.prevDistanceM = ar.distanceM;
-                ar.distanceM = Math.min(maxRollDistM, ar.distanceM + rollDeltaM);
-                ar.speedMs = 5.5;
-                ar.prevCrankAngleRad = ar.crankAngleRad;
-                ar.crankAngleRad = (ar.crankAngleRad + aiCrankStep) % (Math.PI * 2);
-              }
-              if (sb.triggerIntro) {
-                session.startBoxRadioLine = startBoxBrief.intro;
-                say(startBoxBrief.intro, 4, true);
-                audio.playRadio('info');
-              }
-              if (sb.triggerTactic) {
-                session.startBoxRadioLine = startBoxBrief.tactic;
-                say(startBoxBrief.tactic, 3, true);
-                audio.playRadio('info');
-              }
-              if (sb.countdownBeep !== null) audio.playCountdownTick(false);
-              if (sb.flagDropped) {
-                session.hasBriefed = true;
-                // The field rolled out before the flag, so the passage times start from here
-                session.gapClock = new GapClock(activeRiders, spline.totalLengthM);
-                stepContext.gapClock = session.gapClock;
-                audio.playCountdownTick(true);
-                audio.playBeep(980, 0.35, 0.28);
-                say('Flag is down! Racing!', 5, true);
-                showToast('FLAG DROPPED — RACING!', 'good', 2);
-              }
+              stepBox(player, FIXED_DT);
               continue;
             }
             session.elapsedSec += FIXED_DT;
@@ -1366,36 +1189,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             calls.crosswinds(player);
 
             // Drive live FTMS smart trainer resistance
-            if (!useVirtualRef.current && bleTrainer.hasControlPoint) {
-              if (mode === 'race' || isFreeRide) {
-                spline.sampleAtDistanceInto(player.distanceM, audioSampleScratch);
-                const windRadRace = (windStage.windDirectionDeg * Math.PI) / 180;
-                const headwindMsRace = windStage.windSpeedMs * Math.cos(audioSampleScratch.headingRad - windRadRace);
-                bleTrainer.sendSimGrade(player.gradePct, trainerDifficultyRef.current, {
-                  crr: player.surface === 'cobbles' ? 0.0115 : equipmentStats.crr,
-                  draftFactor: player.draftFactor,
-                  headwindMs: headwindMsRace,
-                  immediate: session.justResumedBle,
-                });
-                session.justResumedBle = false;
-              } else if (mode === 'workout') {
-                if (activeIvMode === 'free') {
-                  bleTrainer.sendSimGrade(2.5, 100, { immediate: session.justResumedBle });
-                } else if (ergFollowRef.current && targetErgWatts > 0) {
-                  bleTrainer.sendErgTarget(Math.round(targetErgWatts * ergResumeFactor(session.elapsedSec - session.ergResumeSec)));
-                } else {
-                  bleTrainer.sendSimGrade(0.8, 100, { immediate: session.justResumedBle });
-                }
-                session.justResumedBle = false;
-              } else if (selfPaced) {
-                bleTrainer.sendSimGrade(testMoment.phase.kind === 'sprint' ? 2.5 : 1.5, 100, {
-                  immediate: session.justResumedBle,
-                });
-                session.justResumedBle = false;
-              } else if (targetErgWatts > 0) {
-                bleTrainer.sendErgTarget(Math.round(targetErgWatts * ergResumeFactor(session.elapsedSec - session.ergResumeSec)));
-              }
-            }
+            trainerControl.load(player, targetErgWatts, activeIvMode, selfPaced ? testMoment.phase.kind : null);
           }
         }
 
@@ -1409,34 +1203,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         }
         sceneCtrl.activeAttackerId = session.lastAttackerId;
         if (mode === 'race' && !ended && stage.format === 'road') {
-          if (sceneCtrl.tv && session.elapsedSec > tvUntilSec) endTv();
-          if (session.lastAttackerId && session.lastAttackerId !== tvAttackerId && session.elapsedSec > tvNextSec) {
-            const attacker = activeRiders.find((r) => r.id === session.lastAttackerId);
-            const aheadM = attacker ? attacker.distanceM - player.distanceM : 0;
-            // Right in front of him he sees it himself: wait until the man has a gap
-            if (attacker && aheadM > 40 && aheadM < 1500) {
-              tvAttackerId = session.lastAttackerId;
-              showTv(attacker.id, `${formatSurname(attacker.name)} attacks`, false, 6);
-            }
-          }
-          // The break, once for each move that gets away
-          if (stepMetrics.breakawayCount === 0) hasShownMove = false;
-          else if (!hasShownMove && !stepMetrics.isPlayerInBreak && session.elapsedSec > tvNextSec && stepMetrics.maxBreakDist - player.distanceM > 60) {
-            const first = activeRiders.find((r) => !r.isPlayer && r.distanceM >= stepMetrics.maxBreakDist - 0.5);
-            if (first) {
-              hasShownMove = true;
-              const n = stepMetrics.breakawayCount;
-              showTv(first.id, n > 1 ? `${n} riders in front` : `${formatSurname(first.name)} in front`, false, 6);
-            }
-          }
-          if (!hasShownWinnerTv && spline.totalLengthM - player.distanceM > 90) {
-            for (let i = 0; i < activeRiders.length; i++) {
-              if (spline.totalLengthM - activeRiders[i].distanceM > 70) continue;
-              hasShownWinnerTv = true;
-              showTv(activeRiders[i].id, 'At the finish', true, 7);
-              break;
-            }
-          }
+          tv.update(player);
         }
         const skipPausedRender = pausedRef.current && !ended && pausedFrameRenderedRef.current;
         if (!skipPausedRender) {
@@ -1543,68 +1310,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
           let sprintCue: SprintCue | null = null;
           let isDropped = false;
           if (mode === 'race' && stage.format === 'road') {
-            readGroups(activeRiders, groups);
-            isDropped = contact.update(player.groupLabel === 'Dropped' && groups.headM < stepMetrics.pelotonDist, session.elapsedSec);
-            session.isPlayerDropped = isDropped;
-            let company = 0;
-            let ahead = 0;
-            let isServed = false;
-            let isBehindMate = false;
-            for (let i = 0; i < activeRiders.length; i++) {
-              const o = activeRiders[i];
-              const dx = o.distanceM - player.distanceM;
-              if (o.isPlayer || Math.abs(dx) > COACH_COMPANY_M) continue;
-              company++;
-              if (dx > 0) ahead++;
-              if (o.leadoutPeelSide !== undefined) isServed = true;
-              else if (o.isTeammate && !o.isStar && !o.isBreakawayRider && dx > 0 && dx < TRAIN_WHEEL_M) isBehindMate = true;
-            }
-            const prevCue = sprintCoach.cue;
-            coachInput.elapsedSec = session.elapsedSec;
-            coachInput.finishM = spline.totalLengthM - player.distanceM;
-            coachInput.intermediateM =
-              nextLineObj?.type === 'sprint'
-                ? nextLineObj.distKm * 1000 * spline.scaleFactor - player.distanceM
-                : Infinity;
-            coachInput.speedMs = player.speedMs;
-            coachInput.gradePct = player.gradePct;
-            coachInput.powerW = player.powerW;
-            coachInput.companyCount = company;
-            coachInput.groupPlace = ahead + 1;
-            coachInput.hasWheelAhead = nearestAheadM !== null;
-            coachInput.isDropped = isDropped;
-            coachInput.isInTrain = isBehindMate && teamOrderRef.current === 'leadout';
-            sprintCue = updateSprintCoach(sprintCoach, coachInput);
-            // From the GO on, and with the player's own train in front, there is no wheel to look for
-            const isWheelOpen =
-              !!director?.isFlat &&
-              coachInput.finishM <= WHEEL_FROM_M &&
-              coachInput.finishM > sprintGoDistanceM(player.speedMs, player.gradePct) &&
-              sprintCue !== 'go' && sprintCue !== 'keep_pushing' && sprintCue !== 'to_the_line' &&
-              teamOrderRef.current !== 'leadout' &&
-              !isDropped && !director.playerInBreak && !director.playerInMove && !stepMetrics.isPlayerInGutter &&
-              groups.finishedCount === 0;
-            if (updateWheel(wheel, activeRiders, player, isTrainSprinter, isMovingRider, isWheelOpen, session.elapsedSec)) {
-              say(spokenWheel(formatSurname(activeRiders[wheel.target].name)), 3);
-            }
-            sceneCtrl.wheelRiderId = wheel.target >= 0 ? activeRiders[wheel.target].id : null;
-            if (sprintCoach.target === 'finish' && (sprintCue === 'go' || sprintCue === 'keep_pushing')) story.go(sprintCue === 'go' ? coachInput.finishM : sprintGoDistanceM(player.speedMs, player.gradePct));
-            const isWaitCue = sprintCue === 'move_up' || sprintCue === 'find_wheel' || sprintCue === 'hold_wheel';
-            // The place in a nervous bunch changes all the time; the screen follows it, the voice does not
-            const isTooSoon = isWaitCue && sprintCue !== 'move_up' && session.elapsedSec - waitCueSaidSec < WAIT_CUE_VOICE_SEC;
-            const isTrainGo = sprintCue === 'go' && prevCue !== 'go' && !announcedLeadoutGo && isServed && sprintCoach.target === 'finish' && teamOrderRef.current === 'leadout';
-            if (sprintCue !== null && sprintCue !== prevCue && !isTooSoon && !(isWaitCue && wheel.target >= 0 && wheel.aheadM > 0.5)) {
-              if (isWaitCue) waitCueSaidSec = session.elapsedSec;
-              // The train has its own word for it
-              if (!isTrainGo) say(spokenSprintCue(sprintCue, sprintCoach.target === 'finish', Math.random(), player.position <= 12), sprintCue === 'go' ? 5 : 3);
-            }
-            if (sprintCue === 'go' && prevCue !== 'go') {
-              audio.playBeep(980, 0.3, 0.24);
-              if (isTrainGo) {
-                announcedLeadoutGo = true;
-                sayRadio('Your turn, GO!', 'good', 5);
-              }
-            }
+            sprintCue = readSprintCue(player, nextLineObj, nearestAheadM !== null);
+            isDropped = session.isPlayerDropped;
           }
 
           const { climbAheadPct, windArrowDeg, windMs, windRelLabel } = readRoadAhead(spline, windStage, player);
@@ -1658,27 +1365,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             });
           }
 
-          let calInfo;
-          if (mode === 'calibration') {
-            const { idx, phase, leftSec, countdown } = readPowerTest(session.elapsedSec, hudTestMoment);
-            const ptRes = powerTestResult(powerTest, career.calibration);
-            calInfo = {
-              label: phase.label,
-              kind: phase.kind,
-              cue: phase.cue,
-              leftSec,
-              phaseIdx: idx,
-              phaseCount: POWER_TEST_PHASES.length,
-              countdown,
-              nextLabel: POWER_TEST_PHASES[idx + 1]?.label ?? '',
-              peak6s: Math.round(powerTest.peak6sW),
-              blockAvgW: Math.round(powerTest.blockAvgW),
-              blockSec: powerTest.blockSec,
-              targetWatts: Math.round(career.calibration.ftp * phase.targetPct),
-              finishText: session.elapsedSec >= 45 ? ptRes.buttonText : null,
-              canSave: ptRes.calibration !== null,
-            };
-          }
+          const calInfo = mode === 'calibration' ? readPowerTestInfo(powerTest, career.calibration, session.elapsedSec) : undefined;
 
           const markerDots = readMarkerDots(activeRiders, rivalId);
 
@@ -1729,190 +1416,16 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
           }
           let action: HudState['action'] = null;
-          if (director) {
-            const ftp = career.calibration.ftp;
-            const round5 = (w: number) => Math.round(w / 5) * 5;
-            const leftM = spline.totalLengthM - player.distanceM;
-            // With riders home already there is no front to move up to
-            actionInput.sprintCue = groups.finishedCount > 0 && sprintCue === 'move_up' ? null : sprintCue;
-            actionInput.leftM = leftM;
-            actionInput.breakCue = director.isPlayerBreakAnnounced ? director.playerCue : null;
-            actionInput.isPaced = pace !== null;
-            actionInput.breakTurnSec = director.playerTurnSec;
-            actionInput.toWheelM = director.companionAheadM;
-            const pullW = ftp * Math.max(0.85, Math.min(1.12, director.breakPacePct));
-            actionInput.pullLowW = round5(pullW * 0.95);
-            actionInput.pullHighW = round5(pullW * 1.05);
-            // The wheels save about a third on the flat, much less once the road goes up
-            const sitW = pullW * (player.gradePct > 3 ? 0.9 : 0.7);
-            actionInput.sitLowW = round5(sitW * 0.93);
-            actionInput.sitHighW = round5(sitW * 1.07);
-            actionInput.easeW = round5(sitW * 0.85);
-            actionInput.soloW = pace ? null : planSolo(leftM, player.speedMs, ftp);
-            const attacker = director.breakAttacker >= 0 ? activeRiders[director.breakAttacker] : null;
-            actionInput.breakAttackerName = attacker ? formatSurname(attacker.name) : null;
-            actionInput.breakAttackerM = attacker ? attacker.distanceM - player.distanceM : 0;
+          if (director && actionReader && readQuietRadio && readMoments) {
+            const { isLoose, isBridgingOver } = actionReader.update(player, power3sW, pace, sprintCue);
 
-            // Holding the target on a climb is not an attack
-            const isSurging = power3sW > Math.max(ftp * 1.1, pace ? pace.highW * 1.05 : 0);
-            const isLoose = isLooseOnRoad(director, activeRiders, player);
-            const isBridgingOver = isBridgingToBreak(director);
-            actionInput.spot = isLoose
-              ? spotPlayer(director, activeRiders, player, groups.headM, stepMetrics.pelotonDist, session.wasOnBridge)
-              : BUNCH_SPOT;
-            // A sprint for the intermediate line is not a wish to join the break
-            if (actionInput.spot.kind === 'between' && !isSurging && !wantsAway() && isAtSprint(director, player.distanceM - SPRINT_COAST_M)) actionInput.spot.isBridgeOn = false;
-            session.wasOnBridge = actionInput.spot.kind === 'between' && actionInput.spot.isBridgeOn;
-            actionInput.openMove =
-              director.moveActive && isLoose && !isBridgingOver && player.distanceM > stepMetrics.pelotonDist - 25
-                ? findOpenMove(activeRiders, player.distanceM, isMovingRider)
-                : null;
-            if (actionInput.openMove?.hasMate && wantsAway()) actionInput.openMove.hasMate = false;
-            // Once a team closes it down the coach says sit still, and with the train out there is another job
-            if (teamOrderRef.current === 'leadout' || (director.chaseTeamIdx >= 0 && !wantsAway() && !isSurging)) actionInput.openMove = null;
-            actionInput.groupAheadSec = groups.aheadSec;
-            actionInput.groupAheadSize = groups.aheadSize;
-            actionInput.canCallHelp = director.canCallHelp;
-            actionInput.isSurging = isSurging;
-            actionInput.helperName = director.helper >= 0 ? formatSurname(activeRiders[director.helper].name) : null;
-            actionInput.helperAheadM = director.helper >= 0 ? activeRiders[director.helper].distanceM - player.distanceM : 0;
-            actionInput.linePlace = player.linePlace ?? 1;
-            const escort = director.escort >= 0 ? activeRiders[director.escort] : null;
-            actionInput.escort = escort ? { name: formatSurname(escort.name), aheadM: escort.distanceM - player.distanceM, sideM: escort.lateralOffsetM - player.lateralOffsetM } : null;
-            actionInput.crosswindInM = null;
-            for (let ci = 0; ci < session.crosswinds.length; ci++) {
-              const inM = session.crosswinds[ci].startM - player.distanceM;
-              if (inM > 0 && inM <= CROSSWIND_WARN_M) actionInput.crosswindInM = inM;
-            }
-            actionInput.cobblesInM = null;
-            actionInput.isOnCobbles = false;
-            for (let ci = 0; ci < cobbles.length; ci++) {
-              const inM = cobbles[ci].startM - player.distanceM;
-              if (inM > 0 && inM <= COBBLES_WARN_M) actionInput.cobblesInM = inM;
-              else if (inM <= 0 && player.distanceM < cobbles[ci].endM) actionInput.isOnCobbles = true;
-            }
-            const isPlaceAsked = actionInput.crosswindInM !== null || actionInput.cobblesInM !== null;
-            actionInput.canBringUp = isPlaceAsked && leftM > escortUntilM(spline.totalLengthM) && findEscort(director, activeRiders, player) >= 0;
-            let gapAheadM = Infinity;
-            if (actionInput.isOnCobbles) {
-              for (let i = 0; i < activeRiders.length; i++) {
-                const m = activeRiders[i].distanceM - player.distanceM;
-                if (!activeRiders[i].isPlayer && m > 0 && m < gapAheadM) gapAheadM = m;
-              }
-            }
-            actionInput.gapAheadM = gapAheadM;
-            const isInGutter = !!stepMetrics.isPlayerInGutter && isLoose;
-            actionInput.isInGutter = isInGutter && wasInGutter;
-            wasInGutter = isInGutter;
-            actionInput.secondEchelonSec = secondEchelonSec(director);
-            const target = wheel.target >= 0 ? activeRiders[wheel.target] : null;
-            actionInput.wheel = target && wheel.aheadM > 0.5 ? { name: formatSurname(target.name), aheadM: wheel.aheadM, sideM: wheel.sideM, isOn: wheel.isOn } : null;
-
-            const nextAction = pickNextAction(actionInput);
-            const isInBunch = player.groupLabel === 'Peloton' && isLoose && actionInput.spot.kind === 'bunch' && !isBridgingOver;
-            const isOffClimb = pace === null && player.gradePct < 3;
-            if (isInBunch && isOffClimb && leftM > 1500) story.shelter(player.draftFactor, hudDt, player.position);
-            let hasFollower = false;
-            for (let i = 0; i < activeRiders.length; i++) {
-              const behindM = player.distanceM - activeRiders[i].distanceM;
-              if (!activeRiders[i].isPlayer && behindM > 0 && behindM < 15) hasFollower = true;
-            }
-            readerInput.nowSec = session.elapsedSec;
-            readerInput.leftM = leftM;
-            readerInput.playerM = player.distanceM;
-            readerInput.isQuiet = isInBunch && !(!session.calledThreeKm && leftM > 3000 && leftM < 3250) && isOffClimb && nextAction === null && !((stepMetrics.crosswind ?? 0) > 0) && power3sW < ftp * 1.15;
-            readerInput.hasFollower = hasFollower;
-            readerInput.isInFrontHalf = player.distanceM >= stepMetrics.pelotonDist;
-            readerInput.isWorking =
-              teamOrderRef.current === 'chase' || teamOrderRef.current === 'leadout' ||
-              session.objectives.some(
-                (o) =>
-                  !o.completed &&
-                  ((o.type === 'pull_front' && !isResultFocusedRace(session.objectives, career.role)) ||
-                    (o.type === 'chase_breakaway' && stepMetrics.isBreakEstablished === true))
-              );
-            readerInput.draft = player.draftFactor;
-            readerInput.draftSavedW = player.draftWattsSaved;
-            readerInput.powerW = power3sW;
-            readerInput.easeW = round5(ftp * 0.6);
-            readerInput.gradePct = player.gradePct;
-            readerInput.place = player.position;
-            readerInput.stretch = stepMetrics.playerStretch ?? 0;
-            readerInput.breakGapSec =
-              stepMetrics.isBreakEstablished && director.isBreakAnnounced && !stepMetrics.isPlayerInBreak && stepMetrics.breakawayCount > 0
-                ? stepMetrics.breakawayGapSec
-                : null;
-            const windCue = startBox.active ? null : reader.windCue(readerInput);
-            const read = startBox.active ? null : reader.read(readerInput);
-            if (read) {
-              const line = coachRead(read);
-              messages.push(line.screen, 'radio', session.elapsedSec, 1, 7);
-              audio.playRadio('info');
-              speaker.say(line.spoken, 2);
-            }
-            const crack = startBox.active ? null : crackWatch?.update(session.elapsedSec);
-            if (crack) {
-              const line = crackLine(crack, career.role === 'sprinter');
-              reader.noteMessage(session.elapsedSec);
-              messages.push(line.screen, 'radio', session.elapsedSec, 2, 7);
-              audio.playRadio('info');
-              say(line.spoken, 3);
-              if (crack.kind === 'dropped') story.moment(player.distanceM, `${crack.names.join(' and ')} dropped, you stayed`, 2);
-            }
-            const advice = startBox.active
-              ? null
-              : advisor.update({
-                  nowSec: session.elapsedSec,
-                  order: teamOrderRef.current,
-                  role: career.role,
-                  tier: stage.tier,
-                  objectives: session.objectives,
-                  riders: activeRiders,
-                  playerM: player.distanceM,
-                  leftM,
-                  isInBunch: isInBunch && !isDropped,
-                  isQuiet: nextAction === null && windCue === null && shownMessage === null && !read && !crack && isOffClimb && power3sW < ftp * 1.15,
-                  isUrgent: nextAction?.isUrgent === true || (shownMessage !== null && shownMessage.priority >= 3),
-                  breakGapSec: readerInput.breakGapSec,
-                  closingSecPerKm: breakTrend.closingSecPerKm(),
-                  isSprintFinish: director.isFlat && !isUphillFinish,
-                  sprintMult: abilitiesMult.sprintPowerMult,
-                  linePlace: player.linePlace ?? 1,
-                  place: findAdvicePlace(player.distanceM),
-                  escortName: advisedEscort(player, leftM),
-                });
-            if (advice) {
-              reader.noteMessage(session.elapsedSec);
-              messages.push(advice.screen, 'radio', session.elapsedSec, 1, 7);
-              audio.playRadio('info');
-              say(advice.spoken, 2);
-            }
+            const nextAction = pickNextAction(actionReader.actionInput);
+            const windCue = readQuietRadio(player, { power3sW, pace, nextAction, isLoose, isBridgingOver, isDropped, shownMessage, hudDt });
             action = startBox.active ? null : cueHold.update(nextAction ?? windCue, session.elapsedSec, pace !== null, isDropped);
 
             // The moments to read back after the race
             const isInBreakNow = !!stepMetrics.isPlayerInBreak && director.isPlayerBreakAnnounced;
-            if (director.attacksLaunched > movesLaunched) {
-              movesLaunched = director.attacksLaunched;
-              story.move(player.distanceM);
-              story.moment(player.distanceM, 'You attacked', 3);
-            }
-            if (director.attacksFollowed > movesFollowed) {
-              movesFollowed = director.attacksFollowed;
-              story.move(player.distanceM);
-              story.moment(player.distanceM, 'You went with an attack', 2);
-            }
-            if (isInBreakNow && !wasInBreak) {
-              story.move(player.distanceM, true);
-              story.moment(player.distanceM, director.radio.startsWith('You are across') ? 'You bridged to the break' : 'You were in the break', 5);
-            } else if (!isInBreakNow && wasInBreak && !player.finished) {
-              story.moment(player.distanceM, director.phase === 'settled' ? 'You left the break' : 'The break was caught', 4);
-            }
-            wasInBreak = isInBreakNow;
-            if (isDropped === wasLost) contactSec = session.elapsedSec;
-            else if (session.elapsedSec - contactSec > 5 && groups.finishedCount === 0) {
-              wasLost = isDropped;
-              story.moment(player.distanceM, isDropped ? 'You lost the bunch' : 'You got back to the bunch', 4);
-            }
+            readMoments(player, isInBreakNow, isDropped);
           }
           const nextMessage = messages.update(session.elapsedSec);
           if (nextMessage !== shownMessage) {

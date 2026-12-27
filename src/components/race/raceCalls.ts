@@ -1,4 +1,3 @@
-import { TeamOrder, LiveRiderSimState, StageDefinition } from '../../types/game';
 import { CourseSpline } from '../../engine/CourseSpline';
 import { PelotonStepMetrics } from '../../engine/pelotonAI';
 import { MISSED_LINE, spokenBriefing, spokenClimb, spokenDistance, spokenReminder } from '../../engine/coachVoice';
@@ -6,7 +5,7 @@ import { attackText, MOVE_ATTACK, RaceDirector } from '../../engine/raceDirector
 import { isAttackOutOfReach } from '../../engine/raceReader';
 import { overallNote } from '../../engine/tourPlay';
 import { AudioEngine } from '../../renderer/AudioEngine';
-import { CareerState } from '../../types/game';
+import { CareerState, LiveRiderSimState, StageDefinition, TeamOrder } from '../../types/game';
 import { formatSurname } from '../../utils/format';
 import { RaceRadio } from './raceRadio';
 import { RaceSession } from './raceSession';
