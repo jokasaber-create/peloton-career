@@ -947,6 +947,7 @@ export async function buildRaceWorld(
 
       // Buildings / Houses / Chalets seated flush on terrain
       if (isBoulevardCity) {
+        if (detail.isTaken?.(d, side * 24)) continue;
         const bKey = r2 < 0.5 ? 'bldg2' : 'bldg3';
         addInstance(bKey, side * ((isVillage ? 27 : 17) + r1 * 5), d, s, s.headingRad + (side > 0 ? -Math.PI / 2 : Math.PI / 2), 0.9 + r3 * 0.3);
         continue;
@@ -1205,6 +1206,30 @@ export async function buildRaceWorld(
     track.geos.add(geo);
     track.mats.add(mat);
     track.texs.add(tex);
+  }
+
+  // Names painted on a famous wall, one after the other
+  const painted = places.landmarks.filter((l) => l.kind === 'roadNames');
+  if (painted.length > 0) {
+    const geo = new THREE.PlaneGeometry(5.4, 2.6);
+    track.geos.add(geo);
+    const texts = [stage.region.split(',')[0].toUpperCase(), 'ALLEZ', 'COURAGE'];
+    const mats = texts.map((text) => {
+      const map = createRoadChalkTexture(text);
+      track.texs.add(map);
+      return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    });
+    mats.forEach((m) => track.mats.add(m));
+    for (const l of painted) {
+      [0, 1, 0, 2, 0].forEach((m, i) => {
+        const at = spline.sampleAtDistance(l.atM + i * 13);
+        const decal = new THREE.Mesh(geo, mats[m]);
+        decal.rotation.set(-Math.PI / 2 + Math.atan(at.grade), at.headingRad, 0, 'YXZ');
+        decal.position.copy(at.position);
+        decal.position.y += 0.045;
+        root.add(decal);
+      });
+    }
   }
 
   if (stage.biome === 'alpine') {

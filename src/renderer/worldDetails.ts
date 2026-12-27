@@ -692,17 +692,18 @@ export function addRoadFurniture(ctx: DetailContext) {
   placeChunked(ctx, post, mat, posts);
 }
 
+export const farmAnimal = (body: string, patch: string, legs: string, s: number) =>
+  merge([
+    tinted(new THREE.SphereGeometry(0.42, 10, 7).scale(0.72, 0.78, 1.5).translate(0, 0.95, 0), (x, y, z) => new THREE.Color(Math.sin(x * 9 + z * 5) + Math.sin(y * 8 - z * 7) > 0.7 ? patch : body)),
+    tinted(new THREE.SphereGeometry(0.19, 8, 6).scale(0.8, 0.95, 1.4).translate(0, 1.12, 0.78), patch),
+    ...[-1, 1].flatMap((x) => [-0.38, 0.38].map((z) => tinted(new THREE.CylinderGeometry(0.055, 0.045, 0.72, 5).translate(x * 0.17, 0.36, z), legs))),
+  ]).scale(s, s, s);
+
 /** Livestock and round bales in the fields, for life beyond the road. */
 export function addFarmLife(ctx: DetailContext, plan: Stretch[]) {
   const { spline, biome } = ctx;
-  const animal = (body: string, patch: string, legs: string, s: number) =>
-    merge([
-      tinted(new THREE.SphereGeometry(0.42, 10, 7).scale(0.72, 0.78, 1.5).translate(0, 0.95, 0), (x, y, z) => new THREE.Color(Math.sin(x * 9 + z * 5) + Math.sin(y * 8 - z * 7) > 0.7 ? patch : body)),
-      tinted(new THREE.SphereGeometry(0.19, 8, 6).scale(0.8, 0.95, 1.4).translate(0, 1.12, 0.78), patch),
-      ...[-1, 1].flatMap((x) => [-0.38, 0.38].map((z) => tinted(new THREE.CylinderGeometry(0.055, 0.045, 0.72, 5).translate(x * 0.17, 0.36, z), legs))),
-    ]).scale(s, s, s);
-  const cow = animal('#f1ece4', biome === 'alpine' ? '#8a5a3a' : '#2b2523', '#d9cfc2', 1.25);
-  const sheep = animal('#e9e4d8', '#3a3432', '#3a3432', 0.72);
+  const cow = farmAnimal('#f1ece4', biome === 'alpine' ? '#8a5a3a' : '#2b2523', '#d9cfc2', 1.25);
+  const sheep = farmAnimal('#e9e4d8', '#3a3432', '#3a3432', 0.72);
   const bale = tinted(new THREE.CylinderGeometry(0.75, 0.75, 1.2, 14).rotateZ(Math.PI / 2).translate(0, 0.72, 0), '#d9b768');
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
   const herd: Placed[] = [];
