@@ -227,7 +227,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             </p>
             <h1 className="font-display text-[clamp(2.35rem,3.4vw,3.65rem)] leading-none font-extrabold mt-1">{event.name}</h1>
             <p className="text-body mt-1.5">
-              <b>{kind.label}.</b> {raceSummary(kindId, objectives[0])}
+              <b>{kind.label}.</b> {raceSummary(kindId, objectives[0], course)}
             </p>
             {memory && <p className="mt-1.5 text-meta">{memory}</p>}
             {stakes && <Stakes text={stakes} />}

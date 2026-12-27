@@ -178,11 +178,11 @@ export function buildSeasonReview(career: CareerState): SeasonReview {
   };
 }
 
-/** Pays the season goals and files the season in the palmares. */
-export function closeSeason(career: CareerState): { career: CareerState; review: SeasonReview } {
+/** Pays the season goals and files the season in the palmares, and tells which long goals and which rank that brought. */
+export function closeSeason(career: CareerState): { career: CareerState; review: SeasonReview; legacy: string[]; rank?: number } {
   const review = buildSeasonReview(career);
   const { entry } = review;
-  if (entry.races === 0) return { career, review };
+  if (entry.races === 0) return { career, review, legacy: [] };
   const paid: CareerState = {
     ...career,
     skillPoints: career.skillPoints + review.rewardSp,
@@ -201,7 +201,8 @@ export function closeSeason(career: CareerState): { career: CareerState; review:
       body: review.promoted ? `You can sign with a ${formatTierTeam(review.nextTier)} for ${entry.year + 1}.` : undefined,
     },
   ]);
-  return { career: withAchievements(news).career, review };
+  const { career: closed, legacy, rank } = withAchievements(news);
+  return { career: closed, review, legacy, rank };
 }
 
 /**

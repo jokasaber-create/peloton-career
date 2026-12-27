@@ -116,7 +116,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
           <div className="max-sm:basis-full sm:flex-1 min-w-0 sm:min-w-80">
             <p className="font-semibold text-print-mid">{formatTierLabel(stage.tier)}, {stage.region} · {WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)]}</p>
             <h1 className="font-display text-hero font-extrabold mt-1">{stage.name}</h1>
-            <p className="text-lead mt-1.5 max-w-[68ch]"><b>{kindText.label}.</b> {raceSummary(kind, objectives[0])}</p>
+            <p className="text-lead mt-1.5 max-w-[68ch]"><b>{kindText.label}.</b> {raceSummary(kind, objectives[0], course)}</p>
             {intelChips.length > 0 && (
               <div className="flex flex-wrap gap-2 mt-3" aria-label="Race intel">
                 {intelChips.map((chip) => (

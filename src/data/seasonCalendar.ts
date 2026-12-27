@@ -367,7 +367,7 @@ const THIRD: Edition = {
   },
   'pro-1-nordic': {
     name: 'Fjord Road Pro', region: 'Rogaland, Norway', baseStageId: 'fjord-road',
-    description: 'Four small hills, then open water with the wind from the side. Look out for a break that stays away, and be in front when the shelter ends.',
+    description: 'Four small hills, then open water with the wind from the side. A break is hard to bring back here, but it usually is. Be in front when the shelter ends.',
   },
   'pro-2-fleche': {
     name: 'Green Hills Pro Classic', region: 'Basque Country, Spain', baseStageId: 'green-walls',
@@ -387,7 +387,7 @@ const THIRD: Edition = {
   },
   'wt-3-tdf-1': {
     name: 'Stage 1: Fjord Road', region: 'Rogaland, Norway', baseStageId: 'fjord-road',
-    description: 'The Tour de France starts in the north. Hills along the fjord and wind over open water, and the first yellow jersey may well go to a break.',
+    description: 'The Tour de France starts in the north. Hills along the fjord and wind over open water, and the bunch has to work to catch the break before the line.',
   },
   'wt-4-tdf-2': {
     name: 'Stage 2: Sunflower Sprint', region: 'Lauragais, France', baseStageId: 'sunflower-sprint',
@@ -411,7 +411,7 @@ const FOURTH: Edition = {
   },
   'conti-3-kattegat-wind': {
     name: 'Fjord Road GP', region: 'Rogaland, Norway', baseStageId: 'fjord-road',
-    description: 'Small hills where a break can get away, then open water where the side wind stretches the bunch behind it.',
+    description: 'Small hills where riders try to get away, then open water where the side wind stretches the bunch. A break rarely lasts to the line.',
   },
   'conti-4-escaut': {
     name: 'Sunflower GP', region: 'Lauragais, France', baseStageId: 'sunflower-sprint',

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CareerState, ContractOffer, ProRider, Protege, RiderRole } from '../types/game';
 import { generateContractOffers, getSeasonYear, negotiatePayWithRisk, trustAtTable } from '../engine/career';
+import { rankOf } from '../engine/standing';
 import { goalReputation } from '../engine/careerDepth';
 import { demandFor, generateSeasonGoals } from '../engine/seasonGoals';
 import { CONTRACT_ROLES, isRoleSettled, requestRole, ROLE_TEXT, roleStance, teamOpenRoles } from '../engine/roles';
@@ -247,6 +248,7 @@ const Offers: React.FC<{
   const bannerInk = letteringOn(team.kit.primary);
   const year = getSeasonYear(career.seasonNumber);
   const outlook = goalReputation(career);
+  const rank = rankOf(career);
   const goals = generateSeasonGoals(career, team, offer.role);
   const demand = demandFor(career, team.tier);
   const last = career.seasonHistory[0];
@@ -381,6 +383,11 @@ const Offers: React.FC<{
             {tab === 'terms' && (
               <div className="space-y-5" role="tabpanel">
                 <Terms role={offer.role} fee={offer.salaryPerRace} bonus={offer.winBonusPct} />
+                {rank && (
+                  <p className="text-mid">
+                    Your rank, {rank.name}, adds {Math.round((rank.fee - 1) * 100)}% to every offer. Here that is about {formatEuro(offer.salaryPerRace - offer.salaryPerRace / rank.fee)} a race.
+                  </p>
+                )}
                 {career.seasonNumber > 1 && offer.teamId !== career.teamId && (
                   <p className="text-mid">A new manager has to get to know you, so trust starts again.</p>
                 )}

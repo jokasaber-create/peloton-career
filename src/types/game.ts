@@ -426,6 +426,7 @@ export type WinWay = 'climb' | 'bunch' | 'break';
 export interface LegacyMark {
   best: number;
   season?: number; // set when it was reached and paid
+  steps?: string[]; // the steps done so far, for a goal whose steps can be lost again
 }
 
 export type SeasonEventId =

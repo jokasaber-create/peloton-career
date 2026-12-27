@@ -36,7 +36,7 @@ const Buy: React.FC<Props & { id: string; label?: string }> = ({ career, onChang
   );
 };
 
-/** Everything that carries the rider's own name. Bought once, and never a cost again. */
+/** Everything that carries the rider's own name. Bought once, with no running costs. */
 export const ClubPanel: React.FC<Props> = (props) => {
   const { career, onChange } = props;
   const { club } = career;
@@ -46,7 +46,7 @@ export const ClubPanel: React.FC<Props> = (props) => {
   const day = fanDay(career);
   return (
     <div className="space-y-5">
-      <p className="text-mid max-w-[75ch]">For money the bike no longer needs. You pay once, nothing here costs you anything later, and hardly any of it makes you faster.</p>
+      <p className="text-mid max-w-[75ch]">For money the bike no longer needs. You pay once and there are no running costs. Hardly any of it makes you faster.</p>
       <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-5 items-start">
         <Panel title="Your youth team" aside={youth.stage > 0 ? `Step ${youth.stage} of ${YOUTH_STAGES.length}` : undefined}>
           <ol className="space-y-3">
@@ -134,7 +134,7 @@ export const ClubPanel: React.FC<Props> = (props) => {
           <Panel title="Fan day" aside="Once a season">
             <p className="text-mid">A ride with everyone who wants to come. {day.rep} reputation, and more people with your name along the road. You have {countFans(career).toLocaleString('en-US')} fans.</p>
             <button type="button" className="btn btn-secondary mt-3" disabled={day.isDone || career.cash < day.price} onClick={() => onChange(holdFanDay(career))}>
-              {day.isDone ? 'Held this season' : career.cash < day.price ? `${formatEuro(day.price - career.cash)} short` : `Hold it for ${formatEuro(day.price)}`}
+              {day.isDone ? 'Held this season' : career.cash < day.price ? `${formatEuro(day.price)}, ${formatEuro(day.price - career.cash)} short` : `Hold it for ${formatEuro(day.price)}`}
             </button>
           </Panel>
         </div>
@@ -142,7 +142,7 @@ export const ClubPanel: React.FC<Props> = (props) => {
 
       <Panel title="Training houses" aside={`${club.houses.length} of ${HOUSES.length}`}>
         <p className="text-mid max-w-[75ch]">Each one gives {HOUSE_FORM} more form at the start of every season, and {HOUSE_FORM} the first time each season you finish a route near it.</p>
-        <ul className="mt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+        <ul className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {HOUSES.map((h) => {
             const isOwned = club.houses.includes(h.id);
             return (

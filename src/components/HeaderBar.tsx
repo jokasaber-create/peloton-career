@@ -7,7 +7,7 @@ import { canRaiseSkill } from '../engine/upgrades';
 import { partPrice } from '../engine/teamPerks';
 import type { AppView } from '../App';
 import { CareerSlotId, CareerSlotSummary, slotLabel } from '../storage/careerStorage';
-import { cx, formatEuro, TeamBadge } from './ui';
+import { cx, formatEuro, formatEuroShort, TeamBadge } from './ui';
 
 /** Returns whether the player can afford at least one unowned bike upgrade or skill upgrade. */
 export function getUpgradeIndicators(career: CareerState): { bikeReady: boolean; skillReady: boolean } {
@@ -146,7 +146,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         <div className="flex items-center gap-1 sm:gap-1.5 min-[1400px]:gap-2.5 shrink-0">
           {!settingUp && (
             <div
-              className="flex items-center rounded-lg border border-rule/75 bg-card overflow-hidden text-[15px] font-mono tabular-nums whitespace-nowrap shadow-sm"
+              className="flex items-center rounded-lg border border-rule/75 bg-card overflow-hidden text-[14px] sm:text-[15px] font-mono tabular-nums whitespace-nowrap shadow-sm"
               role="group"
               aria-label="Cash and skill points"
             >
@@ -155,12 +155,13 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 onClick={() => onNavigate('garage')}
                 title={bikeReady ? 'Bike upgrade affordable — open Bike Garage' : 'Cash — open Bike Garage'}
                 className={cx(
-                  'min-h-10 px-2 sm:px-3 flex items-center gap-1.5 hover:bg-card-hover transition-colors cursor-pointer',
+                  'min-h-10 px-1.5 sm:px-3 flex items-center gap-1.5 hover:bg-card-hover transition-colors cursor-pointer',
                   bikeReady ? 'text-good font-bold' : 'text-hi font-semibold'
                 )}
               >
-                {bikeReady && <span className="w-2 h-2 rounded-full bg-good shrink-0" aria-hidden />}
-                <span>{formatEuro(career.cash)}</span>
+                {bikeReady && <span className="max-sm:hidden w-2 h-2 rounded-full bg-good shrink-0" aria-hidden />}
+                <span className="max-sm:hidden">{formatEuro(career.cash)}</span>
+                <span className="sm:hidden">{formatEuroShort(career.cash)}</span>
               </button>
               <span className="w-px h-5 bg-rule/55 shrink-0" aria-hidden />
               <button
@@ -168,11 +169,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 onClick={() => onNavigate('skills')}
                 title={skillReady ? 'Skill upgrade ready — open Skill Lab' : 'Skill points — open Skill Lab'}
                 className={cx(
-                  'min-h-10 px-2 sm:px-3 flex items-center gap-1.5 hover:bg-card-hover transition-colors cursor-pointer',
+                  'min-h-10 px-1.5 sm:px-3 flex items-center gap-1.5 hover:bg-card-hover transition-colors cursor-pointer',
                   skillReady ? 'text-maillot font-bold' : 'text-hi font-semibold'
                 )}
               >
-                {skillReady && <span className="w-2 h-2 rounded-full bg-maillot shrink-0" aria-hidden />}
+                {skillReady && <span className="max-sm:hidden w-2 h-2 rounded-full bg-maillot shrink-0" aria-hidden />}
                 <span>
                   {career.skillPoints} <span className={skillReady ? 'text-maillot/85 text-[13px]' : 'text-mid text-[13px]'}>SP</span>
                 </span>
@@ -189,14 +190,14 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <Activity className={cx('w-5 h-5', stravaConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
             <span className="hidden min-[1360px]:inline max-w-28 truncate">Strava</span>
           </button>
-          <button type="button" onClick={onOpenTrainer} className="btn btn-secondary btn-sm" title="Trainer and heart rate">
+          <button type="button" onClick={onOpenTrainer} className="btn btn-secondary btn-sm max-sm:!px-2.5" title="Trainer and heart rate">
             <Bluetooth className={cx('w-5 h-5', bleConnectedName ? 'text-good' : 'text-mid')} aria-hidden />
             <span className="hidden sm:inline max-w-24 min-[1400px]:max-w-36 truncate">{bleConnectedName ?? 'Trainer'}</span>
           </button>
           <div className="relative" ref={menuRef}>
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-secondary btn-sm max-sm:!px-2.5"
               aria-label="Save file menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((o) => !o)}

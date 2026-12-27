@@ -102,7 +102,7 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
         text: `They are above your reputation, but they have a place for next year if you finish in the top 5 of ${last.name}. Your own manager will hear about it.`,
         choices: [
           { label: 'Ride for the offer', text: `Top 5 in ${last.name} gives you a contract offer from ${big.shortName}. It costs you 8 trust now.`, now: { trust: -8 }, raceId: last.id },
-          { label: `Stay loyal to ${team.shortName}`, text: 'You turn them down. Your manager’s trust goes up by 6.', now: { trust: 6 }, after: `You turned down ${big.shortName}, and your manager noticed.` },
+          { label: `Stay loyal to ${team.shortName}`, text: 'You turn them down. You gain 6 trust.', now: { trust: 6 }, after: `You turned down ${big.shortName}, and your manager noticed.` },
         ],
       };
     },
@@ -113,7 +113,7 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
       title: 'No captain for the next race',
       text: `Your captain is not at his best and takes it easy in ${next.name}. The team needs someone to ride for.`,
       choices: [
-        { label: 'Take the lead', text: `The team rides for you in ${next.name}. Top ${LEAD_TOP[tier]} gives 12 trust and ${pay(10)} reputation. Asking for it costs 6 trust now.`, now: { trust: -6 }, raceId: next.id, role: 'leader' },
+        { label: 'Take the lead', text: `The team rides for you in ${next.name}. Top ${LEAD_TOP[tier]} gives you 12 trust and ${pay(10)} reputation. It costs you 6 trust now.`, now: { trust: -6 }, raceId: next.id, role: 'leader' },
         { label: 'Work for a teammate', text: `You ride ${next.name} as a helper and give up your own chance. Do the main job and you gain 8 trust and ${euro(pay(250))}.`, raceId: next.id, role: 'domestique' },
       ],
     }),
@@ -125,7 +125,7 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
       text: `One of your helpers has no contract for next year. He asks to be the captain in ${next.name}.`,
       choices: [
         { label: 'Give him the day', text: `You ride ${next.name} as a helper. If a teammate finishes in the top ${LEAD_TOP[tier]}, you gain 10 trust and ${pay(4)} skill points.`, raceId: next.id, role: 'domestique' },
-        { label: 'Keep the lead', text: `The team rides for you, but the others do not like it: 5 trust now. Finish in the top 3 and you gain ${pay(14)} reputation.`, now: { trust: -5 }, raceId: next.id },
+        { label: 'Keep the lead', text: `The team rides for you, but the others do not like it. It costs you 5 trust now. Finish in the top 3 and you gain ${pay(14)} reputation.`, now: { trust: -5 }, raceId: next.id },
       ],
     }),
   },
@@ -138,7 +138,7 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
         text: `The sponsor pays double for time in front of the bunch in ${next.name}, where the cameras are.`,
         choices: [
           { label: 'Take the bet', text: `Put your race fee of ${euro(fee)} on it now. ${km} km in front of the bunch pays ${euro(fee * 3)}, and less pays a share.`, now: { cash: -fee }, raceId: next.id },
-          { label: 'Ride your own race', text: 'No bet. The manager likes that you keep to the plan: 3 trust.', now: { trust: 3 }, after: 'You kept to the plan and left the sponsor’s bet alone.' },
+          { label: 'Ride your own race', text: 'No bet. The manager likes that you keep to the plan. You gain 3 trust.', now: { trust: 3 }, after: 'You kept to the plan and left the sponsor’s bet alone.' },
         ],
       };
     },
@@ -149,7 +149,7 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
       title: 'The national team calls',
       text: `They have a place for you at a camp in the days before ${next.name}.`,
       choices: [
-        { label: 'Go to the camp', text: `${pay(5)} skill points, 6 form and ${pay(6)} reputation. It uses all your prep days, and your team would rather have you home: 4 trust.`, now: { sp: pay(5), form: 6, rep: pay(6), trust: -4 }, usesDays: true, after: 'You spent the week with the national team and came back stronger.' },
+        { label: 'Go to the camp', text: `You gain ${pay(5)} skill points, 6 form and ${pay(6)} reputation. It uses all your prep days and costs you 4 trust, because your team would rather have you home.`, now: { sp: pay(5), form: 6, rep: pay(6), trust: -4 }, usesDays: true, after: 'You spent the week with the national team and came back stronger.' },
         { label: 'Stay with the team', text: 'You keep your prep days and gain 4 trust.', now: { trust: 4 }, after: 'You stayed at home and prepared with your team.' },
       ],
     }),
@@ -162,8 +162,8 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
         title: 'A deal on the standings',
         text: `You are ${formatOrdinal(getSeasonRank(career)!)} in the season standings. The team offers a bonus for the final result instead of a sure fee.`,
         choices: [
-          { label: 'Sign the bonus deal', text: `Give up ${euro(fee)} now. End the season in the top ${target} and you get ${euro(fee * 4)}.`, now: { cash: -fee }, raceId: last.id },
-          { label: 'Keep the sure money', text: `A small thank you of ${euro(Math.round(fee / 40) * 10)}, and nothing at stake.`, now: { cash: Math.round(fee / 40) * 10 }, after: 'You kept your sure money and left the bonus deal.' },
+          { label: 'Sign the bonus deal', text: `It costs you ${euro(fee)} now. End the season in the top ${target} and you get ${euro(fee * 4)}.`, now: { cash: -fee }, raceId: last.id },
+          { label: 'Keep the sure money', text: `You get a small thank you of ${euro(Math.round(fee / 40) * 10)}, with nothing at stake.`, now: { cash: Math.round(fee / 40) * 10 }, after: 'You kept your sure money and left the bonus deal.' },
         ],
       };
     },
@@ -177,7 +177,7 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
         text: `He has worked for you in ${career.protege!.races} races. In ${next.name} he would like to see how far he gets himself.`,
         choices: [
           { label: `Ride for ${name}`, text: `You ride ${next.name} as a helper. If he finishes in the top ${LEAD_TOP[tier] + 5}, he learns as much as in 6 races and you gain 8 trust.`, raceId: next.id, role: 'domestique' },
-          { label: 'Ask him to wait', text: `He stays at your side, but the team had hoped for more from you: 3 trust now. Finish in the top 5 and he learns as much as in 3 races.`, now: { trust: -3 }, raceId: next.id },
+          { label: 'Ask him to wait', text: `He stays at your side, but the team had hoped for more from you. It costs you 3 trust now. Finish in the top 5 and he learns as much as in 3 races.`, now: { trust: -3 }, raceId: next.id },
         ],
       };
     },
@@ -190,8 +190,8 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
         title: `You against ${rival.name}`,
         text: `It is ${rival.wins}–${rival.losses} between the two of you. The organiser of ${last.name} puts up a prize for the one who finishes in front.`,
         choices: [
-          { label: 'Put your name down', text: `It costs your race fee of ${euro(fee)} now. Finish in front of ${formatSurname(rival.name)} in ${last.name} and you get ${euro(fee * 3)} and ${pay(8)} reputation.`, now: { cash: -fee }, raceId: last.id },
-          { label: 'Leave it', text: 'It stays a race like any other. The manager is glad of the calm: 4 trust.', now: { trust: 4 }, after: `You left the prize alone and let the season decide between you and ${formatSurname(rival.name)}.` },
+          { label: 'Put your name down', text: `It costs you your race fee of ${euro(fee)} now. Finish in front of ${formatSurname(rival.name)} in ${last.name} and you get ${euro(fee * 3)} and ${pay(8)} reputation.`, now: { cash: -fee }, raceId: last.id },
+          { label: 'Leave it', text: 'It stays a race like any other. The manager is glad of the calm. You gain 4 trust.', now: { trust: 4 }, after: `You left the prize alone and let the season decide between you and ${formatSurname(rival.name)}.` },
         ],
       };
     },
@@ -202,8 +202,8 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
       title: 'An old helper stops',
       text: 'The oldest rider on the team ends his career this winter. He has pulled more kilometres for others than anyone can count.',
       choices: [
-        { label: 'Give him a proper farewell', text: `A dinner for the whole team costs you ${euro(fee)}. It brings you 12 trust.`, now: { cash: -fee, trust: 12 }, after: 'It was a long evening, and the team has talked about it since.' },
-        { label: 'Ask him to coach you', text: `He knows every trick. A winter of lessons costs ${euro(fee * 2)} and gives ${pay(10)} skill points.`, now: { cash: -fee * 2, sp: pay(10) }, after: 'He stayed on for the winter and taught you what he knows.' },
+        { label: 'Give him a proper farewell', text: `A dinner for the whole team costs you ${euro(fee)}. You gain 12 trust.`, now: { cash: -fee, trust: 12 }, after: 'It was a long evening, and the team has talked about it since.' },
+        { label: 'Ask him to coach you', text: `He knows every trick. A winter of lessons costs you ${euro(fee * 2)}, and you gain ${pay(10)} skill points.`, now: { cash: -fee * 2, sp: pay(10) }, after: 'He stayed on for the winter and taught you what he knows.' },
       ],
     }),
   },
@@ -224,8 +224,8 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
       title: 'Your home town asks for you',
       text: `They name the road you used to train on after you, just before ${next.name}.`,
       choices: [
-        { label: 'Be there', text: `${pay(12)} reputation. It uses all your prep days.`, now: { rep: pay(12) }, usesDays: true, after: 'The whole town was out, and there is a road with your name on it now.' },
-        { label: 'Send a jersey', text: 'You keep your prep days, and your own team is glad to have you there: 4 trust.', now: { trust: 4 }, after: 'Your jersey hangs in the town hall, next to the road sign.' },
+        { label: 'Be there', text: `You gain ${pay(12)} reputation. It uses all your prep days.`, now: { rep: pay(12) }, usesDays: true, after: 'The whole town was out, and there is a road with your name on it now.' },
+        { label: 'Send a jersey', text: 'You keep your prep days, and your own team is glad to have you there. You gain 4 trust.', now: { trust: 4 }, after: 'Your jersey hangs in the town hall, next to the road sign.' },
       ],
     }),
   },
@@ -235,8 +235,8 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
       title: 'Everything on one day',
       text: `You have delivered as leader before. The team offers to build the rest of the season around you in ${last.name}.`,
       choices: [
-        { label: 'Take the whole team', text: `Everyone else gives up his own plans: 10 trust now. A podium in ${last.name} gives 18 trust, ${pay(8)} skill points and ${euro(fee * 2)}.`, now: { trust: -10 }, raceId: last.id },
-        { label: 'Share the days', text: 'Others get their chances too. 5 trust.', now: { trust: 5 }, after: 'You shared the days, and two teammates got a chance they had waited for.' },
+        { label: 'Take the whole team', text: `Everyone else gives up his own plans. It costs you 10 trust now. A podium in ${last.name} gives you 18 trust, ${pay(8)} skill points and ${euro(fee * 2)}.`, now: { trust: -10 }, raceId: last.id },
+        { label: 'Share the days', text: 'Others get their chances too. You gain 5 trust.', now: { trust: 5 }, after: 'You shared the days, and two teammates got a chance they had waited for.' },
       ],
     }),
   },
@@ -246,8 +246,8 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
       title: 'The talks start early',
       text: 'With your name, sponsors want to know now what you do next year. There are two ways to play it.',
       choices: [
-        { label: 'Take the sure bonus', text: `${euro(fee)} now, and the matter is closed. Your manager would have liked to be asked first: 3 trust.`, now: { cash: fee, trust: -3 }, after: 'You took the bonus and had the rest of the season in peace.' },
-        { label: 'Let the last race talk', text: `An agent costs ${euro(Math.round(fee / 20) * 10)} now. A top 5 in ${last.name} is worth ${euro(fee * 3)}.`, now: { cash: -Math.round(fee / 20) * 10 }, raceId: last.id },
+        { label: 'Take the sure bonus', text: `You get ${euro(fee)} now, and the matter is closed. Your manager would have liked to be asked first. It costs you 3 trust.`, now: { cash: fee, trust: -3 }, after: 'You took the bonus and had the rest of the season in peace.' },
+        { label: 'Let the last race talk', text: `An agent costs you ${euro(Math.round(fee / 20) * 10)} now. A top 5 in ${last.name} pays you ${euro(fee * 3)}.`, now: { cash: -Math.round(fee / 20) * 10 }, raceId: last.id },
       ],
     }),
   },
@@ -257,8 +257,8 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
       title: 'A teammate may lose his place',
       text: 'The team wants to let one of the helpers go before the season is over. He has asked if you would say something.',
       choices: [
-        { label: 'Speak up for him', text: `It costs you 6 trust now. Do your main job in ${next.name} and he stays: 12 trust and ${pay(5)} skill points.`, now: { trust: -6 }, raceId: next.id },
-        { label: 'Stay out of it', text: 'The manager decides alone, and likes it that way: 3 trust.', now: { trust: 3 }, after: 'You stayed out of it. The helper left the team a week later.' },
+        { label: 'Speak up for him', text: `It costs you 6 trust now. Do your main job in ${next.name} and he stays, and you gain 12 trust and ${pay(5)} skill points.`, now: { trust: -6 }, raceId: next.id },
+        { label: 'Stay out of it', text: 'The manager decides alone, and likes it that way. You gain 3 trust.', now: { trust: 3 }, after: 'You stayed out of it. The helper left the team a week later.' },
       ],
     }),
   },
@@ -269,7 +269,7 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
       text: `Six young riders with your name on the jersey ride the Junior Cup, just before ${next.name}.`,
       choices: [
         { label: 'Stand by the road', text: 'You see every stage and talk with them each evening. It counts as a lesson for the team, and uses all your prep days.', now: { lessons: 1 }, usesDays: true, after: 'You were there all week, and they rode with their heads up.' },
-        { label: 'Call them instead', text: 'You keep your prep days, and an evening of stories gives you 2 form.', now: { form: 2 }, after: 'They put you on the loudspeaker and asked about every race you ever won.' },
+        { label: 'Call them instead', text: 'You keep your prep days, and you gain 2 form from an evening of stories.', now: { form: 2 }, after: 'They put you on the loudspeaker and asked about every race you ever won.' },
       ],
     }),
   },
@@ -279,8 +279,8 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
       title: 'What is the jersey worth?',
       text: `You lead the season standings with two races to go. The team asks what you want to do with it.`,
       choices: [
-        { label: 'Promise to bring it home', text: `The others work for the jersey alone: 8 trust now. Lead after ${last.name} and you get ${euro(fee * 3)} and 14 trust.`, now: { trust: -8 }, raceId: last.id },
-        { label: 'Take it race by race', text: 'No promises. 3 trust.', now: { trust: 3 }, after: 'You made no promises, and nobody held you to one.' },
+        { label: 'Promise to bring it home', text: `The others work for the jersey alone. It costs you 8 trust now. Lead after ${last.name} and you gain ${euro(fee * 3)} and 14 trust.`, now: { trust: -8 }, raceId: last.id },
+        { label: 'Take it race by race', text: 'No promises. You gain 3 trust.', now: { trust: 3 }, after: 'You made no promises, and nobody held you to one.' },
       ],
     }),
   },

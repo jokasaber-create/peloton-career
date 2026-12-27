@@ -5,7 +5,7 @@ import { EQUIPMENT_CATALOG } from '../../data/equipmentAndSkills';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
 import { careerStorage } from '../../storage/careerStorage';
 import { createInitialCareer, startNextSeason } from '../career';
-import { buyClubItem, clubItem, fanDay, giveLesson, holdFanDay, houseOfRoute, HOUSES, mixColour, nameYouthRider, nextClubItem, turnPro, turnProBlock, YOUTH_NAMES, youthNames, youthPlace } from '../club';
+import { buyClubItem, clubItem, fanDay, giveLesson, holdFanDay, houseOfRoute, HOUSES, isClubOpen, mixColour, nameYouthRider, nextClubItem, turnPro, turnProBlock, YOUTH_NAMES, youthNames, youthPlace } from '../club';
 import { countFans } from '../fans';
 import { asRider, talentOf } from '../protege';
 import { selectStartListEntries } from '../startList';
@@ -99,5 +99,18 @@ describe('things with his name on them', () => {
     const { club: _, ...old } = base();
     expect(reload(old).club).toEqual(createInitialCareer().club);
     expect(reload({ ...old, club: { houses: ['gone'], youth: { stage: 99 } } }).club).toMatchObject({ houses: [], youth: { stage: 4, lessons: 0 } });
+  });
+
+  it('stays out of sight until it can mean something', () => {
+    const c = base({ seasonNumber: 1, cash: 600 });
+    expect(isClubOpen(c)).toBe(false);
+    expect(isClubOpen({ ...c, cash: 4000 })).toBe(true);
+    expect(isClubOpen({ ...c, seasonNumber: 2 })).toBe(true);
+    expect(isClubOpen({ ...buyClubItem({ ...c, cash: 4000 }, 'youth'), cash: 0 })).toBe(true);
+  });
+
+  it('puts the routes in the south near a house in the south', () => {
+    for (const id of ['white-roads', 'riviera-capes']) expect(houseOfRoute(id)!.id).toBe('house-italy');
+    for (const id of ['two-passes', 'sierra-summit', 'green-walls', 'sunflower-sprint']) expect(houseOfRoute(id)!.id).toBe('house-pyrenees');
   });
 });

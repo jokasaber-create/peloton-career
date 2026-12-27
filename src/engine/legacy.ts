@@ -45,6 +45,8 @@ export interface LegacyGoal {
   paint?: string;
   /** The steps by name, when they are not just a count. */
   steps?: (c: CareerState) => { label: string; done: boolean }[];
+  /** The steps are read from something that can change, so each one done is written down. */
+  keepsSteps?: boolean;
   value: (c: CareerState) => number;
 }
 
@@ -83,6 +85,7 @@ const STEPS_OF_MENTOR: [string, (p: Protege) => boolean][] = [
   ['Level 5', (p) => p.level >= MAX_PROTEGE],
   ['A win', (p) => p.best === 1],
 ];
+const OLD_MENTOR_ORDER = ['Level 5', 'A top 10 for him', 'A podium'];
 const mentorSteps = (c: CareerState) => STEPS_OF_MENTOR.map(([label, isDone]) => ({ label, done: c.protege !== null && isDone(c.protege) }));
 
 /** Goals for a whole career. Each is read from the career itself, so it can be shown and paid at any time. */
@@ -92,7 +95,7 @@ export const LEGACY_GOALS: LegacyGoal[] = [
   { id: 'again', title: 'My race', task: 'Win the same race twice. Races take turns on the calendar, so it can be years before you get back to one.', target: 2, name: 'The Race Master', sp: 40, value: (c) => Math.max(0, ...Object.values(c.raceRecords).map((r) => r.wins)) },
   { id: 'teams', title: 'Good in any colours', task: 'Win a race for three different teams.', target: 3, name: 'The Traveller', sp: 40, value: teamsWonFor },
   { id: 'loyal', title: 'One team', task: 'Finish six seasons in a row with the same team.', target: 6, name: 'The Loyal One', sp: 60, value: longestStay },
-  { id: 'mentor', title: 'Pass it on', task: 'Bring a young rider all the way: to level 5 and to a win.', target: 4, name: 'The Mentor', sp: 50, value: (c) => mentorSteps(c).filter((s) => s.done).length, steps: mentorSteps },
+  { id: 'mentor', title: 'Pass it on', task: 'Bring a young rider all the way: to level 5 and to a win.', target: 4, name: 'The Mentor', sp: 50, value: (c) => mentorSteps(c).filter((s) => s.done).length, steps: mentorSteps, keepsSteps: true },
   { id: 'jersey', title: 'From first to last', task: 'Hold the leader’s jersey after every race of a WorldTour season.', target: 5, name: 'The Patron', paint: 'leader-violet', value: jerseyRaces },
   { id: 'champion', title: 'Five crowns', task: 'Win the season standings five times.', target: 5, name: 'The Champion', paint: 'champion-ice', value: (c) => c.seasonHistory.filter((s) => s.rank === 1).length },
   { id: 'rival', title: 'The better of two', task: 'Finish in front of one and the same rival 10 times.', target: 10, name: 'The Duellist', sp: 40, value: (c) => c.rival?.wins ?? 0 },
@@ -109,18 +112,37 @@ export interface LegacyView {
   steps: { label: string; done: boolean }[] | null;
 }
 
+/** Labels of the steps done, now or earlier, for a goal that writes them down. */
+function stepsDone(goal: LegacyGoal, career: CareerState): string[] | undefined {
+  if (!goal.keepsSteps || !goal.steps) return undefined;
+  const mark = career.legacy[goal.id];
+  const steps = goal.steps(career);
+  const now = steps.filter((s) => s.done).length;
+  // An older save has only a count. More than the rider of today explains is from one before him, and that one reached level 5 before he left.
+  const kept = mark?.steps ?? (mark && mark.best > now ? OLD_MENTOR_ORDER.slice(0, mark.best) : []);
+  return steps.filter((s) => s.done || kept.includes(s.label)).map((s) => s.label);
+}
+
 export function legacyViews(career: CareerState): LegacyView[] {
   return LEGACY_GOALS.map((goal) => {
     const mark = career.legacy[goal.id];
     const isDone = mark?.season !== undefined;
+    const kept = stepsDone(goal, career);
     return {
       goal,
-      value: Math.min(goal.target, Math.max(mark?.best ?? 0, goal.value(career))),
+      value: isDone ? goal.target : kept ? kept.length : Math.min(goal.target, Math.max(mark?.best ?? 0, goal.value(career))),
       season: mark?.season ?? null,
       // What was reached stays reached, also when the young rider has moved on
-      steps: goal.steps?.(career).map((s, i) => ({ ...s, done: s.done || isDone || (goal.id === 'mentor' && i < (mark?.best ?? 0)) })) ?? null,
+      steps: goal.steps?.(career).map((s) => ({ ...s, done: s.done || isDone || Boolean(kept?.includes(s.label)) })) ?? null,
     };
   });
+}
+
+/** What is closest to being reached, for a rider at the start who has no use for the whole list. */
+export function nearestGoals(views: LegacyView[], count: number): LegacyView[] {
+  const share = (v: LegacyView) => v.value / v.goal.target;
+  const near = views.filter((v) => v.season === null).sort((a, b) => share(b) - share(a)).slice(0, count);
+  return views.filter((v) => v.season !== null || near.includes(v));
 }
 
 export const paintOf = (goal: LegacyGoal) => LEGACY_PAINTS.find((p) => p.id === goal.paint);
@@ -135,11 +157,12 @@ export function payLegacy(career: CareerState): { career: CareerState; reached: 
   for (const goal of LEGACY_GOALS) {
     const mark = legacy[goal.id];
     if (mark?.season !== undefined) continue;
-    const value = goal.value(career);
-    if (value <= (mark?.best ?? 0)) continue;
+    const steps = stepsDone(goal, career);
+    const value = steps ? steps.length : goal.value(career);
+    if (value <= (mark?.best ?? 0) && (steps?.length ?? 0) === (mark?.steps?.length ?? 0)) continue;
     hasMoved = true;
     const isDone = value >= goal.target;
-    legacy[goal.id] = isDone ? { best: goal.target, season: career.seasonNumber } : { best: value };
+    legacy[goal.id] = isDone ? { best: goal.target, season: career.seasonNumber } : { best: value, ...(steps && { steps }) };
     if (isDone) reached.push(goal);
   }
   if (!hasMoved) return { career, reached: [] };
@@ -171,7 +194,8 @@ export function readLegacy(v: unknown): Record<string, LegacyMark> {
   return Object.fromEntries(
     LEGACY_GOALS.flatMap((g) => {
       const m = saved[g.id];
-      return m && typeof m.best === 'number' ? [[g.id, typeof m.season === 'number' ? { best: m.best, season: m.season } : { best: m.best }]] : [];
+      if (!m || typeof m.best !== 'number') return [];
+      return [[g.id, { best: m.best, ...(typeof m.season === 'number' && { season: m.season }), ...(Array.isArray(m.steps) && { steps: m.steps }) }]];
     })
   );
 }

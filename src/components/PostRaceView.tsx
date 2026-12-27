@@ -10,13 +10,15 @@ import { partPrice } from '../engine/teamPerks';
 import { canRaiseSkill } from '../engine/upgrades';
 import { getActivity, RecordedActivity } from '../storage/activityStorage';
 import { formatGap, formatOrdinal, formatTierTeam, formatTime, wholeGapSec } from '../utils/format';
-import { challengePay, getChallenge } from '../engine/challenges';
+import { getChallenge } from '../engine/challenges';
+import { LEGACY_GOALS, legacyRewardText } from '../engine/legacy';
+import { earnings } from '../engine/rewardLines';
 import { RewardScene } from './RewardScene';
 import { GoalList } from './GoalList';
 import { ActivitySyncBar } from './ActivitySyncBar';
 import { RideTelemetryPanel } from './RideTelemetryPanel';
 import { AFTER_RIDE_GUARD_MS, BikeButtonHint } from './bikeButtons';
-import { cx, DoneMark, formatEuro, Page, Panel, useEnterKey } from './ui';
+import { cx, DoneMark, formatEuro, Page, Panel, TitleCard, useEnterKey } from './ui';
 
 type DebriefTab = 'story' | 'power' | 'results';
 
@@ -59,6 +61,13 @@ const MARK_CLS: Record<RideMark, string> = {
   Fair: 'bg-raised',
   Costly: 'bg-warn text-print',
 };
+
+const earnedRow = ([name, value]: readonly [string, string]) => (
+  <React.Fragment key={name + value}>
+    <dt className="text-mid">{name}</dt>
+    <dd className="font-semibold text-right tabular-nums">{value}</dd>
+  </React.Fragment>
+);
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
@@ -142,7 +151,9 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
   const unlocked = ACHIEVEMENTS.filter((a) => record.newAchievements?.includes(a.id) && !(a.id === 'leader' && record.promotedToLeader));
   const bests = record.newBests ?? [];
   const steps = record.challengeSteps ?? [];
-  const stepPay = steps.map((s) => challengePay(getChallenge(s.id), s.level)).reduce((a, b) => ({ sp: a.sp + b.sp, cash: a.cash + b.cash }), { sp: 0, cash: 0 });
+  const legacy = LEGACY_GOALS.filter((g) => record.newLegacy?.includes(g.id));
+  // The same lines as in the reward scene, so both pages show the same totals
+  const earned = earnings(career, objectives, record).reduce((s, l) => ({ cash: s.cash + l.cash, sp: s.sp + l.sp, rep: s.rep + l.rep }), { cash: 0, sp: 0, rep: 0 });
   const meeting = record.rivalMeeting;
   const { nextTier, nextReq } = getNextTierProgress(career);
   const openedTier = nextTier && career.reputation >= nextReq && career.reputation - record.earnedRep < nextReq ? nextTier : null;
@@ -152,7 +163,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
     ? [turn.cash > 0 && formatEuro(turn.cash), turn.sp > 0 && `${turn.sp} skill points`, turn.rep > 0 && `${turn.rep} reputation`, turn.trust > 0 && `${turn.trust} trust`].filter((g): g is string => Boolean(g))
     : [];
   const isLeader = record.seasonLead === 'taken' || record.seasonLead === 'kept';
-  const highlights = !isExhibition && (Boolean(openedTier) || Boolean(record.previousBest) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.leaderOffered) || Boolean(record.jerseyEarned) || isLeader);
+  const highlights = !isExhibition && (Boolean(openedTier) || Boolean(record.newRank) || legacy.length > 0 || Boolean(record.previousBest) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.leaderOffered) || Boolean(record.jerseyEarned) || isLeader);
 
   const facts: [string, string][] = [
     ['Time', formatTime(player.timeSec)],
@@ -298,11 +309,11 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             </div>
           )}
           {record.newRank && (
-            <div className="rounded-xl px-5 py-4 bg-card border border-rule/60 border-l-4 border-l-good text-hi">
-              <div className="font-display text-title font-bold text-good">The bunch sees you as {RANKS[record.newRank - 1].as} now</div>
-              <div className="text-mid">{RANKS[record.newRank - 1].gives}</div>
-            </div>
+            <TitleCard title={`The bunch sees you as ${RANKS[record.newRank - 1].as} now`} text={RANKS[record.newRank - 1].gives} />
           )}
+          {legacy.map((g) => (
+            <TitleCard key={g.id} title={`Legacy goal reached: ${g.title}`} text={`They call you ${g.name} now. You got ${legacyRewardText(g)}.`} />
+          ))}
           {record.previousBest && (
             <div className="rounded-xl px-5 py-4 bg-card border border-rule/60 border-l-4 border-l-good text-hi">
               <div className="font-display text-title font-bold text-good">Your best result in this race</div>
@@ -422,23 +433,28 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
                   <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
                     {(
                       [
-                        [stepPay.cash > 0 ? 'Prize money, race fee and challenges' : 'Prize money and race fee', formatEuro(record.earnedCash + stepPay.cash)],
-                        ['Skill points', signed(record.earnedSp + stepPay.sp)],
-                        ...(record.duel?.isWon ? [['Duel won', `${record.duel.rep} reputation, ${record.duel.sp} skill points`] as const] : []),
-                        ...(turnGains.length > 0 ? [['The turning point', turnGains.join(', ')] as const] : []),
-                        ...(steps.length > 0 ? [[steps.length === 1 ? 'Challenge level reached' : 'Challenge levels reached', steps.map((s) => getChallenge(s.id).title).join(', ')] as const] : []),
-                        ['Reputation', signed(record.earnedRep)],
+                        ['Money', formatEuro(earned.cash)],
+                        ['Skill points', signed(earned.sp)],
+                        ['Reputation', signed(earned.rep)],
                         ['Season points', signed(record.seasonPointsEarned ?? 0)],
                         ['Manager’s trust', `${signed(record.trustDelta ?? 0)}, now ${career.managerTrust}`],
                         ['Form', `${signed(record.fitnessDelta ?? 0)}, now ${Math.round(career.fitness)}`],
                       ] as const
-                    ).map(([k, v]) => (
-                      <React.Fragment key={k}>
-                        <dt className="text-mid">{k}</dt>
-                        <dd className="font-semibold text-right tabular-nums">{v}</dd>
-                      </React.Fragment>
-                    ))}
+                    ).map(earnedRow)}
                   </dl>
+                  {(record.duel?.isWon || turnGains.length > 0 || steps.length > 0 || legacy.length > 0) && (
+                    <>
+                      <h4 className="font-semibold mt-4 mb-1">Part of that came from</h4>
+                      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                        {[
+                        ...(record.duel?.isWon ? [['Duel won', `${record.duel.rep} reputation, ${record.duel.sp} skill points`] as const] : []),
+                        ...(turnGains.length > 0 ? [['The turning point', turnGains.join(', ')] as const] : []),
+                        ...(steps.length > 0 ? [[steps.length === 1 ? 'Challenge level reached' : 'Challenge levels reached', steps.map((s) => getChallenge(s.id).title).join(', ')] as const] : []),
+                        ...legacy.map((g) => ['Legacy goal reached', `${g.title}, ${legacyRewardText(g)}`] as const),
+                        ].map(earnedRow)}
+                      </dl>
+                    </>
+                  )}
                 </div>
               </Panel>
             )}

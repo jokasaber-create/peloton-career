@@ -16,7 +16,7 @@ import {
   sponsorPay,
   startNextSeason,
 } from '../career';
-import { buildSeasonReview, goalReputation } from '../careerDepth';
+import { buildSeasonReview, closeSeason, goalReputation } from '../careerDepth';
 import { formAfterWorkout, formEffectPct, recommendDay, workoutForStage } from '../condition';
 import { compareSetups, estimateMinutes, referenceTimes } from '../courseInsight';
 import { planStageObjectives } from '../objectives';
@@ -332,5 +332,14 @@ describe('economy over three seasons', () => {
     expect(strong[0].cash).toBeLessThan(bestSet);
     expect(strong[0].sp).toBeLessThan(allSkills * 0.5);
     expect(steady[2].sp).toBeLessThan(allSkills * 1.1);
+  });
+
+  it('tells which long goal and rank the end of the season brings', () => {
+    const past = [1, 2, 3, 4, 5].map((seasonNumber) => ({ seasonNumber, teamId: 'uae', wins: 0, goalsMet: 0, goalsTotal: 0 }) as SeasonHistoryEntry);
+    const career = { ...race(signed(), 5).career, seasonNumber: 6, teamId: 'uae', seasonHistory: past, reputation: 650, rankTold: 0 };
+    const closed = closeSeason(career);
+    expect(closed.legacy).toContain('loyal');
+    expect(closed.rank).toBe(1);
+    expect(closed.career.legacy.loyal.season).toBe(6);
   });
 });
