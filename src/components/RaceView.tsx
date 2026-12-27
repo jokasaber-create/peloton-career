@@ -49,6 +49,8 @@ import { getGraphicsQuality, GraphicsQuality, NAMEPLATE_POOL_SIZE, RaceSceneCont
 import { AudioEngine, getSoundLevel, saveSoundLevel } from '../renderer/AudioEngine';
 import { LoadingCard } from './race/LoadingCard';
 import { RideMeters } from './race/rideMeters';
+import { createRaceCalls, CROSSWIND_WARN_M } from './race/raceCalls';
+import { createRaceRadio } from './race/raceRadio';
 import { createRaceSession } from './race/raceSession';
 import { useRaceShell } from './race/useRaceShell';
 import { RaceCenter } from './race/RaceCenter';
@@ -72,7 +74,7 @@ import {
 } from './race/hudSnapshot';
 import { isRoadRaceReservedKey, resolveTeamOrderKey } from './race/raceKeys';
 import { createPlayerGroups, readGroups } from '../engine/groups';
-import { MessageQueue, MessageTone, RaceMessage } from '../engine/messageQueue';
+import { MessageQueue, RaceMessage } from '../engine/messageQueue';
 import { PaceState, paceState, PaceTarget, planCoursePacing, planSolo, terrainShiftPct } from '../engine/pacing';
 import {
   createNextActionInput,
@@ -101,12 +103,12 @@ import {
   readPowerTest,
 } from '../engine/powerTest';
 import { RaceStoryRecorder } from '../engine/raceTracker';
-import { createReaderInput, isAttackOutOfReach, RaceReader, RoadFeature } from '../engine/raceReader';
+import { createReaderInput, RaceReader, RoadFeature } from '../engine/raceReader';
 import { hasTrain } from '../engine/rivalTrains';
 import { sectorText, TT_ORDER_FROM_SEC, TtDuel } from '../engine/ttDuel';
 import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../engine/activityRecorder';
 import { CrackWatch } from '../engine/crackWatch';
-import { coachRead, crackLine, isBunchNews, isPersonalNews, isResultFocusedRace, MISSED_LINE, SESSION_DONE, spokenBlock, spokenBriefing, spokenClimb, spokenDistance, spokenRadio, spokenReminder, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
+import { coachRead, crackLine, isResultFocusedRace, SESSION_DONE, spokenBlock, spokenSprintCue, spokenTtPlace, spokenWheel } from '../engine/coachVoice';
 import { placeLine, welcomeLine, winnerLine } from '../engine/announcer';
 import { getStageWeather, StageWeather } from '../data/weather';
 import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
@@ -114,8 +116,7 @@ import { TEAMS_2026 } from '../data/teamsAndRiders';
 import { findClimbs } from '../engine/pacing';
 import { getHudLayout } from '../utils/hudLayout';
 import { secondEchelonSec } from '../engine/peloton/echelon';
-import { attackText, getRaceDirector, isAtSprint, MOVE_ATTACK, stageNow } from '../engine/raceDirector';
-import { overallNote } from '../engine/tourPlay';
+import { getRaceDirector, isAtSprint, MOVE_ATTACK, stageNow } from '../engine/raceDirector';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
 import { buildStartBoxBriefing, createStartBox, START_BOX_ROLLOUT_MS, stepStartBox } from '../engine/startBox';
@@ -167,13 +168,10 @@ interface RaceViewProps {
   onFinishCalibration: (result: PowerTestResult, recorded?: RecordedRidePayload) => void;
 }
 
-/** A job to be well placed at a point: said this far before it, while there is still time to move up. */
-const PLACE_WARN_M = 700;
 /** So far past an intermediate sprint the rider still rolls out of it. */
 const SPRINT_COAST_M = 350;
 /** Own lead-out man this close ahead: the player is in the train. */
 const TRAIN_WHEEL_M = 9;
-const CROSSWIND_WARN_M = 400;
 const COBBLES_WARN_M = 250;
 /** Seconds between two spoken words about wheels before a sprint. */
 const WAIT_CUE_VOICE_SEC = 12;
@@ -362,18 +360,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const initBreakGapSec =
       initBreakRiders.length > 0 && session.gapClock ? session.gapClock.lead.secondsSincePassage(initPelDist, 0) : 0;
 
-    let breakawayFormed = initBreakRiders.length > 0;
-    let minBreakGapAfterFormed = breakawayFormed ? initBreakGapSec : 999;
+    session.breakawayFormed = initBreakRiders.length > 0;
+    let minBreakGapAfterFormed = session.breakawayFormed ? initBreakGapSec : 999;
     const director = mode === 'race' && stage.format === 'road' ? getRaceDirector(activeRiders) : undefined;
-    let radioSeq = 0;
     let playerInBreakSec = 0;
     let chaseWorkSec = 0;
     let objectiveTick = 0;
     let prevFrontSec = 0;
-    let announcedBreakClosing = false;
-    let announcedFlamme = false;
-    const announcedAttackers = new Set<string>();
-    const announcedObjectives = new Set<string>();
 
     const stepMetrics: PelotonStepMetrics = {
       breakawayCount: initBreakRiders.length,
@@ -385,7 +378,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       activeAttackerName: undefined,
       playerToBreakM: null,
       playerToBreakSec: null,
-      isBreakEstablished: breakawayFormed,
+      isBreakEstablished: session.breakawayFormed,
       isPlayerInBreak: false,
       chasingTeamCode: undefined,
     };
@@ -405,31 +398,28 @@ export const RaceView: React.FC<RaceViewProps> = ({
       hasWheelAhead: false,
     };
     let announcedLeadoutGo = false;
-    let attackRadioSec = -Infinity;
     const contact = new ContactHold();
-    const missedLines = new Set<string>();
-    let hasWarnedPlace = false;
 
     const readBreakaway = () => {
-      const isCaught = breakawayFormed && !stepMetrics.isBreakEstablished;
+      const isCaught = session.breakawayFormed && !stepMetrics.isBreakEstablished;
       if (stepMetrics.breakawayCount === 0) {
         return {
-          formed: breakawayFormed,
+          formed: session.breakawayFormed,
           isAnnounced: false,
           currentGapSec: 0,
-          minGapAfterFormedSec: breakawayFormed ? 0 : 999,
+          minGapAfterFormedSec: session.breakawayFormed ? 0 : 999,
           playerInBreakSec,
           isCaught,
         };
       }
       const gapSec = stepMetrics.breakawayGapSec;
       // Short-lived attacks do not count: only a break the bunch has let go
-      if (gapSec >= 11 && stepMetrics.isBreakEstablished) breakawayFormed = true;
-      if (breakawayFormed) {
+      if (gapSec >= 11 && stepMetrics.isBreakEstablished) session.breakawayFormed = true;
+      if (session.breakawayFormed) {
         minBreakGapAfterFormed = Math.min(minBreakGapAfterFormed, gapSec);
       }
       return {
-        formed: breakawayFormed,
+        formed: session.breakawayFormed,
         isAnnounced: stepMetrics.isBreakEstablished && !!director?.isBreakAnnounced,
         currentGapSec: gapSec,
         minGapAfterFormedSec: minBreakGapAfterFormed,
@@ -499,7 +489,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
     // Nobody lines up a train for a wall
     const lastM = 500 * spline.scaleFactor;
     const isUphillFinish = ((spline.sampleAtDistance(spline.totalLengthM).position.y - spline.sampleAtDistance(spline.totalLengthM - lastM).position.y) / lastM) * 100 > 3;
-    let hasReminded = false;
     let hasNamedWinner = false;
     let cheeredAttacker: string | null = null;
     let waitCueSaidSec = -Infinity;
@@ -530,6 +519,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       ? new TtDuel(activeRiders, spline.totalLengthM, stage.lines.filter((l) => l.type === 'split').map((l) => l.distKm * 1000 * spline.scaleFactor))
       : null;
     const wheel = createWheelState();
+    const isMovingRider = (i: number) => director?.move[i] === MOVE_ATTACK;
     const isTrainSprinter = (i: number) => !!director && hasTrain(director.rivalTrains, i);
     let lastHudSec = 0;
     let wasInBreak = false;
@@ -537,40 +527,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let contactSec = 0;
     let movesLaunched = 0;
     let movesFollowed = 0;
-    const say = (text: string | null, priority = 2, canRepeat = false) => {
-      if (text) reader.noteMessage(session.elapsedSec);
-      speaker.say(text, priority, canRepeat);
-    };
-    const showToast = (text: string, tone: MessageTone = 'race', priority = 2, shelfSec = 8) => {
-      reader.noteMessage(session.elapsedSec);
-      messages.push(text, tone, session.elapsedSec, priority, shelfSec);
-    };
-    /** Metres to the nearest attacker ahead of the player. */
-    const nearestAttackM = (player: LiveRiderSimState) => {
-      let m = Infinity;
-      for (let i = 0; i < activeRiders.length; i++) {
-        if (!isMovingRider(i) || activeRiders[i].isPlayer) continue;
-        m = Math.min(m, Math.max(0, activeRiders[i].distanceM - player.distanceM));
-      }
-      return m;
-    };
-    /** The coach has asked for an attack or a break, and it is not done yet: then a teammate up the road is no reason to sit on. */
-    const wantsAway = () => session.objectives.some((o) => !o.completed && (o.type === 'breakaway_time' || o.type === 'join_attack'));
-    const sayRadio = (text: string, kind: 'info' | 'good' | 'alert' = 'info', priority = 1) => {
-      reader.noteMessage(session.elapsedSec);
-      messages.push(text, 'radio', session.elapsedSec, priority, 7);
-      audio.playRadio(kind);
-      // The bunch and what it does about the break are no longer his race once he has lost it
-      if (session.isPlayerDropped && isBunchNews(text)) return;
-      // In the sprint only the sprint counts
-      if (priority < 5 && (sprintCoach.cue === 'go' || sprintCoach.cue === 'keep_pushing' || sprintCoach.cue === 'to_the_line')) return;
-      say(spokenRadio(text, (code) => teamNames.get(code), Math.random(), session.wasOnBridge, wantsAway(), isResultFocusedRace(session.objectives, career.role)), priority >= 5 ? 5 : kind === 'info' && priority < 3 && !isPersonalNews(text) ? 2 : 3);
-    };
+    const radio = createRaceRadio({ session, reader, messages, speaker, audio, sprintCoach, teamNames, role: career.role });
+    const { say, showToast, sayRadio, wantsAway } = radio;
     const resetOrder = () => {
       if (teamOrderRef.current === 'sit_in') return;
       teamOrderRef.current = 'sit_in';
       setTeamOrder('sit_in');
     };
+    const calls = createRaceCalls({ session, radio, audio, career, stage, spline, activeRiders, stepMetrics, director, climbCalls, getOrder: () => teamOrderRef.current, resetOrder });
     const story = new RaceStoryRecorder(career.calibration.ftp, spline.totalLengthM);
     const activityRecorder = new ActivityRecorder(stage.geo ?? DEFAULT_GEO_ANCHOR, Date.now(), career.calibration.ftp);
     const recSampleScratch = spline.sampleAtDistance(0);
@@ -953,9 +917,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
     const actionInput: NextActionInput = { ...createNextActionInput(), roughWord: stage.roughWord };
     const BUNCH_SPOT: RoadSpot = { kind: 'bunch' };
-    const isMovingRider = (i: number) => director?.move[i] === MOVE_ATTACK;
-    let ordersDone = 0;
-    let escortsDone = 0;
     let wasInGutter = false;
 
     const workoutPlannedSec = workout ? getWorkoutPlannedSec(workout) : 0;
@@ -1022,7 +983,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       if (!alive) return;
       setLoading(false);
       audio.start();
-      if (mode === 'race' && breakawayFormed) {
+      if (mode === 'race' && session.breakawayFormed) {
         const gapTxt = `${Math.round(initBreakGapSec)} seconds`;
         if (session.objectives.some((o) => o.type === 'chase_breakaway')) {
           sayRadio(`${initBreakRiders.length} riders are already away with ${gapTxt}. Call Chase to bring them back`);
@@ -1381,25 +1342,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 handleCompleteRace();
                 break;
               }
-              for (let oi = 0; oi < session.objectives.length; oi++) {
-                const o = session.objectives[oi];
-                if (o.completed && !announcedObjectives.has(o.id)) {
-                  announcedObjectives.add(o.id);
-                  audio.playObjectiveChime();
-                  showToast(`OBJECTIVE DONE: ${o.title}`, 'good', 2, 14);
-                  say(['Perfect. That is your job done.', 'Exactly what I asked for. Well done.', 'Job done. Everything from here is a bonus.'][oi % 3], 3);
-                }
-              }
-              if (objectiveTick % 6 === 0 && spline.totalLengthM - player.distanceM > 700) {
-                for (const o of session.objectives) {
-                  if ((o.type !== 'sprint_top' && o.type !== 'kom_top') || o.completed || missedLines.has(o.id)) continue;
-                  const lineType = o.type === 'sprint_top' ? 'sprint' : 'kom';
-                  if ((lineType === 'sprint' ? session.sprintBestRank : session.komBestRank) === null) continue;
-                  if (stage.lines.some((l) => l.type === lineType && l.distKm * 1000 * spline.scaleFactor > player.distanceM)) continue;
-                  missedLines.add(o.id);
-                  if (!session.isPlayerDropped) say(MISSED_LINE, 3);
-                }
-              }
+              calls.objectives(player, objectiveTick % 6 === 0);
               if (stage.format === 'road') {
                 const frontSec = player.frontTimeSec ?? 0;
                 if (stepMetrics.isBreakEstablished) chaseWorkSec += frontSec - prevFrontSec;
@@ -1408,72 +1351,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   playerInBreakSec += FIXED_DT;
                   if (teamOrderRef.current === 'chase' || teamOrderRef.current === 'leadout') resetOrder();
                 }
-                if (director && director.ordersDone !== ordersDone) {
-                  ordersDone = director.ordersDone;
-                  if (teamOrderRef.current === 'attack') resetOrder();
-                }
-                if (director && director.escortsDone !== escortsDone) {
-                  escortsDone = director.escortsDone;
-                  if (teamOrderRef.current === 'leadout') resetOrder();
-                }
-                if (director && director.radioSeq !== radioSeq) {
-                  radioSeq = director.radioSeq;
-                  const isAttack = director.radio.includes('attack');
-                  if (isAttack) attackRadioSec = session.elapsedSec;
-                  const isBig = director.radio.startsWith('BREAK') || director.radio.startsWith('You ') || director.radio.startsWith('The break');
-                  // An attack out of sight is no news to a rider who has lost the bunch
-                  if (!(isAttack || / jumps after | tries to bridge /.test(director.radio)) || director.radio.startsWith('You ') || !isAttackOutOfReach(session.isPlayerDropped, nearestAttackM(player)))
-                    sayRadio(director.radio, isAttack ? 'alert' : isBig ? 'good' : 'info', isBig ? 3 : isAttack ? 2 : 1);
-                } else if (!announcedBreakClosing && breakawayFormed && stepMetrics.isBreakEstablished && stepMetrics.breakawayGapSec < 10) {
-                  announcedBreakClosing = true;
-                  if (!stepMetrics.isPlayerInBreak) showToast('BREAK UNDER 10s', 'race', 2);
-                }
-                if (
-                  stepMetrics.activeAttackerName &&
-                  !announcedAttackers.has(stepMetrics.activeAttackerName)
-                ) {
-                  announcedAttackers.add(stepMetrics.activeAttackerName);
-                  const star = activeRiders.find((r) => r.name === stepMetrics.activeAttackerName);
-                  const aheadM = star ? star.distanceM - player.distanceM : 0;
-                  // The radio may have named him a moment ago
-                  const isNamed = session.elapsedSec - attackRadioSec < 10 && director?.radio.includes(formatSurname(stepMetrics.activeAttackerName));
-                  if (!isNamed && spline.totalLengthM - player.distanceM > 400 && !isAttackOutOfReach(session.isPlayerDropped, aheadM))
-                    sayRadio(attackText(stepMetrics.activeAttackerName, aheadM) + (star && director ? overallNote(director.tour, activeRiders.indexOf(star)) : ''), 'alert', 3);
-                }
+                calls.road(player);
               }
-              const toGoM = spline.totalLengthM - player.distanceM;
-              if (!session.hasBriefed && session.elapsedSec > 1.5) {
-                session.hasBriefed = true;
-                say(spokenBriefing(session.objectives, career.riderName.split(' ')[0], Math.random(), career.role), 3);
-              }
-              if (!session.calledThreeKm && spline.totalLengthM > 4500 && toGoM <= 3000 && stage.format === 'road') {
-                session.calledThreeKm = true;
-                say(spokenDistance(3, stage.biome !== 'alpine' && stage.biome !== 'hills', session.isPlayerDropped ? 'dropped' : stepMetrics.isPlayerInBreak ? 'front' : 'bunch'), 3);
-              }
-              if (!hasReminded && !session.isPlayerDropped && Math.abs(player.distanceM - stepMetrics.pelotonDist) < 40 && player.distanceM > spline.totalLengthM * 0.55 && player.distanceM < spline.totalLengthM * 0.8 && toGoM > 1200 && Math.abs(toGoM - 3000) > 300) {
-                hasReminded = true;
-                say(session.objectives.map((o) => spokenReminder(o, session.objectives, career.role)).find((x) => x !== null) ?? null, 3);
-              }
-              if (!hasWarnedPlace && objectiveTick % 6 === 0) {
-                const job = session.objectives.find((o) => o.type === 'place_at' && !o.isSettled);
-                const leftM = job ? ((job.atPct ?? 80) / 100) * spline.totalLengthM - player.distanceM : Infinity;
-                if (job && leftM < PLACE_WARN_M && leftM > 200 && player.position > job.targetValue && !session.isPlayerDropped && !stepMetrics.isPlayerInBreak) {
-                  hasWarnedPlace = true;
-                  sayRadio(`Move up now. The Top ${job.targetValue} counts in ${Math.round(leftM / 50) * 50} m`, 'alert', 3);
-                }
-              }
-              for (let ci = 0; ci < climbCalls.length; ci++) {
-                const c = climbCalls[ci];
-                if (c.isCalled || c.startM - player.distanceM > 350) continue;
-                c.isCalled = true;
-                if (c.startM - player.distanceM > 60) say(spokenClimb(c.endM - c.startM, c.avgGradePct, announcedFlamme), 3);
-              }
-              if (!announcedFlamme && spline.totalLengthM > 1000 && spline.totalLengthM - player.distanceM <= 1000) {
-                announcedFlamme = true;
-                showToast('LAST KILOMETRE', 'race', 4);
-                audio.playBell();
-                say(spokenDistance(1, false), 4);
-              }
+              calls.distance(player, objectiveTick % 6 === 0);
               story.tick(rawWatts, player.distanceM, player.position, !!stepMetrics.isPlayerInBreak, FIXED_DT);
             }
 
@@ -1483,12 +1363,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               for (const c of session.crosswinds) c.isAnnounced = c.startM < player.distanceM;
               advicePlaces = readAdvicePlaces();
             }
-            for (let ci = 0; ci < session.crosswinds.length; ci++) {
-              const c = session.crosswinds[ci];
-              if (c.isAnnounced || c.startM - player.distanceM > CROSSWIND_WARN_M) continue;
-              c.isAnnounced = true;
-              if (!session.isPlayerDropped) sayRadio(`Crosswind on the ${c.label}. The bunch will split, so be in the first 15`, 'alert', 3);
-            }
+            calls.crosswinds(player);
 
             // Drive live FTMS smart trainer resistance
             if (!useVirtualRef.current && bleTrainer.hasControlPoint) {

@@ -20,6 +20,8 @@ export interface RaceSession {
   objectives: CoachObjective[];
   komBestRank: number | null;
   sprintBestRank: number | null;
+  /** A break has been let go at some point. */
+  breakawayFormed: boolean;
   crosswinds: CrosswindCall[];
   /** Has lost the bunch for good, as the race screen sees it. */
   isPlayerDropped: boolean;
@@ -48,6 +50,7 @@ export function createRaceSession(objectives: CoachObjective[], gapClock: GapClo
     objectives,
     komBestRank: null,
     sprintBestRank: null,
+    breakawayFormed: false,
     crosswinds: [],
     isPlayerDropped: false,
     wasOnBridge: false,
