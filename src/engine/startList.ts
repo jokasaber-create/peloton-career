@@ -10,6 +10,7 @@ import { dayForm, PlotKind } from './racePlot';
 import { seasonLeaderId } from './seasonGoals';
 import { createTourPlay } from './tourPlay';
 import { frameColor } from './upgrades';
+import { drawWindDay, WindTurn } from './windDay';
 
 /** Who is at the start, how strong each of them is today, and where they line up. The race itself is in `pelotonAI.ts`. */
 
@@ -25,6 +26,8 @@ export interface RaceFieldConfig {
   seed?: number;
   /** Settles the kind of day, for tests. */
   plot?: PlotKind;
+  /** The same for a turn of the wind. */
+  wind?: WindTurn | 'steady';
   /** The team rode together before this race: one more man answers 2 Chase, and all have a bigger punch reserve. */
   teamDay?: boolean;
 }
@@ -321,6 +324,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
       }
     }
     const director = attachRaceDirector(riders, stage, openingBreak, raceRng, cfg.spline.totalLengthM, cfg.plot, stage.isTourStage && career.miniTour?.active ? createTourPlay(riders, rankTourGc(career.miniTour)) : null, career.rival?.riderId);
+    director.wind = drawWindDay(stage, cfg.spline, seededRandom(director.climbPlay.seed), cfg.wind);
     director.extraChasers = (cfg.teamDay ? 1 : 0) + (joinsChase(career.protege) ? 1 : 0);
     for (const { climb, target } of coursePlan.climbs) {
       director.climbs.push({ startM: climb.startM, endM: climb.endM, effort: climb.isToFinish ? sustainableFtpPct(target.durationSec) : 1 + (sustainableFtpPct(target.durationSec) - 1) * EARLY_CLIMB_SHARE, isToFinish: climb.isToFinish });

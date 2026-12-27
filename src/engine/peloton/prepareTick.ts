@@ -1,6 +1,6 @@
 import { LiveRiderSimState, TeamOrder } from '../../types/game';
 import { stepClimbPlay } from '../climbPlay';
-import { directRace, getRaceDirector, offBackLimitM, say, surname } from '../raceDirector';
+import { directRace, getRaceDirector, offBackLimitM, say, stageNow, surname } from '../raceDirector';
 import { hasTrain, stepRivalTrains } from '../rivalTrains';
 import { compareByDistDesc, fieldFtpWkg } from '../startList';
 import { OUT_OF_BUNCH_M } from './bunchPace';
@@ -15,12 +15,14 @@ import { bunchAnchorIndex, crosswindStrength, ECHELON_GAP_M, GUTTER_FROM } from 
 import { scratch } from './scratch';
 import { SPRINT_WINDUP_M } from './sprint';
 import { finishBunchTempo, setBunchTempo } from './tempo';
+import { stepWindDay } from '../windDay';
 import { Tick, tick } from './tick';
 import { PelotonStepContext } from './types';
 
 /** Where everybody is, who belongs to which group, and what the race director makes of it. */
 function readField(t: Tick, ctx: PelotonStepContext): void {
-  const { riders, spline, stage, calibration, elapsedSec, dtSec, gapClock } = ctx;
+  const { riders, spline, calibration, elapsedSec, dtSec, gapClock } = ctx;
+  const stage = stageNow(riders, ctx.stage);
   const { sorted } = scratch;
   const tickStartSec = elapsedSec - dtSec;
 
@@ -79,6 +81,10 @@ function readField(t: Tick, ctx: PelotonStepContext): void {
       : 0;
   const raceProgress = Math.min(1, leaderDist / Math.max(1, totalDist));
   const director = isTT ? undefined : getRaceDirector(riders);
+  if (director?.wind) {
+    const news = stepWindDay(director.wind, pelotonDist);
+    if (news !== null) say(director, elapsedSec, news, true);
+  }
   if (director) {
     // The anchor of the bunch is another man from tick to tick, so its speed is smoothed first
     if (director.bunchNowMs < 0) director.bunchNowMs = pelotonSpeedMs;
@@ -171,7 +177,7 @@ function watchRivals(t: Tick): void {
     finaleM,
   } = t;
   // With the player up the road the last chase is hard enough without them
-  const trains = director && director.isFlat && !playerIsAway && stage.profile !== 'late_climb' && stage.crosswindSectors === undefined ? director.rivalTrains : null;
+  const trains = director && director.isFlat && !playerIsAway && stage.profile !== 'late_climb' && t.ctx.stage.crosswindSectors === undefined && !director.second.isOn ? director.rivalTrains : null;
   const ownTrainLaneM = teamOrder === 'leadout' && playerRef ? playerRef.lateralOffsetM : null;
   if (trains && director && distToFinish < finaleM + 300) {
     const news = stepRivalTrains(trains, riders, director.move, totalDist - director.bunchFrontM, director.bunchFrontM, pelotonDist, ownTrainLaneM, director.rng);

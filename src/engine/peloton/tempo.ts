@@ -150,7 +150,7 @@ export function setBunchTempo(t: Tick): void {
   else if (pave !== null) {
     if (isOnPave(pave, pelotonDist, spline.scaleFactor)) pelotonTempoMult = Math.max(pelotonTempoMult, PAVE_TEMPO + PAVE_TEMPO_LATE * raceProgress);
     else if (raceProgress > PAVE_SPLIT_FROM) pelotonTempoMult = Math.max(pelotonTempoMult, PAVE_SPLIT_TEMPO);
-  } else if (stage.crosswindSectors && pelotonDist > stage.crosswindSectors[0].fromKm * 1000 * spline.scaleFactor) {
+  } else if (stage.crosswindSectors && (director?.wind?.kind !== 'rise' || director.second.isOn) && pelotonDist > stage.crosswindSectors[0].fromKm * 1000 * spline.scaleFactor) {
     pelotonTempoMult = Math.max(pelotonTempoMult, director?.second.isOn ? director.second.frontTempo : SPLIT_TEMPO);
   }
 

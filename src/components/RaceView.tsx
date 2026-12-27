@@ -110,7 +110,7 @@ import { TEAMS_2026 } from '../data/teamsAndRiders';
 import { findClimbs } from '../engine/pacing';
 import { getCourse } from '../engine/courseInsight';
 import { getHudLayout } from '../utils/hudLayout';
-import { attackText, getRaceDirector, isAtSprint, MOVE_ATTACK } from '../engine/raceDirector';
+import { attackText, getRaceDirector, isAtSprint, MOVE_ATTACK, stageNow } from '../engine/raceDirector';
 import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
@@ -1028,19 +1028,23 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let pacedClimb = -1;
     let paceTarget: PaceTarget | null = pacing && stage.format === 'tt' ? pacing.key : null;
     // The next crosswind sector in race metres, with one warning each
-    const crosswinds = (mode === 'race' && stage.format === 'road' ? stage.crosswindSectors ?? [] : []).map((c) => ({
+    const windStage = stageNow(activeRiders, stage); // the wind can turn on the way
+    let windSectors = windStage.crosswindSectors;
+    const readCrosswinds = () => (mode === 'race' && stage.format === 'road' ? windSectors ?? [] : []).map((c) => ({
       label: c.label,
       startM: c.fromKm * 1000 * spline.scaleFactor,
       isAnnounced: false,
     }));
+    let crosswinds = readCrosswinds();
     const cobbles = (paveRaceSectors(stage) ?? []).map((c) => ({ startM: c.fromKm * 1000 * spline.scaleFactor, endM: c.toKm * 1000 * spline.scaleFactor }));
     /** Where being far back costs, in the order they come; an intermediate sprint only where the coach has asked for it. */
-    const advicePlaces: Array<{ kind: AdvicePlace['kind']; atM: number }> = [
+    const readAdvicePlaces = (): Array<{ kind: AdvicePlace['kind']; atM: number }> => [
       ...crosswinds.map((c) => ({ kind: 'crosswind' as const, atM: c.startM })),
       ...cobbles.map((c) => ({ kind: 'cobbles' as const, atM: c.startM })),
       ...climbCalls.map((c) => ({ kind: 'climb' as const, atM: c.startM })),
       ...(objectives.some((o) => o.type === 'sprint_top') ? features.filter((f) => f.kind === 'sprint').map((f) => ({ kind: 'sprint' as const, atM: f.atM })) : []),
     ].sort((a, b) => a.atM - b.atM);
+    let advicePlaces = readAdvicePlaces();
     const findAdvicePlace = (playerM: number): AdvicePlace | null => {
       const next = advicePlaces.find((p) => p.atM - playerM >= PLACE_WINDOW_M[p.kind][0]);
       return next ? { kind: next.kind, inM: next.atM - playerM } : null;
@@ -1653,6 +1657,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
               story.tick(rawWatts, player.distanceM, player.position, !!stepMetrics.isPlayerInBreak, FIXED_DT);
             }
 
+            if (windStage.crosswindSectors !== windSectors) {
+              windSectors = windStage.crosswindSectors;
+              crosswinds = readCrosswinds();
+              for (const c of crosswinds) c.isAnnounced = c.startM < player.distanceM;
+              advicePlaces = readAdvicePlaces();
+            }
             for (let ci = 0; ci < crosswinds.length; ci++) {
               const c = crosswinds[ci];
               if (c.isAnnounced || c.startM - player.distanceM > CROSSWIND_WARN_M) continue;
@@ -1664,8 +1674,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             if (!useVirtualRef.current && bleTrainer.hasControlPoint) {
               if (mode === 'race' || isFreeRide) {
                 spline.sampleAtDistanceInto(player.distanceM, audioSampleScratch);
-                const windRadRace = (stage.windDirectionDeg * Math.PI) / 180;
-                const headwindMsRace = stage.windSpeedMs * Math.cos(audioSampleScratch.headingRad - windRadRace);
+                const windRadRace = (windStage.windDirectionDeg * Math.PI) / 180;
+                const headwindMsRace = windStage.windSpeedMs * Math.cos(audioSampleScratch.headingRad - windRadRace);
                 bleTrainer.sendSimGrade(player.gradePct, trainerDifficultyRef.current, {
                   crr: player.surface === 'cobbles' ? 0.0115 : equipmentStats.crr,
                   draftFactor: player.draftFactor,
@@ -1774,8 +1784,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
         } else {
           wasAudioFaded = false;
           spline.sampleAtDistanceInto(player.distanceM, audioSampleScratch);
-          const windRadNow = (stage.windDirectionDeg * Math.PI) / 180;
-          const headwindMs = stage.windSpeedMs * Math.cos(windRadNow - audioSampleScratch.headingRad);
+          const windRadNow = (windStage.windDirectionDeg * Math.PI) / 180;
+          const headwindMs = windStage.windSpeedMs * Math.cos(windRadNow - audioSampleScratch.headingRad);
           let nearbyPackCount = 0;
           for (let i = 0; i < activeRiders.length; i++) {
             const r = activeRiders[i];
@@ -1902,7 +1912,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
           }
 
-          const { climbAheadPct, windArrowDeg, windRelLabel } = readRoadAhead(spline, stage, player);
+          const { climbAheadPct, windArrowDeg, windMs, windRelLabel } = readRoadAhead(spline, windStage, player);
 
           const power3sW = powerBufCount > 0 ? Math.round(powerBufSum / powerBufCount) : player.powerW;
 
@@ -2249,6 +2259,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             pelotonPaceLabel: stepMetrics.pelotonPaceLabel,
             nearestAheadM,
             windArrowDeg,
+            windMs,
             windRelLabel,
             crosswind: stepMetrics.crosswind ?? 0,
             isInGutter: !!stepMetrics.isPlayerInGutter,

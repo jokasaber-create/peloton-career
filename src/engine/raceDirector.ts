@@ -6,6 +6,7 @@ import { createSecondEchelon, SecondEchelon } from './peloton/echelon';
 import { drawPlot, PlotKind, RacePlot } from './racePlot';
 import { LiveRiderSimState, StageDefinition, TeamOrder } from '../types/game';
 import { riderEnergyPct } from './teamEnergy';
+import { WindDay } from './windDay';
 import { drawTeamPlans, TeamPlan } from './teamPlan';
 import { overallAtStart, overallNote, TourPlay } from './tourPlay';
 
@@ -141,6 +142,8 @@ export interface RaceDirector {
   plot: RacePlot;
   /** How the first minutes go. */
   opening: Opening;
+  /** Wind that turns during the race, null on most days. Its `stage` carries the wind of now, for the scene too. */
+  wind: WindDay | null;
   lateAttacksDone: number;
   isCounterDone: boolean;
   /** The strong group is up the road now. */
@@ -417,6 +420,7 @@ export function attachRaceDirector(
     climbPlay: createClimbPlay(0, riders.length),
     plot: null as unknown as RacePlot,
     opening: null as unknown as Opening,
+    wind: null,
     lateAttacksDone: 0,
     isCounterDone: false,
     isCounterUp: false,
@@ -493,6 +497,11 @@ export function attachRaceDirector(
   if (d.opening.settleBy !== null) d.settleAt = Math.min(d.settleAt, d.opening.settleBy);
   _directors.set(riders, d);
   return d;
+}
+
+/** The course with the wind of now. */
+export function stageNow(riders: LiveRiderSimState[], stage: StageDefinition): StageDefinition {
+  return getRaceDirector(riders)?.wind?.stage ?? stage;
 }
 
 export function say(d: RaceDirector, nowSec: number, message: string, important = false) {
