@@ -107,6 +107,16 @@ export function standAt(ctx: DetailContext, distM: number, lat: number, yaw: num
   return new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromAxisAngle(UP, s.headingRad + yaw), sc);
 }
 
+/** Like `standAt`, but following the slope of the road: posts stay upright while long things climb with the ground. */
+export function standOnSlope(ctx: DetailContext, distM: number, lat: number, yaw: number, scale: number | THREE.Vector3 = 1, lift = 0): THREE.Matrix4 {
+  const m = standAt(ctx, distM, lat, yaw, scale, lift);
+  const run = ctx.spline.sampleAtDistance(distM + 2.5).position.clone().sub(ctx.spline.sampleAtDistance(Math.max(0, distM - 2.5)).position);
+  const flat = run.x * run.x + run.z * run.z;
+  const e = m.elements;
+  for (const c of [0, 4, 8]) e[c + 1] += ((e[c] * run.x + e[c + 2] * run.z) / flat) * run.y;
+  return m;
+}
+
 /** Makes instances sway or hop on the GPU. `body` may use `wdPhase` (0..1 per instance), `wdTime` and `transformed`. */
 export function animate(mat: THREE.Material, time: { value: number }, body: string, key: string) {
   mat.onBeforeCompile = (shader) => {
@@ -531,7 +541,7 @@ export function addBarriers(ctx: DetailContext, fromM: number, toM: number, race
   const frameMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5 });
   const items: Placed[] = [];
   for (let d = Math.max(4, fromM); d < toM - len / 2; d += len) {
-    for (const side of [-1, 1]) items.push({ distM: d, matrix: standAt(ctx, d, side * (ctx.roadHalfWidth + 0.35), side > 0 ? -Math.PI / 2 : Math.PI / 2) });
+    for (const side of [-1, 1]) items.push({ distM: d, matrix: standOnSlope(ctx, d, side * (ctx.roadHalfWidth + 0.35), side > 0 ? -Math.PI / 2 : Math.PI / 2) });
   }
   placeChunked(ctx, face, faceMat, items);
   placeChunked(ctx, frame, frameMat, items.map((i) => ({ ...i })));
@@ -594,7 +604,7 @@ export function addFinishVillage(ctx: DetailContext): Spectator[] {
   const fans: Array<{ d: number; lat: number; lift: number; side: number }> = [];
   for (const side of seaward ? [-1] : [-1, 1]) {
     for (const d of [L - 14, L - 27, L - 40]) {
-      stands.push({ distM: d, matrix: standAt(ctx, d, side * 9.2, side > 0 ? -Math.PI / 2 : Math.PI / 2) });
+      stands.push({ distM: d, matrix: standOnSlope(ctx, d, side * 9.2, side > 0 ? -Math.PI / 2 : Math.PI / 2) });
       for (let r = 0; r < 5; r++) for (let i = 0; i < 13; i++) fans.push({ d: d - 5.4 + i * 0.9, lat: side * (9.2 + r * 0.9), lift: 0.42 * (r + 1), side });
     }
   }
@@ -621,7 +631,7 @@ export function addFinishVillage(ctx: DetailContext): Spectator[] {
   for (let i = 0; i < 9; i++) {
     const side = seaward || i % 3 !== 2 ? -1 : 1;
     const d = L - 62 - i * 7;
-    tents.push({ distM: d, matrix: standAt(ctx, d, side * 11.5, side > 0 ? -Math.PI / 2 : Math.PI / 2, 0.9) });
+    tents.push({ distM: d, matrix: standOnSlope(ctx, d, side * 11.5, side > 0 ? -Math.PI / 2 : Math.PI / 2, 0.9) });
   }
   placeChunked(ctx, tent, tentMat, tents);
 
@@ -640,7 +650,7 @@ export function addFinishVillage(ctx: DetailContext): Spectator[] {
   for (let i = 0; i < 6; i++) {
     const d = L - 140 - i * 15;
     if (d < 40) break;
-    buses.push({ distM: d, matrix: standAt(ctx, d, -13.2, 0.04, 1), color: new THREE.Color(busColors[i]) });
+    buses.push({ distM: d, matrix: standOnSlope(ctx, d, -13.2, 0.04, 1), color: new THREE.Color(busColors[i]) });
   }
   placeChunked(ctx, body, busMat, buses.map((b) => ({ distM: b.distM, matrix: b.matrix })));
   placeChunked(ctx, skirt, skirtMat, buses);
@@ -659,7 +669,7 @@ export function addRoadFurniture(ctx: DetailContext) {
       tinted(box(0.1, 0.8, 0.1, 0, 0.36, -0.05), '#8794a6'),
     ]);
     const items: Placed[] = [];
-    for (let d = 20; d < spline.totalLengthM - 300; d += 6) items.push({ distM: d, matrix: standAt(ctx, d, ctx.roadHalfWidth + 0.7, -Math.PI / 2) });
+    for (let d = 20; d < spline.totalLengthM - 300; d += 6) items.push({ distM: d, matrix: standOnSlope(ctx, d, ctx.roadHalfWidth + 0.7, -Math.PI / 2) });
     placeChunked(ctx, rail, mat, items);
   }
   const post = merge([
