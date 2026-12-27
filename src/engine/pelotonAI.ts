@@ -296,7 +296,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const aiBreakPct =
               director?.playerInBreak || isHills
                 ? 0
-                : BREAK_AI_PCT[stage.tier] * (1 + BREAK_AI_LONG_GAIN * Math.max(0, Math.min(1, (totalDist - 8000) / 12000))) + (director?.isCounterUp ? COUNTER_PCT : 0);
+                : BREAK_AI_PCT[stage.tier] * (1 + BREAK_AI_LONG_GAIN * Math.max(0, Math.min(1, (totalDist - 8000) / 12000))) + (director?.day.isCounterUp ? COUNTER_PCT : 0);
             const frontPct = (BREAK_FRONT_PCT + aiBreakPct + chaseResponse) * gapBias * fatigueBias + phaseBoost;
             const mySlot = breakSlots[i];
             if (director && breakLead >= 0 && playerRef) {
@@ -306,7 +306,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
               const waitPct = !isAttack && director.cooperation >= 0.4 && behindM > 14 && behindM < 45 ? 0.07 : 0;
               const commitPct =
                 director.cooperation >= 0.5 ? BREAK_LONG_RACE_PCT * Math.max(0, Math.min(1, (totalDist - 6000) / 5000)) : 0;
-              const pacePct = Math.max(0.7, frontPct + (director.cooperation - 0.7) * BREAK_COOPERATION_PCT + commitPct - waitPct - (director.isStrike && !isAttack ? STRIKE_LOSS : 0));
+              const pacePct = Math.max(0.7, frontPct + (director.cooperation - 0.7) * BREAK_COOPERATION_PCT + commitPct - waitPct - (director.mark.isStrike && !isAttack ? STRIKE_LOSS : 0));
               director.breakPacePct = pacePct * aiScale;
               if (i === director.breakAttacker) {
                 const leftSec = director.breakAttackUntilSec - elapsedSec;
@@ -484,7 +484,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           targetPct = Math.min(targetPct, GUTTER_PCT + (r.ratings.flat - 70) * 0.006);
         }
 
-        if (director && director.isShed[i] && !isBreakActive) targetPct = Math.min(targetPct, SHED_PCT);
+        if (director && director.day.isShed[i] && !isBreakActive) targetPct = Math.min(targetPct, SHED_PCT);
         if (director && director.second.isMember[i] && !isBreakActive && intent === 'cruise') {
           targetPct = secondEchelonPct(director, riders, i, isInSideWind, headwindMs, sample.grade, baseAiFtp);
           intent = 'chase';
@@ -667,7 +667,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
       // Riders who lost the bunch share the work: one in the wind, the others in line on his wheel
       const isOffBack =
-        !isTT && !isBreakActive && !r.isHelpingPlayer && intent === 'cruise' && !director?.isShed[i] && grade < 4 && !r.isSpent && r.distanceM < pelotonDist - OFF_BACK_M && myDistToFinish > finaleM;
+        !isTT && !isBreakActive && !r.isHelpingPlayer && intent === 'cruise' && !director?.day.isShed[i] && grade < 4 && !r.isSpent && r.distanceM < pelotonDist - OFF_BACK_M && myDistToFinish > finaleM;
       if (isOffBack) {
         let nextM = Infinity;
         for (let j = 0; j < riders.length; j++) {

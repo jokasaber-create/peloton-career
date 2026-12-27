@@ -17,9 +17,12 @@ export interface PlayerMark {
   /** Climbs that have been read. */
   climbsSeen: number;
   quietSec: number;
+  /** Attacks by companions in a break who were tired of a passenger. After the second they stop working until he takes a turn. */
+  fedUpAttacks: number;
+  isStrike: boolean;
 }
 
-export const createPlayerMark = (): PlayerMark => ({ weight: 0, man: -1, team: null, isOwnMove: false, isMoveSeen: false, climbsSeen: 0, quietSec: 0 });
+export const createPlayerMark = (): PlayerMark => ({ weight: 0, man: -1, team: null, isOwnMove: false, isMoveSeen: false, climbsSeen: 0, quietSec: 0, fedUpAttacks: 0, isStrike: false });
 
 const MARKED_FROM = 0.5;
 /** An attack counts once it is this far clear of the bunch, a climb with this much air behind him at the top. */
@@ -36,7 +39,7 @@ const NEAR_M = 25;
 export const isMarked = (m: PlayerMark) => m.man >= 0;
 
 function canMark(d: RaceDirector, r: LiveRiderSimState, i: number, playerM: number): boolean {
-  return !r.isPlayer && !r.isTeammate && !r.finished && !r.isSpent && !r.isBreakawayRider && d.move[i] === MOVE_NONE && !d.isShed[i] && Math.abs(r.distanceM - playerM) < NEAR_M * 2;
+  return !r.isPlayer && !r.isTeammate && !r.finished && !r.isSpent && !r.isBreakawayRider && d.move[i] === MOVE_NONE && !d.day.isShed[i] && Math.abs(r.distanceM - playerM) < NEAR_M * 2;
 }
 
 /** The man on the player's wheel when he jumps: the one who was named, or a team mate of his who is nearer. */

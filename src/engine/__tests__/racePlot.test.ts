@@ -80,20 +80,20 @@ describe('no two races alike', () => {
       return getRaceDirector(riders)!;
     };
     let named = -1;
-    const marked = race('marked_break', (riders) => { named = Math.max(named, getRaceDirector(riders)!.markedMan); });
+    const marked = race('marked_break', (riders) => { named = Math.max(named, getRaceDirector(riders)!.day.markedMan); });
     expect(marked.hadBreak).toBe(true);
     expect(named).toBeGreaterThanOrEqual(0);
 
     const seen = new Set<number>();
     const hard = race('hard_middle', (riders) => {
       const player = riders.find((r) => r.isPlayer)!;
-      getRaceDirector(riders)!.isShed.forEach((x, i) => {
+      getRaceDirector(riders)!.day.isShed.forEach((x, i) => {
         if (!x || seen.has(i)) return;
         seen.add(i);
         expect(riders[i].distanceM).toBeLessThan(player.distanceM);
       });
     });
-    expect(hard.shedCount).toBeGreaterThan(3);
-    expect(hard.isShed[hard.playerIdx]).toBe(0);
+    expect(hard.day.shedCount).toBeGreaterThan(3);
+    expect(hard.day.isShed[hard.playerIdx]).toBe(0);
   }, 30000);
 });

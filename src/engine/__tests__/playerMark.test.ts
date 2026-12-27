@@ -71,11 +71,11 @@ describe('what the others have seen of the player', () => {
       const want = last - 2.5 - player.distanceM;
       race.step(Math.max(0, Math.min(1.7, 0.75 + want * 0.12)));
     };
-    while (race.now() < 700 && director.playerInBreak && !director.isStrike) sitOn();
-    expect(director.isStrike).toBe(true);
+    while (race.now() < 700 && director.playerInBreak && !director.mark.isStrike) sitOn();
+    expect(director.mark.isStrike).toBe(true);
     expect(race.radio.some((s) => s.includes('stop working'))).toBe(true);
     const until = race.now() + 120;
-    while (race.now() < until && director.playerInBreak && director.isStrike) race.step(Math.max(0.8, Math.min(1.5, 0.9 + (Math.max(...front()) + 1 - player.distanceM) * 0.1)));
-    expect(director.isStrike).toBe(false);
+    while (race.now() < until && director.playerInBreak && director.mark.isStrike) race.step(Math.max(0.8, Math.min(1.5, 0.9 + (Math.max(...front()) + 1 - player.distanceM) * 0.1)));
+    expect(director.mark.isStrike).toBe(false);
   });
 });
