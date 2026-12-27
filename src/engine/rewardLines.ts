@@ -2,6 +2,7 @@ import { CareerState, CoachObjective, RaceResultRecord } from '../types/game';
 import { formatOrdinal } from '../utils/format';
 import { objectiveReward } from './career';
 import { challengePay, getChallenge } from './challenges';
+import { LEGACY_GOALS } from './legacy';
 
 interface Line {
   label: string;
@@ -35,5 +36,6 @@ export function earnings(career: CareerState, objectives: CoachObjective[], reco
     { cash: 0, sp: 0 }
   );
   if (steps.length > 0) lines.push({ label: steps.length === 1 ? 'Challenge completed' : `${steps.length} challenge levels`, ...paid, rep: 0 });
+  for (const g of LEGACY_GOALS) if (g.sp && record.newLegacy?.includes(g.id)) lines.push({ label: `Legacy: ${g.title}`, cash: 0, sp: g.sp, rep: 0 });
   return lines;
 }

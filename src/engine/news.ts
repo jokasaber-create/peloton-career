@@ -1,7 +1,6 @@
 import {
   CareerState,
   NewsItem,
-  NewsKind,
   RaceResultEntry,
   RaceResultRecord,
   StageDefinition,
@@ -12,6 +11,8 @@ import { getRiderById, getTeamById, getTeamsByTier } from '../data/teamsAndRider
 import { formatOrdinal, formatSeconds, formatSurname, wholeGapSec } from '../utils/format';
 import { selectStartListEntries } from './startList';
 import { generateContractOffers } from './career';
+import { DUEL_WON, MATE_BEST, MATE_WINS, MOVES_UP, NewsDraft, OTHER_WINS, PREVIEW, raceScene, RIVAL_AHEAD, RIVAL_BEHIND, TAKES_LEAD, tell, usedThisSeason, YOU_WIN } from './newsText';
+import { terrainOf } from './raceCatalog';
 import { getSeasonRank } from './seasonGoals';
 
 const MAX_NEWS = 30;
@@ -19,14 +20,19 @@ const MAX_NEWS = 30;
 /** Headlines state results and game facts only. Real riders and teams are never quoted or given opinions. */
 export function addNews(
   career: CareerState,
-  items: { kind: NewsKind; headline: string; body?: string }[]
+  items: NewsDraft[]
 ): CareerState {
   if (items.length === 0) return career;
   const first = (career.news[0] ? Number(career.news[0].id.slice(2)) || 0 : 0) + 1;
   const fresh: NewsItem[] = items
     .map((it, i) => ({ ...it, id: `n-${first + i}`, seasonNumber: career.seasonNumber, day: career.seasonDay }))
     .reverse();
-  return { ...career, news: [...fresh, ...career.news].slice(0, MAX_NEWS) };
+  const texts = items.flatMap((it) => it.tpl ?? []);
+  return {
+    ...career,
+    news: [...fresh, ...career.news].slice(0, MAX_NEWS),
+    newsUsed: texts.length > 0 ? { seasonNumber: career.seasonNumber, ids: [...usedThisSeason(career), ...texts] } : career.newsUsed,
+  };
 }
 
 function nextTierOf(tier: TeamTier): TeamTier {
@@ -34,7 +40,7 @@ function nextTierOf(tier: TeamTier): TeamTier {
 }
 
 /** Where the rival went over the winter, when he moved. */
-export function transferNews(before: CareerState, rival: CareerState['rival']): { kind: NewsKind; headline: string; body?: string }[] {
+export function transferNews(before: CareerState, rival: CareerState['rival']): NewsDraft[] {
   if (!rival || !before.rival || rival.teamId === before.rival.teamId) return [];
   const team = getTeamById(rival.teamId);
   const isUp = team.tier !== getTeamById(before.rival.teamId).tier;
@@ -55,8 +61,8 @@ export function raceNews(
   stage: StageDefinition,
   results: RaceResultEntry[],
   record: RaceResultRecord
-): { kind: NewsKind; headline: string; body?: string }[] {
-  const items: { kind: NewsKind; headline: string; body?: string }[] = [];
+): NewsDraft[] {
+  const items: NewsDraft[] = [];
   const you = formatSurname(after.riderName);
   const winner = results.find((r) => r.position === 1);
   const team = getTeamById(before.teamId);
@@ -79,11 +85,14 @@ export function raceNews(
     const isNew = before.rival?.riderId !== after.rival.riderId;
     items.push({
       kind: 'rival',
-      headline: isNew
-        ? `${m.name} is your new rival`
+      ...(isNew
+        ? { headline: `${m.name} is your new rival` }
         : record.duel
-        ? `${ahead ? you : formatSurname(m.name)} wins the duel in ${stage.name}`
-        : `${you} ${ahead ? 'ahead of' : 'behind'} ${formatSurname(m.name)} in ${stage.name}`,
+        ? tell(after, 'duel', DUEL_WON, { winner: ahead ? you : formatSurname(m.name), race: stage.name })
+        : tell(after, ahead ? 'rival-behind' : 'rival-ahead', ahead ? RIVAL_BEHIND : RIVAL_AHEAD, {
+            you, him: formatSurname(m.name), race: stage.name, wins: after.rival.wins, losses: after.rival.losses,
+            placeYou: formatOrdinal(m.playerPosition), placeHim: formatOrdinal(m.rivalPosition), gap: Math.abs(m.playerPosition - m.rivalPosition),
+          })),
       body: isNew
         ? `Your results have been the closest this season. Today: you ${formatOrdinal(m.playerPosition)}, ${formatSurname(m.name)} ${formatOrdinal(m.rivalPosition)}.${
             before.rival ? ` Against ${formatSurname(before.rival.name)} it ended ${before.rival.wins}–${before.rival.losses}.` : ''
@@ -97,7 +106,7 @@ export function raceNews(
   if (rankAfter !== null && rankAfter <= 3 && (rankBefore === null || rankAfter < rankBefore)) {
     items.push({
       kind: 'race',
-      headline: rankAfter === 1 ? `${you} leads the season standings` : `${you} up to ${formatOrdinal(rankAfter)} in the season standings`,
+      ...tell(after, rankAfter === 1 ? 'lead' : 'up', rankAfter === 1 ? TAKES_LEAD : MOVES_UP, { you, rank: formatOrdinal(rankAfter), race: stage.name }),
     });
   }
 
@@ -117,21 +126,24 @@ export function raceNews(
     });
   }
 
+  if (record.protege?.isBest) {
+    items.push({ kind: 'team', ...tell(after, 'mate', MATE_BEST, { name: record.protege.name, place: formatOrdinal(record.protege.position), race: stage.name }) });
+  }
+
+  const second = results.find((r) => r.position === 2);
+  const gap = second && winner ? wholeGapSec(second.timeSec, winner.timeSec) : 0;
+  const scene = raceScene(before, after, stage, results, record, gap);
   if (winner?.isPlayer) {
-    const second = results.find((r) => r.position === 2);
-    const gap = second ? wholeGapSec(second.timeSec, winner.timeSec) : 0;
     items.push({
       kind: 'race',
-      headline: `${you} wins ${stage.name}`,
+      ...tell(after, 'win', YOU_WIN, scene),
       body: second ? `${second.name} was second${gap > 0 ? `, ${formatSeconds(gap)} behind` : ' in the same time'}.` : undefined,
     });
   } else if (winner) {
     const teammateWon = winner.teamId === before.teamId;
     items.push({
       kind: teammateWon ? 'team' : 'race',
-      headline: teammateWon
-        ? `${winner.name} wins ${stage.name} for ${team.shortName}`
-        : `${winner.name} wins ${stage.name}`,
+      ...(teammateWon ? tell(after, 'mate-wins', MATE_WINS, scene) : tell(after, 'other', OTHER_WINS, scene)),
       body: `${you} finished ${formatOrdinal(record.position)} of ${record.totalRiders}.`,
     });
   }
@@ -139,8 +151,9 @@ export function raceNews(
 }
 
 /** Published when the preparation is over and only the race is left. */
-export function previewNews(career: CareerState): { kind: NewsKind; headline: string; body?: string }[] {
-  const ev = getSeasonCalendar(career.seasonTier, career.calendarVariant)[career.calendarIndex];
+export function previewNews(career: CareerState): NewsDraft[] {
+  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+  const ev = calendar[career.calendarIndex];
   if (!ev || career.seasonCompleted) return [];
   const starters = selectStartListEntries(buildStageFromCalendarEvent(ev), career.teamId);
   const ids = new Set(starters.map((s) => s.rider.id));
@@ -153,7 +166,11 @@ export function previewNews(career: CareerState): { kind: NewsKind; headline: st
   return [
     {
       kind: 'preview',
-      headline: `${ev.name}: start list is out`,
+      ...tell(career, 'preview', PREVIEW, {
+        race: ev.name, you: formatSurname(career.riderName), land: terrainOf(ev.name), best: career.raceRecords[ev.name]?.best ?? null,
+        isDuel: career.rival?.duel?.seasonNumber === career.seasonNumber && career.rival.duel.eventId === ev.id, rival: formatSurname(career.rival?.name ?? ''),
+        isBig: career.bigRaceId === ev.id, isLast: career.calendarIndex === calendar.length - 1, leads: getSeasonRank(career) === 1,
+      }),
       body: `${starters.length + 1} riders at the start${favourites.length > 0 ? `, among them ${favourites.join(', ')}` : ''}.`,
     },
   ];

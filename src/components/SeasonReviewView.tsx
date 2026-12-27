@@ -5,8 +5,11 @@ import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview, goalReputation } from '../engine/careerDepth';
 import { getNextTierProgress, nextSeasonForm } from '../engine/career';
 import { canChooseType } from '../engine/riderType';
+import { titleOf } from '../engine/legacy';
+import { seasonHeadline, seasonStory } from '../engine/seasonStory';
+import { rankOf, rankProgress } from '../engine/standing';
 import { MAX_DEMAND, sortStandings } from '../engine/seasonGoals';
-import { formatOrdinal, formatTierLabel, formatTierTeam } from '../utils/format';
+import { formatTierLabel, formatTierTeam } from '../utils/format';
 import { goalRewardText } from './GoalList';
 import { SeasonRoad } from './SeasonRoad';
 import { BikeButtonHint } from './bikeButtons';
@@ -32,14 +35,11 @@ export const SeasonReviewView: React.FC<{
   const standings = sortStandings(career);
   const team = getTeamById(career.teamId);
   const progress = getNextTierProgress({ reputation: entry.reputation, seasonTier: career.seasonTier });
+  const rank = rankProgress(entry);
   const outlook = goalReputation({ seasonNumber: career.seasonNumber + 1, seasonHistory: [entry] });
 
-  const headline =
-    entry.rank === 1
-      ? 'You won the season'
-      : entry.rank !== null
-      ? `${formatOrdinal(entry.rank)} in the season standings`
-      : 'Season finished, points still to come';
+  const headline = seasonHeadline(entry, career.seasonHistory[0]);
+  const name = [rankOf(entry)?.name, titleOf(career)].filter(Boolean).join(', ');
 
   return (
     <Page>
@@ -55,6 +55,8 @@ export const SeasonReviewView: React.FC<{
             {entry.races} races, {entry.wins} {entry.wins === 1 ? 'win' : 'wins'}, {entry.podiums} on the podium, {entry.top10s} in the top 10.
             Your reputation grew by {entry.reputationGained}.
           </p>
+          <p className="mt-3 max-w-[60ch]">{seasonStory(career, entry).join(' ')}</p>
+          {name && <p className="mt-3 font-semibold">{career.riderName}, {name}</p>}
           {entry.rank === 1 && (
             <p className="mt-3 self-start rounded px-3 py-1 font-semibold text-white bg-[#6d28d9]">
               {review.promoted ? 'Gold cuffs from now on.' : 'You start next season in the leader’s jersey.'}
@@ -156,13 +158,15 @@ export const SeasonReviewView: React.FC<{
                 : 'Faster racing, better pay and stronger opponents.'
               : progress.nextTier
               ? `You need ${Math.max(0, progress.nextReq - entry.reputation)} more reputation for a ${formatTierTeam(progress.nextTier)} contract.`
+              : rank
+              ? `${rank.next.from - entry.reputation} more reputation makes you ${rank.next.as}. The calendar is new, and so is the winter.`
               : review.nextDemand > career.demandLevel || review.nextDemand === MAX_DEMAND
               ? 'Next year: a new calendar, and a team that expects more.'
               : 'Next year: a new calendar.'}
           </p>
           {outlook.text && <p className="mt-3">{outlook.text.replace('last season', 'this season')}</p>}
           <p className="mt-3 text-mid">
-            Everyone starts the season fresh: your form goes from {Math.round(career.fitness)} to {nextSeasonForm(career)}.
+            Everyone starts the season fresh: your form goes from {Math.round(career.fitness)} to {nextSeasonForm(career)}{career.club.houses.length > 0 ? ', your training houses included' : ''}.
           </p>
           {review.trustDelta !== 0 && (
             <p className="mt-3 text-mid">The manager’s trust {review.trustDelta > 0 ? 'goes up' : 'goes down'} by {Math.abs(review.trustDelta)}.</p>

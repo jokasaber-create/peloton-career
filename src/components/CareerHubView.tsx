@@ -20,6 +20,7 @@ import { firstName, talentOf } from '../engine/protege';
 import { eventInRace, pendingSeasonEvent } from '../engine/seasonEvents';
 import { duelLine } from '../engine/rival';
 import { raceStakes } from '../engine/stakes';
+import { rankOf, rankProgress } from '../engine/standing';
 import { routesDone } from '../engine/trainingRoutes';
 import { TRAINING_ROUTES } from '../data/trainingRoutes';
 import { formatOrdinal, formatRole, formatSurname, formatTierLabel, formatTierTeam } from '../utils/format';
@@ -82,9 +83,9 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   );
 
   const canTrain = career.trainingDaysLeft > 0 && !career.seasonCompleted;
-  const offDays = offDaysFor(stage, career.teamId);
+  const offDays = offDaysFor(stage, career.teamId, career.reputation);
   const usedOffDays = offDaysUsed(career);
-  const teamGives = teamGivesText(stage, career.teamId);
+  const teamGives = teamGivesText(stage, career.teamId, career.reputation);
   const freeRideSp = freeRideSpCap(career);
   const freeRideSpLeft = Math.max(0, freeRideSp - (career.freeRideSpThisBlock ?? 0));
   const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
@@ -95,6 +96,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const duel = duelLine(career, stage.id);
   const atStake = eventInRace(career, stage.id);
   const progress = getNextTierProgress(career);
+  const rank = rankProgress(career);
   const stakes = raceStakes(career, stage);
   const memory = raceMemory(career, stage.name);
   const firstRace = career.totals.races === 0;
@@ -390,7 +392,9 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           <p className="text-[14px] text-mid truncate">
             {progress.nextTier
               ? `${career.reputation}/${progress.nextReq} rep toward ${formatTierTeam(progress.nextTier)}`
-              : `${career.reputation} reputation · WorldTour`}
+              : rank
+                ? `${career.reputation}/${rank.next.from} rep to become ${rank.next.as}`
+                : `${career.reputation} reputation · ${rankOf(career)!.name}`}
           </p>
         </button>
 
@@ -421,7 +425,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           </div>
           <p className="text-[14px] text-mid leading-snug truncate">
             {hint?.kind === 'buy'
-              ? `Open Bike Garage · ${formatEuro(career.cash)} on hand`
+              ? `Open ${hint.target.kind === 'club' ? 'Your Name' : hint.target.kind === 'teammate' ? 'Team Bus' : 'Bike Garage'} · ${formatEuro(career.cash)} on hand`
               : skillReady
                 ? `Open Skill Lab · ${formatEuro(career.cash)} on hand`
                 : partReady
@@ -616,6 +620,18 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                     </p>
                   </div>
                 )}
+                {!progress.nextTier && rank && (
+                  <div>
+                    <div className="flex justify-between gap-3">
+                      <span className="font-semibold">Reputation</span>
+                      <span>{career.reputation} of {rank.next.from}</span>
+                    </div>
+                    <div className="my-1.5">
+                      <ProgressLine pct={rank.pct} label={`Reputation ${career.reputation} of ${rank.next.from}`} />
+                    </div>
+                    <p className="text-meta text-mid">Makes you {rank.next.as}. {rank.next.gives}</p>
+                  </div>
+                )}
               </div>
             </Panel>
             <Standings career={career} />
@@ -648,7 +664,7 @@ const WinterCamp: React.FC<{ career: CareerState; onCamp: (kind: CampKind) => vo
               <p className="text-mid">{c.text}</p>
             </div>
             <button type="button" className="btn btn-secondary w-full" aria-label={`${c.title}, ${formatEuro(offer.price)}`} disabled={short > 0 || !offer.open[c.kind]} onClick={() => onCamp(c.kind)}>
-              {short > 0 ? `${formatEuro(short)} short` : offer.open[c.kind] ? formatEuro(offer.price) : 'Nothing to gain'}
+              {short > 0 ? `${formatEuro(short)} short` : offer.open[c.kind] ? (offer.price === 0 ? 'Paid by the team' : formatEuro(offer.price)) : 'Nothing to gain'}
             </button>
           </li>
         ))}

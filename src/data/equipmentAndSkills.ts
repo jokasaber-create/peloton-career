@@ -313,7 +313,15 @@ export const FRAME_PAINTS: FramePaint[] = [
 /** Never for sale: the first comes with a trophy from each of the Big Five, the second when all five are gold. */
 export const BIG_FIVE_PAINT: FramePaint = { id: 'big-five', name: 'Big Five', hex: '#0e8f8a', price: 0 };
 export const LEGEND_PAINT: FramePaint = { id: 'legend', name: 'Legend', hex: '#f6df9c', price: 0 };
-export const ALL_PAINTS: FramePaint[] = [...FRAME_PAINTS, BIG_FIVE_PAINT, LEGEND_PAINT];
+/** These come with long goals on the Legacy page. */
+export const LEGACY_PAINTS: FramePaint[] = [
+  { id: 'three-ways', name: 'Sunset', hex: '#e4572e', price: 0 },
+  { id: 'leader-violet', name: 'Leader’s violet', hex: '#5b21b6', price: 0 },
+  { id: 'champion-ice', name: 'Champion’s ice', hex: '#a9d6e5', price: 0 },
+];
+/** Finishes that can only be won. */
+export const PRIZE_PAINTS: FramePaint[] = [BIG_FIVE_PAINT, LEGEND_PAINT, ...LEGACY_PAINTS];
+export const ALL_PAINTS: FramePaint[] = [...FRAME_PAINTS, ...PRIZE_PAINTS];
 
 export const EQUIPMENT_SLOTS: { slot: EquipmentSlot; label: string }[] = [
   { slot: 'frame', label: 'Frameset' },

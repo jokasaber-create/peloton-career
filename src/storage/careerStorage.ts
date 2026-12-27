@@ -7,6 +7,7 @@ import { createInitialCareer, normalizeSeasonContract, withScouting } from '../e
 import { BUDGET_FEE, hasPerk } from '../engine/teamPerks';
 import { migrateCareerDepth } from '../engine/careerDepth';
 import { readSpecialty } from '../engine/riderType';
+import { readClub } from '../engine/club';
 import { readProtege } from '../engine/protege';
 import { readSeasonEvent } from '../engine/seasonEvents';
 import { readSavingFor } from '../engine/upgrades';
@@ -117,10 +118,12 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     raceRecords: partial.raceRecords && typeof partial.raceRecords === 'object' ? partial.raceRecords : {},
     tourRecord: partial.tourRecord && typeof partial.tourRecord.best === 'number' ? partial.tourRecord : null,
     protege: readProtege(partial.protege),
+    club: readClub(partial.club),
     titleHolder: partial.titleHolder?.riderId ? partial.titleHolder : null,
     camp: partial.camp && typeof partial.camp.seasonNumber === 'number' ? partial.camp : null,
     savingFor: readSavingFor(partial),
     seasonEvent: readSeasonEvent(partial.seasonEvent),
+    pastEvents: Array.isArray(partial.pastEvents) ? partial.pastEvents : [],
     bigRaceId: typeof partial.bigRaceId === 'string' ? partial.bigRaceId : null,
     demandLevel: typeof partial.demandLevel === 'number' ? Math.max(0, Math.min(3, partial.demandLevel)) : 0,
     recon: partial.recon?.eventId && partial.recon.plot in RECON_TEXT ? partial.recon : null,

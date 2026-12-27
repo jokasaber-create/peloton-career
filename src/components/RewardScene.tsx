@@ -3,9 +3,12 @@ import { CareerState, CoachObjective, RaceResultRecord, StageDefinition } from '
 import { formatChallengeValue, getChallenge, viewChallenge } from '../engine/challenges';
 import { getNextTierProgress } from '../engine/career';
 import { newInShop } from '../engine/fans';
+import { lessonCost } from '../engine/club';
+import { LEGACY_GOALS, paintOf } from '../engine/legacy';
 import { ALL_PAINTS, LEGEND_PAINT } from '../data/equipmentAndSkills';
 import { STYLE_SLOTS } from '../data/style';
 import { earnings } from '../engine/rewardLines';
+import { nextRank, RANKS } from '../engine/standing';
 import { sortStandings } from '../engine/seasonGoals';
 import { moneyTarget, nextPointsBuy } from '../engine/upgrades';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
@@ -61,13 +64,15 @@ export const RewardScene: React.FC<{
     ...(record.protege ? [`${firstName(record.protege.name)} was ${formatOrdinal(record.protege.position)}${record.protege.isBest ? ', his best yet' : ''}`] : []),
     ...(record.newBests ?? []).map((b) => `Personal best: ${b.value} W, ${PERSONAL_BEST_META.find((m) => m.key === b.key)!.label.toLowerCase()}`),
     ...newInShop(steps).map((i) => `New in the shop: ${i.name}, ${STYLE_SLOTS.find((s) => s.slot === i.slot)!.label.toLowerCase()}`),
+    ...LEGACY_GOALS.filter((g) => record.newLegacy?.includes(g.id)).map((g) => `Legacy: they call you ${g.name}${g.paint ? `, and the ${paintOf(g)!.name} paint is yours` : ''}`),
     ...ACHIEVEMENTS.filter((a) => record.newAchievements?.includes(a.id)).map((a) => `Milestone: ${a.title}`),
   ];
 
   const total = lines.reduce((s, l) => ({ cash: s.cash + l.cash, sp: s.sp + l.sp, rep: s.rep + l.rep }), { cash: 0, sp: 0, rep: 0 });
   const bars = useMemo(() => {
     const out: Bar[] = [];
-    const skill = nextPointsBuy(career);
+    const lesson = lessonCost(career.club);
+    const skill = nextPointsBuy(career) ?? (lesson === null ? undefined : { name: 'Youth team lessons,', level: career.club.youth.lessons + 1, cost: lesson });
     if (skill)
       out.push({
         kind: 'skill',
@@ -78,7 +83,7 @@ export const RewardScene: React.FC<{
     if (part)
       out.push({
         kind: 'part',
-        label: part.isPicked ? `Saving for: ${part.name}` : part.name, done: part.isPicked ? `You have saved enough: ${part.name}` : `You can buy the ${part.name}`,
+        label: part.isPicked ? `Saving for: ${part.name}` : part.name, done: part.isPicked || part.isClub ? `You have saved enough: ${part.name}` : `You can buy the ${part.name}`,
         from: career.cash - total.cash, to: career.cash, target: part.price, format: (v) => (v >= part.price ? `It costs ${formatEuro(part.price)}, you have ${formatEuro(v)}` : `${formatEuro(v)} of ${formatEuro(part.price)}`),
       });
     const { nextTier, nextReq } = getNextTierProgress(career);
@@ -88,8 +93,16 @@ export const RewardScene: React.FC<{
         label: `${formatTierTeam(nextTier)} contract`, done: `${formatTierTeam(nextTier)} contracts are open next season`,
         from: career.reputation - total.rep, to: career.reputation, target: nextReq, format: (v) => `${Math.floor(v)} of ${nextReq} reputation`,
       });
+    // At the top level the name is what still grows. A rank reached today is the one to show.
+    const rank = nextTier ? null : record.newRank ? RANKS[record.newRank - 1] : nextRank(career);
+    if (rank)
+      out.push({
+        kind: 'tier',
+        label: rank.name, done: `They see you as ${rank.as} now`,
+        from: career.reputation - total.rep, to: career.reputation, target: rank.from, format: (v) => `${Math.floor(v)} of ${rank.from} reputation`,
+      });
     return out;
-  }, [career, total.sp, total.cash, total.rep]);
+  }, [career, record.newRank, total.sp, total.cash, total.rep]);
 
   // Challenges that moved without finishing a level, the closest ones first
   const moves = useMemo(

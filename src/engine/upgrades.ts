@@ -4,6 +4,7 @@ import { signatureCost, skillCap, typeDef } from './riderType';
 import { firstName, nextProtegeStep, talentOf } from './protege';
 import { referenceTimes } from './courseInsight';
 import { partPrice } from './teamPerks';
+import { clubItem, nextClubItem, OWN_PAINT, readClub } from './club';
 
 /** Training that earns a free level. The higher the level, the longer it takes. */
 const XP_FOR_LEVEL = [100, 120, 160, 220, 280, 340, 400];
@@ -92,7 +93,8 @@ export function canRaiseSkill(career: Pick<CareerState, 'abilities' | 'skillPoin
 }
 
 /** Colour of the player's frame: the paint he chose, or the one the frame comes in. */
-export function frameColor(career: Pick<CareerState, 'framePaint'>, standardHex: string): string {
+export function frameColor(career: Pick<CareerState, 'framePaint' | 'club'>, standardHex: string): string {
+  if (career.framePaint === OWN_PAINT) return career.club.bikeHex ?? standardHex;
   return ALL_PAINTS.find((p) => p.id === career.framePaint)?.hex ?? standardHex;
 }
 
@@ -106,7 +108,7 @@ export function buyPaint(career: CareerState, id: string | null): CareerState {
 }
 
 /** What the money is being saved for: the player's own pick, or what makes the bike faster next. */
-export function moneyTarget(career: CareerState): { name: string; price: number; isPicked: boolean } | undefined {
+export function moneyTarget(career: CareerState): { name: string; price: number; isPicked: boolean; isClub?: boolean } | undefined {
   const s = career.savingFor;
   const step = nextProtegeStep(career);
   const picked =
@@ -114,9 +116,14 @@ export function moneyTarget(career: CareerState): { name: string; price: number;
       ? step && { name: `${firstName(talentOf(career.protege!).name)}, level ${step.level}`, price: step.price }
       : s && s.kind === 'paint' && FRAME_PAINTS.find((x) => x.id === s.id);
   if (picked) return { name: picked.name, price: picked.price, isPicked: true };
+  const own = s?.kind === 'club' ? clubItem(career, s.id) : undefined;
+  if (own) return { name: own.name, price: own.price, isPicked: true };
   const pickedPart = s?.kind === 'part' ? EQUIPMENT_CATALOG.find((x) => x.id === s.id) : undefined;
   const part = pickedPart ?? nextPart(career);
-  return part && { name: part.name, price: partPrice(career, part), isPicked: Boolean(pickedPart) };
+  if (part) return { name: part.name, price: partPrice(career, part), isPicked: Boolean(pickedPart) };
+  // With nothing left that makes the bike faster, the money can go to something with his name on it
+  const next = nextClubItem(career);
+  return next && { name: next.name, price: next.price, isPicked: false, isClub: true };
 }
 
 export type SpendHint =
@@ -132,7 +139,9 @@ export function spendHint(career: CareerState): SpendHint {
     return career.cash >= goal.price && !isWaiting ? { kind: 'buy', target: career.savingFor, name: goal.name, price: goal.price } : null;
   }
   const plan = spendPlan(career);
-  return plan.flatSec + plan.climbSec >= 5 ? { kind: 'plan', plan } : null;
+  if (plan.flatSec + plan.climbSec >= 5) return { kind: 'plan', plan };
+  const next = nextPart(career) ? undefined : nextClubItem(career);
+  return next && career.cash >= next.price ? { kind: 'buy', target: { kind: 'club', id: next.id }, name: next.name, price: next.price } : null;
 }
 
 /** Picks the one thing to save for. Picking it again lets go of it. */
@@ -144,6 +153,7 @@ export function saveFor(career: CareerState, target: SavingTarget): CareerState 
 export function readSavingFor(saved: Partial<CareerState>): SavingTarget | null {
   const s = saved.savingFor;
   if (!s) return null;
+  if (s.kind === 'club') return clubItem({ club: readClub(saved.club) }, s.id) ? { kind: 'club', id: s.id } : null;
   if (s.kind === 'teammate') return saved.protege ? { kind: 'teammate', id: 'protege' } : null;
   const [list, owned] = s.kind === 'part' ? [EQUIPMENT_CATALOG, saved.ownedEquipment] : [FRAME_PAINTS, saved.ownedPaints];
   return list.some((x) => x.id === s.id) && !owned?.includes(s.id) ? { kind: s.kind === 'part' ? 'part' : 'paint', id: s.id } : null;

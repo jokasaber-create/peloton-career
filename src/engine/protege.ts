@@ -18,7 +18,11 @@ export const TALENTS: { id: string; name: string; nationality: string; age: numb
   { id: 'talent-luca', name: 'Luca Brunavelli', nationality: 'ITA', age: 19, text: 'Learned to ride on the hills behind his village.' },
 ];
 
-export const talentOf = (p: Pick<Protege, 'id'>) => TALENTS.find((t) => t.id === p.id)!;
+/** The one who comes from the player's own youth team. He has the name the player gave him. */
+export const YOUTH_TALENT = 'talent-youth';
+
+export const talentOf = (p: Pick<Protege, 'id' | 'name'>): (typeof TALENTS)[number] =>
+  TALENTS.find((t) => t.id === p.id) ?? { id: YOUTH_TALENT, name: p.name ?? 'Young rider', nationality: 'DEN', age: 19, text: 'Comes from your own youth team.' };
 export const firstName = (name: string) => name.split(' ')[0];
 
 type Owner = Pick<CareerState, 'protege' | 'seasonNumber' | 'miniTour'>;
@@ -63,6 +67,6 @@ export function rideTogether(p: Protege, position: number): { protege: Protege; 
 
 export function readProtege(v: unknown): Protege | null {
   const p = v as Protege | undefined;
-  if (!p || !TALENTS.some((t) => t.id === p.id)) return null;
-  return { id: p.id, level: Math.max(1, Math.min(MAX_PROTEGE, Math.round(Number(p.level)) || 1)), races: Math.max(0, Number(p.races) || 0), best: typeof p.best === 'number' ? p.best : null };
+  if (!p || !(TALENTS.some((t) => t.id === p.id) || (p.id === YOUTH_TALENT && typeof p.name === 'string'))) return null;
+  return { id: p.id, ...(p.id === YOUTH_TALENT ? { name: p.name } : {}), level: Math.max(1, Math.min(MAX_PROTEGE, Math.round(Number(p.level)) || 1)), races: Math.max(0, Number(p.races) || 0), best: typeof p.best === 'number' ? p.best : null };
 }

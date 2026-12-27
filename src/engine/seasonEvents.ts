@@ -2,8 +2,12 @@ import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, RiderRo
 import { getDistanceScaleFactor } from '../data/stages';
 import { buildStageFromCalendarEvent, CalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
-import { formatOrdinal } from '../utils/format';
+import { formatOrdinal, formatSurname } from '../utils/format';
+import { MAX_LESSONS } from './club';
 import { addNews } from './news';
+import { firstName, MAX_PROTEGE, talentOf } from './protege';
+import { isOneSided } from './rival';
+import { rankLevel } from './standing';
 import { getSeasonRank } from './seasonGoals';
 
 /** The turning point of a season comes when this many races are done, with races left to feel the choice in. */
@@ -24,6 +28,10 @@ interface Gain {
   sp?: number;
   trust?: number;
   form?: number;
+  /** Races of experience for the young teammate. */
+  mateRaces?: number;
+  /** Lessons for his own youth team. */
+  lessons?: number;
 }
 
 interface Choice {
@@ -73,6 +81,14 @@ function biggerTeam(career: CareerState): Team | undefined {
     .filter((t) => t.id !== career.teamId && t.minReputation > career.reputation + OUT_OF_REACH_REP)
     .sort((a, b) => a.minReputation - b.minReputation)[0];
 }
+
+/** Some things only happen to a rider who has been around for a while. */
+const SETTLED = 4;
+/** Meetings before anyone talks about a rivalry. */
+const REAL_RIVALRY = 5;
+const hasRivalry = ({ rival }: CareerState) => rival !== null && rival.wins + rival.losses >= REAL_RIVALRY && !isOneSided(rival);
+const isProvenLeader = (career: CareerState) => career.role === 'leader' && career.seasonHistory.some((s) => s.role === 'leader' && s.goalsTotal > 0 && s.goalsMet >= s.goalsTotal);
+const hasDays = (career: CareerState) => career.trainingDaysLeft > 0;
 
 /** Every story, with how well it fits this rider (0 when it does not) and what he reads. Nobody real is quoted or judged. */
 const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scene) => Omit<SeasonEventDef, 'id'> }> = {
@@ -152,6 +168,122 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
       };
     },
   },
+  young_gun: {
+    fits: ({ career }) => (career.protege && career.protege.level < MAX_PROTEGE ? 5 : 0),
+    make: ({ career, next, tier }) => {
+      const name = firstName(talentOf(career.protege!).name);
+      return {
+        title: `${name} asks for a day of his own`,
+        text: `He has worked for you in ${career.protege!.races} races. In ${next.name} he would like to see how far he gets himself.`,
+        choices: [
+          { label: `Ride for ${name}`, text: `You ride ${next.name} as a helper. If he finishes in the top ${LEAD_TOP[tier] + 5}, he learns as much as in 6 races and you gain 8 trust.`, raceId: next.id, role: 'domestique' },
+          { label: 'Ask him to wait', text: `He stays at your side, but the team had hoped for more from you: 3 trust now. Finish in the top 5 and he learns as much as in 3 races.`, now: { trust: -3 }, raceId: next.id },
+        ],
+      };
+    },
+  },
+  rival_prize: {
+    fits: ({ career, fee }) => (hasRivalry(career) && career.cash >= fee ? 5 : 0),
+    make: ({ career, last, fee, pay }) => {
+      const rival = career.rival!;
+      return {
+        title: `You against ${rival.name}`,
+        text: `It is ${rival.wins}–${rival.losses} between the two of you. The organiser of ${last.name} puts up a prize for the one who finishes in front.`,
+        choices: [
+          { label: 'Put your name down', text: `It costs your race fee of ${euro(fee)} now. Finish in front of ${formatSurname(rival.name)} in ${last.name} and you get ${euro(fee * 3)} and ${pay(8)} reputation.`, now: { cash: -fee }, raceId: last.id },
+          { label: 'Leave it', text: 'It stays a race like any other. The manager is glad of the calm: 4 trust.', now: { trust: 4 }, after: `You left the prize alone and let the season decide between you and ${formatSurname(rival.name)}.` },
+        ],
+      };
+    },
+  },
+  farewell: {
+    fits: ({ career, fee }) => (career.seasonNumber >= SETTLED && career.cash >= fee * 2 ? 2 : 0),
+    make: ({ fee, pay }) => ({
+      title: 'An old helper stops',
+      text: 'The oldest rider on the team ends his career this winter. He has pulled more kilometres for others than anyone can count.',
+      choices: [
+        { label: 'Give him a proper farewell', text: `A dinner for the whole team costs you ${euro(fee)}. It brings you 12 trust.`, now: { cash: -fee, trust: 12 }, after: 'It was a long evening, and the team has talked about it since.' },
+        { label: 'Ask him to coach you', text: `He knows every trick. A winter of lessons costs ${euro(fee * 2)} and gives ${pay(10)} skill points.`, now: { cash: -fee * 2, sp: pay(10) }, after: 'He stayed on for the winter and taught you what he knows.' },
+      ],
+    }),
+  },
+  bike_test: {
+    fits: ({ career }) => (hasDays(career) && career.role !== 'domestique' ? 2 : 0),
+    make: ({ next, pay }) => ({
+      title: 'A new bike needs a race',
+      text: `The team’s bike maker wants to see a prototype in ${next.name}. It is as fast as yours, but it has to be set up for you.`,
+      choices: [
+        { label: 'Ride the prototype', text: `Setting it up takes all your prep days. A top 10 on it in ${next.name} pays ${euro(pay(900))}.`, usesDays: true, raceId: next.id },
+        { label: 'Ride what you know', text: `You keep your prep days, and get ${euro(pay(100))} for a few test laps.`, now: { cash: pay(100) }, after: 'You did a few laps on the prototype and raced your own bike.' },
+      ],
+    }),
+  },
+  home_town: {
+    fits: ({ career }) => (career.seasonNumber >= SETTLED && hasDays(career) ? 2 : 0),
+    make: ({ next, pay }) => ({
+      title: 'Your home town asks for you',
+      text: `They name the road you used to train on after you, just before ${next.name}.`,
+      choices: [
+        { label: 'Be there', text: `${pay(12)} reputation. It uses all your prep days.`, now: { rep: pay(12) }, usesDays: true, after: 'The whole town was out, and there is a road with your name on it now.' },
+        { label: 'Send a jersey', text: 'You keep your prep days, and your own team is glad to have you there: 4 trust.', now: { trust: 4 }, after: 'Your jersey hangs in the town hall, next to the road sign.' },
+      ],
+    }),
+  },
+  one_day: {
+    fits: ({ career }) => (career.seasonNumber >= SETTLED && isProvenLeader(career) ? 5 : 0),
+    make: ({ last, fee, pay }) => ({
+      title: 'Everything on one day',
+      text: `You have delivered as leader before. The team offers to build the rest of the season around you in ${last.name}.`,
+      choices: [
+        { label: 'Take the whole team', text: `Everyone else gives up his own plans: 10 trust now. A podium in ${last.name} gives 18 trust, ${pay(8)} skill points and ${euro(fee * 2)}.`, now: { trust: -10 }, raceId: last.id },
+        { label: 'Share the days', text: 'Others get their chances too. 5 trust.', now: { trust: 5 }, after: 'You shared the days, and two teammates got a chance they had waited for.' },
+      ],
+    }),
+  },
+  early_deal: {
+    fits: ({ career, fee }) => (career.seasonNumber >= SETTLED && rankLevel(career) >= 1 && career.cash >= fee ? 3 : 0),
+    make: ({ last, fee }) => ({
+      title: 'The talks start early',
+      text: 'With your name, sponsors want to know now what you do next year. There are two ways to play it.',
+      choices: [
+        { label: 'Take the sure bonus', text: `${euro(fee)} now, and the matter is closed. Your manager would have liked to be asked first: 3 trust.`, now: { cash: fee, trust: -3 }, after: 'You took the bonus and had the rest of the season in peace.' },
+        { label: 'Let the last race talk', text: `An agent costs ${euro(Math.round(fee / 20) * 10)} now. A top 5 in ${last.name} is worth ${euro(fee * 3)}.`, now: { cash: -Math.round(fee / 20) * 10 }, raceId: last.id },
+      ],
+    }),
+  },
+  teammate_job: {
+    fits: ({ career }) => (career.managerTrust >= 30 ? 2 : 0),
+    make: ({ next, pay }) => ({
+      title: 'A teammate may lose his place',
+      text: 'The team wants to let one of the helpers go before the season is over. He has asked if you would say something.',
+      choices: [
+        { label: 'Speak up for him', text: `It costs you 6 trust now. Do your main job in ${next.name} and he stays: 12 trust and ${pay(5)} skill points.`, now: { trust: -6 }, raceId: next.id },
+        { label: 'Stay out of it', text: 'The manager decides alone, and likes it that way: 3 trust.', now: { trust: 3 }, after: 'You stayed out of it. The helper left the team a week later.' },
+      ],
+    }),
+  },
+  junior_cup: {
+    fits: ({ career }) => (career.club.youth.stage > 0 && career.club.youth.lessons < MAX_LESSONS && hasDays(career) ? 4 : 0),
+    make: ({ next }) => ({
+      title: 'Your youth team has its big week',
+      text: `Six young riders with your name on the jersey ride the Junior Cup, just before ${next.name}.`,
+      choices: [
+        { label: 'Stand by the road', text: 'You see every stage and talk with them each evening. It counts as a lesson for the team, and uses all your prep days.', now: { lessons: 1 }, usesDays: true, after: 'You were there all week, and they rode with their heads up.' },
+        { label: 'Call them instead', text: 'You keep your prep days, and an evening of stories gives you 2 form.', now: { form: 2 }, after: 'They put you on the loudspeaker and asked about every race you ever won.' },
+      ],
+    }),
+  },
+  keep_jersey: {
+    fits: ({ career }) => (career.seasonNumber >= SETTLED && getSeasonRank(career) === 1 ? 5 : 0),
+    make: ({ last, fee }) => ({
+      title: 'What is the jersey worth?',
+      text: `You lead the season standings with two races to go. The team asks what you want to do with it.`,
+      choices: [
+        { label: 'Promise to bring it home', text: `The others work for the jersey alone: 8 trust now. Lead after ${last.name} and you get ${euro(fee * 3)} and 14 trust.`, now: { trust: -8 }, raceId: last.id },
+        { label: 'Take it race by race', text: 'No promises. 3 trust.', now: { trust: 3 }, after: 'You made no promises, and nobody held you to one.' },
+      ],
+    }),
+  },
 };
 
 /** A step above where he is now, so the bonus has to be ridden for. */
@@ -184,10 +316,13 @@ export function pendingSeasonEvent(career: CareerState): SeasonEventDef | null {
   if (career.seasonCompleted || !career.contract || career.calendarIndex !== EVENT_AFTER_RACES || career.seasonEvent?.seasonNumber === career.seasonNumber) return null;
   const scene = sceneOf(career);
   if (!scene) return null;
-  const pool = (Object.keys(EVENTS) as SeasonEventId[])
+  const fitting = (Object.keys(EVENTS) as SeasonEventId[])
     .filter((id) => id !== career.seasonEvent?.id)
     .map((id) => ({ id, weight: EVENTS[id].fits(scene) }))
     .filter((e) => e.weight > 0);
+  // Something new for as long as there is something new
+  const unmet = fitting.filter((e) => !career.pastEvents?.includes(e.id));
+  const pool = unmet.length > 0 ? unmet : fitting;
   let x = roll(`${career.seasonNumber}|${career.riderName}|${career.teamId}|${career.totals.races}`) * pool.reduce((s, e) => s + e.weight, 0);
   const picked = pool.find((e) => (x -= e.weight) < 0) ?? pool[pool.length - 1];
   return picked ? makeEvent(picked.id, scene) : null;
@@ -201,8 +336,13 @@ function withGain(career: CareerState, g: Gain): CareerState {
     skillPoints: career.skillPoints + (g.sp ?? 0),
     managerTrust: Math.max(0, Math.min(100, career.managerTrust + (g.trust ?? 0))),
     fitness: Math.min(100, career.fitness + (g.form ?? 0)),
+    protege: career.protege && g.mateRaces ? { ...career.protege, races: career.protege.races + g.mateRaces } : career.protege,
+    club: g.lessons ? { ...career.club, youth: { ...career.club.youth, lessons: Math.min(MAX_LESSONS, career.club.youth.lessons + g.lessons) } } : career.club,
   };
 }
+
+/** The list with this one at the end, once. */
+const metAlso = (career: CareerState, id: SeasonEventId): SeasonEventId[] => [...(career.pastEvents ?? []).filter((e) => e !== id), id];
 
 export function answerSeasonEvent(career: CareerState, pick: 0 | 1): CareerState {
   const event = pendingSeasonEvent(career);
@@ -227,6 +367,7 @@ export function answerSeasonEvent(career: CareerState, pick: 0 | 1): CareerState
   return {
     ...withGain(career, choice.now ?? {}),
     seasonEvent: state,
+    pastEvents: metAlso(career, event.id),
     role: choice.role ?? career.role,
     trainingDaysLeft: choice.usesDays ? 0 : career.trainingDaysLeft,
   };
@@ -287,6 +428,46 @@ function judge(e: SeasonEventState, after: CareerState, stage: StageDefinition, 
         ? { done: true, text: `You ended the season ${formatOrdinal(rank)}, and the bonus of ${euro(e.fee * 4)} is yours.`, gain: { cash: e.fee * 4 } }
         : no(`You needed the top ${e.rankTarget} of the standings${rank === null ? '' : ` and ended ${formatOrdinal(rank)}`}. No bonus.`);
     }
+    case 'young_gun': {
+      const mate = results.find((r) => r.riderId === after.protege?.id);
+      const name = after.protege ? firstName(talentOf(after.protege).name) : 'He';
+      if (e.choice === 1)
+        return position <= 5 ? { done: true, text: `You were ${place}, and ${name} saw from close by how it is done.`, gain: { mateRaces: 3 } } : no(`You were ${place}. ${name} said nothing, but he had hoped for more.`);
+      return mate && mate.position <= LEAD_TOP[tier] + 5
+        ? { done: true, text: `${name} was ${formatOrdinal(mate.position)} with you at his side. He will not forget it.`, gain: { trust: 8, mateRaces: 6 } }
+        : no(`${name} was ${mate ? formatOrdinal(mate.position) : 'not there'}. He thanked you for the day anyway.`);
+    }
+    case 'rival_prize': {
+      const { rival } = after;
+      const other = rival && results.find((r) => r.riderId === rival.riderId);
+      if (!other) return { done: false, text: 'Your rival was not at the start, so you got your money back.', gain: { cash: e.fee } };
+      const him = formatSurname(other.name);
+      return position < other.position
+        ? { done: true, text: `You were ${place} and ${him} ${formatOrdinal(other.position)}. The prize is yours.`, gain: { cash: e.fee * 3, rep: pay(8) } }
+        : no(`${him} was ${formatOrdinal(other.position)} and you ${place}. The prize goes to him.`);
+    }
+    case 'bike_test':
+      return position <= 10
+        ? { done: true, text: `You were ${place} on the prototype, and the bike maker paid ${euro(pay(900))}.`, gain: { cash: pay(900) } }
+        : no(`You were ${place} on the prototype. The bike maker had hoped for a top 10.`);
+    case 'one_day':
+      return position <= 3
+        ? { done: true, text: `The team put everything on one day, and you were ${place}.`, gain: { trust: 18, sp: pay(8), cash: e.fee * 2 } }
+        : no(`The team put everything on one day, and you were ${place}. The bus was quiet on the way home.`);
+    case 'early_deal':
+      return position <= 5
+        ? { done: true, text: `You were ${place}, and the sponsors paid ${euro(e.fee * 3)} for your name.`, gain: { cash: e.fee * 3 } }
+        : no(`You were ${place}. The sponsors signed someone else.`);
+    case 'teammate_job':
+      return objectives.some((o) => o.kind === 'primary' && o.completed)
+        ? { done: true, text: 'You did the job, and the teammate you spoke up for keeps his.', gain: { trust: 12, sp: pay(5) } }
+        : no('The job was not done, and your word was not enough. The teammate had to go.');
+    case 'keep_jersey': {
+      const rank = getSeasonRank(after);
+      return rank === 1
+        ? { done: true, text: `You promised the jersey and brought it home, for ${euro(e.fee * 3)}.`, gain: { cash: e.fee * 3, trust: 14 } }
+        : no(`You promised the jersey and ended the season ${rank === null ? 'without points' : formatOrdinal(rank)}.`);
+    }
     default:
       return no('');
   }
@@ -307,7 +488,7 @@ export function settleSeasonEvent(
     const missed = pendingSeasonEvent(before);
     if (!missed || stage.id !== sceneOf(before)?.next.id) return { career: after, record };
     const state: SeasonEventState = { id: missed.id, seasonNumber: before.seasonNumber, title: missed.title, choice: null, label: 'No answer', task: '', raceId: null, fee: 0, outcome: { done: false, text: 'You did not answer, and the chance went by.' } };
-    return { career: { ...after, seasonEvent: state }, record };
+    return { career: { ...after, seasonEvent: state, pastEvents: metAlso(before, missed.id) }, record };
   }
   const { done, text, gain } = judge(e, after, stage, results, objectives, record);
   let career = withGain(after, gain);

@@ -6,6 +6,7 @@ import { getCourse, getRaceKind } from './courseInsight';
 import { hasSmallChaseCrew } from './pelotonAI';
 import { formMultiplier } from './physiology';
 import { RECON_TEXT } from './racePlot';
+import { hasDrilledMates } from './standing';
 import { perkOf } from './teamPerks';
 
 /** What form adds to every watt in a race, in percent. Never less than nothing. */
@@ -44,10 +45,11 @@ export function offDayDoneText(career: CareerState, kind: OffDayKind): string {
 }
 
 /** Why a day off is missing from the list: the team already takes care of it. */
-export function teamGivesText(stage: Pick<StageDefinition, 'format'>, teamId: string | null): string | null {
+export function teamGivesText(stage: Pick<StageDefinition, 'format'>, teamId: string | null, reputation = 0): string | null {
   if (stage.format === 'tt') return null;
   const perk = perkOf(teamId);
   if (perk === 'drilled') return 'No team day needed: this team rides every race as if you had one.';
+  if (hasDrilledMates({ reputation })) return 'No team day needed: with your name, teammates always train your way.';
   return perk === 'scouts' ? 'No course recon needed: the team’s scouts have already driven it.' : null;
 }
 

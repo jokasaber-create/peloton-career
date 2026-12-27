@@ -366,6 +366,9 @@ export interface RaceResultRecord {
   best20mW?: number; // best 20 min average of the ride, when the race measures it
   newBests?: NewPersonalBest[];
   newAchievements?: string[];
+  newRank?: number; // reached in this race, counted from 1
+  newLegacy?: string[]; // long goals reached in this race
+  winWay?: WinWay;
   rivalMeeting?: RivalMeeting;
   duel?: { isWon: boolean; rep: number; sp: number };
   seasonLead?: 'taken' | 'kept' | 'lost'; // the leader's jersey, when the player had it or has it now
@@ -407,7 +410,18 @@ export interface RivalState {
   duel?: { seasonNumber: number; eventId: string; isWon?: boolean };
 }
 
-export type SeasonEventId = 'bigger_team' | 'captain_out' | 'give_lead' | 'sponsor_break' | 'national_camp' | 'pay_swap';
+/** How a road race was won: up the finishing climb, in a big sprint, or ahead of the bunch. */
+export type WinWay = 'climb' | 'bunch' | 'break';
+
+/** Progress on one long goal. `best` never falls, so a goal is not lost when old results leave the list. */
+export interface LegacyMark {
+  best: number;
+  season?: number; // set when it was reached and paid
+}
+
+export type SeasonEventId =
+  | 'bigger_team' | 'captain_out' | 'give_lead' | 'sponsor_break' | 'national_camp' | 'pay_swap'
+  | 'young_gun' | 'rival_prize' | 'farewell' | 'bike_test' | 'home_town' | 'one_day' | 'early_deal' | 'teammate_job' | 'junior_cup' | 'keep_jersey';
 
 /** The turning point of a season: what was asked, what the rider chose and what came of it. */
 export interface SeasonEventState {
@@ -475,6 +489,7 @@ export interface NewsItem {
   kind: NewsKind;
   headline: string;
   body?: string;
+  tpl?: string; // which text it is
 }
 
 /** Counters over the whole career. `history` and `workoutLogs` are capped, these are not. */
@@ -560,13 +575,29 @@ export type CampKind = 'form' | 'skills' | 'team';
 
 /** The one thing the player is saving for. */
 export interface SavingTarget {
-  kind: 'part' | 'paint' | 'teammate';
+  kind: 'part' | 'paint' | 'teammate' | 'club';
   id: string;
+}
+
+/** What the rider has put his name to. Nothing here has to be paid for twice. */
+export interface ClubState {
+  youth: {
+    stage: number; // 0 is none, 4 is all there is
+    lessons: number;
+    rider: string | null; // the best of them, by the name the player gave
+    graduates: string[]; // those who went on to ride with him, newest last
+    results: { seasonNumber: number; place: number }[]; // newest first
+  };
+  houses: string[];
+  bikeHex: string | null; // his own finish; null until bought
+  fanDays: number;
+  lastFanDay: number | null; // season
 }
 
 /** The young teammate the player brings up. */
 export interface Protege {
   id: string;
+  name?: string; // only for one from his own youth team
   level: number; // 1..5
   races: number; // ridden together
   best: number | null;
@@ -644,8 +675,15 @@ export interface CareerState {
   achievements: Record<string, { seasonNumber: number }>;
   totals: CareerTotals;
   rival: RivalState | null;
+  pastEvents?: SeasonEventId[]; // turning points already met, oldest first
   seasonEvent: SeasonEventState | null; // this season's turning point, or last season's until the next one
   news: NewsItem[]; // newest first
+  newsUsed?: { seasonNumber: number; ids: string[] }; // texts already read this season
+  club: ClubState;
+  rankTold: number; // the highest rank he has been told about
+  legacy: Record<string, LegacyMark>; // by long goal
+  winWays: WinWay[]; // each way of winning once
+  title: string | null; // the long goal whose title he wears
   seenTips: string[];
 }
 

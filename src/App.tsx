@@ -59,12 +59,13 @@ import { buyFanGear, wearStyle } from './engine/fans';
 import { answerSeasonEvent } from './engine/seasonEvents';
 import { chooseType, raiseSignature } from './engine/riderType';
 import { pickProtege, raiseProtege } from './engine/protege';
+import { wearTitle } from './engine/legacy';
 import { buyPaint, saveFor } from './engine/upgrades';
 import { ContractView } from './components/ContractView';
 import { CareerHubView } from './components/CareerHubView';
 import { BriefingView } from './components/BriefingView';
 import { SkillsView } from './components/SkillsView';
-import { PalmaresView } from './components/PalmaresView';
+import { PalmaresTab, PalmaresView } from './components/PalmaresView';
 import { PostRaceView } from './components/PostRaceView';
 import type { FreeRideExtras, RecordedRidePayload } from './components/RaceView';
 const GarageAndSkillsView = lazy(() => import('./components/GarageAndSkillsView').then((m) => ({ default: m.GarageAndSkillsView })));
@@ -127,6 +128,7 @@ export function App() {
   const [bleName, setBleName] = useState<string | null>(null);
   const [stravaName, setStravaName] = useState<string | null>(() => stravaClient.getState().athlete?.name ?? null);
   /** The part the season page sent the rider to buy. */
+  const [palmaresTab, setPalmaresTab] = useState<PalmaresTab>('seasons');
   const [garageFocus, setGarageFocus] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -748,6 +750,11 @@ export function App() {
               notify(`${getSeasonCalendar(next.seasonTier, next.calendarVariant).find((e) => e.id === id)?.name} is your big race.`);
             }}
             onOpenGarage={(target) => {
+              if (target?.kind === 'club') {
+                setPalmaresTab('club');
+                setView('rider');
+                return;
+              }
               setGarageFocus(target?.id ?? null);
               setView(target?.kind === 'teammate' ? 'contracts' : 'garage');
             }}
@@ -818,7 +825,16 @@ export function App() {
             />
           )}
 
-          {view === 'rider' && <PalmaresView career={career} onOpenStrava={() => setStravaModalOpen(true)} />}
+          {view === 'rider' && (
+            <PalmaresView
+              career={career}
+              onOpenStrava={() => setStravaModalOpen(true)}
+              tab={palmaresTab}
+              onTab={setPalmaresTab}
+              onClub={updateCareer}
+              onWearTitle={(id) => updateCareer(wearTitle(career, id))}
+            />
+          )}
 
           {view === 'look' && (
             <RiderLookView
