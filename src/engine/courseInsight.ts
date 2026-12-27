@@ -97,9 +97,19 @@ export type MainJob = Pick<CoachObjective, 'type' | 'targetValue'>;
 /** Jobs that put the rider in front of the bunch, where advice about saving energy in it makes no sense. */
 const isUpTheRoad = (job?: MainJob) => job?.type === 'breakaway_time' || job?.type === 'join_attack';
 
+/** From this share of the course on, a climb still weighs on the legs in the sprint. */
+const LATE_CLIMB_FROM = 0.7;
+
+/** The climb that thins out a sprinters' race shortly before the finish, if the course has one. */
+export function lateClimbOf(kind: RaceKind, course: Pick<Course, 'climbs' | 'totalM'>): Climb | null {
+  const last = course.climbs[course.climbs.length - 1];
+  return kind === 'bunch_sprint' && last && !last.isToFinish && last.endM > course.totalM * LATE_CLIMB_FROM ? last : null;
+}
+
 /** What kind of day it is, and never the opposite of what the coach asks for. */
-export function raceSummary(kind: RaceKind, job?: MainJob): string {
+export function raceSummary(kind: RaceKind, job?: MainJob, course?: Pick<Course, 'climbs' | 'totalM'>): string {
   if ((kind === 'bunch_sprint' || kind === 'flat') && isUpTheRoad(job)) return 'The sprinters want it together at the finish. Your job is to be up the road before that.';
+  if (course && lateClimbOf(kind, course)) return 'A climb close to the end tires the sprinters. Those who get over it in front sprint for the win.';
   return RACE_KIND_TEXT[kind].summary;
 }
 
@@ -416,6 +426,14 @@ function coursePlan(stage: StageDefinition, course: Course, rider: PlanRider, sp
       ];
     }
   }
+  const late = lateClimbOf(getRaceKind(stage, course), course);
+  if (late)
+    return [
+      { when: 'From the start', what: `Stay close behind a wheel and save your legs${course.climbs.length > 1 ? ', also on the first climbs' : ''}.` },
+      { when: `Before ${km(late.startM)}`, what: 'Move into the first 10 riders. The last climb starts here.' },
+      { when: 'On the climb', what: `Hold ${watts(target(late))}. Then it is ${((course.totalM - late.endM) / 1000).toFixed(1)} km to the line, so stay with a group.` },
+      sprint,
+    ];
   return [
     { when: 'From the start', what: 'Stay close behind a wheel. It should feel easy.' },
     { when: '1.5 km to go', what: 'Move up into the first 8 riders. Press E (Move up, or Leadout near the finish) for a fast wheel.' },

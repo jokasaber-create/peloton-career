@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EQUIPMENT_CATALOG } from '../../data/equipmentAndSkills';
+import { STAGES } from '../../data/stages';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
 import { careerStorage } from '../../storage/careerStorage';
 import { CareerState, CoachObjective, RaceResultEntry, RaceStory } from '../../types/game';
@@ -8,7 +9,7 @@ import { getTeamById } from '../../data/teamsAndRiders';
 import * as Career from '../career';
 import { buildSeasonReview } from '../careerDepth';
 import { recommendDay } from '../condition';
-import { getCourse, getRaceKind, planRider, RACE_KIND_TEXT, racePlan, referenceTimes } from '../courseInsight';
+import { getCourse, getRaceKind, lateClimbOf, planRider, RACE_KIND_TEXT, racePlan, raceSummary, referenceTimes } from '../courseInsight';
 import { CourseSpline } from '../CourseSpline';
 import { planStageObjectives } from '../objectives';
 import { findClimbs, planClimb, planTimeTrial } from '../pacing';
@@ -310,5 +311,15 @@ describe('players from before', () => {
     expect(c).toMatchObject({ reputation: 603, cash: 15012, skillPoints: 222, managerTrust: 92, role: 'leader', seasonPlaces: {} });
     expect(Career.getNextSeasonTier(c)).toBe('proteam');
     expect(race(c, 12).career.reputation).toBeGreaterThan(603);
+  });
+
+  it('warns of late climbs before a bunch sprint, on the one course that has them', () => {
+    const late = STAGES.filter((s) => lateClimbOf(getRaceKind(s, getCourse(s, 1)), getCourse(s, 1)));
+    expect(late.map((s) => s.id)).toEqual(['riviera-capes']);
+    const course = getCourse(late[0], 0.56);
+    expect(raceSummary('bunch_sprint', undefined, course)).toMatch(/climb close to the end/);
+    const plan = racePlan(late[0], course, { ftp: 250, weightKg: 72, bikeKg: 7.5 }, 220);
+    expect(plan.some((p) => p.what.includes('The last climb starts here'))).toBe(true);
+    expect(plan.some((p) => /feel easy/.test(p.what))).toBe(false);
   });
 });

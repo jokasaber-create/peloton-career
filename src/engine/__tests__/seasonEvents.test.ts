@@ -55,6 +55,12 @@ describe('the turning point of a season', () => {
           seen.add(event.id);
           if (role === 'leader') expect(event.id).not.toBe('captain_out');
           for (const ch of event.choices) expect(ch.raceId || ch.after).toBeTruthy();
+          // Trust won and trust lost never read the same
+          for (const ch of event.choices) {
+            const t = ch.now?.trust ?? 0;
+            if (t < 0) expect(ch.text).toMatch(new RegExp(`costs you ${-t} trust`));
+            if (t > 0) expect(ch.text).toMatch(new RegExp(`gain ${t} trust`));
+          }
         }
         expect(Career.seasonDecision(base)).toBe('event');
         const answered = answerSeasonEvent(base, 0);
