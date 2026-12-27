@@ -10,6 +10,9 @@ export type SurfaceType = 'asphalt' | 'cobbles';
 
 export type StageBiome = 'coastal' | 'hills' | 'boulevard' | 'alpine';
 
+/** How the country round the road looks, where that is not the usual look of its biome. The racing goes by the biome alone. */
+export type StageLandscape = 'tuscany' | 'riviera' | 'fjord' | 'sierra' | 'autumn';
+
 export type DistanceScale = 'short' | 'long';
 
 export type CameraMode = 'chase' | 'peloton' | 'heli' | 'moto' | 'fpv';
@@ -159,6 +162,7 @@ export interface StageDefinition {
   subtitle: string;
   region: string;
   biome: StageBiome;
+  landscape?: StageLandscape;
   hdri: string;
   tier: TeamTier;
   format: 'road' | 'tt';
