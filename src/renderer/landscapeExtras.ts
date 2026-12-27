@@ -246,6 +246,13 @@ const mist: Extra = (ctx) => {
       items.push({ distM: d, matrix: standAt(ctx, d + rand(k + 4) * 20, lat, (rand(k + 2) - 0.5) * 0.5, new THREE.Vector3(1, 0.8 + rand(k + 6) * 0.7, 1), 1.5) });
     }
   }
+  // Thickest just above the water
+  for (let d = 10; ctx.isWater && d < ctx.spline.totalLengthM; d += 11) {
+    for (const side of [-1, 1]) {
+      const lat = side * (48 + rand(++k) * 66);
+      if (ctx.isWater(d, lat)) items.push({ distM: d, matrix: standAt(ctx, d, lat, (rand(k + 2) - 0.5) * 0.9, new THREE.Vector3(0.8, 0.75, 1), 5.2) });
+    }
+  }
   placeChunked(ctx, new THREE.PlaneGeometry(80, 13), mat, items, true).forEach((m) => (m.receiveShadow = false));
 };
 
@@ -261,7 +268,7 @@ const fallenLeaves: Extra = (ctx, plan) => {
   const items: Placed[] = [];
   let k = 0;
   plan.forEach((s) => {
-    const step = s.kind === 'wood' || s.kind === 'avenue' ? 0.8 : 2.6;
+    const step = s.kind === 'wood' || s.kind === 'avenue' ? 0.5 : 2;
     for (let d = s.fromM + 4; d < s.toM - 4; d += step) {
       const side = ++k % 2 ? 1 : -1;
       const lat = side * (4.15 + rand(k) ** 1.6 * 4.6);
