@@ -365,6 +365,8 @@ export interface RaceResultRecord {
   best20mW?: number; // best 20 min average of the ride, when the race measures it
   newBests?: NewPersonalBest[];
   newAchievements?: string[];
+  newLegacy?: string[]; // long goals reached in this race
+  winWay?: WinWay;
   rivalMeeting?: RivalMeeting;
   duel?: { isWon: boolean; rep: number; sp: number };
   seasonLead?: 'taken' | 'kept' | 'lost'; // the leader's jersey, when the player had it or has it now
@@ -404,6 +406,15 @@ export interface RivalState {
   transfer?: { riderId: string; teamId: string; replacesId: string };
   /** The one race of the season the two of them settle it in. */
   duel?: { seasonNumber: number; eventId: string; isWon?: boolean };
+}
+
+/** How a road race was won: up the finishing climb, in a big sprint, or ahead of the bunch. */
+export type WinWay = 'climb' | 'bunch' | 'break';
+
+/** Progress on one long goal. `best` never falls, so a goal is not lost when old results leave the list. */
+export interface LegacyMark {
+  best: number;
+  season?: number; // set when it was reached and paid
 }
 
 export type SeasonEventId = 'bigger_team' | 'captain_out' | 'give_lead' | 'sponsor_break' | 'national_camp' | 'pay_swap';
@@ -644,6 +655,9 @@ export interface CareerState {
   rival: RivalState | null;
   seasonEvent: SeasonEventState | null; // this season's turning point, or last season's until the next one
   news: NewsItem[]; // newest first
+  legacy: Record<string, LegacyMark>; // by long goal
+  winWays: WinWay[]; // each way of winning once
+  title: string | null; // the long goal whose title he wears
   seenTips: string[];
 }
 

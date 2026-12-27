@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AbilityKey, CareerState, EquipmentItem, EquipmentSlot, RiderTypeId, SavingTarget } from '../types/game';
-import { ALL_PAINTS, BIG_FIVE_PAINT, FRAME_PAINTS, LEGEND_PAINT, EQUIPMENT_CATALOG, EQUIPMENT_SLOTS, getEquipmentById } from '../data/equipmentAndSkills';
+import { ALL_PAINTS, FRAME_PAINTS, PRIZE_PAINTS, EQUIPMENT_CATALOG, EQUIPMENT_SLOTS, getEquipmentById } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { BikeSetup, presetOf } from '../engine/career';
 import { bestPart, frameColor, olderParts, partGains } from '../engine/upgrades';
@@ -282,7 +282,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
           {activeTab === 'paint' ? (
             <Panel title="Frame paint" aside="For looks only">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" onMouseLeave={() => setTryOn(null)}>
-                {[{ id: null, name: 'Standard finish', hex: eqStats.frameColorHex, price: 0 }, ...FRAME_PAINTS, ...[BIG_FIVE_PAINT, LEGEND_PAINT].filter((p) => career.ownedPaints.includes(p.id))].map((p) => {
+                {[{ id: null, name: 'Standard finish', hex: eqStats.frameColorHex, price: 0 }, ...FRAME_PAINTS, ...PRIZE_PAINTS.filter((p) => career.ownedPaints.includes(p.id))].map((p) => {
                   const owned = p.id === null || career.ownedPaints.includes(p.id);
                   const isOn = career.framePaint === p.id;
                   const isShort = !owned && career.cash < p.price;

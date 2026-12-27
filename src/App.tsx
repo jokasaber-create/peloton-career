@@ -59,6 +59,7 @@ import { buyFanGear, wearStyle } from './engine/fans';
 import { answerSeasonEvent } from './engine/seasonEvents';
 import { chooseType, raiseSignature } from './engine/riderType';
 import { pickProtege, raiseProtege } from './engine/protege';
+import { wearTitle } from './engine/legacy';
 import { buyPaint, saveFor } from './engine/upgrades';
 import { ContractView } from './components/ContractView';
 import { CareerHubView } from './components/CareerHubView';
@@ -818,7 +819,13 @@ export function App() {
             />
           )}
 
-          {view === 'rider' && <PalmaresView career={career} onOpenStrava={() => setStravaModalOpen(true)} />}
+          {view === 'rider' && (
+            <PalmaresView
+              career={career}
+              onOpenStrava={() => setStravaModalOpen(true)}
+              onWearTitle={(id) => updateCareer(wearTitle(career, id))}
+            />
+          )}
 
           {view === 'look' && (
             <RiderLookView

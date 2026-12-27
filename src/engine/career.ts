@@ -166,6 +166,9 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     rival: null,
     seasonEvent: null,
     news: [],
+    legacy: {},
+    winWays: [],
+    title: null,
     seenTips: [],
   };
 }

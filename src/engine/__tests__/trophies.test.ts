@@ -22,8 +22,9 @@ const reload = (c: unknown) => careerStorage.importJson(JSON.stringify(c));
 describe('Big Five', () => {
   it('names races that are on the calendar', () => {
     for (const d of BIG_FIVE) {
-      const ev = getSeasonCalendar('worldtour', d.edition ?? 0).find((e) => e.id === d.event)!;
-      if (d.id !== 'tour') expect(ev.name).toBe(d.name);
+      const evs = [0, 1, 2, 3, 4, 5].map((v) => getSeasonCalendar('worldtour', v).find((e) => e.id === d.event)!);
+      expect(evs.every(Boolean)).toBe(true);
+      if (d.id !== 'tour') expect(evs.some((e) => e.name === d.name)).toBe(true);
     }
   });
 
@@ -37,7 +38,11 @@ describe('Big Five', () => {
 
   it('knows when a race comes round again', () => {
     const c = base({ seasonTier: 'worldtour', seasonNumber: 5, calendarVariant: 4, calendarIndex: 1 });
-    expect(trophyShelf(c).map((t) => t.nextYear)).toEqual([2032, 2031, 2030, 2031, 2030]);
+    for (const { def, nextYear } of trophyShelf(c)) {
+      expect(nextYear).toBeGreaterThanOrEqual(2030);
+      const calendar = getSeasonCalendar('worldtour', nextYear! - 2026);
+      expect(calendar.some((e) => e.id === def.event && (def.id === 'tour' || e.name === def.name))).toBe(true);
+    }
     expect(trophyShelf(base())[0].nextYear).toBeNull();
   });
 

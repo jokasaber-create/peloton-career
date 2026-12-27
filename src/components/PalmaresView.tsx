@@ -8,14 +8,17 @@ import { stravaClient } from '../integrations/strava';
 import { formatOrdinal, formatTierLabel, formatTime } from '../utils/format';
 import { ActivityList } from './ActivityList';
 import { ChallengeDef, challengePay, CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
+import { titleOf } from '../engine/legacy';
+import { LegacyPanel } from './LegacyPanel';
 import { STONE_CAP } from './ChallengeStone';
 import { TrophyShelf } from './TrophyShelf';
 import { cx, DoneMark, Empty, formatEuro, Page, Panel, ProgressLine, TeamBadge } from './ui';
 
-type PalmaresTab = 'seasons' | 'challenges' | 'rides';
+export type PalmaresTab = 'seasons' | 'legacy' | 'challenges' | 'rides';
 
 const PALMARES_TABS: ReadonlyArray<{ id: PalmaresTab; label: string }> = [
   { id: 'seasons', label: 'Seasons & Bests' },
+  { id: 'legacy', label: 'Legacy' },
   { id: 'challenges', label: 'Challenges & Milestones' },
   { id: 'rides', label: 'Recorded Rides' },
 ];
@@ -25,7 +28,7 @@ const rewardText = (def: ChallengeDef, level: number) => {
   return pay.sp > 0 ? `${pay.sp} skill points` : formatEuro(pay.cash);
 };
 
-export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => void }> = ({ career, onOpenStrava }) => {
+export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => void; onWearTitle: (id: string) => void }> = ({ career, onOpenStrava, onWearTitle }) => {
   const [tab, setTab] = useState<PalmaresTab>('seasons');
   const [activities, setActivities] = useState<RecordedActivity[]>([]);
   const [stravaConnected, setStravaConnected] = useState(() => stravaClient.isConnected());
@@ -63,6 +66,7 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
   const milestones = [...ACHIEVEMENTS].sort((a, b) => Number(Boolean(career.achievements[b.id])) - Number(Boolean(career.achievements[a.id])));
   const levelsDone = Object.values(career.challenges).reduce((s, l) => s + (l ?? 0), 0);
   const { rival } = career;
+  const title = titleOf(career);
   const races = Object.entries(career.raceRecords).sort(([, a], [, b]) => a.best - b.best || b.starts - a.starts);
 
   return (
@@ -71,6 +75,7 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
         <div>
           <p className="font-semibold text-print-mid">{career.nationality}, {career.age} years, {career.calibration.weightKg} kg</p>
           <h1 className="font-display text-hero font-extrabold mt-1">{career.riderName}</h1>
+          {title && <p className="font-display text-title font-bold">{title}</p>}
         </div>
         <dl className="flex flex-wrap gap-x-10 gap-y-3 tabular-nums">
           {(
@@ -92,7 +97,7 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
 
       <TrophyShelf career={career} />
 
-      <div role="tablist" aria-label="Palmares sections" className="grid grid-cols-1 sm:grid-cols-3 gap-1 rounded-xl bg-well border border-rule/50 p-1 max-w-2xl">
+      <div role="tablist" aria-label="Palmares sections" className="grid grid-cols-2 lg:grid-cols-4 gap-1 rounded-xl bg-well border border-rule/50 p-1 max-w-4xl">
         {PALMARES_TABS.map((t) => (
           <button
             key={t.id}
@@ -237,6 +242,12 @@ export const PalmaresView: React.FC<{ career: CareerState; onOpenStrava: () => v
               </Panel>
             </div>
           </div>
+        </div>
+      )}
+
+      {tab === 'legacy' && (
+        <div role="tabpanel">
+          <LegacyPanel career={career} onWearTitle={onWearTitle} />
         </div>
       )}
 

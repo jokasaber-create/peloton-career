@@ -18,15 +18,19 @@ import { addNews, raceNews } from './news';
 import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
 import { duelPay, isDuelRace, rivalForSeason, updateRival } from './rival';
 import { rideTogether } from './protege';
+import { EDITIONS } from './raceCatalog';
+import { LEGACY_GOALS, payLegacy, readLegacy, winWaysOf, wayOfWinning } from './legacy';
 import { fileTour, newTrophies, trophyPaints } from './trophies';
 import { fileRace, recordsFromHistory } from './raceMemory';
 import { generateSeasonGoals, getSeasonRank, isGoalMet, MAX_DEMAND } from './seasonGoals';
 
-export function withAchievements(career: CareerState): { career: CareerState; ids: string[]; steps: ChallengeStep[] } {
+export function withAchievements(career: CareerState): { career: CareerState; ids: string[]; steps: ChallengeStep[]; legacy: string[] } {
   const paid = payChallenges(career);
-  const { career: next, unlocked } = unlockAchievements(paid.career);
+  const { career: marked, unlocked } = unlockAchievements(paid.career);
+  const { career: next, reached } = payLegacy(marked);
   return {
     steps: paid.steps,
+    legacy: reached,
     career: addNews(next, [
       ...paid.steps.map(({ id, level }) => {
         const def = getChallenge(id);
@@ -95,9 +99,11 @@ export function applyRaceDepth(
   const newPaints = next.ownedPaints.slice(paintsBefore);
   const trophies = newTrophies(before, next);
   const oldBest = before.raceRecords[stage.name]?.best;
-  const withRival: RaceResultRecord = { ...record, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting, duel: duel && { ...duel, ...duelGain }, newTrophies: trophies, newPaints: newPaints.length > 0 ? newPaints : undefined, protege: mate && together ? { name: mate.name, position: mate.position, isBest: together.isBest } : undefined };
+  const winWay = record.position === 1 ? wayOfWinning(stage, results) : undefined;
+  if (winWay && !next.winWays.includes(winWay)) next = { ...next, winWays: [...next.winWays, winWay] };
+  const withRival: RaceResultRecord = { ...record, winWay, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting, duel: duel && { ...duel, ...duelGain }, newTrophies: trophies, newPaints: newPaints.length > 0 ? newPaints : undefined, protege: mate && together ? { name: mate.name, position: mate.position, isBest: together.isBest } : undefined };
   const unlocked = withAchievements(next);
-  const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids, challengeSteps: unlocked.steps, challengeMoves: challengeMoves(before, unlocked.career) };
+  const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids, newLegacy: unlocked.legacy, challengeSteps: unlocked.steps, challengeMoves: challengeMoves(before, unlocked.career) };
   next = addNews(unlocked.career, raceNews(before, after.rival === rival ? after : { ...after, rival }, stage, results, fullRecord));
   return {
     record: fullRecord,
@@ -226,7 +232,7 @@ export function migrateCareerDepth(career: CareerState, saved: Partial<CareerSta
   const terrain = new Set<string>();
   for (const h of history) {
     if (h.position > 10) continue;
-    const editions = [0, 1].flatMap((v) => getSeasonCalendar(h.tier ?? 'continental', v) ?? []).filter((e) => e.id === h.stageId);
+    const editions = Array.from({ length: EDITIONS }, (_, v) => v).flatMap((v) => getSeasonCalendar(h.tier ?? 'continental', v) ?? []).filter((e) => e.id === h.stageId);
     const ev = editions.find((e) => e.name === h.stageName) ?? editions[0];
     terrain.add(courseKind(ev ? { format: ev.format, biome: getStageById(ev.baseStageId).biome } : getStageById(h.stageId)));
   }
@@ -267,5 +273,9 @@ export function migrateCareerDepth(career: CareerState, saved: Partial<CareerSta
   // A rider from another level of racing is no rival any more
   next.rival = next.contract ? rivalForSeason(next) : next.rival;
   // Milestones reached before they were counted are marked quietly, without news
-  return unlockAchievements(next).career;
+  // Long goals count from the records there are, so an old save starts with what it has already done
+  next.legacy = readLegacy(saved.legacy);
+  next.winWays = Array.isArray(saved.winWays) ? saved.winWays : winWaysOf(history);
+  next.title = LEGACY_GOALS.some((g) => g.id === saved.title && next.legacy[g.id]?.season) ? saved.title! : null;
+  return payLegacy(unlockAchievements(next).career).career;
 }

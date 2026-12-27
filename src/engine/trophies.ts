@@ -1,22 +1,22 @@
 import { CareerState, MiniTourState, TourRecord, TrophyGrade, TrophyId } from '../types/game';
 import { getSeasonCalendar } from '../data/seasonCalendar';
 import { rankTourGc } from './career';
+import { EDITIONS } from './raceCatalog';
 import { BIG_FIVE_PAINT, LEGEND_PAINT } from '../data/equipmentAndSkills';
 
 export interface TrophyDef {
   id: TrophyId;
   name: string;
-  /** Classics take turns: event and the edition of the calendar it is in. The Tour is ridden every season. */
+  /** The place on the calendar. Classics take turns there, so the name tells whose turn it is. The Tour is ridden every season. */
   event: string;
-  edition: 0 | 1 | null;
 }
 
 export const BIG_FIVE: TrophyDef[] = [
-  { id: 'cobbles', name: 'North Sea WorldTour Classic', event: 'wt-1-classic', edition: 0 },
-  { id: 'dyke', name: 'North Sea Dyke Race', event: 'wt-1-classic', edition: 1 },
-  { id: 'fens', name: 'Ardennes WorldTour Monument', event: 'wt-2-liege', edition: 0 },
-  { id: 'wall', name: 'Ardennes Wall Classic', event: 'wt-2-liege', edition: 1 },
-  { id: 'tour', name: 'Tour de France', event: 'wt-3-tdf-1', edition: null },
+  { id: 'cobbles', name: 'North Sea WorldTour Classic', event: 'wt-1-classic' },
+  { id: 'dyke', name: 'North Sea Dyke Race', event: 'wt-1-classic' },
+  { id: 'fens', name: 'Ardennes WorldTour Monument', event: 'wt-2-liege' },
+  { id: 'wall', name: 'Ardennes Wall Classic', event: 'wt-2-liege' },
+  { id: 'tour', name: 'Tour de France', event: 'wt-3-tdf-1' },
 ];
 
 const GRADE_ORDER: TrophyGrade[] = ['bronze', 'silver', 'gold'];
@@ -43,9 +43,9 @@ function nextChance(c: Shelf, def: TrophyDef): number | null {
   // The Tour has three stages and is only over after the last
   const last = def.id === 'tour' ? at + 2 : at;
   const isOver = c.seasonCompleted || last < c.calendarIndex;
-  let ahead = isOver ? 1 : 0;
-  if (def.edition !== null) while ((c.calendarVariant + ahead) % 2 !== def.edition) ahead++;
-  return 2025 + c.seasonNumber + ahead;
+  const isOn = (ahead: number) => def.id === 'tour' || getSeasonCalendar('worldtour', c.calendarVariant + ahead).some((e) => e.id === def.event && e.name === def.name);
+  for (let ahead = isOver ? 1 : 0; ahead <= EDITIONS; ahead++) if (isOn(ahead)) return 2025 + c.seasonNumber + ahead;
+  return null;
 }
 
 export function trophyShelf(career: Shelf): TrophyView[] {
