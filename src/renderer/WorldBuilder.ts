@@ -629,8 +629,8 @@ export async function buildRaceWorld(
     if (i < segs) {
       const a = i * 2;
       roadIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-      // Nobody paints lines on gravel
-      if (!land?.hasGravel || s.surface !== 'cobbles') lineIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      // Nobody paints lines on gravel, and those under cobbles would flicker through the stones
+      if (s.surface !== 'cobbles') lineIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
 
     if (s.surface === 'cobbles' && i < segs) {
