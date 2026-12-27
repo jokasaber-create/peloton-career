@@ -5,7 +5,7 @@ import { CourseSpline } from '../CourseSpline';
 import { getRaceDirector, stageNow } from '../raceDirector';
 import { crosswindStrength, GUTTER_FROM } from '../peloton/roadConditions';
 import { buildStartList, seededRandom } from '../startList';
-import { drawWindDay, stepWindDay } from '../windDay';
+import { drawWindDay, endWindDay, stepWindDay } from '../windDay';
 
 describe('wind that turns during a race', () => {
   const flat = getStageById('nordic-coastal-classic');
@@ -55,6 +55,21 @@ describe('wind that turns during a race', () => {
     expect(stepWindDay(w, w.fromM + 1)).toContain('No crosswind');
     expect(w.stage.crosswindSectors).toHaveLength(2);
     expect(polder.crosswindSectors).toHaveLength(3);
+  });
+
+  it('leaves an ordinary race behind once the wind has dropped and the bunch is one again', () => {
+    const w = [...Array(40)].map((_, s) => drawWindDay(flat, new CourseSpline(flat, 0.56), seededRandom(s * 7919), 'rise')).find((x) => x)!;
+    stepWindDay(w, w.fromM + 1);
+    endWindDay(w, w.dropToM - 1, true);
+    expect(w.stage.crosswindSectors).toHaveLength(1);
+    endWindDay(w, w.dropToM + 1, false);
+    expect(w.stage.crosswindSectors).toHaveLength(1);
+    endWindDay(w, w.dropToM + 1, true);
+    expect(w.stage.crosswindSectors).toBeUndefined();
+    const fade = drawWindDay(polder, new CourseSpline(polder, 0.4), seededRandom(5), 'fade')!;
+    stepWindDay(fade, fade.fromM + 1);
+    endWindDay(fade, 1e6, true);
+    expect(fade.stage.crosswindSectors).toHaveLength(2);
   });
 
   it('is what the screens read', () => {

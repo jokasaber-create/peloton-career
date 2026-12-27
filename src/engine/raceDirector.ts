@@ -243,6 +243,8 @@ const CLEAR_M = 45;
 const CAUGHT_M = 10;
 /** Small hills all day make a chase hard to organise, so it starts later and rides less well together. */
 const ROLLING_CHASE_LOSS = 0.7;
+/** The young teams of the first level judge a chase less well when the race is long. */
+const YOUNG_TEAMS_CHASE_LOSS = 0.03;
 const PULL_TURN_SEC = 14;
 /** How long an attack is left alone before a team takes it on. */
 const CHASE_REACT_SEC = 11;
@@ -499,7 +501,7 @@ export function attachRaceDirector(
   d.climbPlay.tour = tour;
   d.climbPlay.rivalIdx = d.rivalIdx;
   d.rivalWantsWheel = d.rivalIdx >= 0 && rng() < RIVAL_WHEEL_SHARE;
-  d.judge = drawChaseJudge(d.chaseWill, d.plot.hunt, totalDistM, rng);
+  d.judge = drawChaseJudge(d.chaseWill, d.plot.hunt - (stage.tier === 'continental' ? YOUNG_TEAMS_CHASE_LOSS * Math.max(0, Math.min(1, (totalDistM - 8000) / 5000)) : 0), totalDistM, rng);
   d.opening = drawOpening(d.plot.kind, d.moveScale, rng);
   d.nextAttackSec = d.opening.firstSec;
   if (d.opening.settleBy !== null) d.settleAt = Math.min(d.settleAt, d.opening.settleBy);

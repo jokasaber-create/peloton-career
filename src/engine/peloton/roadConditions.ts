@@ -18,6 +18,8 @@ export const GUTTER_PCT = 0.87;
 export const ECHELON_GAP_M = 13;
 /** The first echelon rides this hard on an open sector, and riders in the gutter cannot answer it. */
 export const ECHELON_TEMPO = 1.08;
+/** A wind that comes up during the race finds nobody prepared, so the front rides a little less hard. */
+export const RISING_WIND_TEMPO = 1.04;
 /** Once the field has split, the riders in front do not let the others back in. */
 export const SPLIT_TEMPO = 0.94;
 

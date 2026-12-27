@@ -139,6 +139,10 @@ const BREAK_FRONT_PCT = 0.9;
  * Continental, where the harder race cost a rider with an ordinary sprint too many places.
  */
 const BREAK_AI_PCT: Record<TeamTier, number> = { continental: 0, proteam: 0.085, worldtour: 0.067 };
+/** What the young teams get instead: only on longer races, and not against a chase that the player has ordered. */
+const BREAK_YOUNG_LONG_PCT = 0.15;
+/** More on a rolling course with an open stretch, where the attacks on the hills and the pace in the wind eat up its lead. */
+const BREAK_OPEN_ROLLING_PCT: Record<TeamTier, number> = { continental: 0.08, proteam: 0.05, worldtour: 0.08 };
 /** As above on a race of 8 km, up to this much more on a full-length one, where there is more time to be caught. */
 const BREAK_AI_LONG_GAIN = 0.55;
 /** Favourites who went clear together late in the race do not look at each other. */
@@ -296,7 +300,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const aiBreakPct =
               director?.playerInBreak || isHills
                 ? 0
-                : BREAK_AI_PCT[stage.tier] * (1 + BREAK_AI_LONG_GAIN * Math.max(0, Math.min(1, (totalDist - 8000) / 12000))) + (director?.day.isCounterUp ? COUNTER_PCT : 0);
+                : (stage.profile === 'rolling' && stage.crosswindSectors ? BREAK_OPEN_ROLLING_PCT[stage.tier] : 0) + (stage.tier === 'continental' && !isPlayerOrderedChase ? BREAK_YOUNG_LONG_PCT * Math.max(0, Math.min(1, (totalDist - 8000) / 12000)) : 0) + BREAK_AI_PCT[stage.tier] * (1 + BREAK_AI_LONG_GAIN * Math.max(0, Math.min(1, (totalDist - 8000) / 12000))) + (director?.day.isCounterUp ? COUNTER_PCT : 0);
             const frontPct = (BREAK_FRONT_PCT + aiBreakPct + chaseResponse) * gapBias * fatigueBias + phaseBoost;
             const mySlot = breakSlots[i];
             if (director && breakLead >= 0 && playerRef) {

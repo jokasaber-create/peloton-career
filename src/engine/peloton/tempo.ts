@@ -2,7 +2,7 @@ import { StageDefinition, TeamTier } from '../../types/game';
 import { riderEnergyPct, workingLegs } from '../teamEnergy';
 import { CLIMB_FIELD } from './climbPace';
 import {
-  ECHELON_TEMPO, isOnPave, PAVE_SPLIT_FROM, PAVE_SPLIT_TEMPO, PAVE_TEMPO, PAVE_TEMPO_LATE, paveRaceSectors,
+  ECHELON_TEMPO, RISING_WIND_TEMPO, isOnPave, PAVE_SPLIT_FROM, PAVE_SPLIT_TEMPO, PAVE_TEMPO, PAVE_TEMPO_LATE, paveRaceSectors,
   paveSectors, SPLIT_TEMPO, windExposure,
 } from './roadConditions';
 import { scratch } from './scratch';
@@ -146,7 +146,7 @@ export function setBunchTempo(t: Tick): void {
   const pave = stage.tier === 'continental' ? null : paveRaceSectors(stage);
   const stones = paveSectors(stage);
   const isOnOpenRoad = stage.crosswindSectors !== undefined && windExposure(stage, pelotonDist, spline.scaleFactor) === 1;
-  if (isOnOpenRoad) pelotonTempoMult = Math.max(pelotonTempoMult, ECHELON_TEMPO);
+  if (isOnOpenRoad) pelotonTempoMult = Math.max(pelotonTempoMult, director?.wind?.kind === 'rise' ? RISING_WIND_TEMPO : ECHELON_TEMPO);
   else if (pave !== null) {
     if (isOnPave(pave, pelotonDist, spline.scaleFactor)) pelotonTempoMult = Math.max(pelotonTempoMult, PAVE_TEMPO + PAVE_TEMPO_LATE * raceProgress);
     else if (raceProgress > PAVE_SPLIT_FROM) pelotonTempoMult = Math.max(pelotonTempoMult, PAVE_SPLIT_TEMPO);
