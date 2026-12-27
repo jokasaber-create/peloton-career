@@ -114,6 +114,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     camp: partial.camp && typeof partial.camp.seasonNumber === 'number' ? partial.camp : null,
     savingFor: readSavingFor(partial),
     seasonEvent: readSeasonEvent(partial.seasonEvent),
+    pastEvents: Array.isArray(partial.pastEvents) ? partial.pastEvents : [],
     bigRaceId: typeof partial.bigRaceId === 'string' ? partial.bigRaceId : null,
     demandLevel: typeof partial.demandLevel === 'number' ? Math.max(0, Math.min(3, partial.demandLevel)) : 0,
     recon: partial.recon?.eventId && partial.recon.plot in RECON_TEXT ? partial.recon : null,

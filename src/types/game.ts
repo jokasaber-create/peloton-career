@@ -418,7 +418,9 @@ export interface LegacyMark {
   season?: number; // set when it was reached and paid
 }
 
-export type SeasonEventId = 'bigger_team' | 'captain_out' | 'give_lead' | 'sponsor_break' | 'national_camp' | 'pay_swap';
+export type SeasonEventId =
+  | 'bigger_team' | 'captain_out' | 'give_lead' | 'sponsor_break' | 'national_camp' | 'pay_swap'
+  | 'young_gun' | 'rival_prize' | 'farewell' | 'bike_test' | 'home_town' | 'one_day' | 'early_deal' | 'teammate_job' | 'junior_cup' | 'keep_jersey';
 
 /** The turning point of a season: what was asked, what the rider chose and what came of it. */
 export interface SeasonEventState {
@@ -670,6 +672,7 @@ export interface CareerState {
   achievements: Record<string, { seasonNumber: number }>;
   totals: CareerTotals;
   rival: RivalState | null;
+  pastEvents?: SeasonEventId[]; // turning points already met, oldest first
   seasonEvent: SeasonEventState | null; // this season's turning point, or last season's until the next one
   news: NewsItem[]; // newest first
   club: ClubState;

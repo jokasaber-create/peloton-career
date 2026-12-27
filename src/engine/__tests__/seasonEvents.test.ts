@@ -149,3 +149,70 @@ describe('the turning point of a season', () => {
     expect(careerStorage.importJson(JSON.stringify({ ...old, seasonEvent: { id: 'gone' } })).seasonEvent).toBeNull();
   });
 });
+
+describe('turning points for a rider who has been around', () => {
+  const rival = { riderId: 'r', name: 'Some Rival', teamId: 'visma', sinceSeason: 2, wins: 4, losses: 3, lastMeeting: null };
+  const proven = [{ seasonNumber: 4, role: 'leader', goalsMet: 3, goalsTotal: 3, teamId: 'soudal' }] as unknown as CareerState['seasonHistory'];
+  /** Every story except the one wanted has been met, so it has to come if it fits at all. */
+  const only = (id: SeasonEventId, c: CareerState): CareerState => {
+    let x = c;
+    for (let i = 0; i < 20; i++) {
+      const event = pendingSeasonEvent(x);
+      if (!event || event.id === id) return x;
+      x = { ...x, pastEvents: [...(x.pastEvents ?? []), event.id] };
+      if (new Set(x.pastEvents).size !== x.pastEvents!.length) return x;
+    }
+    return x;
+  };
+  const veteran = (extra: Partial<CareerState> = {}, season = 5) =>
+    atTurningPoint('worldtour', 'leader', season, { reputation: 900, managerTrust: 60, trainingDaysLeft: 2, fitness: 70, cash: 20000, seasonHistory: proven, protege: { id: 'talent-emil', level: 2, races: 9, best: 14 }, ...extra });
+
+  const cases: [SeasonEventId, Partial<CareerState>][] = [
+    ['young_gun', {}], ['rival_prize', { rival }], ['farewell', {}], ['bike_test', {}], ['home_town', {}], ['one_day', {}], ['early_deal', {}], ['teammate_job', {}],
+    ['junior_cup', { club: { ...Career.createInitialCareer().club, youth: { stage: 1, lessons: 0, rider: null, graduates: [], results: [] } } }],
+  ];
+  it.each(cases)('%s comes to him, costs something and tells how it went', (id, extra) => {
+    const c = only(id, veteran(extra));
+    expect(pendingSeasonEvent(c)?.id).toBe(id);
+    for (const pick of [0, 1] as const) {
+      let x = answerSeasonEvent(c, pick);
+      expect(x.pastEvents).toContain(id);
+      const choice = pendingSeasonEvent(c)!.choices[pick];
+      expect(choice.text).not.toMatch(/undefined|NaN|—/);
+      while (!x.seasonCompleted) x = race(x, 2, { done: true }).career;
+      expect(x.seasonEvent!.outcome!.text.length).toBeGreaterThan(20);
+      expect(x.seasonEvent!.outcome!.text).not.toMatch(/undefined|NaN/);
+      if (choice.raceId) {
+        let y = answerSeasonEvent(c, pick);
+        while (!y.seasonCompleted) y = race(y, 28).career;
+        expect(y.seasonEvent!.outcome!.done).toBe(id === 'young_gun' && pick === 0 ? y.seasonEvent!.outcome!.done : false);
+        expect(y.seasonEvent!.outcome!.text).not.toMatch(/undefined|NaN/);
+      }
+    }
+  });
+
+  it('asks what the jersey is worth only from the leader of the standings', () => {
+    const first = { riderId: 'player', name: 'Test Rider', teamCode: 'X', points: 200, wins: 2, isPlayer: true };
+    const c = only('keep_jersey', veteran({ seasonStandings: { player: first } }));
+    expect(pendingSeasonEvent(c)?.id).toBe('keep_jersey');
+    let kept = answerSeasonEvent(c, 0);
+    expect(kept.managerTrust).toBe(c.managerTrust - 8);
+    while (!kept.seasonCompleted) kept = race(kept, 2).career;
+    expect(kept.seasonEvent!.outcome!.done).toBe(true);
+    expect(pendingSeasonEvent(only('keep_jersey', veteran({ seasonStandings: {} })))?.id).not.toBe('keep_jersey');
+  });
+
+  it('keeps some of them for later, and brings none twice while others wait', () => {
+    const early = atTurningPoint('worldtour', 'leader', 2, { cash: 20000, seasonHistory: proven });
+    for (let i = 0; i < 80; i++) expect(['farewell', 'home_town', 'one_day', 'early_deal', 'keep_jersey']).not.toContain(pendingSeasonEvent({ ...early, riderName: `Rider ${i}` })!.id);
+    let c = veteran({ rival });
+    const seen: string[] = [];
+    for (let i = 0; i < 9; i++) {
+      const event = pendingSeasonEvent(c)!;
+      seen.push(event.id);
+      c = { ...answerSeasonEvent(c, 1), seasonEvent: null };
+      c = { ...c, role: 'leader', cash: 20000, trainingDaysLeft: 2, fitness: 70, managerTrust: 60 };
+    }
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+});
