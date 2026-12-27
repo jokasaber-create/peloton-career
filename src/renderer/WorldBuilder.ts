@@ -12,6 +12,7 @@ import { planAsphaltPaints, planDistanceBoards, planKomSmokeSpots } from '../eng
 import { resolveCourseSegments } from '../engine/freeRideSegments';
 import { addTrees } from './trees';
 import { addHouses } from './houses';
+import { Ambience, planAmbience } from './ambience';
 import { addLandmarks, takenBy } from './landmarks';
 import { addLandscapeExtras, SEA_Y } from './landscapeExtras';
 import { landLookOf } from './landscapeLooks';
@@ -38,6 +39,8 @@ export interface BuiltWorld {
   sunLight: THREE.DirectionalLight;
   spectatorAnimators: Array<(t: number, playerDistM: number) => void>;
   crowdLineDists: number[];
+  /** What the country sounds like along the course. */
+  ambience: Ambience;
   /** Falling rain and the like; call once per frame with the active camera. */
   updateWeather: Weather['update'];
   /** Drops roadside decoration on slow graphics hardware. */
@@ -1298,6 +1301,7 @@ export async function buildRaceWorld(
     sunLight,
     spectatorAnimators,
     crowdLineDists,
+    ambience: planAmbience(stage, spline, plan, places),
     updateWeather: atmosphere.update,
     setLowDetail: () => {
       atmosphere.setLowDetail();
