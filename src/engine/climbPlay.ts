@@ -28,6 +28,8 @@ export interface ClimbPlay {
   attackedTeams: Set<string>;
   /** How keen the climbers' teams are today, 1 = as usual. */
   fire: number;
+  /** One team rides the last climb so hard that nobody can attack until its helpers are empty. */
+  isPacedToTheTop: boolean;
   /** Overall classification of the tour, null outside one. The leader does not let a climber go. */
   tour: TourPlay | null;
   /** The player's rival, -1 for none. */
@@ -48,6 +50,9 @@ const GROUP_PLACE = 4;
 const REACH_M = 28;
 const PRESS_LAST = 0.035;
 const PRESS_EARLY = 0.03;
+/** The day one team has built its plan on this climb, and the men it has for it. */
+const PRESS_PLANNED = 0.055;
+const PLANNED_MEN = 4;
 /** A helper pulls until this little of his short reserve is left. */
 const PULLER_EMPTY = 0.14;
 const JUMP_SEC = 5;
@@ -61,7 +66,7 @@ const THREAT_SCORE = 4;
 export const createClimbPlay = (seed: number, count: number): ClimbPlay => ({
   seed, climbIdx: -1, team: null, captain: -1, pullers: [], press: 0, hasTold: false, attacksLeft: 0, nextAttackAtM: Infinity,
   attacker: -1, attackStartSec: 0, attackEndSec: 0, reactAtSec: new Float64Array(count).fill(Infinity), easeUntilSec: new Float64Array(count),
-  attackedTeams: new Set(), fire: 1, tour: null, rivalIdx: -1, attacks: 0, pressSec: 0,
+  attackedTeams: new Set(), fire: 1, isPacedToTheTop: false, tour: null, rivalIdx: -1, attacks: 0, pressSec: 0,
 });
 
 function random(p: ClimbPlay): number {
@@ -129,7 +134,7 @@ export function stepClimbPlay(
     p.pullers.splice(k, 1);
   }
   const isOn = headM > climb.startM;
-  const want = isOn && p.pullers.length > 0 && p.attacker < 0 ? (isLast ? PRESS_LAST : PRESS_EARLY) * (isMountain ? 0.6 : 1) : 0;
+  const want = isOn && p.pullers.length > 0 && p.attacker < 0 ? (isLast ? (p.isPacedToTheTop ? PRESS_PLANNED : PRESS_LAST) : PRESS_EARLY) * (isMountain ? 0.6 : 1) : 0;
   p.press += (want - p.press) * Math.min(1, dtSec * 0.25);
   if (want > 0) p.pressSec += dtSec;
   if (isOn && !p.hasTold && p.team !== null && p.pullers.length > 0) {
@@ -146,7 +151,7 @@ export function stepClimbPlay(
       // They look at each other for a moment before the next one goes
       p.nextAttackAtM = headM + 90 + random(p) * 260;
     }
-  } else if (isOn && p.attacksLeft > 0 && headM > p.nextAttackAtM && climb.endM - headM > 120 && !opts.isBusy) {
+  } else if (isOn && p.attacksLeft > 0 && headM > p.nextAttackAtM && !(isLast && p.isPacedToTheTop && p.pullers.length > 1) && climb.endM - headM > 120 && !opts.isBusy) {
     launch(p, riders, headM, isMountain, nowSec, say);
   }
 }
@@ -165,7 +170,9 @@ function openClimb(p: ClimbPlay, riders: LiveRiderSimState[], climbs: readonly C
   if (p.fire > 1.3) p.attacksLeft++;
   else if (p.fire < 0.8 && !isLast) p.attacksLeft = 0;
   p.nextAttackAtM = climbs[idx].startM + length * (0.22 + random(p) * 0.45);
-  if (random(p) > (isKey ? 0.85 : opts.isHillRace ? 0.55 : 0.3) * p.fire) return;
+  const isPlanned = isLast && p.isPacedToTheTop;
+  if (isPlanned) p.attacksLeft = 1;
+  if (!isPlanned && random(p) > (isKey ? 0.85 : opts.isHillRace ? 0.55 : 0.3) * p.fire) return;
 
   let bestScore = -Infinity;
   for (let i = 0; i < riders.length; i++) {
@@ -185,7 +192,7 @@ function openClimb(p: ClimbPlay, riders: LiveRiderSimState[], climbs: readonly C
   const crew: number[] = [];
   for (let j = 0; j < riders.length; j++) if (j !== p.captain && canPull(riders[j], cap, headM)) crew.push(j);
   crew.sort((a, b) => climbSkill(riders[b], opts.isMountain) + riders[b].staminaPct * 0.1 - climbSkill(riders[a], opts.isMountain) - riders[a].staminaPct * 0.1);
-  p.pullers.push(...crew.slice(0, 2));
+  p.pullers.push(...crew.slice(0, isPlanned ? PLANNED_MEN : 2));
 }
 
 function canPull(r: LiveRiderSimState, captain: LiveRiderSimState, headM: number): boolean {

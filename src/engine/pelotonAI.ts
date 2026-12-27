@@ -141,6 +141,8 @@ const BREAK_FRONT_PCT = 0.9;
 const BREAK_AI_PCT: Record<TeamTier, number> = { continental: 0, proteam: 0.085, worldtour: 0.067 };
 /** As above on a race of 8 km, up to this much more on a full-length one, where there is more time to be caught. */
 const BREAK_AI_LONG_GAIN = 0.55;
+/** Favourites who went clear together late in the race do not look at each other. */
+const COUNTER_PCT = 0.15;
 /** Just after being let go, and again when it smells the finish. */
 const BREAK_START_BOOST = 0.4;
 /** Uphill the bunch is slow enough as it is. */
@@ -153,6 +155,8 @@ const BREAK_COOPERATION_PCT = 0.16;
 const BREAK_LONG_RACE_PCT = 0.05;
 
 const COHESION_MAX_GRADE_PCT = 2.5;
+/** Pace of a man who has let the bunch go for good. */
+const SHED_PCT = 0.5;
 
 /** An attack: a real jump out of the saddle, a hard stretch to open the gap, then a pace that hurts but can be held. */
 const ATTACK_JUMP_SEC = 5;
@@ -290,7 +294,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const aiBreakPct =
               director?.playerInBreak || isHills
                 ? 0
-                : BREAK_AI_PCT[stage.tier] * (1 + BREAK_AI_LONG_GAIN * Math.max(0, Math.min(1, (totalDist - 8000) / 12000)));
+                : BREAK_AI_PCT[stage.tier] * (1 + BREAK_AI_LONG_GAIN * Math.max(0, Math.min(1, (totalDist - 8000) / 12000))) + (director?.isCounterUp ? COUNTER_PCT : 0);
             const frontPct = (BREAK_FRONT_PCT + aiBreakPct + chaseResponse) * gapBias * fatigueBias + phaseBoost;
             const mySlot = breakSlots[i];
             if (director && breakLead >= 0 && playerRef) {
@@ -478,6 +482,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           targetPct = Math.min(targetPct, GUTTER_PCT + (r.ratings.flat - 70) * 0.006);
         }
 
+        if (director && director.isShed[i] && !isBreakActive) targetPct = Math.min(targetPct, SHED_PCT);
         if (director && director.second.isMember[i] && !isBreakActive && intent === 'cruise') {
           targetPct = secondEchelonPct(director, riders, i, isInSideWind, headwindMs, sample.grade, baseAiFtp);
           intent = 'chase';
@@ -660,7 +665,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
       // Riders who lost the bunch share the work: one in the wind, the others in line on his wheel
       const isOffBack =
-        !isTT && !isBreakActive && !r.isHelpingPlayer && intent === 'cruise' && grade < 4 && !r.isSpent && r.distanceM < pelotonDist - OFF_BACK_M && myDistToFinish > finaleM;
+        !isTT && !isBreakActive && !r.isHelpingPlayer && intent === 'cruise' && !director?.isShed[i] && grade < 4 && !r.isSpent && r.distanceM < pelotonDist - OFF_BACK_M && myDistToFinish > finaleM;
       if (isOffBack) {
         let nextM = Infinity;
         for (let j = 0; j < riders.length; j++) {

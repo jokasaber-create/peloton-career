@@ -24,6 +24,12 @@ const BASE_TEMPO = 0.9;
 const PUSH_PER_SEC = 0.012;
 const PUSH_BACK_PER_SEC = 0.02;
 
+/** A strong group with favourites is up the road: their teams stop working, and those who are left misjudge it more often. */
+export function weakenChase(j: ChaseJudge): void {
+  j.eye *= 0.72;
+  j.hardest -= 0.06;
+}
+
 /** `will` is -1 for teams that look at each other, 1 for ruthless ones; `hunt` comes from the kind of day. */
 export function drawChaseJudge(will: number, hunt: number, raceM: number, rng: () => number): ChaseJudge {
   const day = rng() + rng() - 1;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
-import { LiveRiderSimState, TeamOrder } from '../../types/game';
+import { LiveRiderSimState, PlotKind, TeamOrder } from '../../types/game';
 import { createInitialCareer } from '../career';
 import { CourseSpline } from '../CourseSpline';
 import { evaluateObjectives, planStageObjectives } from '../objectives';
@@ -12,12 +12,12 @@ import { energyState, leadoutLegs, riderEnergyPct, settleReserve, teammateJob } 
 
 const DT = 1 / 60;
 
-function setUp(seed: number, openingBreak = false) {
+function setUp(seed: number, openingBreak = false, plot?: PlotKind) {
   const career = createInitialCareer('Tactician', 'DEN');
   const event = getSeasonCalendar('continental').find((e) => e.id === 'conti-1-skagen')!;
   const stage = { ...buildStageFromCalendarEvent(event), preBreakaway: openingBreak };
   const spline = new CourseSpline(stage, 0.25);
-  const riders = buildStartList({ stage, career, spline, seed });
+  const riders = buildStartList({ stage, career, spline, seed, plot });
   const player = riders.find((r) => r.isPlayer)!;
   const metrics: PelotonStepMetrics = {
     breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 0, pelotonSpeedMs: 10, maxBreakDist: 0,
@@ -38,8 +38,8 @@ function setUp(seed: number, openingBreak = false) {
   return { career, stage, spline, riders, player, metrics, mates, step, now: () => t, director: getRaceDirector(riders)! };
 }
 
-function rideUntilSettled(seed: number) {
-  const race = setUp(seed);
+function rideUntilSettled(seed: number, plot?: PlotKind) {
+  const race = setUp(seed, false, plot);
   const radio: string[] = [];
   let seq = 0;
   let firstAttackSec = 0;
@@ -58,8 +58,8 @@ function rideUntilSettled(seed: number) {
 }
 
 describe('race dynamics', () => {
-  it.each([5, 7])('lets a suitable break go after teams have attacked in turn (seed %i)', (seed) => {
-    const { director, riders, spline, metrics, radio, firstAttackSec, settledGapSec, step, career, now } = rideUntilSettled(seed);
+  it.each([[5, 'classic'], [7, 'big_break']] as Array<[number, PlotKind]>)('lets a suitable break go after teams have attacked in turn (seed %i, %s)', (seed, plot) => {
+    const { director, riders, spline, metrics, radio, firstAttackSec, settledGapSec, step, career, now } = rideUntilSettled(seed, plot);
     expect(director.phase).toBe('settled');
     expect(firstAttackSec).toBeLessThan(90);
     expect(director.attackCount).toBeGreaterThanOrEqual(2);
