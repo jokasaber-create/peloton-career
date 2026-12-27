@@ -24,7 +24,7 @@ import { DEFAULT_STYLE } from '../data/style';
 import { getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
 import { ABILITY_META, getEquipmentById } from '../data/equipmentAndSkills';
 import { TDF_MINI_TOUR_STAGES } from '../data/stages';
-import { buildStageFromCalendarEvent, CalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { buildStageFromCalendarEvent, CalendarEvent, EDITION_COUNT, getSeasonCalendar } from '../data/seasonCalendar';
 import { buildCalibration, FORM_NEUTRAL } from './physiology';
 import { drawPlotKind } from './racePlot';
 import { applyRaceDepth, closeSeason, goalReputation, newSeasonGoals, withAchievements } from './careerDepth';
@@ -103,6 +103,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     cash: 600,
     fitness: 62,
     calendarVariant: 0,
+    calendarEditions: EDITION_COUNT,
     raceRecords: {},
     tourRecord: null,
     savingFor: null,

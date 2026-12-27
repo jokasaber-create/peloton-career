@@ -1,5 +1,6 @@
 import { CareerState } from '../types/game';
 import { readLook } from '../data/riderLook';
+import { EDITION_COUNT, migrateCalendarVariant } from '../data/seasonCalendar';
 import { normalizeDistanceScale } from '../data/stages';
 import { FAN_GEAR, readStyle } from '../data/style';
 import { createInitialCareer, normalizeSeasonContract, withScouting } from '../engine/career';
@@ -80,6 +81,13 @@ function openDb(): Promise<IDBDatabase | null> {
   });
 }
 
+function readCalendarVariant(saved: Partial<CareerState>): number {
+  const variant = Number.isInteger(saved.calendarVariant) ? Math.max(0, saved.calendarVariant!) : 0;
+  if (saved.calendarEditions !== undefined) return variant;
+  const hasBegun = !!saved.contract || !!saved.calendarIndex || !!saved.seasonCompleted || Object.keys(saved.calendarResults ?? {}).length > 0;
+  return migrateCalendarVariant(variant, hasBegun);
+}
+
 function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
   const base = createInitialCareer(partial.riderName, partial.nationality);
   // Older saves carry a value that no longer exists
@@ -104,7 +112,8 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     calendarResults: partial.calendarResults && typeof partial.calendarResults === 'object' ? partial.calendarResults : {},
     seasonCompleted: Boolean(partial.seasonCompleted),
     fitness: typeof partial.fitness === 'number' ? Math.max(0, Math.min(100, partial.fitness)) : 62,
-    calendarVariant: Number.isInteger(partial.calendarVariant) ? partial.calendarVariant! : 0,
+    calendarVariant: readCalendarVariant(partial),
+    calendarEditions: EDITION_COUNT,
     raceRecords: partial.raceRecords && typeof partial.raceRecords === 'object' ? partial.raceRecords : {},
     tourRecord: partial.tourRecord && typeof partial.tourRecord.best === 'number' ? partial.tourRecord : null,
     protege: readProtege(partial.protege),

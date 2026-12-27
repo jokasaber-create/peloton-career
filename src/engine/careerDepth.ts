@@ -9,7 +9,7 @@ import {
   TeamTier,
 } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
-import { getSeasonCalendar } from '../data/seasonCalendar';
+import { EDITION_COUNT, getSeasonCalendar } from '../data/seasonCalendar';
 import { getDistanceScaleFactor, getStageById } from '../data/stages';
 import { formatTierTeam } from '../utils/format';
 import { getNextSeasonTier } from './career';
@@ -226,7 +226,7 @@ export function migrateCareerDepth(career: CareerState, saved: Partial<CareerSta
   const terrain = new Set<string>();
   for (const h of history) {
     if (h.position > 10) continue;
-    const editions = [0, 1].flatMap((v) => getSeasonCalendar(h.tier ?? 'continental', v) ?? []).filter((e) => e.id === h.stageId);
+    const editions = Array.from({ length: EDITION_COUNT }, (_, v) => v).flatMap((v) => getSeasonCalendar(h.tier ?? 'continental', v) ?? []).filter((e) => e.id === h.stageId);
     const ev = editions.find((e) => e.name === h.stageName) ?? editions[0];
     terrain.add(courseKind(ev ? { format: ev.format, biome: getStageById(ev.baseStageId).biome } : getStageById(h.stageId)));
   }

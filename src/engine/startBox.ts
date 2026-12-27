@@ -1,5 +1,6 @@
+import { roughRoadWord } from '../data/stages';
 import { CoachObjective, RiderRole, StageDefinition } from '../types/game';
-import { formatRole } from '../utils/format';
+import { formatRole, sentenceCase } from '../utils/format';
 import { isResultFocusedRace, spokenBriefing } from './coachVoice';
 
 export const START_BOX_DURATION_SEC = 25;
@@ -134,6 +135,7 @@ export function buildStartBoxBriefing(
   // The speaker says welcome, so the coach goes straight to the job
   const intro = spokenBriefing(objectives, firstName, roll, role);
 
+  const rough = roughRoadWord(stage);
   const hasCobbles = stage.waypoints.some((w) => w.surface === 'cobbles');
   const windKmh = Math.round(stage.windSpeedMs * 3.6);
   const isWindy = windKmh >= 16;
@@ -146,8 +148,10 @@ export function buildStartBoxBriefing(
     tactic = `Watch the wind today, ${windKmh} kilometres an hour. Stay sheltered near the front before any open stretch.`;
     courseCue = `Wind ${windKmh} km/h — hold top-15 shelter on exposed sections`;
   } else if (hasCobbles) {
-    tactic = 'Keep your position near the front before the cobbles and let your legs stay smooth over the stones.';
-    courseCue = 'Cobbled sectors — move forward early and ride smoothly';
+    tactic = stage.roughWord
+      ? `Keep your position near the front before the ${rough} and let your legs stay smooth over it.`
+      : 'Keep your position near the front before the cobbles and let your legs stay smooth over the stones.';
+    courseCue = `${stage.roughWord ? sentenceCase(stage.roughWord) : 'Cobbled'} sectors — move forward early and ride smoothly`;
   } else if (isClimbStage) {
     tactic = 'Save matches on the flat roll-in. Ride a steady tempo on the climb and respond only when it counts.';
     courseCue = 'Climber test — conserve early, pace the slopes';

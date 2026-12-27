@@ -237,6 +237,8 @@ export interface NextActionInput {
   /** Metres to the next cobbled sector of a race built around them; null when none is near. */
   cobblesInM: number | null;
   isOnCobbles: boolean;
+  /** What the rough road is called on this course. */
+  roughWord?: string;
   /** Metres to the nearest rider ahead; Infinity when the road is empty. */
   gapAheadM: number;
   /** Place in the line the player is riding in. */
@@ -353,7 +355,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
   if (i.spot.kind === 'bunch' && i.cobblesInM !== null) {
     const isSafe = i.linePlace <= COBBLES_SAFE_PLACE;
     return {
-      text: `COBBLES · ${Math.max(10, Math.round(i.cobblesInM / 10) * 10)} m`,
+      text: `${(i.roughWord ?? 'cobbles').toUpperCase()} · ${Math.max(10, Math.round(i.cobblesInM / 10) * 10)} m`,
       detail: isSafe ? 'well placed' : `move up${i.canBringUp ? ' · 3 for help' : ''}`,
       tone: isSafe ? 'calm' : 'push',
       isUrgent: false,

@@ -229,6 +229,7 @@ const REHEARSAL_WORK: Record<RaceKind, { text: string; work: Block[] }> = {
   flat: BUNCH,
   crosswind: BUNCH,
   pave: ROUGH,
+  white_road: ROUGH,
   rolling: ROUGH,
   tt: CLOCK,
 };

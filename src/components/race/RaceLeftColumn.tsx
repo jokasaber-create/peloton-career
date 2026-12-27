@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { Check, Target } from 'lucide-react';
 import { CoachObjective, RiderAbilities, StageDefinition, TeamOrder } from '../../types/game';
+import { roughRoadWord } from '../../data/stages';
 import { escortUntilM } from '../../engine/pelotonAI';
 import { EnergyState } from '../../engine/teamEnergy';
 import { formatHrDisplay, getPowerZone } from '../../utils/format';
@@ -420,7 +421,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
               : stage.format === 'tt'
               ? 'SOLO TT'
               : 'IN THE WIND'}
-            {hud.player.surface === 'cobbles' ? ' · COBBLES' : ''}
+            {hud.player.surface === 'cobbles' ? ` · ${roughRoadWord(stage).toUpperCase()}` : ''}
           </div>
           {stage.format === 'road' && <SteerButton dir={1} disabled={steerDisabled} onSteer={onSteer} />}
         </div>

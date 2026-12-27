@@ -290,8 +290,13 @@ export function buildStageFromCalendarEvent(ev: CalendarEvent): StageDefinition 
   };
 }
 
-/** Every other season these races take place on another course. Ids stay, so results and the Tour keep working. */
-const ODD_SEASONS: Record<string, Pick<CalendarEvent, 'name' | 'region' | 'baseStageId' | 'description'>> = {
+type Edition = Record<string, Pick<CalendarEvent, 'name' | 'region' | 'baseStageId' | 'description'>>;
+
+/**
+ * The calendar comes in four editions. The first is the one above; the others put some of the races on another course.
+ * Ids stay, so results and the Tour keep working. A race that is on the same course again keeps its name, and with it its record.
+ */
+const SECOND: Edition = {
   'conti-1-skagen': {
     name: 'West Coast GP', region: 'West Jutland, Denmark', baseStageId: 'polder-crosswind',
     description: 'The season opens on exposed dyke roads. Hold a place near the front when the wind comes from the side.',
@@ -335,12 +340,144 @@ const ODD_SEASONS: Record<string, Pick<CalendarEvent, 'name' | 'region' | 'baseS
   },
 };
 
-const ODD_CALENDARS = Object.fromEntries(
-  Object.entries(SEASON_CALENDARS).map(([tier, events]) => [tier, events.map((ev) => ({ ...ev, ...ODD_SEASONS[ev.id] }))])
-) as Record<TeamTier, CalendarEvent[]>;
+/** The WorldTour classics take turns between the first two editions, so each Big Five trophy can be won every other season. */
+const CLASSICS = ['wt-1-classic', 'wt-2-liege'];
+const secondClassics: Edition = Object.fromEntries(CLASSICS.map((id) => [id, SECOND[id]]));
+
+const THIRD: Edition = {
+  'conti-1-skagen': {
+    name: 'Sunflower GP', region: 'Lauragais, France', baseStageId: 'sunflower-sprint',
+    description: 'The season opens in the sun. Wide, flat roads and a long avenue for the sprint, so stay sheltered and be in place when the trains form.',
+  },
+  'conti-2-ardennes': {
+    name: 'Circuit of the Green Hills', region: 'Basque Country, Spain', baseStageId: 'green-walls',
+    description: 'Five short walls and a finish up in the village. Nobody controls a race like this for long, and the young teams will not even try.',
+  },
+  'conti-3-kattegat-wind': {
+    name: 'Canal Stones GP', region: 'Scheldt Valley, Belgium', baseStageId: 'canal-cobbles',
+    description: 'Flat roads along the canal, then narrow cobbled sectors late in the race. Be near the front before the stones, and sprint against whoever is left.',
+  },
+  'conti-4-escaut': {
+    name: 'Vineyard GP', region: 'Loire Valley, France', baseStageId: 'vineyard-rolling',
+    description: 'Small hills between the vines, made for a break. The sprinters need their teams to bring it back.',
+  },
+  'conti-5-isere': {
+    name: 'Autumn Lake GP', region: 'Lake Como, Italy', baseStageId: 'autumn-lakes',
+    description: 'The season ends above the lake. Two hills, a late climb to the chapel, and a fast road down to the shore for those who are left.',
+  },
+  'pro-1-nordic': {
+    name: 'Fjord Road Pro', region: 'Rogaland, Norway', baseStageId: 'fjord-road',
+    description: 'Small hills and two stretches over open water with the wind from the side. Hold a place in front on the causeway, and look out for a break that stays away.',
+  },
+  'pro-2-fleche': {
+    name: 'Green Hills Pro Classic', region: 'Basque Country, Spain', baseStageId: 'green-walls',
+    description: 'Five short walls against Julian Alaphilippe, Marc Hirschi, Tom Pidcock, and Alex Aranburu, and one last kick up to the village.',
+  },
+  'pro-3-chrono': {
+    name: 'Sunflower Pro Classic', region: 'Lauragais, France', baseStageId: 'sunflower-sprint',
+    description: 'The fastest day of the season, wide and flat between the sunflowers. The sprinters’ teams want it together at the avenue.',
+  },
+  'pro-4-tours': {
+    name: 'Riviera Pro Classic', region: 'Liguria, Italy', baseStageId: 'riviera-capes',
+    description: 'Two capes and one last climb by the sea. Arvid de Kleijn, Bryan Coquard, and Lukas Kubis have to get over it, and the attackers have to stay clear until the promenade.',
+  },
+  'pro-5-alpes-pro': {
+    name: 'Sierra Summit Pro', region: 'La Rioja, Spain', baseStageId: 'sierra-summit',
+    description: 'One long, steady climb in dry country closes the ProTeam season. Strong points here unlock WorldTour contracts, and higher mountains.',
+  },
+  'wt-3-tdf-1': {
+    name: 'Stage 1: Fjord Road', region: 'Rogaland, Norway', baseStageId: 'fjord-road',
+    description: 'The Tour de France starts in the north. Hills along the fjord and wind over open water, and the first yellow jersey may well go to a break.',
+  },
+  'wt-4-tdf-2': {
+    name: 'Stage 2: Sunflower Sprint', region: 'Lauragais, France', baseStageId: 'sunflower-sprint',
+    description: 'One flat day before the mountains. The sprinters have waited for it, and their teams will not let anyone go far.',
+  },
+  'wt-5-tdf-3': {
+    name: 'Stage 3: Queen Stage, Two Passes', region: 'Pyrenees, France', baseStageId: 'two-passes',
+    description: 'Over one pass and up to the finish on the next. Pogačar, Vingegaard, and Evenepoel settle the Tour at 1,506 metres.',
+  },
+};
+
+const FOURTH: Edition = {
+  ...secondClassics,
+  'conti-1-skagen': {
+    name: 'Riviera GP', region: 'Liguria, Italy', baseStageId: 'riviera-capes',
+    description: 'Sea on one side and everyone together until the last climb. Get over it with the bunch, and there is a sprint on the promenade.',
+  },
+  'conti-2-ardennes': {
+    name: 'White Roads GP', region: 'Siena Hills, Italy', baseStageId: 'white-roads',
+    description: 'Hills, dust and four sectors of loose white road. Be near the front before each one, and save something for the climb to the town gate.',
+  },
+  'conti-3-kattegat-wind': {
+    name: 'Fjord Road GP', region: 'Rogaland, Norway', baseStageId: 'fjord-road',
+    description: 'Two stretches over open water where the side wind stretches the bunch, and small hills where a break can get away.',
+  },
+  'conti-4-escaut': {
+    name: 'Sunflower GP', region: 'Lauragais, France', baseStageId: 'sunflower-sprint',
+    description: 'Wide, flat roads and a long avenue for the sprint. Stay sheltered and be in place when the trains form.',
+  },
+  'conti-5-isere': {
+    name: 'Autumn Lake GP', region: 'Lake Como, Italy', baseStageId: 'autumn-lakes',
+    description: 'The season ends above the lake. Two hills, a late climb to the chapel, and a fast road down to the shore for those who are left.',
+  },
+  'pro-1-nordic': {
+    name: 'White Roads Pro', region: 'Siena Hills, Italy', baseStageId: 'white-roads',
+    description: 'Four sectors of loose white road between the hills open the ProTeam season. The finish is up at the town gate.',
+  },
+  'pro-3-chrono': {
+    name: 'Sunflower Pro Classic', region: 'Lauragais, France', baseStageId: 'sunflower-sprint',
+    description: 'The fastest day of the season, wide and flat between the sunflowers. The sprinters’ teams want it together at the avenue.',
+  },
+  'pro-5-alpes-pro': {
+    name: 'Autumn Lake Pro', region: 'Lake Como, Italy', baseStageId: 'autumn-lakes',
+    description: 'A late climb above the lake splits the field, and the shore road decides who comes back. Strong points here unlock WorldTour contracts.',
+  },
+  'wt-3-tdf-1': {
+    name: 'Stage 1: White Roads', region: 'Siena Hills, Italy', baseStageId: 'white-roads',
+    description: 'The Tour de France starts in the dust. Four white sectors between the hills, and the first yellow jersey waits up at the town gate.',
+  },
+  'wt-4-tdf-2': {
+    name: 'Stage 2: Along the Riviera', region: 'Liguria, Italy', baseStageId: 'riviera-capes',
+    description: 'The coast road to France, with two capes and one last climb before the promenade. The sprinters have to earn this one.',
+  },
+  'pro-4-tours': {
+    name: 'Vineyard Pro Race', region: 'Loire Valley, France', baseStageId: 'vineyard-rolling',
+    description: 'Small hills between the vines, made for a break. The sprinters need their teams to bring it back.',
+  },
+};
+
+const EDITIONS = [{}, SECOND, THIRD, FOURTH].map(
+  (edition: Edition) =>
+    Object.fromEntries(
+      Object.entries(SEASON_CALENDARS).map(([tier, events]) => [tier, events.map((ev) => ({ ...ev, ...edition[ev.id] }))])
+    ) as Record<TeamTier, CalendarEvent[]>
+);
+export const EDITION_COUNT = EDITIONS.length;
+
+/**
+ * Which edition each season gets. Even and odd never change places, because the trophies count on it. The second
+ * half runs the other way, so a career from before there were four can stay in its old edition and still have a new one next.
+ */
+const EDITION_ORDER = [0, 1, 2, 3, 0, 3, 2, 1];
+
+export function getCalendarEdition(variant: number): number {
+  return EDITION_ORDER[variant % EDITION_ORDER.length];
+}
 
 export function getSeasonCalendar(tier: TeamTier, variant = 0): CalendarEvent[] {
-  return (variant % 2 === 1 ? ODD_CALENDARS : SEASON_CALENDARS)[tier];
+  return EDITIONS[getCalendarEdition(variant)][tier];
+}
+
+/**
+ * Seasons counted when there were two editions, read for four. A season that has begun keeps the races it has,
+ * and the next one gets races this career has not seen. One without a contract may as well start on a new edition.
+ */
+export function migrateCalendarVariant(variant: number, hasBegun: boolean): number {
+  if (variant < 2) return variant;
+  const isOdd = variant % 2 === 1;
+  if (!hasBegun) return isOdd ? 3 : 2;
+  return isOdd ? 1 : 4;
 }
 
 /** Crosswind and pavé on a calendar event: `getEventHazards(event).hasCrosswind`, with the sectors themselves. */

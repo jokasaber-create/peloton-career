@@ -217,7 +217,7 @@ export function coachRead(r: CoachRead): { screen: string; spoken: string } {
   }
   const { kind, label } = r.feature;
   const far = spokenMetres(r.inM);
-  const what = kind === 'climb' ? 'Climb' : kind === 'cobbles' ? 'Cobbles' : label;
+  const what = kind === 'climb' ? 'Climb' : kind === 'cobbles' ? label || 'Cobbles' : label;
   const ask = r.isNearFront ? 'Stay near the front' : 'Be near the front';
   const near = r.inM < 950 ? `${Math.round(r.inM / 100) * 100} m` : `${(r.inM / 1000).toFixed(1)} km`;
   return { screen: `${what} in ${near}. ${ask}`, spoken: `${what} in ${far}. ${ask}.` };

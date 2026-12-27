@@ -115,7 +115,7 @@ import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
 import { buildStartBoxBriefing, createStartBox, START_BOX_ROLLOUT_MS, stepStartBox } from '../engine/startBox';
-import { computeLiveNp, formatRole, formatSurname, formatOrdinal, formatTierLabel } from '../utils/format';
+import { computeLiveNp, formatRole, formatSurname, formatOrdinal, formatTierLabel, sentenceCase } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
 
@@ -650,7 +650,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       let isRough = at.surface === 'cobbles';
       for (let d = 20; d < spline.totalLengthM; d += 20) {
         spline.sampleAtDistanceInto(d, at);
-        if (at.surface === 'cobbles' && !isRough) features.push({ kind: 'cobbles', label: '', atM: d });
+        if (at.surface === 'cobbles' && !isRough) features.push({ kind: 'cobbles', label: stage.roughWord ? sentenceCase(stage.roughWord) : '', atM: d });
         isRough = at.surface === 'cobbles';
       }
     }
@@ -1043,7 +1043,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     ].sort((a, b) => a.atM - b.atM);
     const findAdvicePlace = (playerM: number): AdvicePlace | null => {
       const next = advicePlaces.find((p) => p.atM - playerM >= PLACE_WINDOW_M[p.kind][0]);
-      return next ? { kind: next.kind, inM: next.atM - playerM } : null;
+      return next ? { kind: next.kind, inM: next.atM - playerM, word: next.kind === 'cobbles' ? stage.roughWord : undefined } : null;
     };
     const advisedEscort = (player: LiveRiderSimState, leftM: number): string | null => {
       const i = director && leftM > escortUntilM(spline.totalLengthM) ? findEscort(director, activeRiders, player) : -1;
@@ -1080,7 +1080,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       };
     };
 
-    const actionInput: NextActionInput = createNextActionInput();
+    const actionInput: NextActionInput = { ...createNextActionInput(), roughWord: stage.roughWord };
     const BUNCH_SPOT: RoadSpot = { kind: 'bunch' };
     const isMovingRider = (i: number) => director?.move[i] === MOVE_ATTACK;
     let ordersDone = 0;

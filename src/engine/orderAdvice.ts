@@ -24,6 +24,8 @@ type AdviceRider = Pick<
 
 export interface AdvicePlace {
   kind: 'crosswind' | 'cobbles' | 'climb' | 'sprint';
+  /** What the place is called, where it is not simply its kind. */
+  word?: string;
   inM: number;
 }
 
@@ -183,7 +185,7 @@ export function adviseMoveUp(i: OrderAdviceInput): OrderAdvice | null {
   const [toM, fromM] = PLACE_WINDOW_M[i.place.kind];
   if (i.place.inM < toM || i.place.inM > fromM) return null;
   const m = Math.round(i.place.inM / 50) * 50;
-  const what = PLACE_TEXT[i.place.kind];
+  const what = i.place.word ?? PLACE_TEXT[i.place.kind];
   return say('move_up', `${what} ${Math.round((i.playerM + i.place.inM) / 100)}`, `Move up: ${what} in ${m} m, ${i.escortName} can take you`, `You are too far back for the ${what}. ${i.escortName} can bring you up.`);
 }
 

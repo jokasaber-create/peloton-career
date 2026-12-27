@@ -1,12 +1,12 @@
 import { CareerState, MiniTourState, TourRecord, TrophyGrade, TrophyId } from '../types/game';
-import { getSeasonCalendar } from '../data/seasonCalendar';
+import { getCalendarEdition, getSeasonCalendar } from '../data/seasonCalendar';
 import { rankTourGc } from './career';
 import { BIG_FIVE_PAINT, LEGEND_PAINT } from '../data/equipmentAndSkills';
 
 export interface TrophyDef {
   id: TrophyId;
   name: string;
-  /** Classics take turns: event and the edition of the calendar it is in. The Tour is ridden every season. */
+  /** Classics take turns, one in the even editions of the calendar and one in the odd. The Tour is ridden every season. */
   event: string;
   edition: 0 | 1 | null;
 }
@@ -44,7 +44,7 @@ function nextChance(c: Shelf, def: TrophyDef): number | null {
   const last = def.id === 'tour' ? at + 2 : at;
   const isOver = c.seasonCompleted || last < c.calendarIndex;
   let ahead = isOver ? 1 : 0;
-  if (def.edition !== null) while ((c.calendarVariant + ahead) % 2 !== def.edition) ahead++;
+  if (def.edition !== null) while (getCalendarEdition(c.calendarVariant + ahead) % 2 !== def.edition) ahead++;
   return 2025 + c.seasonNumber + ahead;
 }
 

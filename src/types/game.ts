@@ -180,6 +180,7 @@ export interface StageDefinition {
   crosswindSectors?: RoadSector[]; // open stretches where the side wind tears the bunch apart
   preBreakaway?: boolean; // forces an opening break on or off; unset leaves it to the race seed
   profile?: 'rolling' | 'late_climb'; // rolling: made for a break; late_climb: the last climb comes well before a flat finish
+  roughWord?: string; // what the rough sectors are, where they are not cobbles. They ride the same
   featuredRivals: string[]; // rider IDs
   geo?: StageGeoAnchor;
 }
@@ -596,7 +597,8 @@ export interface CareerState {
   skillPoints: number;    // SP currency
   cash: number;           // €
   fitness: number;        // 0..100, shown as Form
-  calendarVariant: number; // which edition of the calendar this season uses; goes up by one every season
+  calendarVariant: number; // decides which edition of the calendar this season uses; goes up by one every season
+  calendarEditions: number; // how many editions there were when calendarVariant was last read; older saves have none
   raceRecords: Record<string, RaceRecord>; // by race name
   tourRecord: TourRecord | null; // null before the first finished Tour, and never guessed for old saves
   savingFor: SavingTarget | null;

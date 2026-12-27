@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StageDefinition } from '../types/game';
 import { Course } from '../engine/courseInsight';
+import { sentenceCase } from '../utils/format';
 
 /** Printed roadbook colours: the steeper, the darker. */
 const STEEPNESS = [
@@ -198,7 +199,7 @@ export const CourseProfile: React.FC<CourseProfileProps> = ({ stage, course, hei
               <svg width={26} height={6} aria-hidden>
                 <line x1={0} x2={26} y1={3} y2={3} stroke="#12262c" strokeWidth={6} strokeDasharray="4 3" />
               </svg>
-              Cobbles
+              {stage.roughWord ? sentenceCase(stage.roughWord) : 'Cobbles'}
             </span>
           )}
         </div>

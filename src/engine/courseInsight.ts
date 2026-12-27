@@ -64,7 +64,7 @@ export function getCourse(stage: StageDefinition, scaleFactor: number): Course {
   };
 }
 
-export type RaceKind = 'tt' | 'bunch_sprint' | 'summit' | 'hills' | 'crosswind' | 'pave' | 'rolling' | 'late_climb' | 'flat';
+export type RaceKind = 'tt' | 'bunch_sprint' | 'summit' | 'hills' | 'crosswind' | 'pave' | 'white_road' | 'rolling' | 'late_climb' | 'flat';
 
 /** One or two sectors are a feature of a race, this many are what it is about. */
 const PAVE_SECTORS = 3;
@@ -73,7 +73,7 @@ export function getRaceKind(stage: StageDefinition, course: Pick<Course, 'totalM
   if (stage.format === 'tt') return 'tt';
   if (stage.biome === 'alpine') return 'summit';
   if (course.crosswind.length > 0) return 'crosswind';
-  if (course.cobbles.length >= PAVE_SECTORS) return 'pave';
+  if (course.cobbles.length >= PAVE_SECTORS) return stage.roughWord ? 'white_road' : 'pave';
   if (stage.profile) return stage.profile;
   if (stage.biome === 'hills') return 'hills';
   return isBunchSprintStage(stage, course.finalKmGradePct) ? 'bunch_sprint' : 'flat';
@@ -82,10 +82,11 @@ export function getRaceKind(stage: StageDefinition, course: Pick<Course, 'totalM
 export const RACE_KIND_TEXT: Record<RaceKind, { label: string; summary: string }> = {
   tt: { label: 'Time trial', summary: 'Alone against the clock. No draft, so steady power wins.' },
   bunch_sprint: { label: 'Bunch sprint', summary: 'Most of the field arrives together. Save energy, then sprint.' },
-  summit: { label: 'Summit finish', summary: 'One long climb decides it. Ride your own pace, not the leader’s.' },
+  summit: { label: 'Summit finish', summary: 'The last climb decides it. Ride your own pace, not the leader’s.' },
   hills: { label: 'Hilly race', summary: 'Short steep climbs thin out the field, and the finish is uphill.' },
   crosswind: { label: 'Crosswind race', summary: 'Wind from the side splits the field. Only the first group finds shelter, so ride near the front.' },
   pave: { label: 'Cobbled race', summary: 'Rough sectors stretch the field until it breaks. Be near the front before each one.' },
+  white_road: { label: 'White road race', summary: 'Loose white sectors stretch the field until it breaks. Be near the front before each one.' },
   rolling: { label: 'Breakaway day', summary: 'Up and down all day. The bunch finds no rhythm, so the right break can stay away.' },
   late_climb: { label: 'Late climb, flat finish', summary: 'The last climb splits the field well before the line. Those who hang on sprint for it.' },
   flat: { label: 'Flat race', summary: 'Fast and open. The draft is worth more than extra watts.' },
@@ -345,8 +346,10 @@ function coursePlan(stage: StageDefinition, course: Course, rider: PlanRider, sp
       const climb = [...course.climbs].sort((a, b) => b.endM - b.startM - (a.endM - a.startM))[0];
       if (!climb) break;
       return [
-        { when: `Start to ${km(climb.startM)}`, what: 'Sit in the bunch and drink. Nothing is won here.' },
-        { when: `The climb, from ${km(climb.startM)}`, what: `Ride your own pace, ${watts(target(climb))}. Let faster riders go.` },
+        course.climbs.length > 1
+          ? { when: `Before ${km(climb.startM)}`, what: `Get over the first pass in a group, at ${watts(target(course.climbs[0]))}. Then eat and rest in the valley.` }
+          : { when: `Start to ${km(climb.startM)}`, what: 'Sit in the bunch and drink. Nothing is won here.' },
+        { when: `${course.climbs.length > 1 ? 'The last climb' : 'The climb'}, from ${km(climb.startM)}`, what: `Ride your own pace, ${watts(target(climb))}. Let faster riders go.` },
         { when: 'Last kilometre', what: 'It flattens a little. Pass anyone who went too hard.' },
       ];
     }
@@ -402,13 +405,14 @@ function coursePlan(stage: StageDefinition, course: Course, rider: PlanRider, sp
         { when: sprint.when, what: 'The riders left in front sprint for it. Go, and keep pushing to the line.' },
       ];
     }
-    case 'pave': {
+    case 'pave':
+    case 'white_road': {
       const { cobbles } = course;
       const last = cobbles[cobbles.length - 1];
       return [
-        { when: `Before ${km(cobbles[0].startM)}`, what: `Move into the first 10 riders. The first of ${cobbles.length} cobbled sectors starts here.` },
-        { when: 'On the stones', what: 'The pace goes up and it rolls slower, so push on. Take shelter again after each sector.' },
-        { when: `Last sector, ${km(last.startM)} to ${km(last.endM)}`, what: `Be near the front. From there it is ${((course.totalM - last.endM) / 1000).toFixed(1)} km to the line.` },
+        { when: `Before ${km(cobbles[0].startM)}`, what: `Move into the first 10 riders. The first of ${cobbles.length} ${stage.roughWord ?? 'cobbled'} sectors starts here.` },
+        { when: stage.roughWord ? `On the ${stage.roughWord}` : 'On the stones', what: 'The pace goes up and it rolls slower, so push on. Take shelter again after each sector.' },
+        { when: `Last sector, ${km(last.startM)} to ${km(last.endM)}`, what: `Be near the front. From there it is ${((course.totalM - last.endM) / 1000).toFixed(1)} km to the line${course.finalKmGradePct > 3 ? ', and the road goes up' : ''}.` },
       ];
     }
   }

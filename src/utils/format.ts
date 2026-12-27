@@ -169,3 +169,5 @@ export function formatOrdinal(n: number): string {
   if (tens >= 11 && tens <= 13) return `${n}th`;
   return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 }
+
+export const sentenceCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
