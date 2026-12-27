@@ -952,7 +952,7 @@ export async function buildRaceWorld(
       const here = stretchAt(plan, d);
 
       // Occasional wooden roadside fence on coastal farmland / hills
-      if (here.kind === 'open' && r2 > 0.4 && r2 < 0.8 && !(stage.biome === 'alpine')) {
+      if (here.kind === 'open' && r2 > 0.4 && r2 < 0.8 && !(stage.biome === 'alpine') && !(land?.hasSeaWall && side > 0)) {
         addInstance('fence', side * (ROAD_HALF_WIDTH + 3.2), d, s, s.headingRad + Math.PI / 2, 1.0);
       }
 

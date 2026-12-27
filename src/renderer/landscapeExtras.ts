@@ -3,7 +3,7 @@ import { landRand as rand, StageCrop, Stretch } from '../engine/landscape';
 import type { StageLandscape } from '../types/game';
 import { createWallMaterial, HouseLook } from './houses';
 import { addSunflowers } from './sunflowers';
-import { DetailContext, merge, Placed, placeChunked, standAt, tinted } from './worldDetails';
+import { DetailContext, merge, NOISE_GLSL, Placed, placeChunked, standAt, standOnSlope, tinted } from './worldDetails';
 
 const SEA_Y = -1.6;
 
@@ -197,6 +197,67 @@ const terraces = (color: string, lats: number[]): Extra => (ctx, plan) => {
   placeChunked(ctx, wall, createWallMaterial(), items);
 };
 
+/** Up on the capes the road is cut through pale rock, with a low wall towards the drop. */
+const capes = (stone: string, wall: string): Extra => (ctx, plan) => {
+  const L = ctx.spline.totalLengthM;
+  const heights = Array.from({ length: 80 }, (_, i) => ctx.spline.sampleAtDistance((i / 79) * L).position.y);
+  const lowest = Math.min(...heights);
+  const capeY = lowest + (Math.max(...heights) - lowest) * 0.3;
+  const len = 4;
+  const parapet = merge([
+    // Rough blocks of slightly different shades under a flat coping
+    ...[-1.5, -0.5, 0.5, 1.5].flatMap((x, i) => [0, 1].map((row) => box(1.02, 0.5, 0.42 + rand(i + row * 4) * 0.08, x, row * 0.42 - 0.06, 0, `#${new THREE.Color(wall).multiplyScalar(0.8 + rand(i * 3 + row) * 0.26).getHexString()}`))),
+    box(len + 0.04, 0.12, 0.6, 0, 0.66, 0, wall),
+  ]);
+  const crag = new THREE.IcosahedronGeometry(1, 3);
+  const p = crag.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    // The same corner is moved the same way in every face it belongs to
+    const bump = 0.74 + rand(Math.round(x * 50) + Math.round(y * 50) * 3.1 + Math.round(z * 50) * 7.7) * 0.42;
+    p.setXYZ(i, x * bump, Math.max(-0.4, y * bump), z * bump);
+  }
+  crag.computeVertexNormals();
+  // Lighter on its shelves, darker in the clefts
+  const rock = tinted(crag, (x, y, z) => new THREE.Color(stone).multiplyScalar(0.72 + Math.max(0, y) * 0.24 + rand(Math.round((x + z) * 6) + Math.round(y * 9)) * 0.16));
+  const walls: Placed[] = [];
+  const rocks: Placed[] = [];
+  let k = 0;
+  for (const s of plan) {
+    const isOpen = s.kind === 'open' || s.kind === 'hedges';
+    if (!isOpen && s.kind !== 'wood') continue;
+    for (let d = s.fromM + 6; d < Math.min(s.toM - 6, L - 320); d += len) {
+      k++;
+      if (ctx.spline.sampleAtDistance(d).position.y < capeY) continue;
+      walls.push({ distM: d, matrix: standOnSlope(ctx, d, 8.3, -Math.PI / 2) });
+      // The rock comes and goes along the bank
+      const size = Math.sin(d * 0.031) + 0.55;
+      if (!isOpen || size < 0.15 || ctx.reach(d, -1) < 24) continue;
+      const h = 1.5 + size * 1.5 + rand(k + 3) * 0.9;
+      const shade = 0.9 + rand(k + 8) * 0.2;
+      rocks.push({ distM: d, matrix: standAt(ctx, d, -(13.4 + rand(k) * 1.6), (rand(k + 5) - 0.5) * 0.9, new THREE.Vector3(2.3 + rand(k + 1), h, 3.4 + rand(k + 2) * 1.2), -0.1), color: new THREE.Color(shade, shade, shade) });
+    }
+  }
+  placeChunked(ctx, parapet, createWallMaterial(), walls);
+  const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  rockMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wdAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwdAt = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 wdAt;\n${NOISE_GLSL}`).replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      // Tilted beds of limestone, weathered in upright streaks, with scrub on the ledges
+      float wdRun = wdAt.x + wdAt.z;
+      float wdBed = wdNoise(vec2(wdRun * 0.35, wdAt.y * 3.6 + wdRun * 0.5));
+      float wdStreak = wdNoise(vec2(wdRun * 3.1, wdAt.y * 0.8));
+      float wdGrain = wdNoise(vec2(wdRun * 9.0, wdAt.y * 9.0));
+      diffuseColor.rgb *= 0.46 + wdBed * 0.5 + wdStreak * 0.3 + wdGrain * 0.22;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.2, 0.07), smoothstep(0.6, 0.8, wdNoise(wdAt.xz * 0.9)) * 0.75);`
+    );
+  };
+  rockMat.customProgramCacheKey = () => 'cape-rock';
+  placeChunked(ctx, rock, rockMat, rocks);
+};
+
 const boats = (everyM: number, nearM: number, farM: number): Extra => (ctx) => {
   if (ctx.biome !== 'coastal') return;
   const { spline } = ctx;
@@ -323,7 +384,7 @@ const fallenLeaves: Extra = (ctx, plan) => {
 
 const EXTRAS: Record<StageLandscape, Extra[]> = {
   tuscany: [towns({ houses: 30, towers: 6, towerH: 25, hill: '#98824a', hillH: 26 }, 1250, 132, 1)],
-  riviera: [towns({ houses: 34, towers: 1, towerH: 19, hill: '#80804f', hillH: 24 }, 1700, 134, 5), terraces('#a4967a', [24, 33, 43]), boats(75, 110, 420)],
+  riviera: [towns({ houses: 34, towers: 1, towerH: 19, hill: '#80804f', hillH: 24 }, 1700, 134, 5), terraces('#a4967a', [24, 33, 43]), capes('#8e7e63', '#dccba8'), boats(75, 110, 420)],
   fjord: [boathouses, boats(520, 130, 380)],
   sierra: [slopeVillages(1300, 66), terraces('#9c7a55', [22, 31])],
   autumn: [mist, fallenLeaves],

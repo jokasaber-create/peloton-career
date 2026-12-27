@@ -68,6 +68,8 @@ export interface LandLook {
   hasLakes?: boolean;
   /** Sectors of rough road are white gravel, not stones. */
   hasGravel?: boolean;
+  /** A wall towards the sea takes the place of the wooden fences there. */
+  hasSeaWall?: boolean;
   roadCalls?: string[];
 }
 
@@ -146,6 +148,7 @@ export const LAND_LOOKS: Record<StageLandscape, LandLook> = {
     houses: { walls: ['#d97f64', '#e6b052', '#e0a08a', '#c96a54', '#ecd6b4', '#de8f78'], roofs: ['#bb6a49', '#b0603f', '#c67b57'], trim: '#fbf6ea', shutters: ['#4f8a83', '#5f8fb0', '#6b8f5a'], pitch: 0.28, eaves: 0.4, storeys: [2, 3], isPlain: true },
     verge: { grass: ['#c9c784', '#b3b86f', '#ddd29a'], flowers: ['#e0559a', '#f8fafc', '#a855c7'] },
     boulder: [1.75, 1.8, 1.8],
+    hasSeaWall: true,
     livestock: 'sheep',
     water: { sea: '#ffffff', ripple: '#0b5f9e', shallows: '45, 205, 200', shallowsToM: 120 },
   },
