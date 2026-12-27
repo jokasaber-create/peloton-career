@@ -7,15 +7,16 @@ import { assetManager, LoadedModelAsset } from './AssetManager';
 import { assetUrl } from '../utils/assetUrl';
 import { StageWeather } from '../data/weather';
 import { applyWeather, Weather } from './atmosphere';
-import { planLandscape, stretchAt } from '../engine/landscape';
+import { placesOf, planLandscape, stretchAt, withPlaces } from '../engine/landscape';
 import { planAsphaltPaints, planDistanceBoards, planKomSmokeSpots } from '../engine/routeMarkers';
 import { resolveCourseSegments } from '../engine/freeRideSegments';
 import { addTrees } from './trees';
 import { addHouses } from './houses';
-import { addLandscapeExtras } from './landscapeExtras';
+import { addLandmarks, takenBy } from './landmarks';
+import { addLandscapeExtras, SEA_Y } from './landscapeExtras';
 import { landLookOf } from './landscapeLooks';
 import { createGravelMaterial } from './gravel';
-import { addLakes, isOnLake, planLakes, sinkLakes } from './lakes';
+import { addLakes, isOnLake, planLakes, sinkLakes, namedLakes } from './lakes';
 import {
   addBarriers,
   crowdInZones,
@@ -597,8 +598,10 @@ export async function buildRaceWorld(
     const arr = reachBySide[side < 0 ? 0 : 1];
     return arr[i] + (arr[i + 1] - arr[i]) * (x - i);
   };
-  const plan = planLandscape(stage.biome, spline.totalLengthM, stage.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0), stage.landscape, land?.crop);
-  const lakes = land?.hasLakes ? planLakes(spline, plan, reach) : [];
+  const places = placesOf(stage.scenery, spline.scaleFactor, spline.totalLengthM);
+  const plan = withPlaces(planLandscape(stage.biome, spline.totalLengthM, stage.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0), stage.landscape, land?.crop), places.stretches);
+  const lakes = namedLakes(spline, places.lakes, reach, stage.biome === 'coastal' ? SEA_Y : undefined);
+  if (land?.hasLakes) lakes.push(...planLakes(spline, plan, reach).filter((l) => !lakes.some((n) => l.fromM < n.toM + 200 && l.toM > n.fromM - 200)));
   const groundY = (lat: number, distM: number, elev: number) => {
     const y = computeTerrainOffsetY(stage.biome, lat, distM, elev);
     return lakes.length > 0 ? sinkLakes(lakes, y, lat, distM, elev) : y;
@@ -845,6 +848,7 @@ export async function buildRaceWorld(
     time,
     reach,
     isWater: lakes.length > 0 ? (distM, lat) => isOnLake(lakes, distM, lat) : undefined,
+    isTaken: takenBy(places.landmarks),
     cityFromM,
   };
   const followHorizon = addHorizon(detail);
@@ -857,7 +861,8 @@ export async function buildRaceWorld(
   addFarmLife(detail, plan);
   const updateTrees = addTrees(detail, plan);
   spectatorAnimators.push((_t, playerDistM) => updateTrees(playerDistM));
-  addHouses(detail, plan);
+  addHouses(detail, plan, places.towns);
+  addLandmarks(detail, places.landmarks);
   addLandscapeExtras(detail, plan);
   addLakes(root, spline, lakes, track);
 

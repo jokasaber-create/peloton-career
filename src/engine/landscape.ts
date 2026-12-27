@@ -1,4 +1,4 @@
-import { StageBiome, StageLandscape } from '../types/game';
+import { SceneryLandmark, SceneryPart, StageBiome, StageLandscape } from '../types/game';
 
 export type StretchKind = 'open' | 'avenue' | 'wood' | 'hedges' | 'village';
 
@@ -23,6 +23,7 @@ const LAND_MIX: Record<StageLandscape, Array<[StretchKind, number]>> = {
   riviera: [['village', 0.27], ['open', 0.26], ['wood', 0.19], ['hedges', 0.16], ['avenue', 0.12]],
   fjord: [['open', 0.36], ['wood', 0.28], ['village', 0.2], ['hedges', 0.08], ['avenue', 0.08]],
   sierra: [['open', 0.52], ['wood', 0.2], ['village', 0.16], ['hedges', 0.12]],
+  basque: [['wood', 0.28], ['open', 0.32], ['hedges', 0.18], ['village', 0.16], ['avenue', 0.06]],
   autumn: [['wood', 0.4], ['avenue', 0.2], ['open', 0.18], ['village', 0.12], ['hedges', 0.1]],
 };
 /** One crop may rule the fields of a course; it is grown where hedges or vines would stand. */
@@ -70,6 +71,51 @@ export function planLandscape(biome: StageBiome, totalM: number, courseSeed: num
     out.push({ kind: pick, fromM: d, toM: Math.min(totalM, d + len), seed: landRand(courseSeed + i * 7.9 + 3) });
     d += len;
     last = pick;
+  }
+  return out;
+}
+
+type Side = 1 | -1;
+
+/** The scenery of a course in metres of road: stretches for the plan, waters, towns and single landmarks. */
+export interface Places {
+  stretches: Stretch[];
+  lakes: Array<{ fromM: number; toM: number; side?: Side }>;
+  towns: Array<{ fromM: number; toM: number }>;
+  landmarks: Array<{ kind: SceneryLandmark; atM: number; side?: Side }>;
+}
+
+/** Turns kilometres into metres of this length of the course, so every place keeps its spot along the profile. */
+export function placesOf(scenery: SceneryPart[] | undefined, scale: number, totalM: number): Places {
+  const out: Places = { stretches: [], lakes: [], towns: [], landmarks: [] };
+  for (const p of scenery ?? []) {
+    const fromM = Math.min(totalM, p.fromKm * 1000 * scale);
+    if (!('toKm' in p)) {
+      out.landmarks.push({ kind: p.kind, atM: fromM, side: p.side });
+      continue;
+    }
+    const toM = Math.min(totalM, p.toKm * 1000 * scale);
+    if (p.kind === 'lake') out.lakes.push({ fromM, toM, side: p.side });
+    if (p.kind === 'town') out.towns.push({ fromM, toM });
+    out.stretches.push({ kind: p.kind === 'lake' ? 'open' : p.kind === 'town' ? 'village' : p.kind, fromM, toM, seed: landRand(p.fromKm * 7.3) });
+  }
+  return out;
+}
+
+/** Leftovers of the random plan shorter than this go to their neighbour. */
+const SLIVER_M = 60;
+
+/** Lets the named places take over their part of the plan. */
+export function withPlaces(plan: Stretch[], stretches: Stretch[]): Stretch[] {
+  let out = plan;
+  for (const p of stretches) {
+    const before = out.filter((s) => s.fromM < p.fromM).map((s) => ({ ...s, toM: Math.min(s.toM, p.fromM) }));
+    const after = out.filter((s) => s.toM > p.toM).map((s) => ({ ...s, fromM: Math.max(s.fromM, p.toM) }));
+    const mid = { ...p };
+    const prev = before[before.length - 1];
+    if (prev && (prev.kind === p.kind || prev.toM - prev.fromM < SLIVER_M)) mid.fromM = before.pop()!.fromM;
+    if (after[0] && (after[0].kind === p.kind || after[0].toM - after[0].fromM < SLIVER_M)) mid.toM = after.shift()!.toM;
+    out = [...before, mid, ...after];
   }
   return out;
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CourseSpline } from '../engine/CourseSpline';
-import { landRand as rand, Stretch } from '../engine/landscape';
+import { landRand as rand, Places, Stretch } from '../engine/landscape';
 import type { DisposeTrack } from './worldDetails';
 
 const LENGTH_M = 250;
@@ -15,6 +15,9 @@ export interface Lake {
   toM: number;
   side: number;
   levelY: number;
+  farM: number;
+  /** The open sea already lies at this level, so it needs no surface of its own. */
+  isSea?: boolean;
 }
 
 const ramp = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b);
@@ -36,10 +39,23 @@ export function planLakes(spline: CourseSpline, plan: Stretch[], reach: (distM: 
     const wanted = rand(i + 4) > 0.5 ? 1 : -1;
     const side = [wanted, -wanted].find((sd) => at.every((d) => reach(d, sd) > FAR_M + 12));
     if (side === undefined) return;
-    out.push({ fromM, toM, side, levelY: lowest - BELOW_M });
+    out.push({ fromM, toM, side, levelY: lowest - BELOW_M, farM: FAR_M });
     next = toM + 500;
   });
   return out;
+}
+
+/** Water where a course has named it. By the coast it is the sea itself, let in on the landward side too. */
+export function namedLakes(spline: CourseSpline, wanted: Places['lakes'], reach: (distM: number, side: number) => number, seaY?: number): Lake[] {
+  return wanted.map((w) => {
+    // Water by the finish lies on past the line
+    const toM = w.toM > spline.totalLengthM - 5 ? spline.totalLengthM + 150 : w.toM;
+    if (seaY !== undefined) return { fromM: w.fromM, toM, side: -1, levelY: seaY, farM: 1000, isSea: true };
+    const at = Array.from({ length: 21 }, (_, k) => w.fromM + (k / 20) * (toM - w.fromM));
+    const room = (side: number) => Math.min(...at.map((d) => reach(d, side)));
+    const side = w.side ?? (room(1) >= room(-1) ? 1 : -1);
+    return { fromM: w.fromM, toM, side, levelY: Math.min(...at.map((d) => spline.sampleAtDistance(d).position.y)) - BELOW_M, farM: Math.max(60, Math.min(FAR_M, room(side) - 12)) };
+  });
 }
 
 /** 0 on dry land, 1 out on the water. */
@@ -47,7 +63,7 @@ function share(lake: Lake, distM: number, lat: number): number {
   const abs = lat * lake.side;
   if (abs < 14 || distM < lake.fromM || distM > lake.toM) return 0;
   const wave = Math.sin(distM * 0.045) * 5 + Math.sin(distM * 0.11) * 2;
-  return ramp(14, NEAR_M + 9 + wave, abs) * (1 - ramp(FAR_M - 30 + wave * 2, FAR_M + 12, abs)) * ramp(lake.fromM, lake.fromM + 45, distM) * (1 - ramp(lake.toM - 45, lake.toM, distM));
+  return ramp(14, NEAR_M + 9 + wave, abs) * (1 - ramp(lake.farM - 30 + wave * 2, lake.farM + 12, abs)) * ramp(lake.fromM, lake.fromM + 45, distM) * (1 - ramp(lake.toM - 45, lake.toM, distM));
 }
 
 /** Height of the ground relative to the road, with the bed of a lake let into it. */
@@ -62,17 +78,18 @@ export function sinkLakes(lakes: Lake[], offsetY: number, lat: number, distM: nu
 export const isOnLake = (lakes: Lake[], distM: number, lat: number) => lakes.some((l) => share(l, distM, lat) > 0.3);
 
 /** Still, dark water that mirrors the sky; its edge is wherever the ground rises through it. */
-export function addLakes(root: THREE.Group, spline: CourseSpline, lakes: Lake[], track: DisposeTrack) {
+export function addLakes(root: THREE.Group, spline: CourseSpline, all: Lake[], track: DisposeTrack) {
+  const lakes = all.filter((l) => !l.isSea);
   if (lakes.length === 0) return;
   const mat = new THREE.MeshStandardMaterial({ color: '#4d6068', roughness: 0.12, metalness: 0.55, envMapIntensity: 1.5 });
   track.mats.add(mat);
   for (const l of lakes) {
     const pos: number[] = [];
     const idx: number[] = [];
-    const n = 12;
+    const n = Math.max(12, Math.round((l.toM - l.fromM) / 20));
     for (let i = 0; i <= n; i++) {
       const s = spline.sampleAtDistance(l.fromM + (i / n) * (l.toM - l.fromM));
-      for (const lat of [16, FAR_M + 10]) pos.push(s.position.x + s.right.x * lat * l.side, l.levelY, s.position.z + s.right.z * lat * l.side);
+      for (const lat of [16, l.farM + 10]) pos.push(s.position.x + s.right.x * lat * l.side, l.levelY, s.position.z + s.right.z * lat * l.side);
       if (i < n) idx.push(...(l.side > 0 ? [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2] : [i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3]));
     }
     const geo = new THREE.BufferGeometry();

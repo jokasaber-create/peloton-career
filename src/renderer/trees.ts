@@ -66,7 +66,7 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
   const put: PutTree = (sp, d, lat, size = 1, orderly = false, yaw) => {
     k++;
     const abs = Math.abs(lat);
-    if (d < 6 || d > L - 6 || abs > ctx.reach(d, lat) - 1 || ctx.isWater?.(d, lat)) return;
+    if (d < 6 || d > L - 6 || abs > ctx.reach(d, lat) - 1 || ctx.isWater?.(d, lat) || ctx.isTaken?.(d, lat)) return;
     // The streets of the finish and the city belong to houses and crowds; keep the view to the sea
     if ((d > L - 290 && abs < 40) || (d > ctx.cityFromM - 12 && abs < 62)) return;
     if (biome === 'coastal' && lat > 0 && (abs > 15 || !(land ? land.planting.seaside.includes(sp) : sp === 'bush'))) return;

@@ -17,6 +17,7 @@ const USED: Array<[StageLandscape, StageBiome, string]> = [
   ['fjord', 'coastal', 'nordic-coastal-classic'],
   ['sierra', 'alpine', 'tdf-alpe-dhuez'],
   ['autumn', 'hills', 'ardennes-vejle-hills'],
+  ['basque', 'hills', 'green-walls'],
 ];
 
 describe('landscapes of their own', () => {

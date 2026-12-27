@@ -5,13 +5,13 @@ import { createWallMaterial, HouseLook } from './houses';
 import { addSunflowers } from './sunflowers';
 import { DetailContext, groundColumns, merge, NOISE_GLSL, Placed, placeChunked, standAt, standOnSlope, tinted } from './worldDetails';
 
-const SEA_Y = -1.6;
+export const SEA_Y = -1.6;
 
 const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: string) => tinted(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
 const DARK = '#3b3a3a';
 
 /** A gabled block with a few window holes, simple enough to be seen by the dozen from far away. */
-function block(w: number, h: number, d: number, x: number, y: number, z: number, wall: string, roof: string, pitch: number, yaw: number): THREE.BufferGeometry[] {
+export function block(w: number, h: number, d: number, x: number, y: number, z: number, wall: string, roof: string, pitch: number, yaw: number): THREE.BufferGeometry[] {
   const parts = [box(w, h + 9, d, 0, h / 2 - 4.5, 0, wall)];
   const rh = d * pitch;
   const gable = new THREE.BufferGeometry();
@@ -72,7 +72,7 @@ function buildHillTown(look: HouseLook, plan: TownPlan): THREE.BufferGeometry {
   return merge(parts);
 }
 
-function buildSailingBoat(): THREE.BufferGeometry {
+export function buildSailingBoat(): THREE.BufferGeometry {
   const hull = new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1.35, 1.3, 4.6).translate(0, 0.8, 0);
   const sail = (pts: number[]) => {
     const g = new THREE.BufferGeometry();
@@ -169,14 +169,29 @@ const slopeVillages = (everyM: number, latM: number): Extra => (ctx) => {
 };
 
 /** Dry stone walls that hold the slope in steps. */
-const terraces = (color: string, lats: number[]): Extra => (ctx, plan) => {
+/** A low wall of stones laid without mortar, no two alike. */
+function dryWall(len: number, color: string): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const stone = new THREE.Color(color);
+  for (let row = 0; row < 3; row++) {
+    for (let x = -len / 2, i = row * 20; x < len / 2; i++) {
+      const w = Math.min(0.85 + rand(i) * 0.75, len / 2 - x + 0.08);
+      const h = row === 0 ? 1.6 : 0.36 + rand(i + 5) * 0.12;
+      parts.push(box(w, h, 0.5 + rand(i + 9) * 0.16, x + w / 2, row === 0 ? -0.5 : 0.12 + row * 0.34, 0, `#${stone.clone().multiplyScalar(0.72 + rand(i + 3) * 0.6).getHexString()}`));
+      x += w;
+    }
+  }
+  return merge(parts);
+}
+
+const terraces = (color: string, lats: number[], isDry = false): Extra => (ctx, plan) => {
   const len = 5;
-  const wall = merge([box(len + 0.15, 2.9, 0.6, 0, -0.4, 0, color), box(len + 0.15, 0.14, 0.7, 0, 1.08, 0, `#${new THREE.Color(color).multiplyScalar(1.12).getHexString()}`)]);
+  const wall = isDry ? dryWall(len, color) : merge([box(len + 0.15, 2.9, 0.6, 0, -0.4, 0, color), box(len + 0.15, 0.14, 0.7, 0, 1.08, 0, `#${new THREE.Color(color).multiplyScalar(1.12).getHexString()}`)]);
   const from = new THREE.Vector3();
   const to = new THREE.Vector3();
   const items: Placed[] = [];
   plan.forEach((s, si) => {
-    if (s.kind === 'village') return;
+    if (s.kind === 'village' || (isDry && s.kind === 'wood')) return;
     for (const side of ctx.biome === 'coastal' ? [-1] : [-1, 1]) {
       if (rand(si * 3 + side) < 0.25) continue;
       lats.forEach((lat, li) => {
@@ -399,6 +414,7 @@ const EXTRAS: Record<StageLandscape, Extra[]> = {
   fjord: [boathouses, boats(520, 130, 380)],
   sierra: [slopeVillages(1300, 66), terraces('#9c7a55', [22, 31])],
   autumn: [mist, fallenLeaves],
+  basque: [terraces('#8c8878', [14.5, 27], true)],
 };
 
 const CROPS: Record<StageCrop, Extra> = { sunflower: addSunflowers };

@@ -29,6 +29,8 @@ export interface DetailContext {
   reach: (distM: number, side: number) => number;
   /** True out on a lake, where nothing may be planted or built. */
   isWater?: (distM: number, lat: number) => boolean;
+  /** True where a landmark stands or would be hidden. */
+  isTaken?: (distM: number, lat: number) => boolean;
   /** Where the course enters town; Infinity when it never does. */
   cityFromM: number;
 }

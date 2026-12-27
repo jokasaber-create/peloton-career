@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { StageBiome } from '../types/game';
-import { landRand as rand, Stretch } from '../engine/landscape';
+import { landRand as rand, Places, Stretch } from '../engine/landscape';
 import { DetailContext, merge, NOISE_GLSL, Placed, placeChunked, standAt, tinted } from './worldDetails';
 
 export interface HouseLook {
@@ -15,6 +15,8 @@ export interface HouseLook {
   chalet?: boolean;
   /** Painted boards instead of masonry */
   hasBoards?: boolean;
+  /** Upper floor framed in timber, painted like the shutters */
+  hasTimber?: boolean;
   /** No dormers in the roof */
   isPlain?: boolean;
 }
@@ -106,6 +108,17 @@ function buildHouse(look: HouseLook, v: number): { geo: THREE.BufferGeometry; wi
       } else parts.push(...windowAt(x, 1.75 + s * 2.75, look.chalet && s > 0 ? 0.1 : 0.02, look, shutter));
     }
   }
+  if (look.hasTimber && storeys > 1) {
+    const [y, h] = [3.2, wallH - 3.2];
+    for (let i = 0; i <= cols * 2; i++) if (i % 2 === 0 || storeys > 2) parts.push(box(0.2, h, 0.08, (i / (cols * 2) - 0.5) * (w - 0.2), y + h / 2, 0.03, shutter));
+    for (const yy of [y, y + h - 0.1]) parts.push(box(w, 0.2, 0.09, 0, yy, 0.03, shutter));
+    for (const side of [-1, 1]) {
+      for (const z of [0.02, 0.5, 0.98]) parts.push(box(0.08, h, 0.2, side * (w / 2 + 0.03), y + h / 2, -d * z, shutter));
+      for (const yy of [y, y + h - 0.1]) parts.push(box(0.09, 0.2, d, side * (w / 2 + 0.03), yy, -d / 2, shutter));
+    }
+    // Corner stones on the ground floor
+    for (const x of [-1, 1]) for (let q = 0; q < 4; q++) parts.push(box(q % 2 ? 0.45 : 0.7, 0.6, 0.09, x * (w / 2 - 0.25), 0.55 + q * 0.67, 0.02, look.trim));
+  }
   // Windows in the gables, seen as the road approaches
   for (const side of [-1, 1]) {
     for (let s = 0; s < storeys; s++) {
@@ -180,11 +193,13 @@ ${hasBoards ? '      wdStoneV -= smoothstep(0.78, 0.95, fract(wdB.y)) * 0.22 * w
   return mat;
 }
 
+export const houseLookOf = (ctx: DetailContext): HouseLook => ctx.land?.houses ?? LOOKS[ctx.biome];
+
 /** Villages with a church, and the odd farm out in the fields, built in the style of the region. */
-export function addHouses(ctx: DetailContext, plan: Stretch[]) {
+export function addHouses(ctx: DetailContext, plan: Stretch[], towns: Places['towns'] = []) {
   const { biome, spline } = ctx;
   const L = spline.totalLengthM;
-  const look = ctx.land?.houses ?? LOOKS[biome];
+  const look = houseLookOf(ctx);
   const VARIANTS = 6;
   const houses = Array.from({ length: VARIANTS }, (_, v) => buildHouse(look, v));
   const homes: Placed[][] = houses.map(() => []);
@@ -192,7 +207,7 @@ export function addHouses(ctx: DetailContext, plan: Stretch[]) {
   const barns: Placed[] = [];
   const walls: Placed[] = [];
   const place = (list: Placed[], d: number, side: number, lat: number, turn = 0, room = 14) => {
-    if (d < 25 || d > L - 300 || d > ctx.cityFromM - 25 || lat + room > ctx.reach(d, side) || ctx.isWater?.(d, side * lat)) return false;
+    if (d < 25 || d > L - 300 || d > ctx.cityFromM - 25 || lat + room > ctx.reach(d, side) || ctx.isWater?.(d, side * lat) || ctx.isTaken?.(d, side * lat)) return false;
     list.push({ distM: d, matrix: standAt(ctx, d, side * lat, (side > 0 ? -Math.PI / 2 : Math.PI / 2) + turn) });
     return true;
   };
@@ -228,6 +243,20 @@ export function addHouses(ctx: DetailContext, plan: Stretch[]) {
       }
     }
   });
+  // A finish in town: streets of houses rise behind the stands
+  for (const t of towns) {
+    for (const side of biome === 'coastal' ? [-1] : [-1, 1]) {
+      [23, 38].forEach((street, row) => {
+        for (let d = Math.max(t.fromM, L - 300) + row * 6, i = 0; d < Math.min(t.toM, L - 8); i++) {
+          const v = Math.floor(rand(i * 2.3 + side * 7 + row * 31) * VARIANTS);
+          const w = houses[v].width;
+          const lat = side * (street + rand(i + row * 9 + side) * 3);
+          if (Math.abs(lat) + 10 < ctx.reach(d + w / 2, side) && !ctx.isWater?.(d, lat)) homes[v].push({ distM: d + w / 2, matrix: standAt(ctx, d + w / 2, lat, side > 0 ? -Math.PI / 2 : Math.PI / 2) });
+          d += w + 0.6 + rand(i * 3 + side) ** 3 * 9 + row * 5;
+        }
+      });
+    }
+  }
   const mat = createWallMaterial(look.hasBoards);
   houses.forEach((h, v) => placeChunked(ctx, h.geo, mat, homes[v], false, false));
   placeChunked(ctx, buildChurch(look), mat, churches);
