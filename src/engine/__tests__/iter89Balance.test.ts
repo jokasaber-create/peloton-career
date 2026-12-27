@@ -39,7 +39,7 @@ function ride({ event, isCalm, level = 4, ftp = FTP, length = 'short', fieldProg
     if (best) career.equipped[slot] = best.id;
   }
   const spline = new CourseSpline(stage, getDistanceScaleFactor(length));
-  const riders = buildStartList({ stage, career, spline, seed: 7919 });
+  const riders = buildStartList({ stage, career, spline, seed: 7919, wind: isCalm ? 'steady' : undefined });
   const player = riders.find((r) => r.isPlayer)!;
   const m: PelotonStepMetrics = { breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 12, pelotonSpeedMs: 10, maxBreakDist: 0 };
   const linesCrossed = new Set<string>();

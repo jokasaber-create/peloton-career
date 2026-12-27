@@ -68,7 +68,7 @@ export function stepAiLateral(t: Tick, i: number, r: LiveRiderSimState, ride: Ai
     desiredLat = trainLane(trains.trains[trains.trainOf[i]], ownTrainLaneM);
   } else if (isOffBack) {
     desiredLat = isInSideWind ? leewardDir * (1.8 + weave * 0.4) : 0.4 + weave * 0.5;
-  } else if ((isLeadoutTrainRider || ((isRivalOnWheel || isRivalFollowing) && director && i === director.rivalIdx)) && playerRef) {
+  } else if ((isLeadoutTrainRider || (director && ((isRivalOnWheel && i === director.rivalIdx) || (isRivalFollowing && i === director.followerIdx)))) && playerRef) {
     desiredLat = playerRef.lateralOffsetM;
   } else if (isInSideWind) {
     // Geometric leeward diagonal echelon fanning: leader hugs windward curb, followers step leeward
@@ -81,6 +81,8 @@ export function stepAiLateral(t: Tick, i: number, r: LiveRiderSimState, ride: Ai
       // Gutter riders form single-file line hugging the leeward edge
       desiredLat = leewardDir * (2.25 + ((lp - ECHELON_SIZE) % 3) * 0.22);
     }
+  } else if (director && director.second.isMember[i]) {
+    desiredLat = 0.4 + weave * 0.5;
   } else if (director && (i === director.pullerA || i === director.pullerB)) {
     desiredLat = (i === director.pullerA ? -0.35 : 0.35) * widthScale;
   } else if (isPlayerOrderedChase && leadoutSlots[i] >= 0 && intent === 'chase') {

@@ -232,6 +232,7 @@ describe('riding across to a break', () => {
     let wasBridging = false;
     while (now() < endSec && !director.playerInBreak && gapM() > 6 && gapM() < 200) {
       step(ftp * 1.25);
+      if (director.playerInBreak) break; // he has made it
       if (player.distanceM - director.bunchFrontM < 21 && !onBridge) continue;
       if (director.isPlayerBridging) wasBridging = true;
       const spot: RoadSpot = isLooseOnRoad(director, riders, player)

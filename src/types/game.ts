@@ -547,7 +547,8 @@ export interface RaceRecord {
 }
 
 /** What kind of day a race turns into. */
-export type PlotKind = 'classic' | 'early_break' | 'nervous' | 'big_break' | 'controlled' | 'nobody_chases' | 'late_raid' | 'war';
+export type PlotKind = 'classic' | 'early_break' | 'nervous' | 'big_break' | 'controlled' | 'nobody_chases' | 'late_raid' | 'war'
+  | 'strong_counter' | 'last_climb_pace' | 'hard_middle' | 'marked_break' | 'late_burst';
 
 /** What to do on a day without riding. */
 export type OffDayKind = 'recon' | 'team' | 'sponsor';

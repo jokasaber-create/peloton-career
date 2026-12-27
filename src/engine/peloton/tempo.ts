@@ -32,6 +32,11 @@ const LONG_RACE_EASE = 0.06;
 const LONG_RACE_EASE_UNTIL = 0.65;
 const LONG_RACE_EASE_GONE = 0.8;
 
+/** The hard hour of a day on which the bunch gets smaller, and the two halves of one that begins as a club ride. */
+const HARD_HOUR_TEMPO = 1.03;
+const SLEEPY_TEMPO = 0.86;
+const AWAKE_TEMPO = 0.98;
+
 /**
  * What a long race takes off the bunch tempo. Only quiet riding on roads that are close to flat gets easier:
  * the faster the race already asks the bunch to go, the less is left of it.
@@ -91,6 +96,12 @@ export function setBunchTempo(t: Tick): void {
     }
   }
 
+  if (director && !playerIsAway) {
+    const { hardFrom, hardTo, wakeAt } = director.plot;
+    if (raceProgress > hardFrom && raceProgress < hardTo) pelotonTempoMult = Math.max(pelotonTempoMult, HARD_HOUR_TEMPO);
+    if (wakeAt > 0) pelotonTempoMult = raceProgress < wakeAt ? Math.min(pelotonTempoMult, SLEEPY_TEMPO) : Math.max(pelotonTempoMult, AWAKE_TEMPO);
+  }
+
   const isPlayerOrderedChase = !isTT && teamOrder === 'chase' && breakawayCountPre > 0;
   const isChasing = isPlayerOrderedChase || (director !== undefined && director.isChasing);
   if (isPlayerOrderedChase) {
@@ -139,8 +150,8 @@ export function setBunchTempo(t: Tick): void {
   else if (pave !== null) {
     if (isOnPave(pave, pelotonDist, spline.scaleFactor)) pelotonTempoMult = Math.max(pelotonTempoMult, PAVE_TEMPO + PAVE_TEMPO_LATE * raceProgress);
     else if (raceProgress > PAVE_SPLIT_FROM) pelotonTempoMult = Math.max(pelotonTempoMult, PAVE_SPLIT_TEMPO);
-  } else if (stage.crosswindSectors && pelotonDist > stage.crosswindSectors[0].fromKm * 1000 * spline.scaleFactor) {
-    pelotonTempoMult = Math.max(pelotonTempoMult, SPLIT_TEMPO);
+  } else if (stage.crosswindSectors && (director?.wind?.kind !== 'rise' || director.second.isOn) && pelotonDist > stage.crosswindSectors[0].fromKm * 1000 * spline.scaleFactor) {
+    pelotonTempoMult = Math.max(pelotonTempoMult, director?.second.isOn ? director.second.frontTempo : SPLIT_TEMPO);
   }
 
   if (!isTT && !isFinale && !isChasing && totalDist < 12000 && stage.tier === 'continental') {

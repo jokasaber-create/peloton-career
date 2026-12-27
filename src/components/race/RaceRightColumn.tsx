@@ -271,7 +271,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
                   className="w-3.5 h-3.5 text-slate-200"
                   style={{ transform: `rotate(${hud.windArrowDeg}deg)` }}
                 />
-                {formatWindKmh(stage.windSpeedMs)}
+                {formatWindKmh(hud.windMs)}
                 <span className={hud.windRelLabel === 'HEAD' ? 'text-amber-300' : hud.windRelLabel === 'TAIL' ? 'text-emerald-300' : 'text-slate-300'}>
                   {hud.windRelLabel}
                 </span>

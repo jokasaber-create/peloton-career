@@ -47,7 +47,8 @@ export function giveDuties(t: Tick): void {
       !ri.isSpent &&
       !ri.isHelpingPlayer &&
       (!director || director.move[i] === MOVE_NONE) &&
-      (!isPlayerOrderedChase || !director || director.chaseCrew.includes(i))
+      // Those in the second echelon do their work there
+      (!isPlayerOrderedChase || !director || (director.chaseCrew.includes(i) && !director.second.isMember[i]))
     ) {
       leadoutSlots[i] = nextLeadoutSlot++;
     } else {

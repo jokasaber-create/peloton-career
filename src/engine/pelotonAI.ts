@@ -29,6 +29,7 @@ import {
   hasWheelMovingUp, PASS_FROM_MS, PASS_LOSS, PASS_SPAN_MS, PLACE_AFTER_SEC, PLACE_MAX_GRADE_PCT,
   PLACE_UNTIL_M,
 } from './peloton/elastic';
+import { echelonRoomFor, secondEchelonPct } from './peloton/echelon';
 import { ESCORT_GAIN_MS, ESCORT_WHEEL_M } from './peloton/escort';
 import { AI_DRAFT_BONUS, fieldPowerGain, linePct, TOP_BIKE, TOP_SKILLS, withProgress } from './peloton/fieldPower';
 import { HELPER_BRAKE_MS2, HELPER_EMPTY_PCT, HELPER_FRESH_PCT, HELPER_PUSH_MS2, helperSpeedMs } from './peloton/helper';
@@ -42,7 +43,7 @@ import { stepPlayer } from './peloton/playerStep';
 import { prepareTick } from './peloton/prepareTick';
 import { RIVAL_JUMP_PCT, RIVAL_WHEEL_GAP_M } from './peloton/rivalWheel';
 import {
-  crosswindStrength, ECHELON_SHELTER_LOSS, ECHELON_SIZE, ECHELON_WHEEL_LOSS, GUTTER_FROM, GUTTER_PCT,
+  crosswindStrength, ECHELON_SHELTER_LOSS, ECHELON_WHEEL_LOSS, GUTTER_FROM, GUTTER_PCT,
   isOnPave, PAVE_SHELTER_LOSS, PAVE_SKILL_PCT, PAVE_SKILL_REF, windExposure,
 } from './peloton/roadConditions';
 import { scratch } from './peloton/scratch';
@@ -140,6 +141,8 @@ const BREAK_FRONT_PCT = 0.9;
 const BREAK_AI_PCT: Record<TeamTier, number> = { continental: 0, proteam: 0.085, worldtour: 0.067 };
 /** As above on a race of 8 km, up to this much more on a full-length one, where there is more time to be caught. */
 const BREAK_AI_LONG_GAIN = 0.55;
+/** Favourites who went clear together late in the race do not look at each other. */
+const COUNTER_PCT = 0.15;
 /** Just after being let go, and again when it smells the finish. */
 const BREAK_START_BOOST = 0.4;
 /** Uphill the bunch is slow enough as it is. */
@@ -148,10 +151,14 @@ const BREAK_START_SEC = 170;
 const BREAK_FINALE_BOOST = 0.19;
 /** With the player in the break: how much willing or unwilling company changes its pace. */
 const BREAK_COOPERATION_PCT = 0.16;
+/** They have stopped working because the player never does. */
+const STRIKE_LOSS = 0.1;
 /** On longer courses a break that works together also commits more, or the bunch would simply ride it down. */
 const BREAK_LONG_RACE_PCT = 0.05;
 
 const COHESION_MAX_GRADE_PCT = 2.5;
+/** Pace of a man who has let the bunch go for good. */
+const SHED_PCT = 0.5;
 
 /** An attack: a real jump out of the saddle, a hard stretch to open the gap, then a pace that hurts but can be held. */
 const ATTACK_JUMP_SEC = 5;
@@ -208,9 +215,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     let inGutter = false;
     let isInSideWind = false;
     if (stage.crosswindSectors !== undefined && !isTT) {
-      inGutter = cross > GUTTER_FROM && (r.linePlace ?? 1) > ECHELON_SIZE;
+      const hasNoRoom = (r.linePlace ?? 1) > echelonRoomFor(director?.second, r);
+      inGutter = cross > GUTTER_FROM && hasNoRoom;
       isInSideWind = cross > GUTTER_FROM;
-      r.draftFactor *= 1 - ((r.linePlace ?? 1) > ECHELON_SIZE ? ECHELON_SHELTER_LOSS : ECHELON_WHEEL_LOSS) * cross;
+      r.draftFactor *= 1 - (hasNoRoom ? ECHELON_SHELTER_LOSS : ECHELON_WHEEL_LOSS) * cross;
       if (r.isPlayer && ctx.outMetrics) {
         ctx.outMetrics.crosswind = cross;
         ctx.outMetrics.isPlayerInGutter = inGutter;
@@ -288,7 +296,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const aiBreakPct =
               director?.playerInBreak || isHills
                 ? 0
-                : BREAK_AI_PCT[stage.tier] * (1 + BREAK_AI_LONG_GAIN * Math.max(0, Math.min(1, (totalDist - 8000) / 12000)));
+                : BREAK_AI_PCT[stage.tier] * (1 + BREAK_AI_LONG_GAIN * Math.max(0, Math.min(1, (totalDist - 8000) / 12000))) + (director?.day.isCounterUp ? COUNTER_PCT : 0);
             const frontPct = (BREAK_FRONT_PCT + aiBreakPct + chaseResponse) * gapBias * fatigueBias + phaseBoost;
             const mySlot = breakSlots[i];
             if (director && breakLead >= 0 && playerRef) {
@@ -298,7 +306,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
               const waitPct = !isAttack && director.cooperation >= 0.4 && behindM > 14 && behindM < 45 ? 0.07 : 0;
               const commitPct =
                 director.cooperation >= 0.5 ? BREAK_LONG_RACE_PCT * Math.max(0, Math.min(1, (totalDist - 6000) / 5000)) : 0;
-              const pacePct = Math.max(0.7, frontPct + (director.cooperation - 0.7) * BREAK_COOPERATION_PCT + commitPct - waitPct);
+              const pacePct = Math.max(0.7, frontPct + (director.cooperation - 0.7) * BREAK_COOPERATION_PCT + commitPct - waitPct - (director.mark.isStrike && !isAttack ? STRIKE_LOSS : 0));
               director.breakPacePct = pacePct * aiScale;
               if (i === director.breakAttacker) {
                 const leftSec = director.breakAttackUntilSec - elapsedSec;
@@ -476,6 +484,12 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           targetPct = Math.min(targetPct, GUTTER_PCT + (r.ratings.flat - 70) * 0.006);
         }
 
+        if (director && director.day.isShed[i] && !isBreakActive) targetPct = Math.min(targetPct, SHED_PCT);
+        if (director && director.second.isMember[i] && !isBreakActive && intent === 'cruise') {
+          targetPct = secondEchelonPct(director, riders, i, isInSideWind, headwindMs, sample.grade, baseAiFtp);
+          intent = 'chase';
+        }
+
         if (r.isHelpingPlayer && playerRef) {
           // Soft-pedal until the player is near, then come up to his speed in time and take him along
           const leadM = r.distanceM - playerRef.distanceM;
@@ -605,7 +619,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           onDuty = true;
         }
         if (r.leadoutPeelSide !== undefined) intent = 'recover';
-        if (playerRef && director && i === director.rivalIdx && (isRivalOnWheel || isRivalFollowing)) {
+        if (playerRef && director && ((isRivalOnWheel && i === director.rivalIdx) || (isRivalFollowing && i === director.followerIdx))) {
           const slotM = playerRef.distanceM - RIVAL_WHEEL_GAP_M - r.distanceM;
           targetPct = linePct(r, playerRef.speedMs + Math.max(-1.2, Math.min(isRivalFollowing ? 3 : 1.4, slotM * 0.3)), headwindMs, sample.grade, baseAiFtp, isRivalFollowing ? RIVAL_JUMP_PCT : undefined);
           intent = isRivalFollowing ? 'attack' : 'chase';
@@ -653,7 +667,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
 
       // Riders who lost the bunch share the work: one in the wind, the others in line on his wheel
       const isOffBack =
-        !isTT && !isBreakActive && !r.isHelpingPlayer && intent === 'cruise' && grade < 4 && !r.isSpent && r.distanceM < pelotonDist - OFF_BACK_M && myDistToFinish > finaleM;
+        !isTT && !isBreakActive && !r.isHelpingPlayer && intent === 'cruise' && !director?.day.isShed[i] && grade < 4 && !r.isSpent && r.distanceM < pelotonDist - OFF_BACK_M && myDistToFinish > finaleM;
       if (isOffBack) {
         let nextM = Infinity;
         for (let j = 0; j < riders.length; j++) {

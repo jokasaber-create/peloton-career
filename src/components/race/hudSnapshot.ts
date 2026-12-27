@@ -38,9 +38,9 @@ export function readNearestAhead(riders: Riders, player: LiveRiderSimState): num
 /** The wind as the rider feels it, and the climb that is about to start. */
 export function readRoadAhead(
   spline: CourseSpline,
-  stage: Pick<StageDefinition, 'windDirectionDeg'>,
+  stage: Pick<StageDefinition, 'windDirectionDeg' | 'windSpeedMs'>,
   player: LiveRiderSimState
-): Pick<HudState, 'climbAheadPct' | 'windArrowDeg' | 'windRelLabel'> {
+): Pick<HudState, 'climbAheadPct' | 'windArrowDeg' | 'windMs' | 'windRelLabel'> {
   const here = spline.sampleAtDistance(player.distanceM);
   const relRad = (stage.windDirectionDeg * Math.PI) / 180 - here.headingRad;
   const cosRel = Math.cos(relRad);
@@ -56,6 +56,7 @@ export function readRoadAhead(
     climbAheadPct,
     // 180 deg points straight down toward the rider (headwind), 0 deg straight up (tailwind)
     windArrowDeg: Math.round(180 + (relRad * 180) / Math.PI),
+    windMs: stage.windSpeedMs,
     windRelLabel: cosRel > 0.45 ? 'HEAD' : cosRel < -0.45 ? 'TAIL' : 'CROSS',
   };
 }

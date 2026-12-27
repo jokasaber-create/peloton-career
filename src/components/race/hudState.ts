@@ -78,6 +78,7 @@ export interface HudState {
   pelotonPaceLabel?: 'Steady' | 'Tempo' | 'Chasing' | 'Finale';
   nearestAheadM: number | null;
   windArrowDeg: number;
+  windMs: number;
   windRelLabel: 'HEAD' | 'TAIL' | 'CROSS';
   crosswind: number;
   isInGutter: boolean;

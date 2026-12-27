@@ -23,6 +23,7 @@ const LEANS: Partial<Record<PlotKind, Partial<Record<OpeningKind, number>>>> = {
   controlled: { quiet: 2.5, attacks: 0.4, big_group: 0.5 },
   big_break: { big_group: 2.5 },
   war: { attacks: 2, quiet: 0.5 },
+  late_burst: { quiet: 3, from_the_gun: 0.4, attacks: 0.2 },
 };
 
 /** `scale` is 1 on a full-length race and falls to 0.5 on a short one, where everything happens sooner. */
