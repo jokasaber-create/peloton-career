@@ -5,7 +5,6 @@ import {
   CameraMode,
   CareerState,
   CoachObjective,
-  LiveRiderSimState,
   RaceResultEntry,
   RaceStory,
   StageDefinition,
@@ -47,6 +46,8 @@ import { createPaceReader } from './race/racePace';
 import { createSprintCueReader } from './race/sprintCue';
 import { readPowerTestInfo } from './race/powerTestInfo';
 import { createQuietRadio } from './race/quietRadio';
+import { createBreakawayLog } from './race/breakawayLog';
+import { createLineCalls } from './race/lineCalls';
 import { createRaceTv, TvShot } from './race/raceTv';
 import { createStartBoxStep } from './race/startBoxStep';
 import { createTrainerControl, TrainerHold } from './race/trainerControl';
@@ -338,12 +339,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
       initBreakRiders.length > 0 && session.gapClock ? session.gapClock.lead.secondsSincePassage(initPelDist, 0) : 0;
 
     session.breakawayFormed = initBreakRiders.length > 0;
-    let minBreakGapAfterFormed = session.breakawayFormed ? initBreakGapSec : 999;
     const director = mode === 'race' && stage.format === 'road' ? getRaceDirector(activeRiders) : undefined;
-    let playerInBreakSec = 0;
-    let chaseWorkSec = 0;
     let objectiveTick = 0;
-    let prevFrontSec = 0;
 
     const stepMetrics: PelotonStepMetrics = {
       breakawayCount: initBreakRiders.length,
@@ -363,40 +360,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const bridgeTrend = new GapTrend();
     const sprintCoach = createSprintCoach();
 
-    const readBreakaway = () => {
-      const isCaught = session.breakawayFormed && !stepMetrics.isBreakEstablished;
-      if (stepMetrics.breakawayCount === 0) {
-        return {
-          formed: session.breakawayFormed,
-          isAnnounced: false,
-          currentGapSec: 0,
-          minGapAfterFormedSec: session.breakawayFormed ? 0 : 999,
-          playerInBreakSec,
-          isCaught,
-        };
-      }
-      const gapSec = stepMetrics.breakawayGapSec;
-      // Short-lived attacks do not count: only a break the bunch has let go
-      if (gapSec >= 11 && stepMetrics.isBreakEstablished) session.breakawayFormed = true;
-      if (session.breakawayFormed) {
-        minBreakGapAfterFormed = Math.min(minBreakGapAfterFormed, gapSec);
-      }
-      return {
-        formed: session.breakawayFormed,
-        isAnnounced: stepMetrics.isBreakEstablished && !!director?.isBreakAnnounced,
-        currentGapSec: gapSec,
-        minGapAfterFormedSec: minBreakGapAfterFormed,
-        playerInBreakSec,
-        isCaught,
-      };
-    };
-    const getBreakawayContext = () => ({
-      ...readBreakaway(),
-      movesJoined: (director?.attacksFollowed ?? 0) + (director?.attacksLaunched ?? 0),
-      chaseWorkSec,
-      avgPowerPct: wattSamples > 0 ? (wattSum / wattSamples / career.calibration.ftp) * 100 : 0,
-      behindBunchM: stepMetrics.pelotonDist - (activeRiders.find((r) => r.isPlayer)?.distanceM ?? 0),
-    });
+    const breakaway = createBreakawayLog(session, stepMetrics, director, initBreakGapSec);
+    const getBreakawayContext = () => breakaway.context(
+      wattSamples > 0 ? (wattSum / wattSamples / career.calibration.ftp) * 100 : 0,
+      stepMetrics.pelotonDist - (activeRiders.find((r) => r.isPlayer)?.distanceM ?? 0)
+    );
 
     let workoutCursorSec = 0;
     let wattSum = 0;
@@ -712,48 +680,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
       }, 900);
     };
 
-    // Time trials: who set the best time at each check, and the one who took it off or behind the player
-    const bestAtCheck = new Map<string, { sec: number; name: string }>();
-    const ledAtCheck = new Map<string, { sec: number; label: string }>();
-    const onLineCrossed = (id: string, label: string, type: string, rider: LiveRiderSimState, rank: number) => {
-      if (mode !== 'race') return; // the lines of a race mean nothing in training on its road
-      if (type === 'split') {
-        const atSec = rider.splitsSec?.[id] ?? session.elapsedSec;
-        const name = `${formatSurname(rider.name)} (${rider.teamCode})`;
-        const best = bestAtCheck.get(id);
-        if (!best) bestAtCheck.set(id, { sec: atSec, name });
-        const led = ledAtCheck.get(id);
-        if (rider.isPlayer) {
-          activityRecorder.markLap(label, session.simWallMs);
-          const gapSec = best ? atSec - best.sec : 0;
-          story.timeChecks.push({ label, place: rank, gapSec: Math.round(gapSec * 10) / 10 });
-          if (best) showToast(`${label}: P${rank} · +${gapSec.toFixed(1)}s to ${best.name}`, 'race', 3);
-          else {
-            ledAtCheck.set(id, { sec: atSec, label });
-            showToast(`${label}: P1 · BEST TIME`, 'good', 3);
-          }
-          audio.playBeep(700, 0.18, 0.2);
-        } else if (led) {
-          ledAtCheck.delete(id);
-          showToast(`${led.label}: you lead ${name} by ${(atSec - led.sec).toFixed(1)}s`, 'good', 2);
-        }
-        return;
-      }
-      if (!rider.isPlayer) return;
-      if (type === 'kom') {
-        activityRecorder.markLap(`KOM ${label}`, session.simWallMs);
-        session.komBestRank = session.komBestRank === null ? rank : Math.min(session.komBestRank, rank);
-        showToast(`KOM ${label}: P${rank}`, 'race', 3);
-        story.moment(rider.distanceM, `${formatOrdinal(rank)} over ${label}`, rank <= 6 ? 3 : 1);
-        audio.playBeep(920, 0.2, 0.22);
-      } else if (type === 'sprint') {
-        activityRecorder.markLap(`Sprint ${label}`, session.simWallMs);
-        session.sprintBestRank = session.sprintBestRank === null ? rank : Math.min(session.sprintBestRank, rank);
-        showToast(`SPRINT ${label}: P${rank}`, 'race', 3);
-        story.moment(rider.distanceM, `${formatOrdinal(rank)} at ${label}`, rank <= 6 ? 3 : 1);
-        audio.playBeep(880, 0.2, 0.22);
-      }
-    };
+    // The lines of a race mean nothing in training on its road
+    const onLineCrossed = mode === 'race' ? createLineCalls({ session, radio, audio, story, activityRecorder }) : () => {};
 
     const stepContext: PelotonStepContext = {
       riders: activeRiders,
@@ -1167,13 +1095,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
               }
               calls.objectives(player, objectiveTick % 6 === 0);
               if (stage.format === 'road') {
-                const frontSec = player.frontTimeSec ?? 0;
-                if (stepMetrics.isBreakEstablished) chaseWorkSec += frontSec - prevFrontSec;
-                prevFrontSec = frontSec;
-                if (stepMetrics.isPlayerInBreak) {
-                  playerInBreakSec += FIXED_DT;
-                  if (teamOrderRef.current === 'chase' || teamOrderRef.current === 'leadout') resetOrder();
-                }
+                breakaway.tick(player, FIXED_DT);
+                if (stepMetrics.isPlayerInBreak && (teamOrderRef.current === 'chase' || teamOrderRef.current === 'leadout')) resetOrder();
                 calls.road(player);
               }
               calls.distance(player, objectiveTick % 6 === 0);
