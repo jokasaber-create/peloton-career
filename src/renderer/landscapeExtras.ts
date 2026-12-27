@@ -229,31 +229,73 @@ const boathouses: Extra = (ctx, plan) => {
   placeChunked(ctx, buildBoathouse(), createWallMaterial(true), items);
 };
 
+const MIST_W = 80;
+const MIST_H = 13;
+
 /** Low sheets of mist over the fields, seen flat on as the road leads towards them. */
 const mist: Extra = (ctx) => {
+  const { spline } = ctx;
   const tex = softTexture();
-  ctx.track.texs.add(tex);
   const mat = new THREE.MeshBasicMaterial({ map: tex, color: '#f1ebe0', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
-  const items: Placed[] = [];
+  ctx.track.texs.add(tex);
+  ctx.track.mats.add(mat);
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 clear;\nvarying vec2 wdClear;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwdClear = clear;');
+    // Thinned out to nothing where it meets the ground, so a hillside never cuts it off
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 wdClear;')
+      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.a *= smoothstep(0.0, wdClear.y, wdClear.x);');
+  };
+  mat.customProgramCacheKey = () => 'mist';
+
+  const chunks = new Map<number, THREE.BufferGeometry[]>();
+  const v = new THREE.Vector3();
+  const sheet = (distM: number, lat: number, yaw: number, scale: THREE.Vector3, lift: number, fadeM: number) => {
+    const m = standAt(ctx, distM, lat, yaw, scale, lift);
+    const g = new THREE.PlaneGeometry(MIST_W, MIST_H, 14, 1);
+    const p = g.getAttribute('position');
+    const clear: number[] = [];
+    for (let i = 0; i < p.count; i++) {
+      const across = p.getX(i) * scale.x;
+      const d = Math.max(0, distM + across * Math.sin(yaw));
+      const at = lat + across * Math.cos(yaw);
+      const roadY = spline.sampleAtDistance(d).position.y;
+      v.fromBufferAttribute(p, i).applyMatrix4(m);
+      clear.push(v.y - roadY - ctx.offsetY(at, d, roadY), fadeM);
+    }
+    g.applyMatrix4(m);
+    g.setAttribute('clear', new THREE.Float32BufferAttribute(clear, 2));
+    const id = Math.floor(distM / 300);
+    const list = chunks.get(id);
+    if (list) list.push(g);
+    else chunks.set(id, [g]);
+  };
   let k = 0;
-  for (let d = 30; d < ctx.spline.totalLengthM - 60; d += 26) {
+  for (let d = 30; d < spline.totalLengthM - 60; d += 26) {
     for (const side of [-1, 1]) {
       k++;
       // It gathers in drifts
       if (Math.sin(d * 0.006 + side * 1.3) < -0.25) continue;
       const lat = side * (40 + rand(k) * 75);
       if (Math.abs(lat) > ctx.reach(d, side) - 5) continue;
-      items.push({ distM: d, matrix: standAt(ctx, d + rand(k + 4) * 20, lat, (rand(k + 2) - 0.5) * 0.5, new THREE.Vector3(1, 0.8 + rand(k + 6) * 0.7, 1), 1.5) });
+      sheet(d + rand(k + 4) * 20, lat, (rand(k + 2) - 0.5) * 0.5, new THREE.Vector3(1, 0.8 + rand(k + 6) * 0.7, 1), 1.5, 3.2);
     }
   }
   // Thickest just above the water
-  for (let d = 10; ctx.isWater && d < ctx.spline.totalLengthM; d += 11) {
+  for (let d = 10; ctx.isWater && d < spline.totalLengthM; d += 11) {
     for (const side of [-1, 1]) {
       const lat = side * (48 + rand(++k) * 66);
-      if (ctx.isWater(d, lat)) items.push({ distM: d, matrix: standAt(ctx, d, lat, (rand(k + 2) - 0.5) * 0.9, new THREE.Vector3(0.8, 0.75, 1), 5.2) });
+      if (ctx.isWater(d, lat)) sheet(d, lat, (rand(k + 2) - 0.5) * 0.9, new THREE.Vector3(0.8, 0.75, 1), 5.2, 6);
     }
   }
-  placeChunked(ctx, new THREE.PlaneGeometry(80, 13), mat, items, true).forEach((m) => (m.receiveShadow = false));
+  for (const parts of chunks.values()) {
+    const g = merge(parts);
+    parts.forEach((q) => q.dispose());
+    ctx.track.geos.add(g);
+    const m = new THREE.Mesh(g, mat);
+    m.userData.decoration = true;
+    ctx.root.add(m);
+  }
 };
 
 /** Fallen leaves in drifts along the edge of the road. */
