@@ -397,32 +397,50 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
       {showDraftPill && (
         <div className="flex items-center gap-1.5 w-full">
           {stage.format === 'road' && <SteerButton dir={-1} disabled={steerDisabled} onSteer={onSteer} />}
-          <div
-            className={`flex-1 min-w-0 text-center px-2 py-1 rounded-md border text-[11px] font-mono font-extrabold tracking-wide shadow-md truncate tabular-nums ${
-              hud.player.effortState === 'tuck'
-                ? 'bg-indigo-500/92 border-indigo-200 text-white'
-                : hud.player.draftFactor >= FULL_DRAFT
-                ? 'bg-emerald-400 border-emerald-200 text-slate-950'
-                : hud.player.draftFactor >= HALF_DRAFT
-                ? 'bg-yellow-300 border-yellow-100 text-slate-950'
-                : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
-                ? 'bg-slate-950/92 border-amber-300 text-amber-200'
-                : 'bg-slate-950/92 border-slate-700/80 text-slate-300'
-            }`}
-          >
-            {hud.player.effortState === 'tuck'
-              ? 'TUCK -22% DRAG'
-              : hud.player.draftFactor >= FULL_DRAFT
-              ? `DRAFT -${hud.player.draftWattsSaved} W`
-              : hud.player.draftFactor >= HALF_DRAFT
-              ? `HALF DRAFT -${hud.player.draftWattsSaved} W`
-              : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
-              ? `CLOSE GAP ${hud.nearestAheadM.toFixed(1)}m`
-              : stage.format === 'tt'
-              ? 'SOLO TT'
-              : 'IN THE WIND'}
-            {hud.player.surface === 'cobbles' ? ` · ${roughRoadWord(stage).toUpperCase()}` : ''}
-          </div>
+          {(() => {
+            const isTuck = hud.player.effortState === 'tuck';
+            const isFullDraft = !isTuck && hud.player.draftFactor >= FULL_DRAFT;
+            const isHalfDraft = !isTuck && !isFullDraft && hud.player.draftFactor >= HALF_DRAFT;
+            const draftPct = Math.round(hud.player.draftFactor * 100);
+            const barPct = isTuck ? 100 : Math.min(100, Math.round((hud.player.draftFactor / 0.49) * 100));
+            return (
+              <div
+                className={`relative overflow-hidden flex-1 min-w-0 text-center px-2 py-1 pb-1.5 rounded-md border text-[11px] font-mono font-extrabold tracking-wide shadow-md truncate tabular-nums ${
+                  isTuck
+                    ? 'bg-indigo-500/92 border-indigo-200 text-white'
+                    : isFullDraft
+                    ? 'bg-emerald-400 border-emerald-200 text-slate-950'
+                    : isHalfDraft
+                    ? 'bg-yellow-300 border-yellow-100 text-slate-950'
+                    : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
+                    ? 'bg-slate-950/92 border-amber-300 text-amber-200'
+                    : 'bg-slate-950/92 border-slate-700/80 text-slate-300'
+                }`}
+              >
+                {isTuck
+                  ? 'TUCK -22% DRAG'
+                  : isFullDraft
+                  ? `DRAFT -${hud.player.draftWattsSaved} W · ${draftPct}%`
+                  : isHalfDraft
+                  ? `HALF DRAFT -${hud.player.draftWattsSaved} W · ${draftPct}%`
+                  : hud.nearestAheadM !== null && hud.nearestAheadM >= 2.5 && hud.nearestAheadM <= 9.5
+                  ? `CLOSE GAP ${hud.nearestAheadM.toFixed(1)}m → DRAFT`
+                  : stage.format === 'tt'
+                  ? 'SOLO TT'
+                  : 'IN THE WIND'}
+                {hud.player.surface === 'cobbles' ? ` · ${roughRoadWord(stage).toUpperCase()}` : ''}
+                {(isTuck || isFullDraft || isHalfDraft) && (
+                  <span
+                    aria-hidden
+                    className={`absolute left-0 bottom-0 h-[3px] transition-[width] duration-150 ${
+                      isTuck ? 'bg-indigo-200/85' : 'bg-slate-950/45'
+                    }`}
+                    style={{ width: `${barPct}%` }}
+                  />
+                )}
+              </div>
+            );
+          })()}
           {stage.format === 'road' && <SteerButton dir={1} disabled={steerDisabled} onSteer={onSteer} />}
         </div>
       )}

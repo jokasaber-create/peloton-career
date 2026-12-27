@@ -53,14 +53,24 @@ export const SeasonReviewView: React.FC<{
             <span className="font-semibold text-print-mid">{entry.year}, {formatTierLabel(entry.tier)}</span>
           </div>
           <h1 className="font-display text-[clamp(3rem,6.5vw,5.5rem)] leading-[0.94] font-extrabold mt-3">{headline}</h1>
-          <p className="text-lead mt-3">
-            {entry.races} races, {entry.wins} {entry.wins === 1 ? 'win' : 'wins'}, {entry.podiums} on the podium, {entry.top10s} in the top 10.
-            Your reputation grew by {entry.reputationGained}.
-          </p>
+          <dl className="mt-4 grid grid-cols-3 sm:grid-cols-5 gap-2.5 tabular-nums max-w-xl" aria-label="Season totals">
+            {([
+              ['Races', entry.races],
+              ['Wins', entry.wins],
+              ['Podiums', entry.podiums],
+              ['Top 10', entry.top10s],
+              ['Rep', `+${entry.reputationGained}`],
+            ] as const).map(([label, val]) => (
+              <div key={label} className="rounded-lg border border-print/20 bg-paper-2/75 px-2.5 py-2">
+                <dt className="text-[12.5px] font-semibold uppercase tracking-wide text-print-mid">{label}</dt>
+                <dd className="font-display text-title font-extrabold leading-tight text-print">{val}</dd>
+              </div>
+            ))}
+          </dl>
           <p className="mt-3 max-w-[60ch]">{seasonStory(career, entry).join(' ')}</p>
           {name && <p className="mt-3 font-semibold">{career.riderName}, {name}</p>}
           {entry.rank === 1 && (
-            <p className="mt-3 self-start rounded px-3 py-1 font-semibold text-white bg-[#6d28d9]">
+            <p className="mt-3 self-start rounded px-3 py-1 font-semibold bg-maillot text-print border-2 border-print">
               {review.promoted ? 'Gold cuffs from now on.' : 'You start next season in the leader’s jersey.'}
             </p>
           )}
@@ -90,11 +100,11 @@ export const SeasonReviewView: React.FC<{
             </div>
           )}
           <div className="flex flex-wrap gap-3 mt-6">
-            <button type="button" className="btn btn-primary !px-8 border-2 border-print" onClick={onStartNextSeason}>
+            <button type="button" className="btn btn-primary btn-hero !px-8 border-2 border-print" onClick={onStartNextSeason}>
               Go to the {entry.year + 1} contract offers
             </button>
             {canChooseType(career) && (
-              <button type="button" className="btn border-2 border-print hover:bg-paper-2" onClick={onChooseType}>Choose your type</button>
+              <button type="button" className="btn btn-on-paper" onClick={onChooseType}>Choose your type</button>
             )}
           </div>
           <p className="text-meta text-print-mid mt-4">
@@ -105,13 +115,13 @@ export const SeasonReviewView: React.FC<{
           </p>
         </div>
         {standings.length >= 3 && (
-          <ol className="flex items-end gap-2" aria-label="Final top three">
+          <ol className="flex items-end gap-2 tabular-nums" aria-label="Final top three">
             {STEPS.map(({ place, height, order }) => {
               const s = standings[place - 1];
               return (
                 <li key={place} className={cx('flex-1 text-center min-w-0', order)}>
                   <div className="font-display text-lead font-bold leading-tight px-1">{s.isPlayer ? 'You' : s.name}</div>
-                  <div className="text-print-mid mb-2">{s.points} points</div>
+                  <div className="text-print-mid font-mono text-[14px] mb-2">{s.points} points</div>
                   <div className={cx('flex items-start justify-center pt-1 font-display text-head font-extrabold', height, s.isPlayer ? 'bg-maillot' : 'bg-print text-paper')}>
                     {place}
                   </div>
@@ -194,12 +204,12 @@ export const SeasonReviewView: React.FC<{
         </div>
 
         <Panel title="Final standings" className="md:col-span-2 xl:col-span-1">
-          <ol>
+          <ol className="tabular-nums">
             {standings.map((s, idx) => ({ s, idx })).filter(({ s, idx }) => idx < 8 || s.isPlayer).map(({ s, idx }) => (
               <li key={s.riderId} className={cx('flex items-baseline gap-3 py-1.5 px-2 -mx-2 rounded', s.isPlayer && 'bg-maillot text-print font-semibold')}>
                 <span className="w-7 text-right font-display text-lead font-bold">{idx + 1}</span>
                 <span className="flex-1 min-w-0 truncate">{s.name}</span>
-                <span>{s.points}</span>
+                <span className="font-mono">{s.points}</span>
               </li>
             ))}
           </ol>
