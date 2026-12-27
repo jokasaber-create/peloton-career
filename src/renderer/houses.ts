@@ -3,7 +3,7 @@ import { StageBiome } from '../types/game';
 import { landRand as rand, Stretch } from '../engine/landscape';
 import { DetailContext, merge, NOISE_GLSL, Placed, placeChunked, standAt, tinted } from './worldDetails';
 
-interface Look {
+export interface HouseLook {
   walls: string[];
   roofs: string[];
   trim: string;
@@ -13,9 +13,13 @@ interface Look {
   eaves: number;
   storeys: [number, number];
   chalet?: boolean;
+  /** Painted boards instead of masonry */
+  hasBoards?: boolean;
+  /** No dormers in the roof */
+  isPlain?: boolean;
 }
 
-const LOOKS: Record<StageBiome, Look> = {
+const LOOKS: Record<StageBiome, HouseLook> = {
   coastal: { walls: ['#f3efe4', '#e9c98a', '#f6f3ec', '#c9705a'], roofs: ['#a94f38', '#b65d40', '#8f4533'], trim: '#ffffff', shutters: ['#3f6f8c', '#5d7f5a'], pitch: 0.52, eaves: 0.35, storeys: [1, 1] },
   boulevard: { walls: ['#a85f48', '#b9735a', '#e6dcc6', '#96543f'], roofs: ['#4a505a', '#8c4a38', '#5a5f68'], trim: '#ece7da', shutters: ['#4f6b57', '#7d3a34', '#e6e0d0'], pitch: 0.5, eaves: 0.25, storeys: [1, 2] },
   hills: { walls: ['#9b978d', '#b3aca0', '#e4ddce', '#8c877d'], roofs: ['#454b55', '#535963', '#3d434c'], trim: '#e9e4d8', shutters: ['#7a3b32', '#3f5b6b', '#5b6b45'], pitch: 0.5, eaves: 0.25, storeys: [1, 2] },
@@ -58,7 +62,7 @@ function roof(w: number, d: number, h: number, y: number, eaves: number, color: 
   return out;
 }
 
-function windowAt(x: number, y: number, z: number, look: Look, shutter: string, w = 0.95, h = 1.2): THREE.BufferGeometry[] {
+function windowAt(x: number, y: number, z: number, look: HouseLook, shutter: string, w = 0.95, h = 1.2): THREE.BufferGeometry[] {
   return [
     box(w + 0.2, h + 0.2, 0.08, x, y, z, look.trim),
     box(w, h, 0.1, x, y, z + 0.015, GLASS),
@@ -69,7 +73,7 @@ function windowAt(x: number, y: number, z: number, look: Look, shutter: string, 
 }
 
 /** One house with its front towards +Z and its doorstep at the origin. */
-function buildHouse(look: Look, v: number): { geo: THREE.BufferGeometry; width: number } {
+function buildHouse(look: HouseLook, v: number): { geo: THREE.BufferGeometry; width: number } {
   const wall = look.walls[v % look.walls.length];
   const roofC = look.roofs[(v * 2 + 1) % look.roofs.length];
   const shutter = look.shutters[v % look.shutters.length];
@@ -112,7 +116,7 @@ function buildHouse(look: Look, v: number): { geo: THREE.BufferGeometry; width: 
     if (rh > 2.6) parts.push(box(0.1, 1.1, 0.95, (side * w) / 2, wallH + rh * 0.34, -d / 2, look.trim), box(0.13, 0.9, 0.75, (side * w) / 2, wallH + rh * 0.34, -d / 2, GLASS));
   }
   // Dormers on the taller roofs
-  if (!look.chalet && v % 3 !== 1) {
+  if (!look.chalet && !look.isPlain && v % 3 !== 1) {
     for (const x of [-w * 0.24, w * 0.12]) {
       parts.push(box(1.3, 1.25, 1.7, x, wallH + rh * 0.42, -d * 0.16 - 0.5, wall), box(0.8, 0.8, 0.1, x, wallH + rh * 0.45, -d * 0.16 + 0.36, GLASS), box(1.6, 0.12, 2.1, x, wallH + rh * 0.42 + 0.68, -d * 0.16 - 0.45, shade(roofC, 0.9)));
     }
@@ -120,7 +124,7 @@ function buildHouse(look: Look, v: number): { geo: THREE.BufferGeometry; width: 
   return { geo: merge(parts), width: w };
 }
 
-function buildChurch(look: Look): THREE.BufferGeometry {
+function buildChurch(look: HouseLook): THREE.BufferGeometry {
   const wall = look.chalet ? '#f1ece0' : look.walls[look.walls.length > 2 ? 2 : 0];
   const top = look.roofs[0];
   const parts: THREE.BufferGeometry[] = [
@@ -143,7 +147,7 @@ function buildChurch(look: Look): THREE.BufferGeometry {
   return merge(parts);
 }
 
-function buildBarn(look: Look): THREE.BufferGeometry {
+function buildBarn(look: HouseLook): THREE.BufferGeometry {
   const wall = look.chalet ? '#7a5a40' : shade(look.walls[0], 0.86);
   return merge([
     box(15, 3.6 + FOOT, 8, 0, (3.6 - FOOT) / 2, -4, wall),
@@ -154,11 +158,33 @@ function buildBarn(look: Look): THREE.BufferGeometry {
   ]);
 }
 
+/** Vertex-coloured walls and roofs, weathered in the shader; boarded or in courses of stone. */
+export function createWallMaterial(hasBoards = false): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide });
+  // Weathering: stained, slightly uneven masonry, darker towards the ground
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 wdObj;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdObj = position;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 wdObj;\n${NOISE_GLSL}`).replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      vec2 wdW = vec2(wdObj.x + wdObj.z, wdObj.y);
+      vec2 wdB = ${hasBoards ? 'vec2(floor(wdW.x / 4.5), wdW.y / 0.2)' : 'vec2(wdW.x / 0.5 + step(0.5, fract(wdW.y / 0.44)) * 0.5, wdW.y / 0.22)'};
+      float wdNear = 1.0 - smoothstep(18.0, 45.0, vViewPosition.z);
+      float wdStoneV = (wdHash(floor(wdB)) - 0.5) * 0.13 * wdNear;
+${hasBoards ? '      wdStoneV -= smoothstep(0.78, 0.95, fract(wdB.y)) * 0.22 * wdNear;\n' : ''}      diffuseColor.rgb *= 0.86 + wdNoise(wdW * vec2(0.9, 0.35)) * 0.16 + wdNoise(wdW * 5.0) * 0.07 + wdStoneV - 0.14 * (1.0 - smoothstep(0.0, 1.6, wdObj.y));`
+    );
+  };
+  mat.customProgramCacheKey = () => (hasBoards ? 'house-boards' : 'house');
+  return mat;
+}
+
 /** Villages with a church, and the odd farm out in the fields, built in the style of the region. */
 export function addHouses(ctx: DetailContext, plan: Stretch[]) {
   const { biome, spline } = ctx;
   const L = spline.totalLengthM;
-  const look = LOOKS[biome];
+  const look = ctx.land?.houses ?? LOOKS[biome];
   const VARIANTS = 6;
   const houses = Array.from({ length: VARIANTS }, (_, v) => buildHouse(look, v));
   const homes: Placed[][] = houses.map(() => []);
@@ -166,7 +192,7 @@ export function addHouses(ctx: DetailContext, plan: Stretch[]) {
   const barns: Placed[] = [];
   const walls: Placed[] = [];
   const place = (list: Placed[], d: number, side: number, lat: number, turn = 0, room = 14) => {
-    if (d < 25 || d > L - 300 || d > ctx.cityFromM - 25 || lat + room > ctx.reach(d, side)) return false;
+    if (d < 25 || d > L - 300 || d > ctx.cityFromM - 25 || lat + room > ctx.reach(d, side) || ctx.isWater?.(d, side * lat)) return false;
     list.push({ distM: d, matrix: standAt(ctx, d, side * lat, (side > 0 ? -Math.PI / 2 : Math.PI / 2) + turn) });
     return true;
   };
@@ -201,23 +227,7 @@ export function addHouses(ctx: DetailContext, plan: Stretch[]) {
       }
     }
   });
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide });
-  // Weathering: stained, slightly uneven masonry, darker towards the ground
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 wdObj;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdObj = position;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 wdObj;\n${NOISE_GLSL}`).replace(
-      '#include <color_fragment>',
-      `#include <color_fragment>
-      vec2 wdW = vec2(wdObj.x + wdObj.z, wdObj.y);
-      vec2 wdB = vec2(wdW.x / 0.5 + step(0.5, fract(wdW.y / 0.44)) * 0.5, wdW.y / 0.22);
-      float wdNear = 1.0 - smoothstep(18.0, 45.0, vViewPosition.z);
-      float wdStoneV = (wdHash(floor(wdB)) - 0.5) * 0.13 * wdNear;
-      diffuseColor.rgb *= 0.86 + wdNoise(wdW * vec2(0.9, 0.35)) * 0.16 + wdNoise(wdW * 5.0) * 0.07 + wdStoneV - 0.14 * (1.0 - smoothstep(0.0, 1.6, wdObj.y));`
-    );
-  };
-  mat.customProgramCacheKey = () => 'house';
+  const mat = createWallMaterial(look.hasBoards);
   houses.forEach((h, v) => placeChunked(ctx, h.geo, mat, homes[v], false, false));
   placeChunked(ctx, buildChurch(look), mat, churches);
   placeChunked(ctx, buildBarn(look), mat, barns);

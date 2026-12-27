@@ -1,0 +1,85 @@
+import * as THREE from 'three';
+import type { CourseSpline } from '../engine/CourseSpline';
+import { landRand as rand, Stretch } from '../engine/landscape';
+import type { DisposeTrack } from './worldDetails';
+
+const LENGTH_M = 250;
+const NEAR_M = 24;
+const FAR_M = 128;
+/** Water stands this far below the lowest point of the road along it. */
+const BELOW_M = 2.4;
+const MAX_RISE_M = 9;
+
+export interface Lake {
+  fromM: number;
+  toM: number;
+  side: number;
+  levelY: number;
+}
+
+const ramp = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b);
+
+/** Finds open places where the road runs level enough, and straight enough, for a lake beside it. */
+export function planLakes(spline: CourseSpline, plan: Stretch[], reach: (distM: number, side: number) => number): Lake[] {
+  const out: Lake[] = [];
+  let next = 120;
+  plan.forEach((s, i) => {
+    if (s.kind === 'village' || s.kind === 'wood') return;
+    const mid = (s.fromM + s.toM) / 2;
+    const fromM = mid - LENGTH_M / 2;
+    const toM = mid + LENGTH_M / 2;
+    if (fromM < next || toM > spline.totalLengthM - 420) return;
+    const at = Array.from({ length: 11 }, (_, k) => fromM + (k / 10) * LENGTH_M);
+    const heights = at.map((d) => spline.sampleAtDistance(d).position.y);
+    const lowest = Math.min(...heights);
+    if (Math.max(...heights) - lowest > MAX_RISE_M) return;
+    const wanted = rand(i + 4) > 0.5 ? 1 : -1;
+    const side = [wanted, -wanted].find((sd) => at.every((d) => reach(d, sd) > FAR_M + 12));
+    if (side === undefined) return;
+    out.push({ fromM, toM, side, levelY: lowest - BELOW_M });
+    next = toM + 500;
+  });
+  return out;
+}
+
+/** 0 on dry land, 1 out on the water. */
+function share(lake: Lake, distM: number, lat: number): number {
+  const abs = lat * lake.side;
+  if (abs < 14 || distM < lake.fromM || distM > lake.toM) return 0;
+  const wave = Math.sin(distM * 0.045) * 5 + Math.sin(distM * 0.11) * 2;
+  return ramp(14, NEAR_M + 9 + wave, abs) * (1 - ramp(FAR_M - 30 + wave * 2, FAR_M + 12, abs)) * ramp(lake.fromM, lake.fromM + 45, distM) * (1 - ramp(lake.toM - 45, lake.toM, distM));
+}
+
+/** Height of the ground relative to the road, with the bed of a lake let into it. */
+export function sinkLakes(lakes: Lake[], offsetY: number, lat: number, distM: number, roadElevM: number): number {
+  for (const l of lakes) {
+    const s = share(l, distM, lat);
+    if (s > 0) return offsetY + (Math.min(offsetY, l.levelY - 1.8 - roadElevM) - offsetY) * s;
+  }
+  return offsetY;
+}
+
+export const isOnLake = (lakes: Lake[], distM: number, lat: number) => lakes.some((l) => share(l, distM, lat) > 0.3);
+
+/** Still, dark water that mirrors the sky; its edge is wherever the ground rises through it. */
+export function addLakes(root: THREE.Group, spline: CourseSpline, lakes: Lake[], track: DisposeTrack) {
+  if (lakes.length === 0) return;
+  const mat = new THREE.MeshStandardMaterial({ color: '#4d6068', roughness: 0.12, metalness: 0.55, envMapIntensity: 1.5 });
+  track.mats.add(mat);
+  for (const l of lakes) {
+    const pos: number[] = [];
+    const idx: number[] = [];
+    const n = 12;
+    for (let i = 0; i <= n; i++) {
+      const s = spline.sampleAtDistance(l.fromM + (i / n) * (l.toM - l.fromM));
+      for (const lat of [16, FAR_M + 10]) pos.push(s.position.x + s.right.x * lat * l.side, l.levelY, s.position.z + s.right.z * lat * l.side);
+      if (i < n) idx.push(...(l.side > 0 ? [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2] : [i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3]));
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    geo.setIndex(idx);
+    track.geos.add(geo);
+    root.add(new THREE.Mesh(geo, mat));
+  }
+}

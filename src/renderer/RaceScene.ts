@@ -17,6 +17,7 @@ import { RoadSpray } from './spray';
 import { Confetti } from './confetti';
 import { chooseEffort, TIRED_STAMINA_PCT } from './riderPose';
 import { RaceVehicles } from './raceVehicles';
+import { LAND_LOOKS } from './landscapeLooks';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { releaseRenderer } from './releaseRenderer';
 import { formatSurname } from '../utils/format';
@@ -383,7 +384,8 @@ export class RaceSceneController {
     this.sunOffset.copy(getSunOffset(weather));
     this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan, Boolean(opts.isFreeRide));
     this.isTimeTrial = stage.format === 'tt';
-    if (weather === 'rain') this.spray = new RoadSpray(this.scene);
+    const isDusty = weather !== 'rain' && stage.landscape !== undefined && LAND_LOOKS[stage.landscape].hasGravel === true;
+    if (weather === 'rain' || isDusty) this.spray = new RoadSpray(this.scene, isDusty);
     let highestM = -Infinity;
     this.lowestM = Infinity;
     for (let d = 0; d <= spline.totalLengthM; d += 50) {
@@ -913,10 +915,11 @@ export class RaceSceneController {
     this.vehicles?.update(leaderDist, playerDist, this.elapsed, safeDt);
     if (this.spray && playerRig) {
       this.spray.begin();
-      this.spray.add(playerRig.root.position, this.smoothTangent, player.speedMs);
+      const isRaised = !this.spray.isDust || player.surface === 'cobbles';
+      if (isRaised) this.spray.add(playerRig.root.position, this.smoothTangent, player.speedMs);
       for (let k = 0; k < 7; k++) {
         const near = this.shadowCandidateRigs[k];
-        if (near) this.spray.add(near.root.position, this.smoothTangent, near.speedMs);
+        if (near && isRaised) this.spray.add(near.root.position, this.smoothTangent, near.speedMs);
       }
       this.spray.end(this.smoothTangent, safeDt, this.renderer.domElement.height);
     }

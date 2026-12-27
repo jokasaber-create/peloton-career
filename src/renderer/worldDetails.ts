@@ -5,6 +5,7 @@ import { CourseSpline } from '../engine/CourseSpline';
 import { LoadedModelAsset } from './AssetManager';
 import type { Spectator } from './crowd';
 import { Stretch, stretchAt } from '../engine/landscape';
+import type { GroundLook, LandLook, Relief } from './landscapeLooks';
 
 export interface DisposeTrack {
   geos: Set<THREE.BufferGeometry>;
@@ -16,6 +17,8 @@ export interface DetailContext {
   root: THREE.Group;
   spline: CourseSpline;
   biome: StageBiome;
+  /** Set when the course has a landscape of its own. */
+  land?: LandLook;
   track: DisposeTrack;
   roadHalfWidth: number;
   /** Terrain height relative to the road centre. */
@@ -24,6 +27,8 @@ export interface DetailContext {
   time: { value: number };
   /** How far the ground reaches on a side before it would fold into the next bend. */
   reach: (distM: number, side: number) => number;
+  /** True out on a lake, where nothing may be planted or built. */
+  isWater?: (distM: number, lat: number) => boolean;
   /** Where the course enters town; Infinity when it never does. */
   cityFromM: number;
 }
@@ -122,6 +127,25 @@ export function animate(mat: THREE.Material, time: { value: number }, body: stri
   mat.customProgramCacheKey = () => key;
 }
 
+const glsl = (c: readonly number[]) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
+
+/** The parts of the ground shader that depend on the country. */
+function groundShader(biome: StageBiome, look?: GroundLook) {
+  const rock = (from: number, to: number) => `smoothstep(${from.toFixed(3)}, ${to.toFixed(3)}, wdSteep + (wdMid - 0.5) * 0.12) * smoothstep(12.0, 26.0, wdAbs)`;
+  if (!look) {
+    const crops = [[0.62, 0.5, 0.2], [0.68, 0.6, 0.07], [0.2, 0.33, 0.09], [0.3, 0.2, 0.13], [0.27, 0.36, 0.13]].map(glsl);
+    return { crops: biome === 'alpine' ? null : crops, soil: '', rock: biome === 'alpine' ? rock(0.1, 0.26) : '0.0', stoneTint: '', top: glsl([0.86, 0.9, 0.96]), shoulder: glsl([0.25, 0.235, 0.2]) };
+  }
+  return {
+    crops: look.crops ? look.crops.map(glsl) : null,
+    soil: `float wdBare = smoothstep(0.5, 0.78, wdBig * 0.7 + wdMid * 0.45) * ${look.soilShare.toFixed(2)};\n        wdGround = mix(wdGround, ${glsl(look.soil)} * (0.4 + wdLum * 1.25), wdBare);`,
+    shoulder: glsl(look.shoulder),
+    rock: look.rock ? rock(look.rock.from, look.rock.to) : '0.0',
+    stoneTint: look.rock ? `wdStone *= ${glsl(look.rock.tint)};` : '',
+    top: look.top ? `wdStone * ${glsl(look.top.color)}` : glsl([0.86, 0.9, 0.96]),
+  };
+}
+
 /**
  * Ground material: brightens and varies the grass, lays out farm fields away from the road,
  * and blends in rock on steep faces and snow at altitude.
@@ -131,8 +155,12 @@ export function createTerrainMaterial(
   grass: { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture },
   cliff: { map: THREE.Texture },
   snowFromM: number,
-  cityFromM: number
+  cityFromM: number,
+  land?: LandLook
 ): THREE.MeshStandardMaterial {
+  const G = groundShader(biome, land?.ground);
+  // On open slopes a later stretch of road can be seen from behind and below its own hill
+  const isTwoSided = land !== undefined && !G.crops;
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: grass.map,
@@ -142,6 +170,7 @@ export function createTerrainMaterial(
     roughness: 0.95,
     metalness: 0,
     envMapIntensity: 0.8,
+    side: isTwoSided ? THREE.DoubleSide : THREE.FrontSide,
   });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.wdCliff = { value: cliff.map };
@@ -166,28 +195,30 @@ export function createTerrainMaterial(
         float wdLum = dot(wdTex, vec3(0.3, 0.59, 0.11));
         vec3 wdGround = mix(vec3(wdLum), wdTex, 0.45) * vColor * (1.35 + wdBig * 0.85) * (0.78 + wdMid * 0.44);
         ${
-          biome === 'alpine'
+          !G.crops
             ? ''
             : `
         // Patchwork of crops with ragged edges and drill lines
         float wdSide = step(0.0, wdLat);
         vec2 wdCell = vec2(floor((wdAbs - 24.0 + wdMid * 1.5) / 46.0) + wdSide * 17.0, floor((wdD + wdSide * 70.0 + wdMid * 1.5) / 150.0));
         float wdPick = wdHash(wdCell + 3.0);
-        vec3 wdCrop = wdPick < 0.26 ? vec3(0.62, 0.5, 0.2) : wdPick < 0.4 ? vec3(0.68, 0.6, 0.07) : wdPick < 0.62 ? vec3(0.2, 0.33, 0.09) : wdPick < 0.74 ? vec3(0.3, 0.2, 0.13) : vec3(0.27, 0.36, 0.13);
+        vec3 wdCrop = wdPick < 0.26 ? ${G.crops[0]} : wdPick < 0.4 ? ${G.crops[1]} : wdPick < 0.62 ? ${G.crops[2]} : wdPick < 0.74 ? ${G.crops[3]} : ${G.crops[4]};
         float wdRows = 0.88 + 0.12 * sin(wdLat * 2.6 + wdD * 0.02);
         float wdField = smoothstep(23.0, 25.0, wdAbs + wdMid * 1.5) * ${biome === 'coastal' ? '(1.0 - wdSide)' : biome === 'hills' ? '0.8' : '1.0'};
         wdGround = mix(wdGround, wdCrop * wdRows * (0.42 + wdLum * 1.2), wdField * 0.85);`
         }
         float wdSteep = 1.0 - clamp(wdUpN.y, 0.0, 1.0);
-        float wdRock = ${biome === 'alpine' ? 'smoothstep(0.1, 0.26, wdSteep + (wdMid - 0.5) * 0.12) * smoothstep(12.0, 26.0, wdAbs)' : '0.0'};
+        ${G.soil}
+        float wdRock = ${G.rock};
         vec3 wdStone = texture2D(wdCliff, vMapUv * 1.3).rgb * texture2D(wdCliff, vMapUv * 0.31).rgb;
         wdStone = mix(vec3(dot(wdStone, vec3(0.333))), wdStone, 0.35) * vec3(2.2, 2.2, 2.3) + 0.04;
+        ${G.stoneTint}
         wdGround = mix(wdGround, wdStone, wdRock);
         float wdSnow = smoothstep(wdSnowFrom, wdSnowFrom + 160.0, wdPos.y + (wdBig - 0.5) * 220.0) * smoothstep(7.0, 12.0, wdAbs + wdMid * 4.0);
-        wdGround = mix(wdGround, vec3(0.86, 0.9, 0.96), wdSnow * (1.0 - wdRock * 0.45));
+        wdGround = mix(wdGround, ${G.top}, wdSnow * (1.0 - wdRock * 0.45));
         // Gravel shoulder
         float wdGravel = 1.0 - smoothstep(5.3, 6.6, wdAbs + (wdMid - 0.5) * 1.6);
-        wdGround = mix(wdGround, vec3(0.25, 0.235, 0.2) * (0.45 + wdLum * 1.5), wdGravel);
+        wdGround = mix(wdGround, ${G.shoulder} * (0.45 + wdLum * 1.5), wdGravel);
         // City streets: kerb stones, then flagstone pavement up to the house fronts
         float wdCity = smoothstep(wdCityFrom - 6.0, wdCityFrom + 6.0, wdD) * (1.0 - smoothstep(46.0, 60.0, wdAbs));
         vec2 wdFlag = abs(fract(vec2(wdLat / 1.2, wdD / 0.8 + floor(wdLat / 1.2) * 0.5)) - 0.5);
@@ -198,26 +229,76 @@ export function createTerrainMaterial(
         diffuseColor.rgb = wdGround;`
       );
   };
-  mat.customProgramCacheKey = () => `terrain-${biome}`;
+  if (isTwoSided) {
+    // The back of a hill is lit like its front
+    const paint = mat.onBeforeCompile;
+    mat.onBeforeCompile = (shader, renderer) => {
+      paint.call(mat, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+    };
+  }
+  mat.customProgramCacheKey = () => `terrain-${biome}-${land?.key ?? ''}`;
+  return mat;
+}
+
+function usualRelief(biome: StageBiome): Relief {
+  if (biome === 'alpine')
+    return {
+      isCraggy: true,
+      segments: 560,
+      rows: 34,
+      layers: [
+        { r: 880, base: -190, amp: 520, min: 270, rough: 1, low: '#5c7183', high: '#eef3fb', snow: 0.66 },
+        { r: 660, base: -190, amp: 230, min: 190, rough: 0.6, low: '#3d5a3a', high: '#6f7f72', snow: 2 },
+      ],
+    };
+  const isHilly = biome === 'hills';
+  return {
+    isCraggy: false,
+    segments: 260,
+    rows: 9,
+    layers: [
+      { r: 880, base: -60, amp: isHilly ? 120 : 62, min: isHilly ? 74 : 60, rough: 0.35, low: '#6f8c74', high: '#86a08a', snow: 2 },
+      { r: 690, base: -60, amp: isHilly ? 66 : 26, min: 58, rough: 0.25, low: '#55753f', high: '#6d8b52', snow: 2 },
+    ],
+  };
+}
+
+/** Mountain faces painted per pixel: woods run up the gullies, then rock, then snow or bare stone in patches. */
+function paintedRelief(track: DisposeTrack, low: THREE.Color, rock: THREE.Color, high: THREE.Color, highFrom: number, cliffsM = -100): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true });
+  track.mats.add(mat);
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.wdLow = { value: low };
+    shader.uniforms.wdMidC = { value: rock };
+    shader.uniforms.wdHigh = { value: high };
+    shader.uniforms.wdCliffs = { value: cliffsM };
+    shader.uniforms.wdHighFrom = { value: highFrom };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 face;\nvarying vec3 wdFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwdFace = face;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 wdFace;\nuniform vec3 wdLow;\nuniform vec3 wdMidC;\nuniform vec3 wdHigh;\nuniform float wdHighFrom;\nuniform float wdCliffs;\n${NOISE_GLSL}`)
+      .replace(
+        '#include <color_fragment>',
+        `// Stretched down the slope, the way water and snow run
+        float wdGully = wdNoise(vec2(wdFace.x * 0.07, wdFace.y * 0.016)) - 0.5;
+        float wdFine = wdNoise(vec2(wdFace.x * 0.22, wdFace.y * 0.07)) - 0.5;
+        float wdLvl = wdFace.z + wdGully * 0.42 + wdFine * 0.2;
+        vec3 wdC = mix(wdLow, wdMidC, smoothstep(wdHighFrom * 0.42, wdHighFrom * 0.62, wdLvl));
+        wdC = mix(wdC, wdHigh, smoothstep(wdHighFrom - 0.02, wdHighFrom + 0.04, wdLvl));
+        wdC = mix(wdC, wdHigh, 1.0 - smoothstep(wdCliffs - 5.0, wdCliffs + 3.0, wdFace.y + wdGully * 34.0 + wdFine * 14.0));
+        diffuseColor.rgb *= wdC * (0.9 + wdFine * 0.35);`
+      );
+  };
+  mat.customProgramCacheKey = () => 'relief-painted';
   return mat;
 }
 
 /** Ring of distant relief that travels with the rider, like a real horizon. Returns the per-frame follower. */
 export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
   const { biome } = ctx;
-  const alpine = biome === 'alpine';
-  const SEG = biome === 'alpine' ? 560 : 260;
-  const layers = alpine
-    ? [
-        { r: 880, base: -190, amp: 520, min: 270, rough: 1, low: '#5c7183', high: '#eef3fb', snow: 0.66 },
-        { r: 660, base: -190, amp: 230, min: 190, rough: 0.6, low: '#3d5a3a', high: '#6f7f72', snow: 2 },
-      ]
-    : [
-        { r: 880, base: -60, amp: biome === 'hills' ? 120 : 62, min: biome === 'hills' ? 74 : 60, rough: 0.35, low: '#6f8c74', high: '#86a08a', snow: 2 },
-        { r: 690, base: -60, amp: biome === 'hills' ? 66 : 26, min: 58, rough: 0.25, low: '#55753f', high: '#6d8b52', snow: 2 },
-      ];
+  const { isCraggy, segments: SEG, rows, layers, hasFarShore, cliffsM } = ctx.land?.relief ?? usualRelief(biome);
   const group = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: alpine });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: isCraggy });
   ctx.track.mats.add(mat);
   // Periodic ridged noise around the compass
   const ridge = (a: number, seed: number, rough: number) => {
@@ -244,28 +325,32 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
     return THREE.MathUtils.lerp(THREE.MathUtils.lerp(g(xi, yi), g(xi + 1, yi), u), THREE.MathUtils.lerp(g(xi, yi + 1), g(xi + 1, yi + 1), u), v);
   };
   layers.forEach((L, li) => {
-    const rows = alpine ? 34 : 9;
     const pos: number[] = [];
     const col: number[] = [];
+    const face: number[] = [];
     const idx: number[] = [];
     const low = new THREE.Color(L.low);
     const high = new THREE.Color(L.high);
-    const rock = new THREE.Color('#6d7682');
+    const rock = new THREE.Color(L.rock ?? '#6d7682');
     const c = new THREE.Color();
     for (let i = 0; i <= SEG; i++) {
       const a = (i / SEG) * Math.PI * 2;
       // The sea lies to the right of the coast roads: let the land sink away there
-      const sea = biome === 'coastal' ? THREE.MathUtils.smoothstep(Math.cos(a), -0.25, 0.12) : 0;
+      let sea = biome === 'coastal' && !hasFarShore ? THREE.MathUtils.smoothstep(Math.cos(a), -0.25, 0.12) : 0;
+      // On the cliff coast a headland closes the bay, ahead and to seaward
+      if (cliffsM && li === 1) sea *= 1 - 0.75 * Math.exp(-(((a - 5.05) / 0.17) ** 2)) - 0.42 * Math.exp(-(((a - 5.36) / 0.09) ** 2)) - 0.12 * ridge(a * 3, 8, 0.5);
       const top = (L.min + ridge(a, 2.3 + li * 4.1, L.rough) * L.amp) * (1 - sea) - sea * 40;
       for (let r = 0; r < rows; r++) {
         const t = r / (rows - 1);
-        const jag = alpine && r > 0 && r < rows - 1 ? crag(i / 5, r / 3.2, li) * 46 + (rand(i * 7.7 + r * 31.1 + li) - 0.5) * 6 : 0;
+        const jag = isCraggy && r > 0 && r < rows - 1 ? crag(i / 5, r / 3.2, li) * 46 + (rand(i * 7.7 + r * 31.1 + li) - 0.5) * 6 : 0;
         const rad = L.r - (1 - t) * 90 + jag;
-        const y = L.base + top * Math.pow(t, alpine ? 1.15 : 0.8) + jag * 0.4;
+        const y = L.base + top * Math.pow(t, isCraggy ? 1.15 : 0.8) + jag * 0.4;
         pos.push(Math.cos(a) * rad, y, Math.sin(a) * rad);
         c.copy(low).lerp(high, t);
         if (L.snow < 1) {
-          const lvl = t * (top / (L.min + L.amp)) + (rand(i * 3.3 + r * 5.9) - 0.5) * 0.3;
+          const share = t * (top / (L.min + L.amp));
+          face.push(a * L.r, y, share);
+          const lvl = share + (rand(i * 3.3 + r * 5.9) - 0.5) * 0.3;
           c.copy(lvl > L.snow ? high : lvl > L.snow * 0.5 ? rock : low);
         }
         c.multiplyScalar(0.9 + rand(i * 1.3 + r) * 0.2);
@@ -284,7 +369,9 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
     g.setIndex(idx);
     g.computeVertexNormals();
     ctx.track.geos.add(g);
-    const m = new THREE.Mesh(g, mat);
+    const isPainted = ctx.land !== undefined && L.snow < 1;
+    if (isPainted) g.setAttribute('face', new THREE.Float32BufferAttribute(face, 3));
+    const m = new THREE.Mesh(g, isPainted ? paintedRelief(ctx.track, low, rock, high, L.snow, cliffsM) : mat);
     m.frustumCulled = false;
     m.renderOrder = -1;
     group.add(m);
@@ -342,13 +429,13 @@ export function addVerge(ctx: DetailContext) {
     );
   };
 
-  const tints = {
+  const tints = (ctx.land?.verge.grass ?? {
     coastal: ['#c9c98a', '#aebb74', '#d8cf9a'],
     hills: ['#8db35a', '#a5c267', '#7da04e'],
     boulevard: ['#93b85c', '#adc46a', '#86aa52'],
     alpine: ['#94b765', '#7ea254', '#b0c47a'],
-  }[biome].map((h) => new THREE.Color(h));
-  const petals = (biome === 'boulevard' ? ['#dc2626', '#f8fafc', '#facc15'] : biome === 'alpine' ? ['#a78bfa', '#f8fafc', '#facc15'] : ['#f8fafc', '#facc15', '#f472b6']).map((h) => new THREE.Color(h));
+  }[biome]).map((h) => new THREE.Color(h));
+  const petals = (ctx.land ? ctx.land.verge.flowers : biome === 'boulevard' ? ['#dc2626', '#f8fafc', '#facc15'] : biome === 'alpine' ? ['#a78bfa', '#f8fafc', '#facc15'] : ['#f8fafc', '#facc15', '#f472b6']).map((h) => new THREE.Color(h));
 
   const grass: Placed[] = [];
   const flowers: Placed[] = [];
@@ -370,7 +457,7 @@ export function addVerge(ctx: DetailContext) {
     }
   }
   placeChunked(ctx, clump, grassMat, grass, true);
-  placeChunked(ctx, flower, flowerMat, flowers, true);
+  if (!ctx.land?.verge.hasLeaves) placeChunked(ctx, flower, flowerMat, flowers, true);
 }
 
 export interface CrowdZone {
@@ -613,11 +700,12 @@ export function addFarmLife(ctx: DetailContext, plan: Stretch[]) {
     for (let i = 0; i < 7; i++) {
       const lat = side * Math.min(max, 20 + rand(k * 9 + i) * 26);
       const dd = d + rand(k * 5 + i + 0.3) * 60;
+      if (ctx.isWater?.(dd, lat)) continue;
       const item: Placed = { distM: dd, matrix: standAt(ctx, dd, lat, rand(k + i * 3) * 6.3, 1, -0.06) };
       (useBales ? bales : herd).push(item);
     }
   }
-  placeChunked(ctx, biome === 'coastal' ? sheep : cow, mat, herd);
+  placeChunked(ctx, (ctx.land?.livestock ?? (biome === 'coastal' ? 'sheep' : 'cow')) === 'sheep' ? sheep : cow, mat, herd);
   placeChunked(ctx, bale, mat, bales);
 }
 
