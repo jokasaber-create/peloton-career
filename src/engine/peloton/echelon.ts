@@ -63,6 +63,8 @@ const CONTENT_MEN = 3;
 /** With this many it rides on. */
 const DRIVE_MEN = 4;
 const DRIVE_TEMPO = 0.99;
+/** After a stretch that nobody had planned for, so that those behind have a chance to come back. */
+const DRIVE_RISING_TEMPO = 0.95;
 const TRUCE_TEMPO = 0.86;
 /** Metres per second they gain on the first echelon when all of them work, and lose when nobody does. */
 const GAIN_MS = 0.75;
@@ -156,7 +158,7 @@ export function stepSecondEchelon(
     let team = 0;
     for (let t = 1; t < _teamMen.length; t++) if (_teamMen[t] > _teamMen[team]) team = t;
     const isDriven = _teamMen[team] >= DRIVE_MEN;
-    e.frontTempo = isDriven ? DRIVE_TEMPO : TRUCE_TEMPO;
+    e.frontTempo = isDriven ? (d.wind?.kind === 'rise' ? DRIVE_RISING_TEMPO : DRIVE_TEMPO) : TRUCE_TEMPO;
     e.driver = isDriven ? team : -1;
     e.driverMen = _teamMen[team];
     e.isFrontTold = false;

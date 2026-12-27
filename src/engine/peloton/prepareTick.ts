@@ -15,9 +15,14 @@ import { bunchAnchorIndex, crosswindStrength, ECHELON_GAP_M, GUTTER_FROM } from 
 import { scratch } from './scratch';
 import { SPRINT_WINDUP_M } from './sprint';
 import { finishBunchTempo, setBunchTempo } from './tempo';
-import { stepWindDay } from '../windDay';
+import { endWindDay, stepWindDay } from '../windDay';
 import { Tick, tick } from './tick';
 import { PelotonStepContext } from './types';
+
+/** With the middle of the field this close to its front the bunch counts as one again after a windy stretch. */
+const TOGETHER_M = 40;
+/** Nothing about that changes any more this close to the line. */
+const SETTLED_BEFORE_M = 2500;
 
 /** Where everybody is, who belongs to which group, and what the race director makes of it. */
 function readField(t: Tick, ctx: PelotonStepContext): void {
@@ -84,6 +89,8 @@ function readField(t: Tick, ctx: PelotonStepContext): void {
   if (director?.wind) {
     const news = stepWindDay(director.wind, pelotonDist);
     if (news !== null) say(director, elapsedSec, news, true);
+    const middle = sorted[Math.floor(riders.length * 0.42)];
+    endWindDay(director.wind, pelotonDist, totalDist - pelotonDist > SETTLED_BEFORE_M && !director.second.isOn && pelotonDist - middle.distanceM < TOGETHER_M);
   }
   if (director) {
     // The anchor of the bunch is another man from tick to tick, so its speed is smoothed first

@@ -145,3 +145,8 @@ export function stepWindDay(w: WindDay, bunchM: number): string | null {
   w.stage.crosswindSectors = w.sectorsAfter;
   return w.text;
 }
+
+/** A wind that came up and dropped again leaves an ordinary flat race behind, once the bunch is one again. */
+export function endWindDay(w: WindDay, bunchM: number, isTogether: boolean): void {
+  if (w.kind === 'rise' && isTogether && bunchM > w.dropToM) w.stage.crosswindSectors = undefined;
+}
