@@ -3,7 +3,7 @@ import { landRand as rand, StageCrop, Stretch } from '../engine/landscape';
 import type { StageLandscape } from '../types/game';
 import { createWallMaterial, HouseLook } from './houses';
 import { addSunflowers } from './sunflowers';
-import { DetailContext, merge, NOISE_GLSL, Placed, placeChunked, standAt, standOnSlope, tinted } from './worldDetails';
+import { DetailContext, groundColumns, merge, NOISE_GLSL, Placed, placeChunked, standAt, standOnSlope, tinted } from './worldDetails';
 
 const SEA_Y = -1.6;
 
@@ -293,6 +293,8 @@ const boathouses: Extra = (ctx, plan) => {
 
 const MIST_W = 80;
 const MIST_H = 13;
+/** Roughly what stands over the bed of a lake. */
+const WATER_DEPTH_M = 2.2;
 
 /** Low sheets of mist over the fields, seen flat on as the road leads towards them. */
 const mist: Extra = (ctx) => {
@@ -310,6 +312,16 @@ const mist: Extra = (ctx) => {
   };
   mat.customProgramCacheKey = () => 'mist';
 
+  const cols = groundColumns(ctx.roadHalfWidth);
+  /** Height of the drawn ground, or of the water that covers it. */
+  const surfaceY = (d: number, lat: number) => {
+    const roadY = spline.sampleAtDistance(d).position.y;
+    const at = THREE.MathUtils.clamp(lat, cols[0], cols[cols.length - 1]);
+    const i = Math.max(1, cols.findIndex((c) => c >= at));
+    const [a, b] = [cols[i - 1], cols[i]];
+    const y = roadY + THREE.MathUtils.lerp(ctx.offsetY(a, d, roadY), ctx.offsetY(b, d, roadY), (at - a) / (b - a));
+    return ctx.isWater?.(d, lat) ? y + WATER_DEPTH_M : y;
+  };
   const chunks = new Map<number, THREE.BufferGeometry[]>();
   const v = new THREE.Vector3();
   const sheet = (distM: number, lat: number, yaw: number, scale: THREE.Vector3, lift: number, fadeM: number) => {
@@ -321,9 +333,8 @@ const mist: Extra = (ctx) => {
       const across = p.getX(i) * scale.x;
       const d = Math.max(0, distM + across * Math.sin(yaw));
       const at = lat + across * Math.cos(yaw);
-      const roadY = spline.sampleAtDistance(d).position.y;
       v.fromBufferAttribute(p, i).applyMatrix4(m);
-      clear.push(v.y - roadY - ctx.offsetY(at, d, roadY), fadeM);
+      clear.push(v.y - surfaceY(d, at) - 0.3, fadeM);
     }
     g.applyMatrix4(m);
     g.setAttribute('clear', new THREE.Float32BufferAttribute(clear, 2));
@@ -347,7 +358,7 @@ const mist: Extra = (ctx) => {
   for (let d = 10; ctx.isWater && d < spline.totalLengthM; d += 11) {
     for (const side of [-1, 1]) {
       const lat = side * (48 + rand(++k) * 66);
-      if (ctx.isWater(d, lat)) sheet(d, lat, (rand(k + 2) - 0.5) * 0.9, new THREE.Vector3(0.8, 0.75, 1), 5.2, 6);
+      if (ctx.isWater(d, lat)) sheet(d, lat, (rand(k + 2) - 0.5) * 0.9, new THREE.Vector3(0.8, 0.75, 1), 6.2, 5);
     }
   }
   for (const parts of chunks.values()) {

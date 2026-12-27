@@ -29,6 +29,7 @@ import {
   createTerrainMaterial,
   CrowdZone,
   DetailContext,
+  groundColumns,
 } from './worldDetails';
 
 export interface BuiltWorld {
@@ -570,10 +571,7 @@ export async function buildRaceWorld(
   const cobbleIndices: number[] = [];
 
   // Smooth open cross-section with flat natural roadside verge before rolling out
-  const crossOffsets = [
-    -180, -135, -100, -72, -50, -34, -22, -13.5, -6.4, -ROAD_HALF_WIDTH + 0.4,
-    ROAD_HALF_WIDTH - 0.4, 6.4, 13.5, 22, 34, 50, 72, 100, 135, 180,
-  ];
+  const crossOffsets = groundColumns(ROAD_HALF_WIDTH);
   const terrainCols = crossOffsets.length;
 
   // On the inside of a bend the ground may only reach the centre of the curve, or it folds over itself

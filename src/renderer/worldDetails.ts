@@ -96,6 +96,12 @@ export function placeChunked(ctx: DetailContext, geo: THREE.BufferGeometry, mat:
   return made;
 }
 
+/** Where the ground mesh has its corners across the road; it runs straight from one to the next. */
+export const groundColumns = (roadHalfWidth: number) => [
+    -180, -135, -100, -72, -50, -34, -22, -13.5, -6.4, -roadHalfWidth + 0.4,
+    roadHalfWidth - 0.4, 6.4, 13.5, 22, 34, 50, 72, 100, 135, 180,
+  ];
+
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Transform standing on the ground at (distance, lateral offset), facing along the road plus `yaw`. */
