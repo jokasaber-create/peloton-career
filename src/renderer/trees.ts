@@ -1,24 +1,36 @@
 import * as THREE from 'three';
 import { landRand as rand, Stretch } from '../engine/landscape';
 import { plantLandscape, PutTree } from './landscapePlanting';
-import { buildTree, isLow, isNeedled, Species } from './treeShapes';
+import { buildTree, Foliage, foliageOf, isLow, Species } from './treeShapes';
 import { animate, DetailContext, Placed, placeChunked, standAt } from './worldDetails';
 
 const FULL_DETAIL_M = 460;
 
 /** Leaf sprays as an alpha map. Colour is kept under the transparent pixels, so edges never turn black. */
-function leafTexture(needles: boolean): THREE.DataTexture {
+function leafTexture(kind: Foliage): THREE.DataTexture {
   const S = 256;
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d', { willReadFrequently: true })!;
-  const n = needles ? 420 : 230;
+  const n = { leaves: 230, branches: 420, sprays: 1700 }[kind];
   for (let i = 0; i < n; i++) {
     const a = rand(i + 0.3) * Math.PI * 2;
     const r = Math.pow(rand(i + 77), 0.62) * S * 0.41;
     const lum = Math.round(150 + (i / n) * 70 + rand(i + 9) * 35);
     g.save();
-    if (needles) {
+    if (kind === 'sprays') {
+      // A tuft of fine scales, all growing upwards: closed in the middle, ragged at the rim, pointed at the top
+      const y = 1 - Math.pow(rand(i + 77), 0.8);
+      const x = rand(i + 0.3) * 2 - 1;
+      const wide = 0.4 * Math.min(1, 0.4 + (1 - y) * 2) * Math.min(1, y * 1.3 + 0.02);
+      const shine = Math.round(48 + (i / n) * 40 + Math.pow(rand(i + 9), 1.6) * 150);
+      g.translate(S * (0.5 + x * wide), S * (0.09 + y * 0.8));
+      g.rotate(x * 0.4 + (rand(i + 5) - 0.5) * 0.7);
+      g.fillStyle = `rgb(${Math.round(shine * 0.97)},${shine},${Math.round(shine * 0.86)})`;
+      g.beginPath();
+      g.ellipse(0, 0, 1.7 + rand(i + 21) * 1.5, 9 + rand(i + 31) * 10, 0, 0, Math.PI * 2);
+      g.fill();
+    } else if (kind === 'branches') {
       // A drooping branch seen from the side: twigs hang from a horizontal spine
       const x = rand(i + 0.3) * S;
       const taper = 1 - x / S;
@@ -44,9 +56,10 @@ function leafTexture(needles: boolean): THREE.DataTexture {
       const from = ((S - 1 - y) * S + x) * 4;
       const to = (y * S + x) * 4;
       const solid = src[from + 3] > 30;
-      data[to] = solid ? src[from] : 176;
-      data[to + 1] = solid ? src[from + 1] : 184;
-      data[to + 2] = solid ? src[from + 2] : 164;
+      const dim = kind === 'sprays' ? 0.6 : 1;
+      data[to] = solid ? src[from] : 176 * dim;
+      data[to + 1] = solid ? src[from + 1] : 184 * dim;
+      data[to + 2] = solid ? src[from + 2] : 164 * dim;
       data[to + 3] = src[from + 3];
     }
   }
@@ -83,7 +96,7 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
     const warm = (rand(k + 57) - 0.4) * 0.2;
     const item: Placed = {
       distM: d,
-      matrix: standAt(ctx, d, lat, yaw ?? rand(k + 33) * 6.28, new THREE.Vector3(s, s * (0.94 + rand(k + 3) * 0.14), s), -0.12),
+      matrix: standAt(ctx, d, lat, yaw ?? rand(k + 33) * 6.28, new THREE.Vector3(s, s * (sp === 'cypress' ? 0.76 + rand(k + 3) * 0.34 : 0.94 + rand(k + 3) * 0.14), s), -0.12),
       color: new THREE.Color(shade * (1 + warm), shade, shade * (1 - warm * 0.6)),
     };
     const tints = land?.planting.tints?.[sp];
@@ -176,12 +189,15 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
   if (land) plantLandscape(ctx, land.planting, plan, put);
   else plan.forEach(usual);
 
-  const leafMaps = [leafTexture(false), leafTexture(true)];
   const bark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-  const leafMats = leafMaps.map((map, i) => {
+  const leafMats = new Map<Foliage, THREE.MeshStandardMaterial>();
+  const leafMat = (kind: Foliage) => {
+    const made = leafMats.get(kind);
+    if (made) return made;
+    const map = leafTexture(kind);
     ctx.track.texs.add(map);
     const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 1.15 });
-    animate(mat, ctx.time, 'float wdSway = sin(wdTime * 1.3 + wdPhase * 25.0 + transformed.y * 0.35) * max(0.0, transformed.y - 1.0) * 0.012; transformed.x += wdSway; transformed.z += wdSway * 0.7;', `leaf${i}`);
+    animate(mat, ctx.time, 'float wdSway = sin(wdTime * 1.3 + wdPhase * 25.0 + transformed.y * 0.35) * max(0.0, transformed.y - 1.0) * 0.012; transformed.x += wdSway; transformed.z += wdSway * 0.7;', `leaf-${kind}`);
     const sway = mat.onBeforeCompile;
     mat.onBeforeCompile = (shader, renderer) => {
       sway.call(mat, shader, renderer);
@@ -191,13 +207,14 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
         // Smaller mip levels thin the leaves out: give the cover back, or far trees vanish
         .replace('#include <alphatest_fragment>', 'vec2 wdPx = vMapUv * 256.0;\nfloat wdMip = max(0.0, 0.5 * log2(max(dot(dFdx(wdPx), dFdx(wdPx)), dot(dFdy(wdPx), dFdy(wdPx)))));\ndiffuseColor.a *= 1.0 + wdMip * 0.22;\n#include <alphatest_fragment>');
     };
+    leafMats.set(kind, mat);
     return mat;
-  });
+  };
   const full: THREE.InstancedMesh[] = [];
   const light: THREE.InstancedMesh[] = [];
   const plant = (sp: Species, items: Placed[], share: number, shadow: boolean): THREE.InstancedMesh[] => {
     const { leaves, wood } = buildTree(sp, share);
-    const made = leaves ? placeChunked(ctx, leaves, leafMats[isNeedled(sp) ? 1 : 0], items, false, shadow) : [];
+    const made = leaves ? placeChunked(ctx, leaves, leafMat(foliageOf(sp)), items, false, shadow) : [];
     // Bark keeps its own colour
     if (wood) made.push(...placeChunked(ctx, wood, bark, items.map((i) => ({ distM: i.distM, matrix: i.matrix })), false, shadow));
     return made;
