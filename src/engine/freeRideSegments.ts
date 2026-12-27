@@ -76,6 +76,38 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     startFrac: 0.64,
     endFrac: 0.78,
   },
+  {
+    id: 'alpe-hairpin-kom',
+    stageId: 'tdf-alpe-dhuez',
+    name: 'Dutch Corner KOM',
+    kind: 'kom',
+    startFrac: 0.25,
+    endFrac: 0.50,
+  },
+  {
+    id: 'alpe-summit-kom',
+    stageId: 'tdf-alpe-dhuez',
+    name: 'Alpe Summit KOM',
+    kind: 'kom',
+    startFrac: 0.65,
+    endFrac: 0.90,
+  },
+  {
+    id: 'boulevard-champions-sprint',
+    stageId: 'tdf-boulevard-sprint',
+    name: 'Avenue Sprint',
+    kind: 'sprint',
+    startFrac: 0.30,
+    endFrac: 0.44,
+  },
+  {
+    id: 'boulevard-arch-sprint',
+    stageId: 'tdf-boulevard-sprint',
+    name: 'Grand Arch Sprint',
+    kind: 'sprint',
+    startFrac: 0.66,
+    endFrac: 0.80,
+  },
 ];
 
 export function getSegmentsForCourse(stageId: string): FreeRideSegmentDef[] {
@@ -111,6 +143,7 @@ export class FreeRideSegmentTracker {
   private activeDistM = 0;
   private lastDistM: number | null = null;
   private sessionBonusCash = 0;
+  private completions: FreeRideSegmentCompletion[] = [];
   private recentHud: FreeRideSegmentHud | null = null;
   private recentTimerSec = 0;
 
@@ -201,7 +234,7 @@ export class FreeRideSegmentTracker {
     };
     this.recentTimerSec = PR_DISPLAY_SEC;
 
-    return {
+    const completion: FreeRideSegmentCompletion = {
       segmentId: seg.id,
       name: seg.name,
       kind: seg.kind,
@@ -211,12 +244,17 @@ export class FreeRideSegmentTracker {
       isNewPr,
       bonusCash,
     };
+    this.completions.push(completion);
+    return completion;
   }
 
   getHudSnapshot(): FreeRideSegmentHud | null {
     if (this.activeIdx >= 0) {
       const seg = this.segments[this.activeIdx];
       const pr = typeof this.prs[seg.id] === 'number' && Number.isFinite(this.prs[seg.id]) ? this.prs[seg.id] : null;
+      const riddenM = Math.max(0, this.activeDistM - seg.startM);
+      const progressFrac = Math.min(1, riddenM / Math.max(1, seg.lengthM));
+      const deltaSec = pr !== null && progressFrac >= 0.08 ? Number((this.activeElapsedSec - pr * progressFrac).toFixed(1)) : null;
       return {
         id: seg.id,
         name: seg.name,
@@ -226,7 +264,7 @@ export class FreeRideSegmentTracker {
         distLeftM: Math.max(0, Math.round(seg.endM - this.activeDistM)),
         avgWatts: this.activeSamples > 0 ? Math.round(this.activeWattSum / this.activeSamples) : 0,
         prSec: pr,
-        deltaSec: pr !== null ? Number((this.activeElapsedSec - pr).toFixed(1)) : null,
+        deltaSec,
         isNewPr: false,
         bonusCash: 0,
       };
@@ -247,6 +285,10 @@ export class FreeRideSegmentTracker {
 
   getSessionBonusCash(): number {
     return this.sessionBonusCash;
+  }
+
+  getSessionCompletions(): FreeRideSegmentCompletion[] {
+    return [...this.completions];
   }
 
   getUpdatedPrs(): Record<string, number> {

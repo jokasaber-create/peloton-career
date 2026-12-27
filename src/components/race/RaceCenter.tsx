@@ -279,7 +279,15 @@ const FreeRideCue: React.FC<{ ride: NonNullable<HudState['freeRide']> }> = ({ ri
             {segment.bonusCash > 0 ? `+€${segment.bonusCash}` : ''}
           </span>
         ) : (
-          <span className="text-amber-300">{segment.distLeftM} m left</span>
+          <>
+            {segment.deltaSec !== null && (
+              <span className={segment.deltaSec <= 0 ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>
+                {segment.deltaSec <= 0 ? '' : '+'}
+                {segment.deltaSec.toFixed(1)}s vs PR
+              </span>
+            )}
+            <span className="text-amber-300">{segment.distLeftM} m left</span>
+          </>
         )}
       </div>
     );

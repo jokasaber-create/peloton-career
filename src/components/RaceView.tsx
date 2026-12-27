@@ -18,7 +18,7 @@ import { CourseSpline } from '../engine/CourseSpline';
 import { escortUntilM, paveRaceSectors, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
 import { buildStartList, fieldProgressIn } from '../engine/startList';
 import { freeRideLive, getWorkoutPlannedSec, racePrep } from '../engine/career';
-import { FreeRideSegmentTracker } from '../engine/freeRideSegments';
+import { FreeRideSegmentCompletion, FreeRideSegmentTracker, resolveCourseSegments } from '../engine/freeRideSegments';
 import { ROUTE_END_M } from '../engine/trainingRoutes';
 import { hasGoldCuffs } from '../engine/seasonGoals';
 import { GapClock } from '../engine/gapClock';
@@ -124,6 +124,7 @@ export interface RecordedRidePayload {
 export interface FreeRideExtras {
   segmentBonusCash: number;
   segmentPrs: Record<string, number>;
+  segmentCompletions?: FreeRideSegmentCompletion[];
 }
 
 interface RaceViewProps {
@@ -211,6 +212,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const isFreeRide = mode === 'workout' && Boolean(workout?.freeRide);
   /** A route from the map has a finish; any other Free Ride goes round until the rider stops it. */
   const route = isFreeRide ? workout?.route : undefined;
+  const displayScale = mode === 'race' || Boolean(route) ? getDistanceScaleFactor(career.distanceScale) : 1.0;
+  const freeRideSegments = React.useMemo(
+    () => (isFreeRide && !route ? resolveCourseSegments(stage.id, stage.baseDistanceKm * 1000 * displayScale) : undefined),
+    [isFreeRide, route, stage.id, stage.baseDistanceKm, displayScale]
+  );
   const [muted, setMuted] = useState(isSoundMuted);
   const [coachVoice, setCoachVoice] = useState(isCoachVoiceOn);
   const speakerRef = useRef<CoachSpeaker | null>(null);
@@ -708,7 +714,13 @@ export const RaceView: React.FC<RaceViewProps> = ({
       onLineCrossed,
     };
 
-    const readPace = createPaceReader(mode === 'race' ? planCoursePacing(stage, spline, career.calibration, equipmentStats.bikeWeightKg) : null, stage.format === 'tt', spline.totalLengthM);
+    const readPace = createPaceReader(
+      mode === 'race' ? planCoursePacing(stage, spline, career.calibration, equipmentStats.bikeWeightKg) : null,
+      stage.format === 'tt',
+      spline.totalLengthM,
+      spline,
+      stage
+    );
     // The next crosswind sector in race metres, with one warning each
     const windStage = stageNow(activeRiders, stage); // the wind can turn on the way
     let windSectors = windStage.crosswindSectors;
@@ -774,7 +786,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
     const getFreeRideExtras = (): FreeRideExtras | undefined =>
       freeRideTracker
-        ? { segmentBonusCash: freeRideTracker.getSessionBonusCash(), segmentPrs: freeRideTracker.getUpdatedPrs() }
+        ? {
+            segmentBonusCash: freeRideTracker.getSessionBonusCash(),
+            segmentPrs: freeRideTracker.getUpdatedPrs(),
+            segmentCompletions: freeRideTracker.getSessionCompletions(),
+          }
         : undefined;
 
     const FIXED_DT = 1 / 60; // 60 Hz physics
@@ -1600,8 +1616,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
             <RaceRightColumn
               hud={hud}
               stage={stage}
-              scaleFactor={getDistanceScaleFactor(career.distanceScale)}
+              scaleFactor={displayScale}
               isRace={mode === 'race'}
+              isFreeRide={isFreeRide}
+              freeRideSegments={freeRideSegments}
               isFull={isFull}
               showNearby={!(hudLayout.narrow && hudLayout.short)}
               cameraMode={cameraMode}

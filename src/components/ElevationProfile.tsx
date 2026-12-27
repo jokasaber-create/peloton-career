@@ -8,6 +8,14 @@ export interface ElevationMarkerDot {
   isBreakaway: boolean;
 }
 
+export interface ElevationFreeRideSegment {
+  id: string;
+  startM: number;
+  endM: number;
+  kind: 'sprint' | 'kom';
+  name: string;
+}
+
 interface ElevationProfileProps {
   stage: StageDefinition;
   scaleFactor: number;
@@ -16,6 +24,7 @@ interface ElevationProfileProps {
   playerDistM?: number;
   riders?: LiveRiderSimState[];
   markerDots?: ElevationMarkerDot[];
+  freeRideSegments?: ReadonlyArray<ElevationFreeRideSegment>;
   showLocalZoom?: boolean;
 }
 
@@ -35,6 +44,7 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = React.memo(({
   playerDistM,
   riders,
   markerDots,
+  freeRideSegments,
   showLocalZoom = false,
 }) => {
   const data = useMemo(() => {
@@ -136,6 +146,29 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = React.memo(({
 
         <path d={areaPath} fill={`url(#grad-${stage.id}-${compact ? 'c' : 'f'})`} />
         <path d={linePath} fill="none" stroke={lineColor} strokeWidth={compact ? 2 : 2.5} />
+
+        {/* Free Ride timed Sprint / KOM highlight bands */}
+        {freeRideSegments && freeRideSegments.map((seg) => {
+          const x1 = toX(seg.startM);
+          const x2 = toX(seg.endM);
+          const col = seg.kind === 'kom' ? '#f43f5e' : '#10b981';
+          return (
+            <g key={seg.id}>
+              <rect
+                x={x1}
+                y={padTop}
+                width={Math.max(2, x2 - x1)}
+                height={Math.max(1, H - padTop - padBot)}
+                fill={col}
+                fillOpacity={0.18}
+              />
+              <line x1={x1} y1={padTop} x2={x1} y2={H - padBot} stroke={col} strokeWidth={1.1} strokeDasharray="3 2" opacity={0.85} />
+              <line x1={x2} y1={padTop} x2={x2} y2={H - padBot} stroke={col} strokeWidth={1.1} strokeDasharray="3 2" opacity={0.85} />
+              <circle cx={x1} cy={padTop} r={compact ? 2.5 : 3.2} fill={col} stroke="#0f172a" strokeWidth={0.8} />
+              <circle cx={x2} cy={padTop} r={compact ? 2.5 : 3.2} fill="#facc15" stroke="#0f172a" strokeWidth={0.8} />
+            </g>
+          );
+        })}
 
         {/* Sprint / KOM vertical markers */}
         {stage.lines.map((ln) => {

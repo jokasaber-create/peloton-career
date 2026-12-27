@@ -21,10 +21,10 @@ interface LoadingCardProps {
 /** What is about to be ridden, shown while the road is being built. */
 export const LoadingCard: React.FC<LoadingCardProps> = ({ mode, stage, career, workout, weatherOverride, pct, label }) => {
   const isFreeRide = mode === 'workout' && Boolean(workout?.freeRide);
-  const scaleFactor = mode === 'race' ? getDistanceScaleFactor(career.distanceScale) : 1;
+  const scaleFactor = mode === 'race' || workout?.route ? getDistanceScaleFactor(career.distanceScale) : 1;
   const course = useMemo(
-    () => (mode === 'race' ? getCourse(stage, scaleFactor) : null),
-    [mode, stage, scaleFactor]
+    () => (mode === 'race' || isFreeRide ? getCourse(stage, scaleFactor) : null),
+    [mode, isFreeRide, stage, scaleFactor]
   );
   const objective = useMemo(
     () => (mode === 'race' ? planStageObjectives(stage, career)[0] : null),
@@ -50,7 +50,11 @@ export const LoadingCard: React.FC<LoadingCardProps> = ({ mode, stage, career, w
         <div className="paper on-paper px-6 sm:px-8 py-6 shadow-2xl">
           <div className="flex flex-wrap items-center justify-between gap-2 text-meta font-semibold text-print-mid">
             <span>
-              {mode === 'workout'
+              {isFreeRide
+                ? workout?.route
+                  ? `Route · ${stage.region}`
+                  : `Free Ride · ${stage.region}`
+                : mode === 'workout'
                 ? 'Structured Workout'
                 : mode === 'calibration'
                 ? 'Guided Power Test'
@@ -82,7 +86,16 @@ export const LoadingCard: React.FC<LoadingCardProps> = ({ mode, stage, career, w
               </dl>
             </>
           )}
-          {isFreeRide && workout && <p className="text-lead text-print-mid mt-2">{workout.description}</p>}
+          {isFreeRide && workout && (
+            <>
+              <p className="text-lead text-print-mid mt-2">{workout.description}</p>
+              {course && (
+                <div className="mt-4">
+                  <CourseProfile stage={stage} course={course} height={116} />
+                </div>
+              )}
+            </>
+          )}
           {mode === 'workout' && workout && !isFreeRide && (
             <div className="mt-4 rounded bg-road/90 px-2 py-2">
               <WorkoutProfileSvg

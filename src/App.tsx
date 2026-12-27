@@ -505,6 +505,7 @@ export function App() {
         before: career,
         rewards: freeRide,
         freeRide,
+        segmentCompletions: freeRideExtras?.segmentCompletions,
         avgWatts,
         compliancePct: freeRide.completedPct,
         durationSec,

@@ -1,25 +1,28 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { CareerState, WorkoutDefinition } from '../types/game';
 import { ABILITY_META, MAX_ABILITY } from '../data/equipmentAndSkills';
 import { freeRideSpCap, FreeRideRewards, WorkoutRewards } from '../engine/career';
+import { FreeRideSegmentCompletion } from '../engine/freeRideSegments';
 import { RiddenBlock } from '../engine/blockLog';
 import { skillCap, trainedSkill } from '../engine/riderType';
 import { xpForNextLevel } from '../engine/upgrades';
 import { getSeasonCalendar } from '../data/seasonCalendar';
 import { formatTime } from '../utils/format';
 import { CHALLENGES } from '../engine/challenges';
+import { uiSound } from '../renderer/uiSound';
 import { ChallengeStone } from './ChallengeStone';
 import { ActivitySyncBar } from './ActivitySyncBar';
 import { RideTelemetryPanel } from './RideTelemetryPanel';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
 import { AFTER_RIDE_GUARD_MS, BikeButtonHint } from './bikeButtons';
-import { Change, DoneMark, formatEuro, Page, Panel, ProgressLine, useEnterKey } from './ui';
+import { Change, cx, DoneMark, formatEuro, Page, Panel, ProgressLine, useEnterKey } from './ui';
 
 export interface WorkoutResult {
   workout: WorkoutDefinition;
   before: CareerState;
   rewards: WorkoutRewards;
   freeRide?: FreeRideRewards;
+  segmentCompletions?: FreeRideSegmentCompletion[];
   avgWatts: number;
   compliancePct: number;
   durationSec: number;
@@ -38,7 +41,7 @@ export const WorkoutResultView: React.FC<{
   onNext: (to: 'hub' | 'briefing') => void;
   onOpenStrava: () => void;
 }> = ({ result, career, onNext, onOpenStrava }) => {
-  const { workout, before, rewards, freeRide, compliancePct, durationSec, inZoneSec } = result;
+  const { workout, before, rewards, freeRide, segmentCompletions, compliancePct, durationSec, inZoneSec } = result;
   const isFreeRide = Boolean(workout.freeRide && freeRide);
   const blocks = isFreeRide ? [] : result.blocks ?? []; // a Free Ride has no targets to tick off
   const key = trainedSkill(before, workout.targetSkill);
@@ -53,6 +56,13 @@ export const WorkoutResultView: React.FC<{
   const steps = CHALLENGES.map((d) => ({ id: d.id, level: career.challenges[d.id] ?? 0 })).filter((s) => s.level > (before.challenges[s.id] ?? 0));
   const isRaceNext = career.trainingDaysLeft <= 0;
   const next = career.seasonCompleted ? 'Season review' : event.name;
+  const hasNewPr = Boolean(segmentCompletions?.some((s) => s.isNewPr));
+
+  useEffect(() => {
+    if (isFreeRide && (rewards.skillPoints > 0 || hasNewPr)) {
+      uiSound.skillPoint(1);
+    }
+  }, [isFreeRide, rewards.skillPoints, hasNewPr]);
 
   const goOn = () => onNext(isFreeRide ? 'hub' : isRaceNext ? 'briefing' : 'hub');
   useEnterKey(goOn, AFTER_RIDE_GUARD_MS);
@@ -94,6 +104,47 @@ export const WorkoutResultView: React.FC<{
           )}
         </div>
       </section>
+
+      {isFreeRide && segmentCompletions && segmentCompletions.length > 0 && (
+        <Panel title="Timed segments & PRs" aside={`${segmentCompletions.length} completed`}>
+          <ul className="divide-y divide-raised -mt-2 tabular-nums">
+            {segmentCompletions.map((seg, i) => {
+              const delta = seg.prSec !== null ? seg.timeSec - seg.prSec : null;
+              return (
+                <li key={`${seg.segmentId}-${i}`} className="py-2.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={cx(
+                        'shrink-0 px-1.5 py-0.5 rounded text-[12px] font-bold uppercase tracking-wider',
+                        seg.kind === 'kom' ? 'bg-bad/25 text-bad border border-bad/50' : 'bg-good/20 text-good border border-good/50'
+                      )}
+                    >
+                      {seg.kind === 'kom' ? 'KOM' : 'SPRINT'}
+                    </span>
+                    <span className="font-semibold text-hi truncate">{seg.name}</span>
+                    {seg.isNewPr && (
+                      <span className="shrink-0 px-1.5 py-0.5 rounded bg-good text-print text-[12px] font-extrabold uppercase tracking-wide">
+                        NEW PR
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-baseline gap-3 font-mono text-[14.5px] shrink-0">
+                    <span className="font-bold text-hi">{seg.timeSec.toFixed(1)}s</span>
+                    <span className="text-mid">{seg.avgWatts} W</span>
+                    {delta !== null && !seg.isNewPr && (
+                      <span className="text-warn">
+                        {delta > 0 ? '+' : ''}
+                        {delta.toFixed(1)}s
+                      </span>
+                    )}
+                    {seg.bonusCash > 0 && <span className="font-bold text-good">+{formatEuro(seg.bonusCash)}</span>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )}
 
       {blocks.length > 0 && (
         <Panel title="Block by block" aside="A tick means on target at least 80% of the time">
@@ -189,18 +240,22 @@ export const WorkoutResultView: React.FC<{
       )}
 
       <Panel title="Your ride">
-        <div className="rounded bg-raised/70 px-1.5 py-1 border border-rule/40">
-          <WorkoutProfileSvg
-            intervals={workout.intervals.map((iv) => ({
-              durationSec: iv.durationSec,
-              pct: iv.targetFtpPct,
-              pctEnd: iv.targetFtpPctEnd,
-              mode: iv.mode,
-            }))}
-            height={42}
-          />
+        {!isFreeRide && (
+          <div className="rounded bg-raised/70 px-1.5 py-1 border border-rule/40">
+            <WorkoutProfileSvg
+              intervals={workout.intervals.map((iv) => ({
+                durationSec: iv.durationSec,
+                pct: iv.targetFtpPct,
+                pctEnd: iv.targetFtpPctEnd,
+                mode: iv.mode,
+              }))}
+              height={42}
+            />
+          </div>
+        )}
+        <div className={isFreeRide ? '-mt-5' : undefined}>
+          <RideTelemetryPanel activityId={result.activityId ?? null} ftp={career.calibration.ftp} isWorkout />
         </div>
-        <RideTelemetryPanel activityId={result.activityId ?? null} ftp={career.calibration.ftp} isWorkout />
         {result.activityId && (
           <div className="mt-4 pt-4 border-t-2 border-raised">
             <ActivitySyncBar activityId={result.activityId} onOpenStrava={onOpenStrava} embedded />

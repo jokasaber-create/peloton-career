@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Camera, Menu, Pause, Play, Radio, Sliders, Volume2, VolumeX, Wind, X } from 'lucide-react';
 import { CameraMode, StageDefinition } from '../../types/game';
+import { ResolvedFreeRideSegment } from '../../engine/freeRideSegments';
 import { formatClockGap, formatWindKmh } from '../../utils/format';
 import { ElevationProfile } from '../ElevationProfile';
 import { HudState, NearbyRider } from './hudState';
@@ -11,6 +12,8 @@ interface RaceRightColumnProps {
   stage: StageDefinition;
   scaleFactor: number;
   isRace: boolean;
+  isFreeRide?: boolean;
+  freeRideSegments?: ReadonlyArray<ResolvedFreeRideSegment>;
   showNearby: boolean;
   isFull: boolean;
   cameraMode: CameraMode;
@@ -87,6 +90,8 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
   stage,
   scaleFactor,
   isRace,
+  isFreeRide = false,
+  freeRideSegments,
   showNearby,
   cameraMode,
   muted,
@@ -234,11 +239,11 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
       </div>
       </div>
 
-      {isRace && (
+      {(isRace || isFreeRide) && (
         <>
           <div className="hidden sm:block w-[296px] rounded-2xl bg-slate-950/92 border border-slate-700/80 p-2 shadow-xl">
             <div className="h-5 mb-0.5 flex items-center justify-end gap-1.5">
-              {hud.crosswind > 0.35 && (
+              {isRace && hud.crosswind > 0.35 && (
                 <span
                   className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold uppercase tracking-wide leading-none ${
                     hud.isInGutter
@@ -262,7 +267,8 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
               compact
               showLocalZoom
               playerDistM={hud.player.distanceM}
-              markerDots={hud.markerDots}
+              markerDots={isRace ? hud.markerDots : undefined}
+              freeRideSegments={isFreeRide ? freeRideSegments : undefined}
             />
             <div className="flex justify-end items-center text-xs font-mono text-slate-300 px-1 mt-0.5">
               <span className="flex items-center gap-1">
@@ -280,7 +286,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
           </div>
 
           {/* Zwift-style Expanded 9-10 Rider Leaderboard with Live Gap Dividers */}
-          {hud.nearbyRiders.length > 0 && showNearby && (
+          {isRace && hud.nearbyRiders.length > 0 && showNearby && (
             <div className="hidden sm:block w-[296px] rounded-2xl bg-slate-950/92 border border-slate-700/80 overflow-hidden tabular-nums shadow-2xl">
               <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-900/95 border-b border-slate-800">
                 <span className="font-display text-lg font-extrabold text-white leading-none">
