@@ -5,12 +5,13 @@ import { hasTrain, stepRivalTrains } from '../rivalTrains';
 import { compareByDistDesc, fieldFtpWkg } from '../startList';
 import { OUT_OF_BUNCH_M } from './bunchPace';
 import { CLIMB_GROUP_PLACE } from './climbPace';
+import { stepSecondEchelon } from './echelon';
 import { giveDuties, pickChaseCrew } from './duties';
 import { ELASTIC_FROM_MS, ELASTIC_MIN_GRADE_PCT, ELASTIC_SPAN_MS, PLACE_AFTER_SEC } from './elastic';
 import { escortUntilM, stepEscort } from './escort';
 import { LEADOUT_TRAIN_REACH_M, lineUpTrain } from './leadout';
 import { canTakeWheel, RIVAL_LOST_M, RIVAL_WHEEL_FROM_M } from './rivalWheel';
-import { bunchAnchorIndex, ECHELON_GAP_M } from './roadConditions';
+import { bunchAnchorIndex, crosswindStrength, ECHELON_GAP_M, GUTTER_FROM } from './roadConditions';
 import { scratch } from './scratch';
 import { SPRINT_WINDUP_M } from './sprint';
 import { finishBunchTempo, setBunchTempo } from './tempo';
@@ -151,8 +152,14 @@ function indexField(t: Tick): void {
     scratch.latM[i] = riders[i].lateralOffsetM;
     scratch.speedMs[i] = riders[i].finished ? -1 : riders[i].speedMs;
   }
+  const second = t.director?.second;
+  let isSecond = false;
   for (let k = 0, place = 0; k < sorted.length; k++) {
-    place = k > 0 && sorted[k - 1].distanceM - sorted[k].distanceM > ECHELON_GAP_M ? 1 : place + 1;
+    // The men of the second echelon count their places from its own front man
+    if (second?.isOn && !isSecond && second.isMember[riders.indexOf(sorted[k])]) {
+      isSecond = true;
+      place = 1;
+    } else place = k > 0 && sorted[k - 1].distanceM - sorted[k].distanceM > ECHELON_GAP_M ? 1 : place + 1;
     sorted[k].linePlace = place;
   }
 }
@@ -237,6 +244,11 @@ export function prepareTick(ctx: PelotonStepContext): Tick {
   setBunchTempo(t);
   lineUpTrain(t);
   finishBunchTempo(t);
+  if (t.director && t.stage.crosswindSectors !== undefined) {
+    const { sorted } = scratch;
+    const wind = t.stage.windSpeedMs > 0 ? crosswindStrength(t.stage.windSpeedMs, t.spline.sampleAtDistance(t.pelotonDist).headingRad - (t.stage.windDirectionDeg * Math.PI) / 180) : 0;
+    stepSecondEchelon(t.director, t.riders, sorted, t.isOnOpenRoad && wind > GUTTER_FROM, t.isFinale, t.elapsedSec, t.dtSec, ctx.calibration.ftp, ctx.teamOrder === 'chase');
+  }
   indexField(t);
   const { director, riders, stage, elapsedSec } = t;
   if (director && !t.isTT) {

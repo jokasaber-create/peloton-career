@@ -29,6 +29,7 @@ import {
   hasWheelMovingUp, PASS_FROM_MS, PASS_LOSS, PASS_SPAN_MS, PLACE_AFTER_SEC, PLACE_MAX_GRADE_PCT,
   PLACE_UNTIL_M,
 } from './peloton/elastic';
+import { echelonRoomFor, secondEchelonPct } from './peloton/echelon';
 import { ESCORT_GAIN_MS, ESCORT_WHEEL_M } from './peloton/escort';
 import { AI_DRAFT_BONUS, fieldPowerGain, linePct, TOP_BIKE, TOP_SKILLS, withProgress } from './peloton/fieldPower';
 import { HELPER_BRAKE_MS2, HELPER_EMPTY_PCT, HELPER_FRESH_PCT, HELPER_PUSH_MS2, helperSpeedMs } from './peloton/helper';
@@ -42,7 +43,7 @@ import { stepPlayer } from './peloton/playerStep';
 import { prepareTick } from './peloton/prepareTick';
 import { RIVAL_JUMP_PCT, RIVAL_WHEEL_GAP_M } from './peloton/rivalWheel';
 import {
-  crosswindStrength, ECHELON_SHELTER_LOSS, ECHELON_SIZE, ECHELON_WHEEL_LOSS, GUTTER_FROM, GUTTER_PCT,
+  crosswindStrength, ECHELON_SHELTER_LOSS, ECHELON_WHEEL_LOSS, GUTTER_FROM, GUTTER_PCT,
   isOnPave, PAVE_SHELTER_LOSS, PAVE_SKILL_PCT, PAVE_SKILL_REF, windExposure,
 } from './peloton/roadConditions';
 import { scratch } from './peloton/scratch';
@@ -208,9 +209,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     let inGutter = false;
     let isInSideWind = false;
     if (stage.crosswindSectors !== undefined && !isTT) {
-      inGutter = cross > GUTTER_FROM && (r.linePlace ?? 1) > ECHELON_SIZE;
+      const hasNoRoom = (r.linePlace ?? 1) > echelonRoomFor(director?.second, r);
+      inGutter = cross > GUTTER_FROM && hasNoRoom;
       isInSideWind = cross > GUTTER_FROM;
-      r.draftFactor *= 1 - ((r.linePlace ?? 1) > ECHELON_SIZE ? ECHELON_SHELTER_LOSS : ECHELON_WHEEL_LOSS) * cross;
+      r.draftFactor *= 1 - (hasNoRoom ? ECHELON_SHELTER_LOSS : ECHELON_WHEEL_LOSS) * cross;
       if (r.isPlayer && ctx.outMetrics) {
         ctx.outMetrics.crosswind = cross;
         ctx.outMetrics.isPlayerInGutter = inGutter;
@@ -474,6 +476,11 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         if (inGutter && !isBreakActive && intent !== 'sprint') {
           // No shelter and no room in the echelon: strong riders hang on a little longer
           targetPct = Math.min(targetPct, GUTTER_PCT + (r.ratings.flat - 70) * 0.006);
+        }
+
+        if (director && director.second.isMember[i] && !isBreakActive && intent === 'cruise') {
+          targetPct = secondEchelonPct(director, riders, i, isInSideWind, headwindMs, sample.grade, baseAiFtp);
+          intent = 'chase';
         }
 
         if (r.isHelpingPlayer && playerRef) {

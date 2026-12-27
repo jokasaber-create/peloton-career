@@ -81,6 +81,8 @@ export function stepAiLateral(t: Tick, i: number, r: LiveRiderSimState, ride: Ai
       // Gutter riders form single-file line hugging the leeward edge
       desiredLat = leewardDir * (2.25 + ((lp - ECHELON_SIZE) % 3) * 0.22);
     }
+  } else if (director && director.second.isMember[i]) {
+    desiredLat = 0.4 + weave * 0.5;
   } else if (director && (i === director.pullerA || i === director.pullerB)) {
     desiredLat = (i === director.pullerA ? -0.35 : 0.35) * widthScale;
   } else if (isPlayerOrderedChase && leadoutSlots[i] >= 0 && intent === 'chase') {

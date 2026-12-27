@@ -2,6 +2,7 @@ import { createRivalTrains, RivalTrains } from './rivalTrains';
 import { ChaseJudge, drawChaseJudge, stepChaseJudge } from './chaseJudge';
 import { ClimbPlay, createClimbPlay } from './climbPlay';
 import { drawOpening, Opening } from './opening';
+import { createSecondEchelon, SecondEchelon } from './peloton/echelon';
 import { drawPlot, PlotKind, RacePlot } from './racePlot';
 import { LiveRiderSimState, StageDefinition, TeamOrder } from '../types/game';
 import { riderEnergyPct } from './teamEnergy';
@@ -150,6 +151,8 @@ export interface RaceDirector {
   /** Rival teams that line up for the sprint. */
   readonly rivalTrains: RivalTrains;
   readonly climbs: Array<{ startM: number; endM: number; effort: number; isToFinish: boolean }>;
+  /** Riders who missed the first echelon in a side wind and work together. */
+  readonly second: SecondEchelon;
   /** AI riders of the break within reach of the player who is in it. */
   breakCompany: number;
 
@@ -407,6 +410,7 @@ export function attachRaceDirector(
     extraChasers: 0,
     trainLead: -1,
     rivalTrains: createRivalTrains(riders.length),
+    second: createSecondEchelon(riders.length),
     breakCompany: 0,
     playerIdx: riders.findIndex((r) => r.isPlayer),
     rng,
@@ -1051,7 +1055,8 @@ function runHelper(
     }
     return;
   }
-  const isOut = playerAheadM < -lostFromM && playerAheadM > -HELP_REACH_M && toGoM > 1500;
+  // In the second echelon he has company enough
+  const isOut = d.second.isMember[d.playerIdx] !== 1 && playerAheadM < -lostFromM && playerAheadM > -HELP_REACH_M && toGoM > 1500;
   if (isOut && order !== 'sit_in' && !d.canCallHelp) say(d, nowSec, 'You are losing the bunch. Press Q and one of us drops back for you', true);
   d.canCallHelp = isOut && order !== 'sit_in';
   const isLost = isOut && order === 'sit_in';
