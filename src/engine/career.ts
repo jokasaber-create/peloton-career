@@ -35,6 +35,7 @@ import { rivalAfterSigning, rivalForSeason } from './rival';
 import { pendingSeasonEvent, promisedTeamId, settleSeasonEvent } from './seasonEvents';
 import { demandFor, leaderGoal, seasonLeadChange, seasonLeaderId, sortStandings } from './seasonGoals';
 import { BUDGET_FEE, hasPerk, LOYAL_YEARS, partPrice, perkOf, TRAINERS_GAIN } from './teamPerks';
+import { hasDrilledMates, hasFreeCamp, isTrustedAtOnce, rankFee } from './standing';
 import { xpForNextLevel } from './upgrades';
 import { skillCap, trainedSkill } from './riderType';
 import { hasOwnJob, teamOpenRoles } from './roles';
@@ -63,6 +64,8 @@ export const FORGIVEN_PLACE = 5;
 const TRUST = { primaryDone: 5, primaryMissed: -4, primaryMissedByLeader: -6, bonusDone: 2, podium: 2 };
 /** Where trust starts with a manager who has not seen the rider race. */
 export const NEW_TEAM_TRUST = 55;
+/** And with one who has watched him for years. */
+const KNOWN_TRUST = 70;
 
 export const TIER_THRESHOLDS: Record<TeamTier, number> = {
   continental: 0,
@@ -168,6 +171,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     seasonEvent: null,
     news: [],
     club: NO_CLUB,
+    rankTold: 0,
     legacy: {},
     winWays: [],
     title: null,
@@ -285,7 +289,7 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
         teamId: team.id,
         role,
         winBonusPct: role === 'leader' ? 35 : role === 'free_role' ? 25 : 15,
-        salaryPerRace: Math.round((terms?.fee ?? feeOf(team) * (role === 'leader' ? leaderFeeMult(team) : 1)) * standing.payMult),
+        salaryPerRace: Math.round((terms?.fee ?? feeOf(team) * (role === 'leader' ? leaderFeeMult(team) : 1)) * standing.payMult * rankFee(career)),
         hasBudgetFee: perkOf(team.id) === 'budget' || undefined,
         racesPerSeason: 5,
         minReputation: id === promisedId ? Math.min(career.reputation, team.minReputation) : team.minReputation,
@@ -499,7 +503,7 @@ export function applyContract(career: CareerState, offer: ContractOffer): Career
     ...career,
     teamId: offer.teamId,
     role: offer.role,
-    managerTrust: isFreshSeason && offer.teamId !== career.teamId ? NEW_TEAM_TRUST : career.managerTrust,
+    managerTrust: isFreshSeason && offer.teamId !== career.teamId ? (isTrustedAtOnce(career) ? KNOWN_TRUST : NEW_TEAM_TRUST) : career.managerTrust,
     contract: { ...offer, signedRole: offer.role },
     offerTalks: undefined,
     leaderOffer: 'none',
@@ -637,10 +641,10 @@ export function offDaysUsed(career: CareerState): OffDayKind[] {
 }
 
 /** What can be done off the bike before the next race. Teams and tactics play no part in a time trial. What the team already gives is left out. */
-export function offDaysFor(stage: Pick<StageDefinition, 'format'>, teamId?: string | null): OffDayKind[] {
+export function offDaysFor(stage: Pick<StageDefinition, 'format'>, teamId?: string | null, reputation = 0): OffDayKind[] {
   if (stage.format === 'tt') return ['sponsor'];
   const perk = perkOf(teamId);
-  return (['recon', 'team', 'sponsor'] as const).filter((k) => !(k === 'recon' && perk === 'scouts') && !(k === 'team' && perk === 'drilled'));
+  return (['recon', 'team', 'sponsor'] as const).filter((k) => !(k === 'recon' && perk === 'scouts') && !(k === 'team' && (perk === 'drilled' || hasDrilledMates({ reputation }))));
 }
 
 /** A team with scouts has always seen the course of the next road race. */
@@ -661,7 +665,7 @@ export function applyOffDay(career: CareerState, kind: OffDayKind, rng: () => nu
   if (!event || (career.trainingDaysLeft ?? 0) <= 0) return career;
   const used = offDaysUsed(career);
   const stage = buildStageFromCalendarEvent(event);
-  if (used.includes(kind) || !offDaysFor(stage, career.teamId).includes(kind)) return career;
+  if (used.includes(kind) || !offDaysFor(stage, career.teamId, career.reputation).includes(kind)) return career;
   return withAchievements(
     endPrepDay({
       ...career,
@@ -679,7 +683,7 @@ export function applyOffDay(career: CareerState, kind: OffDayKind, rng: () => nu
 export function racePrep(career: CareerState, stageId: string): { plot?: PlotKind; teamDay: boolean } {
   return {
     plot: career.recon?.eventId === stageId ? career.recon.plot : undefined,
-    teamDay: hasPerk(career, 'drilled') || (career.daysOff?.eventId === stageId && career.daysOff.used.includes('team')),
+    teamDay: hasPerk(career, 'drilled') || hasDrilledMates(career) || (career.daysOff?.eventId === stageId && career.daysOff.used.includes('team')),
   };
 }
 
@@ -1447,7 +1451,7 @@ export function campOffer(career: CareerState): { price: number; points: number;
   if (!career.contract || career.seasonNumber < 2 || hasRaced || career.camp?.seasonNumber === career.seasonNumber) return null;
   if (career.seenTips.includes(campTip(career))) return null;
   return {
-    price: CAMP_PRICE[career.seasonTier],
+    price: hasFreeCamp(career) ? 0 : CAMP_PRICE[career.seasonTier],
     points: CAMP_POINTS[career.seasonTier],
     open: { form: career.fitness < CAMP_FORM, skills: true, team: career.managerTrust < CAMP_TRUST || career.protege !== null },
   };

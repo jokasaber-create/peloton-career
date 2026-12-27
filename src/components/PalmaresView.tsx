@@ -9,8 +9,10 @@ import { formatOrdinal, formatTierLabel, formatTime } from '../utils/format';
 import { ActivityList } from './ActivityList';
 import { ChallengeDef, challengePay, CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
 import { titleOf } from '../engine/legacy';
+import { rankOf } from '../engine/standing';
 import { ClubPanel } from './ClubPanel';
 import { LegacyPanel } from './LegacyPanel';
+import { StandingPanel } from './StandingPanel';
 import { STONE_CAP } from './ChallengeStone';
 import { TrophyShelf } from './TrophyShelf';
 import { cx, DoneMark, Empty, formatEuro, Page, Panel, ProgressLine, TeamBadge } from './ui';
@@ -74,7 +76,7 @@ export const PalmaresView: React.FC<{
   const milestones = [...ACHIEVEMENTS].sort((a, b) => Number(Boolean(career.achievements[b.id])) - Number(Boolean(career.achievements[a.id])));
   const levelsDone = Object.values(career.challenges).reduce((s, l) => s + (l ?? 0), 0);
   const { rival } = career;
-  const title = titleOf(career);
+  const title = [rankOf(career)?.name, titleOf(career)].filter(Boolean).join(', ');
   const races = Object.entries(career.raceRecords).sort(([, a], [, b]) => a.best - b.best || b.starts - a.starts);
 
   return (
@@ -254,7 +256,8 @@ export const PalmaresView: React.FC<{
       )}
 
       {tab === 'legacy' && (
-        <div role="tabpanel">
+        <div role="tabpanel" className="space-y-5">
+          <StandingPanel career={career} />
           <LegacyPanel career={career} onWearTitle={onWearTitle} />
         </div>
       )}

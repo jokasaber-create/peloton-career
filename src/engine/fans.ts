@@ -2,9 +2,12 @@ import { CareerState } from '../types/game';
 import { FAN_GEAR, FanGearId, STYLE_ITEMS, StyleItem, StyleSlot } from '../data/style';
 import { getTeamById } from '../data/teamsAndRiders';
 import { getChallenge } from './challenges';
+import { isTrustedAtOnce } from './standing';
 
 type Known = Pick<CareerState, 'reputation' | 'wins' | 'podiums' | 'totals'> & { club?: Pick<CareerState['club'], 'fanDays' | 'youth'> };
 
+/** A legend draws more than the usual share of the crowd. */
+const LEGEND_SHARE = 0.5;
 const FAN_DAY_FANS = 900;
 const YOUTH_FANS = 600;
 
@@ -16,7 +19,7 @@ export function countFans(c: Known): number {
 export interface FanSupport {
   /** What goes on signs, flags and the road. */
   name: string;
-  /** Share of the spectators who are there for the rider, 0 to 0.4. */
+  /** Share of the spectators who are there for the rider, 0 to 0.5. */
   share: number;
   shirt: string;
   accent: string;
@@ -28,7 +31,7 @@ export function fanSupport(c: Known & Pick<CareerState, 'riderName' | 'teamId' |
   const { kit } = getTeamById(c.teamId);
   return {
     name: words[words.length - 1].toUpperCase().slice(0, 14),
-    share: Math.min(0.4, 0.015 + countFans(c) / 60000),
+    share: Math.min(isTrustedAtOnce(c) ? LEGEND_SHARE : 0.4, 0.015 + countFans(c) / 60000),
     shirt: kit.primary,
     accent: kit.accent,
     gear: c.fanGear,

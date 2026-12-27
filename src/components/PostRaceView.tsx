@@ -5,6 +5,7 @@ import { FORGIVEN_PLACE, getNextTierProgress, objectiveReward, rankTourGc } from
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { adviseFtpAdjustment } from '../engine/ftpAdvisor';
 import { buildRaceStory, buildRideReport, RideMark } from '../engine/raceStory';
+import { RANKS } from '../engine/standing';
 import { partPrice } from '../engine/teamPerks';
 import { canRaiseSkill } from '../engine/upgrades';
 import { getActivity, RecordedActivity } from '../storage/activityStorage';
@@ -294,6 +295,12 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             <div className="rounded-xl px-5 py-4 bg-card border border-rule/60 border-l-4 border-l-good text-hi">
               <div className="font-display text-title font-bold text-good">{formatTierTeam(openedTier)} contracts are open</div>
               <div className="text-mid">Your reputation is high enough to sign one next season.</div>
+            </div>
+          )}
+          {record.newRank && (
+            <div className="rounded-xl px-5 py-4 bg-card border border-rule/60 border-l-4 border-l-good text-hi">
+              <div className="font-display text-title font-bold text-good">The bunch sees you as {RANKS[record.newRank - 1].as} now</div>
+              <div className="text-mid">{RANKS[record.newRank - 1].gives}</div>
             </div>
           )}
           {record.previousBest && (

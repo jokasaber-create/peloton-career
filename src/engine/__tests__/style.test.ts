@@ -50,7 +50,9 @@ describe('fan club', () => {
     expect(buyFanGear(signs, 'signs')).toBe(signs);
     expect(FAN_GEAR.map((g) => g.fans)).toEqual([...FAN_GEAR.map((g) => g.fans)].sort((a, b) => a - b));
     expect(fanSupport(signs)).toMatchObject({ name: 'HOLM', gear: ['signs'] });
-    expect(fanSupport({ ...c, reputation: 99999 }).share).toBeLessThanOrEqual(0.4);
+    expect(fanSupport({ ...c, reputation: 3900 }).share).toBeLessThanOrEqual(0.4);
+    // Only a legend has more of the crowd to himself
+    expect(fanSupport({ ...c, reputation: 99999 }).share).toBeLessThanOrEqual(0.5);
   });
 
   it('has an index that fits the model file', () => {

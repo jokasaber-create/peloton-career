@@ -5,6 +5,7 @@ import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview, goalReputation } from '../engine/careerDepth';
 import { getNextTierProgress, nextSeasonForm } from '../engine/career';
 import { canChooseType } from '../engine/riderType';
+import { rankProgress } from '../engine/standing';
 import { MAX_DEMAND, sortStandings } from '../engine/seasonGoals';
 import { formatOrdinal, formatTierLabel, formatTierTeam } from '../utils/format';
 import { goalRewardText } from './GoalList';
@@ -32,6 +33,7 @@ export const SeasonReviewView: React.FC<{
   const standings = sortStandings(career);
   const team = getTeamById(career.teamId);
   const progress = getNextTierProgress({ reputation: entry.reputation, seasonTier: career.seasonTier });
+  const rank = rankProgress(entry);
   const outlook = goalReputation({ seasonNumber: career.seasonNumber + 1, seasonHistory: [entry] });
 
   const headline =
@@ -156,6 +158,8 @@ export const SeasonReviewView: React.FC<{
                 : 'Faster racing, better pay and stronger opponents.'
               : progress.nextTier
               ? `You need ${Math.max(0, progress.nextReq - entry.reputation)} more reputation for a ${formatTierTeam(progress.nextTier)} contract.`
+              : rank
+              ? `${rank.next.from - entry.reputation} more reputation makes you ${rank.next.as}. The calendar is new, and so is the winter.`
               : review.nextDemand > career.demandLevel || review.nextDemand === MAX_DEMAND
               ? 'Next year: a new calendar, and a team that expects more.'
               : 'Next year: a new calendar.'}

@@ -11,7 +11,7 @@ import {
 import { getTeamById } from '../data/teamsAndRiders';
 import { getSeasonCalendar } from '../data/seasonCalendar';
 import { getDistanceScaleFactor, getStageById } from '../data/stages';
-import { formatTierTeam } from '../utils/format';
+import { formatSurname, formatTierTeam } from '../utils/format';
 import { getNextSeasonTier } from './career';
 import { challengeMoves, challengePay, ChallengeStep, getChallenge, payChallenges } from './challenges';
 import { addNews, raceNews } from './news';
@@ -22,15 +22,20 @@ import { EDITIONS } from './raceCatalog';
 import { LEGACY_GOALS, payLegacy, readLegacy, winWaysOf, wayOfWinning } from './legacy';
 import { fileTour, newTrophies, trophyPaints } from './trophies';
 import { fileRace, recordsFromHistory } from './raceMemory';
+import { rankLevel, RANKS } from './standing';
 import { generateSeasonGoals, getSeasonRank, isGoalMet, MAX_DEMAND } from './seasonGoals';
 
-export function withAchievements(career: CareerState): { career: CareerState; ids: string[]; steps: ChallengeStep[]; legacy: string[] } {
+export function withAchievements(career: CareerState): { career: CareerState; ids: string[]; steps: ChallengeStep[]; legacy: string[]; rank?: number } {
   const paid = payChallenges(career);
   const { career: marked, unlocked } = unlockAchievements(paid.career);
-  const { career: next, reached } = payLegacy(marked);
+  const { career: paidGoals, reached } = payLegacy(marked);
+  const level = rankLevel(paidGoals);
+  const rank = level > paidGoals.rankTold ? RANKS[level - 1] : null;
+  const next = rank ? { ...paidGoals, rankTold: level } : paidGoals;
   return {
     steps: paid.steps,
     legacy: reached,
+    rank: rank ? level : undefined,
     career: addNews(next, [
       ...paid.steps.map(({ id, level }) => {
         const def = getChallenge(id);
@@ -42,6 +47,7 @@ export function withAchievements(career: CareerState): { career: CareerState; id
         };
       }),
       ...unlocked.map((a) => ({ kind: 'milestone' as const, headline: `Milestone: ${a.title}`, body: a.description })),
+      ...(rank ? [{ kind: 'milestone' as const, headline: `The bunch sees ${formatSurname(career.riderName)} as ${rank.as} now`, body: rank.gives }] : []),
     ]),
     ids: unlocked.map((a) => a.id),
   };
@@ -103,7 +109,7 @@ export function applyRaceDepth(
   if (winWay && !next.winWays.includes(winWay)) next = { ...next, winWays: [...next.winWays, winWay] };
   const withRival: RaceResultRecord = { ...record, winWay, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting, duel: duel && { ...duel, ...duelGain }, newTrophies: trophies, newPaints: newPaints.length > 0 ? newPaints : undefined, protege: mate && together ? { name: mate.name, position: mate.position, isBest: together.isBest } : undefined };
   const unlocked = withAchievements(next);
-  const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids, newLegacy: unlocked.legacy, challengeSteps: unlocked.steps, challengeMoves: challengeMoves(before, unlocked.career) };
+  const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids, newLegacy: unlocked.legacy, newRank: unlocked.rank, challengeSteps: unlocked.steps, challengeMoves: challengeMoves(before, unlocked.career) };
   next = addNews(unlocked.career, raceNews(before, after.rival === rival ? after : { ...after, rival }, stage, results, fullRecord));
   return {
     record: fullRecord,
@@ -273,6 +279,7 @@ export function migrateCareerDepth(career: CareerState, saved: Partial<CareerSta
   // A rider from another level of racing is no rival any more
   next.rival = next.contract ? rivalForSeason(next) : next.rival;
   // Milestones reached before they were counted are marked quietly, without news
+  next.rankTold = typeof saved.rankTold === 'number' ? saved.rankTold : rankLevel(next);
   // Long goals count from the records there are, so an old save starts with what it has already done
   next.legacy = readLegacy(saved.legacy);
   next.winWays = Array.isArray(saved.winWays) ? saved.winWays : winWaysOf(history);

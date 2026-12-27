@@ -8,6 +8,7 @@ import { LEGACY_GOALS, paintOf } from '../engine/legacy';
 import { ALL_PAINTS, LEGEND_PAINT } from '../data/equipmentAndSkills';
 import { STYLE_SLOTS } from '../data/style';
 import { earnings } from '../engine/rewardLines';
+import { nextRank, RANKS } from '../engine/standing';
 import { sortStandings } from '../engine/seasonGoals';
 import { moneyTarget, nextPointsBuy } from '../engine/upgrades';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
@@ -92,8 +93,16 @@ export const RewardScene: React.FC<{
         label: `${formatTierTeam(nextTier)} contract`, done: `${formatTierTeam(nextTier)} contracts are open next season`,
         from: career.reputation - total.rep, to: career.reputation, target: nextReq, format: (v) => `${Math.floor(v)} of ${nextReq} reputation`,
       });
+    // At the top level the name is what still grows. A rank reached today is the one to show.
+    const rank = nextTier ? null : record.newRank ? RANKS[record.newRank - 1] : nextRank(career);
+    if (rank)
+      out.push({
+        kind: 'tier',
+        label: rank.name, done: `They see you as ${rank.as} now`,
+        from: career.reputation - total.rep, to: career.reputation, target: rank.from, format: (v) => `${Math.floor(v)} of ${rank.from} reputation`,
+      });
     return out;
-  }, [career, total.sp, total.cash, total.rep]);
+  }, [career, record.newRank, total.sp, total.cash, total.rep]);
 
   // Challenges that moved without finishing a level, the closest ones first
   const moves = useMemo(

@@ -365,6 +365,7 @@ export interface RaceResultRecord {
   best20mW?: number; // best 20 min average of the ride, when the race measures it
   newBests?: NewPersonalBest[];
   newAchievements?: string[];
+  newRank?: number; // reached in this race, counted from 1
   newLegacy?: string[]; // long goals reached in this race
   winWay?: WinWay;
   rivalMeeting?: RivalMeeting;
@@ -672,6 +673,7 @@ export interface CareerState {
   seasonEvent: SeasonEventState | null; // this season's turning point, or last season's until the next one
   news: NewsItem[]; // newest first
   club: ClubState;
+  rankTold: number; // the highest rank he has been told about
   legacy: Record<string, LegacyMark>; // by long goal
   winWays: WinWay[]; // each way of winning once
   title: string | null; // the long goal whose title he wears

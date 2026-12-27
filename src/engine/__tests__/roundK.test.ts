@@ -1,3 +1,4 @@
+import { rankFee } from '../standing';
 import { describe, expect, it } from 'vitest';
 import { EQUIPMENT_CATALOG } from '../../data/equipmentAndSkills';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
@@ -153,7 +154,8 @@ describe('what a team gives', () => {
 
   it('budget: the fee on the page is the fee that is paid, also in an older save', () => {
     const c = signedWith('uae');
-    expect(c.contract!.salaryPerRace).toBe(Math.round(1510 * 1.35));
+    // His reputation makes him a star, and that is in the fee too
+    expect(c.contract!.salaryPerRace).toBe(Math.round(1510 * 1.35 * rankFee(c)));
     expect(careerStorage.importJson(JSON.stringify(c)).contract!.salaryPerRace).toBe(c.contract!.salaryPerRace);
     const old = { ...c, contract: { ...c.contract!, salaryPerRace: 1510, hasBudgetFee: undefined } };
     const loaded = careerStorage.importJson(JSON.stringify(old));
