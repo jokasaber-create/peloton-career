@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cowbellLoop, crowdLoop, pinkLoop } from '../../renderer/soundSynth';
+import { churchBellLoop, cicadaLoop, cowbellLoop, crowdLoop, grazingLoop, gullLoop, gustLoop, pinkLoop, sheepLoop, waveLoop } from '../../renderer/soundSynth';
 
 const RATE = 24000;
 const stats = (b: Float32Array) => {
@@ -13,6 +13,24 @@ const stats = (b: Float32Array) => {
   }
   return { rms: Math.sqrt(sum / b.length), peak, step, seam: Math.abs(b[0] - b[b.length - 1]) };
 };
+
+describe('sounds of the country', () => {
+  it.each([
+    ['waves', waveLoop],
+    ['gulls', gullLoop],
+    ['cicadas', cicadaLoop],
+    ['church', churchBellLoop],
+    ['sheep', sheepLoop],
+    ['cows', grazingLoop],
+    ['gusts', gustLoop],
+  ])('%s: never loud, and no click where the loop starts over', (_name, make) => {
+    const s = stats(make(RATE, 13, 31));
+    expect(s.rms).toBeGreaterThan(0.01);
+    expect(s.rms).toBeLessThan(0.12);
+    expect(s.peak).toBeLessThan(0.72);
+    expect(s.seam).toBeLessThanOrEqual(s.step);
+  });
+});
 
 describe('sounds along the road', () => {
   it.each([

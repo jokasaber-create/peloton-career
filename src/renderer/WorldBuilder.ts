@@ -12,6 +12,7 @@ import { planAsphaltPaints, planDistanceBoards, planKomSmokeSpots } from '../eng
 import { resolveCourseSegments } from '../engine/freeRideSegments';
 import { addTrees } from './trees';
 import { addHouses } from './houses';
+import { Ambience, planAmbience } from './ambience';
 import { addLandmarks, takenBy } from './landmarks';
 import { addLandscapeExtras, SEA_Y } from './landscapeExtras';
 import { landLookOf } from './landscapeLooks';
@@ -38,6 +39,8 @@ export interface BuiltWorld {
   sunLight: THREE.DirectionalLight;
   spectatorAnimators: Array<(t: number, playerDistM: number) => void>;
   crowdLineDists: number[];
+  /** What the country sounds like along the course. */
+  ambience: Ambience;
   /** Falling rain and the like; call once per frame with the active camera. */
   updateWeather: Weather['update'];
   /** Drops roadside decoration on slow graphics hardware. */
@@ -947,6 +950,7 @@ export async function buildRaceWorld(
 
       // Buildings / Houses / Chalets seated flush on terrain
       if (isBoulevardCity) {
+        if (detail.isTaken?.(d, side * 24)) continue;
         const bKey = r2 < 0.5 ? 'bldg2' : 'bldg3';
         addInstance(bKey, side * ((isVillage ? 27 : 17) + r1 * 5), d, s, s.headingRad + (side > 0 ? -Math.PI / 2 : Math.PI / 2), 0.9 + r3 * 0.3);
         continue;
@@ -1207,6 +1211,30 @@ export async function buildRaceWorld(
     track.texs.add(tex);
   }
 
+  // Names painted on a famous wall, one after the other
+  const painted = places.landmarks.filter((l) => l.kind === 'roadNames');
+  if (painted.length > 0) {
+    const geo = new THREE.PlaneGeometry(5.4, 2.6);
+    track.geos.add(geo);
+    const texts = [stage.region.split(',')[0].toUpperCase(), 'ALLEZ', 'COURAGE'];
+    const mats = texts.map((text) => {
+      const map = createRoadChalkTexture(text);
+      track.texs.add(map);
+      return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    });
+    mats.forEach((m) => track.mats.add(m));
+    for (const l of painted) {
+      [0, 1, 0, 2, 0].forEach((m, i) => {
+        const at = spline.sampleAtDistance(l.atM + i * 13);
+        const decal = new THREE.Mesh(geo, mats[m]);
+        decal.rotation.set(-Math.PI / 2 + Math.atan(at.grade), at.headingRad, 0, 'YXZ');
+        decal.position.copy(at.position);
+        decal.position.y += 0.045;
+        root.add(decal);
+      });
+    }
+  }
+
   if (stage.biome === 'alpine') {
     const chalkTexts = land?.roadCalls ?? [
       'ALLEZ!', 'TURN 12', 'TURN 10', 'TURN 8', 'DUTCH CORNER',
@@ -1273,6 +1301,7 @@ export async function buildRaceWorld(
     sunLight,
     spectatorAnimators,
     crowdLineDists,
+    ambience: planAmbience(stage, spline, plan, places),
     updateWeather: atmosphere.update,
     setLowDetail: () => {
       atmosphere.setLowDetail();

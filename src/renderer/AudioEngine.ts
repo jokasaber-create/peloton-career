@@ -1,3 +1,4 @@
+import { AmbienceMixer } from './ambience';
 import { cowbellLoop, crowdLoop, pinkLoop } from './soundSynth';
 
 export type SoundLevel = 'low' | 'normal' | 'loud';
@@ -58,6 +59,7 @@ export class AudioEngine {
   private isDucked = false;
   /** Spectators bring cowbells to the climbs. */
   hasCowbells = false;
+  private country: AmbienceMixer | null = null;
   private freehubAccum = 0;
   private enabled = false;
   muted = false;
@@ -233,6 +235,7 @@ export class AudioEngine {
         this.wetGain = wetBand('bandpass', 1800);
       }
 
+      this.country = new AmbienceMixer(ctx, master, this.isRaining);
       this.enabled = true;
     } catch {
       // Ignore blocked audio contexts
@@ -346,6 +349,8 @@ export class AudioEngine {
     const packNorm = Math.min(1, Math.max(0, nearbyRiders) / 14);
     this.packGain?.gain.setTargetAtTime(packNorm * spNorm * 0.17, t, 0.2);
 
+    this.country?.update();
+
     // Subtle freehub pawl clicks when coasting at speed
     if (coasting && speedMs > 4) {
       const clicksPerSec = Math.min(28, speedMs * 2.2);
@@ -374,6 +379,7 @@ export class AudioEngine {
     this.driveGain?.gain.setTargetAtTime(0, t, 0.15);
     this.rainGain?.gain.setTargetAtTime(0, t, 0.15);
     this.wetGain?.gain.setTargetAtTime(0, t, 0.15);
+    this.country?.fade();
   }
 
   playBeep(freq = 660, duration = 0.12, gainVal = 0.16) {
@@ -465,6 +471,8 @@ export class AudioEngine {
   }
 
   dispose() {
+    this.country?.dispose();
+    this.country = null;
     if (this.ctx) {
       if ('close' in this.ctx) (this.ctx as AudioContext).close().catch(() => {});
       this.ctx = null;

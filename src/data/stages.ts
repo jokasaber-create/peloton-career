@@ -431,7 +431,9 @@ export const STAGES: StageDefinition[] = [
     windDirectionDeg: 78,
     waypoints: nordicWaypoints,
     scenery: [
+      { kind: 'lighthouse', fromKm: 0.5 },
       { kind: 'harbour', fromKm: 12.2 },
+      { kind: 'windmill', fromKm: 16.4 },
     ],
     lines: [
       { id: 'sp-1', type: 'sprint', label: 'Harbor Sprint', distKm: 12.2, points: [20, 15, 11, 8, 6, 4] },
@@ -458,6 +460,15 @@ export const STAGES: StageDefinition[] = [
     windSpeedMs: 1.8,
     windDirectionDeg: 95,
     waypoints: hillsWaypoints,
+    scenery: [
+      { kind: 'bellTower', fromKm: 0.4 },
+      { kind: 'open', fromKm: 3.6, toKm: 4.4 },
+      { kind: 'windmill', fromKm: 4.1 },
+      { kind: 'open', fromKm: 10.4, toKm: 11.9 },
+      { kind: 'fort', fromKm: 11.2 },
+      { kind: 'chapel', fromKm: 15 },
+      { kind: 'village', fromKm: 16.2, toKm: 17 },
+    ],
     lines: [
       { id: 'kom-1', type: 'kom', label: 'Côte de Kiddesvej', distKm: 4.1, points: [10, 7, 5, 3, 2, 1] },
       { id: 'kom-2', type: 'kom', label: 'Mur des Ardennes', distKm: 11.2, points: [15, 10, 7, 5, 3, 1] },
@@ -486,6 +497,9 @@ export const STAGES: StageDefinition[] = [
     waypoints: chronoWaypoints,
     scenery: [
       { kind: 'lighthouse', fromKm: 4.8 },
+      { kind: 'open', fromKm: 8.9, toKm: 9.9 },
+      { kind: 'cross', fromKm: 9.4 },
+      { kind: 'harbour', fromKm: 12 },
     ],
     lines: [
       { id: 'split-1', type: 'split', label: 'Check 1 — Lighthouse', distKm: 4.8, points: [] },
@@ -515,6 +529,14 @@ export const STAGES: StageDefinition[] = [
     windSpeedMs: 1.6,
     windDirectionDeg: 105,
     waypoints: boulevardWaypoints,
+    scenery: [
+      { kind: 'avenue', fromKm: 0, toKm: 1.4 },
+      { kind: 'open', fromKm: 1.4, toKm: 3 },
+      { kind: 'chateau', fromKm: 2.4 },
+      { kind: 'village', fromKm: 13.7, toKm: 14.6 },
+      { kind: 'dome', fromKm: 19.5 },
+      { kind: 'ironTower', fromKm: 26 },
+    ],
     lines: [
       { id: 'sp-1', type: 'sprint', label: 'Versailles Sprint', distKm: 14.2, points: [25, 20, 16, 13, 10, 8] },
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 25.0, points: [] },
@@ -542,6 +564,14 @@ export const STAGES: StageDefinition[] = [
     windSpeedMs: 1.2,
     windDirectionDeg: 95,
     waypoints: alpeWaypoints,
+    scenery: [
+      { kind: 'village', fromKm: 0, toKm: 1.2 },
+      { kind: 'village', fromKm: 11, toKm: 12 },
+      { kind: 'chapel', fromKm: 11.7 },
+      { kind: 'rocks', fromKm: 14.6 },
+      { kind: 'cableCar', fromKm: 16.9 },
+      { kind: 'village', fromKm: 17.4, toKm: 18.2 },
+    ],
     lines: [
       { id: 'kom-1', type: 'kom', label: 'Turn 7 — Dutch Corner', distKm: 10.3, points: [15, 12, 9, 7, 5, 3] },
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 18.5, points: [] },
@@ -575,7 +605,13 @@ export const STAGES: StageDefinition[] = [
       { label: 'Sea Wall', fromKm: 14.8, toKm: 18.0 },
     ],
     scenery: [
+      { kind: 'harbour', fromKm: 0.3 },
+      { kind: 'dyke', fromKm: 4 },
+      { kind: 'windmill', fromKm: 6.2 },
+      { kind: 'windmill', fromKm: 9 },
       { kind: 'village', fromKm: 12.1, toKm: 13.1 },
+      { kind: 'dyke', fromKm: 16.5 },
+      { kind: 'lighthouse', fromKm: 21 },
     ],
     lines: [
       { id: 'sp-1', type: 'sprint', label: 'Village Sprint', distKm: 12.6, points: [20, 15, 11, 8, 6, 4] },
@@ -602,6 +638,15 @@ export const STAGES: StageDefinition[] = [
     windSpeedMs: 2.0,
     windDirectionDeg: 95,
     waypoints: paveWaypoints,
+    scenery: [
+      { kind: 'bellTower', fromKm: 0.4 },
+      { kind: 'open', fromKm: 4, toKm: 4.8 },
+      { kind: 'windmill', fromKm: 4.4 },
+      { kind: 'chapel', fromKm: 10 },
+      { kind: 'open', fromKm: 11.4, toKm: 12.6 },
+      { kind: 'pitHead', fromKm: 12.2 },
+      { kind: 'wood', fromKm: 12.8, toKm: 14.6 },
+    ],
     lines: [
       { id: 'sp-1', type: 'sprint', label: 'Trench Sprint', distKm: 14.2, points: [25, 20, 16, 13, 10, 8] },
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 22.0, points: [] },
@@ -627,6 +672,16 @@ export const STAGES: StageDefinition[] = [
     windSpeedMs: 1.8,
     windDirectionDeg: 95,
     waypoints: murWaypoints,
+    scenery: [
+      { kind: 'open', fromKm: 0, toKm: 1.7 },
+      { kind: 'fort', fromKm: 0.7 },
+      { kind: 'lake', fromKm: 6.8, toKm: 9.4 },
+      { kind: 'village', fromKm: 17.9, toKm: 18.8 },
+      { kind: 'shrine', fromKm: 18.75 },
+      { kind: 'shrine', fromKm: 19 },
+      { kind: 'shrine', fromKm: 19.25 },
+      { kind: 'roadNames', fromKm: 18.95 },
+    ],
     lines: [
       { id: 'kom-1', type: 'kom', label: 'Côte d’Ereffe', distKm: 10.6, points: [10, 7, 5, 3, 2, 1] },
       { id: 'kom-2', type: 'kom', label: 'Côte de Cherave', distKm: 15.4, points: [15, 10, 7, 5, 3, 1] },
@@ -655,7 +710,13 @@ export const STAGES: StageDefinition[] = [
     waypoints: vineyardWaypoints,
     profile: 'rolling',
     scenery: [
+      { kind: 'hedges', fromKm: 3, toKm: 4.4 },
+      { kind: 'open', fromKm: 7.2, toKm: 8 },
+      { kind: 'windmill', fromKm: 7.6 },
+      { kind: 'chapel', fromKm: 12.2 },
       { kind: 'village', fromKm: 14.9, toKm: 15.9 },
+      { kind: 'hedges', fromKm: 16, toKm: 17.2 },
+      { kind: 'chateau', fromKm: 16.4 },
     ],
     lines: [
       { id: 'sp-1', type: 'sprint', label: 'Wine Village Sprint', distKm: 15.4, points: [20, 15, 11, 8, 6, 4] },
@@ -683,6 +744,14 @@ export const STAGES: StageDefinition[] = [
     windSpeedMs: 2.0,
     windDirectionDeg: 95,
     waypoints: canalWaypoints,
+    scenery: [
+      { kind: 'lock', fromKm: 0.5 },
+      { kind: 'canal', fromKm: 5.2 },
+      { kind: 'liftBridge', fromKm: 10.2 },
+      { kind: 'lock', fromKm: 12.6 },
+      { kind: 'open', fromKm: 16.6, toKm: 17.68 },
+      { kind: 'brewery', fromKm: 17.5 },
+    ],
     lines: [
       { id: 'sp-1', type: 'sprint', label: 'Lock Sprint', distKm: 12.6, points: [20, 15, 11, 8, 6, 4] },
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 25.0, points: [] },
@@ -709,6 +778,15 @@ export const STAGES: StageDefinition[] = [
     windDirectionDeg: 95,
     waypoints: fensWaypoints,
     profile: 'late_climb',
+    scenery: [
+      { kind: 'open', fromKm: 0.3, toKm: 1.9 },
+      { kind: 'abbey', fromKm: 1.2 },
+      { kind: 'open', fromKm: 3.2, toKm: 4.7 },
+      { kind: 'rocks', fromKm: 4.2 },
+      { kind: 'open', fromKm: 11, toKm: 13.4 },
+      { kind: 'waterTower', fromKm: 12.3 },
+      { kind: 'lake', fromKm: 22.4, toKm: 27 },
+    ],
     lines: [
       { id: 'kom-1', type: 'kom', label: 'Côte des Hautes Fagnes', distKm: 12.0, points: [15, 10, 7, 5, 3, 1] },
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 26.0, points: [] },
@@ -735,6 +813,11 @@ export const STAGES: StageDefinition[] = [
     windDirectionDeg: 85,
     waypoints: hillyChronoWaypoints,
     scenery: [
+      { kind: 'open', fromKm: 2.8, toKm: 3.6 },
+      { kind: 'stones', fromKm: 3.2 },
+      { kind: 'village', fromKm: 4.6, toKm: 5.3 },
+      { kind: 'open', fromKm: 7.4, toKm: 8.2 },
+      { kind: 'stones', fromKm: 7.8, side: -1 },
       { kind: 'open', fromKm: 9.1, toKm: 9.9 },
       { kind: 'chapel', fromKm: 9.6 },
     ],
@@ -877,6 +960,13 @@ export const STAGES: StageDefinition[] = [
     windSpeedMs: 1.4,
     windDirectionDeg: 95,
     waypoints: sierraWaypoints,
+    scenery: [
+      { kind: 'village', fromKm: 0, toKm: 0.8 },
+      { kind: 'open', fromKm: 10.6, toKm: 12.2 },
+      { kind: 'hut', fromKm: 11.2 },
+      { kind: 'open', fromKm: 13.4, toKm: 14.9 },
+      { kind: 'rocks', fromKm: 14.4 },
+    ],
     lines: [
       { id: 'kom-1', type: 'kom', label: 'Red Rocks', distKm: 14.4, points: [15, 12, 9, 7, 5, 3] },
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 20.0, points: [] },

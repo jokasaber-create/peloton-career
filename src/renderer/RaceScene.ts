@@ -17,6 +17,7 @@ import { RoadSpray } from './spray';
 import { Confetti } from './confetti';
 import { chooseEffort, TIRED_STAMINA_PCT } from './riderPose';
 import { RaceVehicles } from './raceVehicles';
+import { surroundings } from './ambience';
 import { LAND_LOOKS } from './landscapeLooks';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { releaseRenderer } from './releaseRenderer';
@@ -383,6 +384,7 @@ export class RaceSceneController {
     const weather = opts.weatherOverride ?? getStageWeather(stage, opts.seasonNumber);
     this.sunOffset.copy(getSunOffset(weather));
     this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan, Boolean(opts.isFreeRide));
+    surroundings.ambience = this.world.ambience;
     this.isTimeTrial = stage.format === 'tt';
     const isDusty = weather !== 'rain' && stage.landscape !== undefined && LAND_LOOKS[stage.landscape].hasGravel === true;
     if (weather === 'rain' || isDusty) this.spray = new RoadSpray(this.scene, isDusty);
@@ -462,6 +464,7 @@ export class RaceSceneController {
     // Everything but the camera runs in slow motion on the line
     const safeDt = this.finish ? realDt * 0.07 : realDt;
     const player = riders.find((r) => r.isPlayer) ?? riders[0];
+    if (player) surroundings.distM = player.distanceM;
     if (this.replaySec !== null) {
       const left = Math.min(this.tapeCount, TAPE_FRAMES) * TAPE_STEP_SEC - this.replaySec;
       this.replaySec += realDt * (left < REPLAY_SLOW_SEC ? REPLAY_SLOW : 1);
@@ -945,6 +948,8 @@ export class RaceSceneController {
   }
 
   dispose() {
+    // Another scene may have taken over the road by now
+    if (surroundings.ambience === this.world?.ambience) surroundings.ambience = null;
     this.vehicles?.dispose();
     this.vehicles = null;
     this.spray?.dispose();

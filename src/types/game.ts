@@ -14,7 +14,10 @@ export type StageBiome = 'coastal' | 'hills' | 'boulevard' | 'alpine';
 export type StageLandscape = 'tuscany' | 'riviera' | 'fjord' | 'sierra' | 'autumn' | 'basque';
 /** Country a stretch of road can be given, whatever the random plan says. */
 export type SceneryStretch = 'open' | 'avenue' | 'wood' | 'hedges' | 'village' | 'town' | 'lake';
-export type SceneryLandmark = 'chapel' | 'lighthouse' | 'gate' | 'bellTower' | 'waterTower' | 'waterfall' | 'harbour' | 'cross';
+export type SceneryLandmark =
+  | 'chapel' | 'lighthouse' | 'gate' | 'bellTower' | 'waterTower' | 'waterfall' | 'harbour' | 'cross'
+  | 'windmill' | 'chateau' | 'ironTower' | 'dome' | 'fort' | 'rocks' | 'pitHead' | 'brewery' | 'stones' | 'abbey' | 'hut' | 'shrine'
+  | 'canal' | 'lock' | 'liftBridge' | 'dyke' | 'cableCar' | 'roadNames';
 
 /** What stands at a named place, in kilometres of the full-length course. A landmark stands at `fromKm`. */
 export type SceneryPart =

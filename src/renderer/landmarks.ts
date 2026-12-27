@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { landRand as rand, Places } from '../engine/landscape';
 import type { SceneryLandmark } from '../types/game';
+import * as course from './courseLandmarks';
 import { createWallMaterial, houseLookOf, HouseLook } from './houses';
 import { block, buildSailingBoat, SEA_Y } from './landscapeExtras';
 import { DetailContext, merge, Placed, placeChunked, standAt, tinted } from './worldDetails';
@@ -176,40 +177,72 @@ interface Site {
   /** Distance from the middle of the road, and how much room it takes. */
   lat: number;
   roomM: number;
-  build: (look: HouseLook) => THREE.BufferGeometry;
+  build: (look: HouseLook, isRed: boolean) => THREE.BufferGeometry;
   /** Turned towards the oncoming riders by this much; a right angle faces the road. */
   yaw: number;
   side: 1 | -1;
+  /** Further on than usual, for things too large to stand at the line. */
+  pastM?: number;
+  /** From how far it has to be seen, where houses stand close to the road. */
+  viewM?: number;
 }
 
-const SITES: Record<Exclude<SceneryLandmark, 'gate' | 'harbour'>, Site> = {
+/** Laid along the road instead of standing at one spot. */
+type Run = 'canal' | 'lock' | 'liftBridge' | 'dyke' | 'cableCar';
+const RUNS: Record<Run, { side: 1 | -1; nearM: number; farM: number; halfM: number }> = {
+  canal: { side: 1, nearM: 11, farM: 36, halfM: course.RUN_M },
+  lock: { side: 1, nearM: 11, farM: 44, halfM: course.RUN_M },
+  liftBridge: { side: 1, nearM: 11, farM: 38, halfM: course.RUN_M },
+  dyke: { side: -1, nearM: 12, farM: 40, halfM: course.RUN_M },
+  cableCar: { side: -1, nearM: 12, farM: 130, halfM: 48 },
+};
+const isRun = (kind: SceneryLandmark): kind is Run => kind in RUNS;
+
+const SITES: Record<Exclude<SceneryLandmark, 'gate' | 'harbour' | 'roadNames' | Run>, Site> = {
   chapel: { lat: 17, roomM: 12, build: buildChapel, yaw: 0.75, side: 1 },
   lighthouse: { lat: 18, roomM: 12, build: buildLighthouse, yaw: Math.PI / 2, side: 1 },
   bellTower: { lat: 17, roomM: 8, build: buildBellTower, yaw: 0.3, side: -1 },
   waterTower: { lat: 32, roomM: 10, build: buildWaterTower, yaw: 0, side: 1 },
   waterfall: { lat: 58, roomM: 24, build: buildWaterfall, yaw: 0.9, side: -1 },
   cross: { lat: 11, roomM: 5, build: buildCross, yaw: 0.4, side: 1 },
+  windmill: { lat: 21, roomM: 12, build: course.buildWindmill, yaw: 0.45, side: -1 },
+  chateau: { lat: 44, roomM: 22, build: course.buildChateau, yaw: 0.85, side: -1, pastM: 30 },
+  ironTower: { lat: 62, roomM: 20, build: course.buildIronTower, yaw: 0.5, side: -1, pastM: 150 },
+  dome: { lat: 44, roomM: 18, build: course.buildDome, yaw: 0.7, side: 1, pastM: 60, viewM: 120 },
+  fort: { lat: 66, roomM: 40, build: course.buildFort, yaw: 0.6, side: -1, pastM: 90 },
+  rocks: { lat: 52, roomM: 34, build: course.buildRocks, yaw: 0.7, side: -1, pastM: 40 },
+  pitHead: { lat: 34, roomM: 22, build: course.buildPitHead, yaw: 0.6, side: 1, pastM: 24 },
+  brewery: { lat: 27, roomM: 17, build: course.buildBrewery, yaw: 1.1, side: 1, pastM: 20 },
+  stones: { lat: 24, roomM: 17, build: course.buildStones, yaw: 0.9, side: 1 },
+  abbey: { lat: 32, roomM: 20, build: course.buildAbbey, yaw: 0.7, side: 1, pastM: 45 },
+  hut: { lat: 19, roomM: 14, build: course.buildHut, yaw: 1.1, side: -1 },
+  shrine: { lat: 8.6, roomM: 3, build: course.buildShrine, yaw: 0.6, side: -1 },
 };
 /** Just past the line it is named after, so the arch does not hide it. */
 const PAST_M = 14;
 const VIEW_M = 55;
 
 type Landmarks = Places['landmarks'];
-const siteOf = (l: Landmarks[number]) => (l.kind === 'gate' || l.kind === 'harbour' ? undefined : SITES[l.kind]);
+const siteOf = (l: Landmarks[number]) => (l.kind === 'gate' || l.kind === 'harbour' || l.kind === 'roadNames' || isRun(l.kind) ? undefined : SITES[l.kind]);
 
 /** Keeps the ground of a landmark free, and the view to it from the road. */
 export function takenBy(landmarks: Landmarks): DetailContext['isTaken'] {
   if (landmarks.length === 0) return undefined;
   return (distM, lat) =>
     landmarks.some((l) => {
+      if (isRun(l.kind)) {
+        const run = RUNS[l.kind];
+        const out = lat * (l.side ?? run.side);
+        return out > run.nearM - 4 && out < run.farM + 6 && Math.abs(distM - l.atM) < run.halfM + 6;
+      }
       const site = siteOf(l);
       if (!site || lat * (l.side ?? site.side) < 0) return false;
-      const ahead = l.atM + PAST_M - distM;
-      return ahead > -site.roomM && ahead < VIEW_M && Math.abs(lat) < site.lat + site.roomM;
+      const ahead = l.atM + (site.pastM ?? PAST_M) - distM;
+      return ahead > -site.roomM && ahead < (site.viewM ?? VIEW_M) && Math.abs(lat) < site.lat + site.roomM;
     });
 }
 
-/** The chapels, towers and harbours that places along a course are named after. */
+/** The chapels, mills, canals and harbours that places along a course are named after. */
 export function addLandmarks(ctx: DetailContext, landmarks: Landmarks) {
   if (landmarks.length === 0) return;
   const mat = createWallMaterial();
@@ -217,11 +250,18 @@ export function addLandmarks(ctx: DetailContext, landmarks: Landmarks) {
     const site = siteOf(l);
     if (l.kind === 'gate') addGate(ctx, l.atM, mat);
     else if (l.kind === 'harbour') addHarbour(ctx, l.atM, mat);
-    else if (site) {
+    else if (isRun(l.kind)) {
+      const side = l.side ?? RUNS[l.kind].side;
+      if (l.kind === 'dyke') course.addDyke(ctx, l.atM, side, mat);
+      else if (l.kind === 'cableCar') course.addCableCar(ctx, l.atM, side, mat);
+      else course.addCanal(ctx, l.atM, side, mat, l.kind === 'canal' ? undefined : l.kind);
+    } else if (site) {
       const side = l.side ?? site.side;
-      const d = l.atM + PAST_M;
+      const d = l.atM + (site.pastM ?? PAST_M);
       const lat = side * Math.min(site.lat, ctx.reach(d, side) - 4);
-      placeChunked(ctx, site.build(houseLookOf(ctx)), mat, [{ distM: d, matrix: standAt(ctx, d, lat, -side * site.yaw) }]);
+      const at: Placed = { distM: d, matrix: standAt(ctx, d, lat, -side * site.yaw) };
+      placeChunked(ctx, site.build(houseLookOf(ctx), ctx.land?.key === 'sierra'), mat, [at]);
+      if (l.kind === 'windmill') course.addSails(ctx, at);
     }
   }
 }
