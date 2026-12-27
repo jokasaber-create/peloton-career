@@ -48,6 +48,7 @@ import { VirtualTrainerState } from '../hardware/virtualTrainer';
 import { getGraphicsQuality, GraphicsQuality, NAMEPLATE_POOL_SIZE, RaceSceneController, saveGraphicsQuality } from '../renderer/RaceScene';
 import { AudioEngine, getSoundLevel, saveSoundLevel } from '../renderer/AudioEngine';
 import { LoadingCard } from './race/LoadingCard';
+import { RideMeters } from './race/rideMeters';
 import { useRaceShell } from './race/useRaceShell';
 import { RaceCenter } from './race/RaceCenter';
 import { RaceDock } from './race/RaceDock';
@@ -117,7 +118,7 @@ import { overallNote } from '../engine/tourPlay';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
 import { buildStartBoxBriefing, createStartBox, START_BOX_ROLLOUT_MS, stepStartBox } from '../engine/startBox';
-import { computeLiveNp, formatRole, formatSurname, formatOrdinal, sentenceCase } from '../utils/format';
+import { formatRole, formatSurname, formatOrdinal, sentenceCase } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
 const isCapturedRaceKey = (key: string) => key === ' ' || key.startsWith('Arrow');
@@ -478,29 +479,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const advisor = new OrderAdvisor();
     const chaserHold = new ChaserHold();
     let wasOnBridge = false;
-    // Zero-GC 3-second rolling power ring buffers (180 ticks @ 60 Hz)
-    const powerBuf = new Float32Array(180);
-    let powerBufIdx = 0;
-    let powerBufCount = 0;
-    let powerBufSum = 0;
-    const rawBuf = new Float32Array(180);
-    let rawBufIdx = 0;
-    let rawBufCount = 0;
-    let rawBufSum = 0;
-    // Zero-GC 1 Hz raw-watt ribbon (60 s) + 30 s rolling Normalized Power accumulators
-    const powerTraceBuf = new Uint16Array(60);
-    let traceIdx = 0;
-    let traceCount = 0;
-    let traceAccumSec = 0;
-    let traceBinSum = 0;
-    let traceSnapshot: number[] = [];
-    let traceDirty = false;
-    const npBuf = new Float32Array(30);
-    let npIdx = 0;
-    let npCount = 0;
-    let npWindowSum = 0;
-    let npFourthSum = 0;
-    let npWindowCount = 0;
+    const meters = new RideMeters();
     let lastRawWatts = 0;
     let wasAudioFaded = false;
     const audioSampleScratch = spline.sampleAtDistance(0);
@@ -1320,49 +1299,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
             // Record telemetry aggregates
             lastRawWatts = rawWatts;
-            if (rawBufCount < 180) {
-              rawBuf[rawBufIdx] = rawWatts;
-              rawBufSum += rawWatts;
-              rawBufCount++;
-            } else {
-              rawBufSum -= rawBuf[rawBufIdx];
-              rawBuf[rawBufIdx] = rawWatts;
-              rawBufSum += rawWatts;
-            }
-            rawBufIdx = (rawBufIdx + 1) % 180;
+            meters.tickRaw(rawWatts, FIXED_DT);
             wattSum += rawWatts;
             wattSamples += 1;
             totalWorkJ += rawWatts * FIXED_DT;
             if (rawWatts > maxPlayerWatts) maxPlayerWatts = rawWatts;
-
-            traceAccumSec += FIXED_DT;
-            traceBinSum += rawWatts * FIXED_DT;
-            if (traceAccumSec >= 0.9999) {
-              const avg1s = Math.round(traceBinSum / traceAccumSec);
-              powerTraceBuf[traceIdx] = avg1s;
-              traceIdx = (traceIdx + 1) % 60;
-              if (traceCount < 60) traceCount++;
-              traceDirty = true;
-
-              if (npCount < 30) {
-                npBuf[npIdx] = avg1s;
-                npWindowSum += avg1s;
-                npCount++;
-              } else {
-                npWindowSum -= npBuf[npIdx];
-                npBuf[npIdx] = avg1s;
-                npWindowSum += avg1s;
-              }
-              npIdx = (npIdx + 1) % 30;
-              if (npCount === 30) {
-                const avg30 = npWindowSum / 30;
-                npFourthSum += avg30 * avg30 * avg30 * avg30;
-                npWindowCount++;
-              }
-
-              traceAccumSec = 0;
-              traceBinSum = 0;
-            }
 
             if (mode === 'workout' && targetErgWatts > 0) {
               const inGrace = elapsedSec - blockStartSec < 5.0 || elapsedSec - ergResumeSec < 10;
@@ -1405,18 +1346,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
             speedSumMs += player.speedMs;
             draftSumPct += player.draftFactor * 100;
 
-            // Feed honest applied player watts into 3-second ring buffer (zero GC)
+            // The 3 s power on screen is what reaches the road
             const appliedW = player.powerW;
-            if (powerBufCount < 180) {
-              powerBuf[powerBufIdx] = appliedW;
-              powerBufSum += appliedW;
-              powerBufCount++;
-            } else {
-              powerBufSum -= powerBuf[powerBufIdx];
-              powerBuf[powerBufIdx] = appliedW;
-              powerBufSum += appliedW;
-            }
-            powerBufIdx = (powerBufIdx + 1) % 180;
+            meters.applied.push(appliedW);
 
             if (freeRideTracker) {
               const segDone = freeRideTracker.step(player.distanceM, appliedW, FIXED_DT);
@@ -1820,7 +1752,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
           const { climbAheadPct, windArrowDeg, windMs, windRelLabel } = readRoadAhead(spline, windStage, player);
 
-          const power3sW = powerBufCount > 0 ? Math.round(powerBufSum / powerBufCount) : player.powerW;
+          const power3sW = meters.applied.read(player.powerW);
 
           const rivalId = career.rival?.riderId ?? null;
           const nearbyRiders = readNearbyRiders(activeRiders, player, rivalId, power3sW);
@@ -1828,7 +1760,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           const rivalWatch = isRoadRace ? readRivalWatch(activeRiders, player, rivalId, lastAttackerId) : null;
           const teammates = isRoadRace ? readTeammates(activeRiders, teamOrderRef.current, director?.escort) : [];
 
-          const rawPower3sW = rawBufCount > 0 ? Math.round(rawBufSum / rawBufCount) : Math.round(lastRawWatts);
+          const rawPower3sW = meters.raw.read(Math.round(lastRawWatts));
 
           let woInfo: HudState['woInfo'];
           let freeRide: HudState['freeRide'];
@@ -2131,16 +2063,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
             setMessage(nextMessage);
           }
 
-          if (traceDirty) {
-            traceDirty = false;
-            const nextTrace = new Array<number>(traceCount);
-            const start = traceCount < 60 ? 0 : traceIdx;
-            for (let ti = 0; ti < traceCount; ti++) {
-              nextTrace[ti] = powerTraceBuf[(start + ti) % 60];
-            }
-            traceSnapshot = nextTrace;
-          }
-
           setHud({
             elapsedSec,
             distanceTotalM: spline.totalLengthM,
@@ -2151,9 +2073,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
             rawPowerW: Math.round(lastRawWatts),
             rawPower3sW,
             avgPowerW: Math.round(wattSum / Math.max(1, wattSamples)),
-            liveNpW: computeLiveNp(npFourthSum, npWindowCount),
+            liveNpW: meters.liveNpW(),
             gear: bleTrainer.gear,
-            powerTrace: traceSnapshot,
+            powerTrace: meters.trace(),
             workKj: Math.round(totalWorkJ / 1000),
             riderCount: activeRiders.length,
             markerDots,
