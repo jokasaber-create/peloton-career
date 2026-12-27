@@ -446,11 +446,17 @@ export class CyclistRig {
   lastLatM: number | null = null;
   /** Hands off the bars, arms in the air. */
   celebrating = false;
+  /** Target corner/lateral lean applied to the bike pivot so the contact shadow stays flat on the road. */
+  targetBankRad = 0;
+  /** Lunge the front wheel forward in a close sprint finish. */
+  isThrowing = false;
 
   /** Hands back on the bars at once, for a replay that starts before the line. */
   lowerArms() {
     this.celebrating = false;
     this.armsUp = 0;
+    this.isThrowing = false;
+    this.throwBlend = 0;
   }
   /** Over the line: sits up and lets the legs hang still. */
   isOver = false;
@@ -459,6 +465,9 @@ export class CyclistRig {
   speedMs = 0;
   /** Seconds since his attack began, 0 when he is not attacking. */
   attackSec = 0;
+  private bankRad = 0;
+  private rockRad = 0;
+  private throwBlend = 0;
   private tired = 0;
   private lastCrankRad = 0;
   private ttParts: THREE.Mesh[] = [];
@@ -717,7 +726,12 @@ export class CyclistRig {
     const isTuck = effort === 'tuck';
     const turn = Math.sin(crankAngleRad);
     const rockAmp = effort === 'sprint' ? 0.12 : effort === 'standing' ? 0.075 : 0;
-    this.bikePivot.rotation.z += (turn * rockAmp - this.bikePivot.rotation.z) * Math.min(1, dtSec * 14);
+    const rockTarget = turn * rockAmp;
+    this.bankRad += (this.targetBankRad - this.bankRad) * Math.min(1, dtSec * 8);
+    this.rockRad += (rockTarget - this.rockRad) * Math.min(1, dtSec * 14);
+    this.bikePivot.rotation.z = this.bankRad + this.rockRad;
+    this.throwBlend += ((this.isThrowing && !this.isOver && !this.celebrating ? 1 : 0) - this.throwBlend) * Math.min(1, dtSec * 12);
+    this.bikePivot.position.z = -0.10 * this.throwBlend;
 
     const ease = Math.min(1, dtSec * 7);
     this.lifeSec += dtSec;
@@ -726,11 +740,11 @@ export class CyclistRig {
     const isAero = !this.isOver && !this.celebrating && isAeroPosition(this.isTimeTrial, effort, speedMs, this.gradePct);
     this.aero += ((isAero ? 1 : 0) - this.aero) * Math.min(1, dtSec * 3);
     const v = VICTORY[this.style.victory];
-    const leanTo = isAero ? 1.27 : this.celebrating ? v.lean : this.isOver ? 0.6 : isTuck ? 1.2 : effort === 'sprint' ? 1.13 : effort === 'standing' ? 0.84 : REST_LEAN;
+    const leanTo = this.throwBlend > 0.15 ? 1.24 : isAero ? 1.27 : this.celebrating ? v.lean : this.isOver ? 0.6 : isTuck ? 1.2 : effort === 'sprint' ? 1.13 : effort === 'standing' ? 0.84 : REST_LEAN;
     this.lean += (leanTo - this.lean) * ease;
     const off = this.bodyPivot.position;
     off.y += ((isUp ? 0.085 : 0) + turn * turn * (isUp ? 0.012 : 0) - off.y) * ease;
-    off.z += ((isUp ? -0.12 : isTuck ? 0.03 : 0) - off.z) * ease;
+    off.z += ((isUp ? -0.12 : isTuck ? 0.03 : 0) + 0.09 * this.throwBlend - off.z) * ease;
     this.inDrops += ((isTuck || effort === 'sprint' ? 1 : 0) - this.inDrops) * ease;
     this.armsUp += ((this.celebrating ? 1 : 0) - this.armsUp) * Math.min(1, dtSec * 5);
 

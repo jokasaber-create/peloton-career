@@ -30,3 +30,14 @@ export function chooseEffort(effort: Effort, isAttacking: boolean, attackSec: nu
 export function isAeroPosition(isTimeTrial: boolean, effort: Effort, speedMs: number, gradePct: number): boolean {
   return isTimeTrial && effort === 'seated' && speedMs > AERO_MIN_MS && gradePct <= AERO_MAX_PCT;
 }
+
+/** True when a sprinter lunges the bike across the line in a close road-race finish. */
+export function shouldBikeThrow(
+  distToFinishM: number,
+  effort: Effort,
+  isCelebrating: boolean,
+  isTimeTrial: boolean,
+  isCloseFinish: boolean
+): boolean {
+  return !isTimeTrial && !isCelebrating && isCloseFinish && effort === 'sprint' && distToFinishM > 0 && distToFinishM <= 8;
+}

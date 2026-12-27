@@ -15,6 +15,7 @@ import {
   WorkoutDefinition,
 } from './types/game';
 import { OFF_DAY_TITLE, offDayDoneText } from './engine/condition';
+import { uiSound } from './renderer/uiSound';
 import { STAGES, getStageById } from './data/stages';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from './data/seasonCalendar';
 import {
@@ -243,6 +244,7 @@ export function App() {
 
   const handleSignContract = (offer: ContractOffer) => {
     updateCareer(applyContract(career, offer));
+    uiSound.unlock();
     notify(`Signed with ${getTeamById(offer.teamId).shortName}.`);
     setView('hub');
   };
@@ -276,6 +278,7 @@ export function App() {
     const next = applyOffDay(career, kind);
     if (next === career) return;
     updateCareer(next);
+    uiSound.coin(1);
     notify(kind === 'recon' ? `We drove the course. ${offDayDoneText(next, kind)}` : `${OFF_DAY_TITLE[kind]} done. ${offDayDoneText(next, kind)}`);
   };
 

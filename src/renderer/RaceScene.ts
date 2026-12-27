@@ -15,7 +15,7 @@ import { getStageWeather, StageWeather } from '../data/weather';
 import { getSunOffset } from './atmosphere';
 import { RoadSpray } from './spray';
 import { Confetti } from './confetti';
-import { chooseEffort, TIRED_STAMINA_PCT } from './riderPose';
+import { chooseEffort, shouldBikeThrow, TIRED_STAMINA_PCT } from './riderPose';
 import { RaceVehicles } from './raceVehicles';
 import { surroundings } from './ambience';
 import { LAND_LOOKS } from './landscapeLooks';
@@ -541,7 +541,8 @@ export class RaceSceneController {
       const steerRad = Math.atan(rig.sideMs / Math.max(4, r.speedMs));
       const curveLean = Math.max(-MAX_LEAN_RAD, Math.min(MAX_LEAN_RAD, (r.speedMs * r.speedMs * s.curvature) / 9.81));
       const leanRad = r.isPlayer && this.cameraMode === 'fpv' ? 0 : curveLean + rig.sideMs * SIDE_LEAN_RAD;
-      rig.root.rotation.set(Math.atan(s.grade), s.headingRad - steerRad, -leanRad, 'YXZ');
+      rig.root.rotation.set(Math.atan(s.grade), s.headingRad - steerRad, 0, 'YXZ');
+      rig.targetBankRad = -leanRad;
       rig.isOver = replaySec !== null ? rDist >= this.spline.totalLengthM : r.finished || (this.finish !== null && rDist >= this.spline.totalLengthM);
       if (r.finished && r.position === 1 && !r.isPlayer && !this.winnerRig && !this.finish && !this.isTimeTrial) {
         this.winnerRig = rig;
@@ -556,6 +557,19 @@ export class RaceSceneController {
         rig.attackSec = isAttacking ? rig.attackSec + safeDt : 0;
         rig.isTired = r.staminaPct < TIRED_STAMINA_PCT;
         effort = chooseEffort(effort, isAttacking, rig.attackSec, s.gradePct, r.bibNumber, this.elapsed);
+      }
+      const distToLine = this.spline.totalLengthM - rDist;
+      if (!this.isTimeTrial && !this.finish && replaySec === null && distToLine > 0 && distToLine <= 8.5 && effort === 'sprint') {
+        let isClose = false;
+        for (let j = 0; j < riders.length; j++) {
+          if (j !== i && Math.abs(riders[j].distanceM - r.distanceM) <= 3.5) {
+            isClose = true;
+            break;
+          }
+        }
+        rig.isThrowing = shouldBikeThrow(distToLine, effort, rig.celebrating, this.isTimeTrial, isClose);
+      } else {
+        rig.isThrowing = false;
       }
       // Skip 2-bone IK pose updates when non-player rider is behind camera or very far away
       if (r.isPlayer || isOnTv || (this.tv !== null && prevTvDist >= 0 && Math.abs(rDist - prevTvDist) < 12) || (rDist >= playerDist - (this.finish || replaySec !== null ? 30 : 12) && Math.abs(rDist - playerDist) <= 48)) {
