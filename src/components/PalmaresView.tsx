@@ -8,6 +8,7 @@ import { stravaClient } from '../integrations/strava';
 import { formatOrdinal, formatTierLabel, formatTime } from '../utils/format';
 import { ActivityList } from './ActivityList';
 import { ChallengeDef, challengePay, CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
+import { isClubOpen } from '../engine/club';
 import { titleOf } from '../engine/legacy';
 import { rankOf } from '../engine/standing';
 import { ClubPanel } from './ClubPanel';
@@ -39,7 +40,9 @@ export const PalmaresView: React.FC<{
   onOpenStrava: () => void;
   onWearTitle: (id: string) => void;
   onClub: (next: CareerState) => void;
-}> = ({ career, tab, onTab, onOpenStrava, onWearTitle, onClub }) => {
+}> = ({ career, tab: picked, onTab, onOpenStrava, onWearTitle, onClub }) => {
+  const tabs = PALMARES_TABS.filter((t) => t.id !== 'club' || isClubOpen(career));
+  const tab = tabs.some((t) => t.id === picked) ? picked : 'seasons';
   const [activities, setActivities] = useState<RecordedActivity[]>([]);
   const [stravaConnected, setStravaConnected] = useState(() => stravaClient.isConnected());
   const [uploadingId, setUploadingId] = useState<string | null>(null);
@@ -105,10 +108,8 @@ export const PalmaresView: React.FC<{
         </dl>
       </section>
 
-      <TrophyShelf career={career} />
-
-      <div role="tablist" aria-label="Palmares sections" className="grid grid-cols-2 lg:grid-cols-5 gap-1 rounded-xl bg-well border border-rule/50 p-1 max-w-5xl">
-        {PALMARES_TABS.map((t) => (
+      <div role="tablist" aria-label="Palmares sections" className="grid grid-cols-2 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none gap-1 rounded-xl bg-well border border-rule/50 p-1 max-w-5xl">
+        {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -127,6 +128,7 @@ export const PalmaresView: React.FC<{
 
       {tab === 'seasons' && (
         <div className="space-y-5" role="tabpanel">
+          <TrophyShelf career={career} />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
             <Panel title="Season by season">
               {seasons.length === 0 ? (

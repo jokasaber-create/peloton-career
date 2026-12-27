@@ -3,7 +3,7 @@ import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seaso
 import { CareerState, RaceRecord, RaceResultRecord, SeasonHistoryEntry } from '../../types/game';
 import { careerStorage } from '../../storage/careerStorage';
 import { createInitialCareer } from '../career';
-import { LEGACY_GOALS, legacyViews, payLegacy, titleOf, wayOfWinning, wearTitle } from '../legacy';
+import { LEGACY_GOALS, legacyViews, nearestGoals, payLegacy, readLegacy, titleOf, wayOfWinning, wearTitle } from '../legacy';
 import { terrainOf } from '../raceCatalog';
 
 const base = (p: Partial<CareerState> = {}): CareerState => ({ ...createInitialCareer('Test Rider', 'DEN'), ...p });
@@ -67,5 +67,30 @@ describe('legacy', () => {
     expect(titleOf(worn)).toBe('The All-Rounder');
     expect(titleOf(wearTitle(worn, 'lands'))).toBeNull();
     expect(reload({ ...c, title: 'ways' }).title).toBeNull();
+  });
+
+  it('remembers which steps of the young rider are done, not just how many', () => {
+    const rider = (level: number, best: number | null) => ({ id: 'talent-emil', level, races: 9, best });
+    const doneOf = (c: CareerState) => legacyViews(c).find((v) => v.goal.id === 'mentor')!.steps!.filter((s) => s.done).map((s) => s.label);
+    const first = payLegacy(base({ protege: rider(5, 8) })).career;
+    expect(doneOf({ ...first, protege: rider(1, null) })).toEqual(['A top 10 for him', 'Level 5']);
+    // The next one wins at once: that is all four, so it is paid
+    const all = payLegacy({ ...first, protege: rider(1, 1) });
+    expect(all.reached).toContain('mentor');
+    // A save from before holds only the count
+    const old = base({ legacy: { mentor: { best: 3 } }, protege: rider(4, 1) });
+    expect(doneOf(old)).toEqual(['A top 10 for him', 'A podium', 'A win']);
+    expect(payLegacy(old).reached).not.toContain('mentor');
+    const moved = payLegacy(base({ legacy: { mentor: { best: 2 } }, protege: rider(1, null) }));
+    expect(doneOf(moved.career)).toEqual(['A top 10 for him', 'Level 5']);
+    expect(payLegacy(moved.career).career).toBe(moved.career);
+    expect(readLegacy(JSON.parse(JSON.stringify(moved.career.legacy)))).toEqual(moved.career.legacy);
+  });
+
+  it('shows a new rider the three goals he is closest to', () => {
+    const views = legacyViews(base({ winWays: ['bunch', 'climb'] }));
+    const near = nearestGoals(views, 3);
+    expect(near).toHaveLength(3);
+    expect(near.map((v) => v.goal.id)).toContain('ways');
   });
 });

@@ -8,6 +8,14 @@ export const cx = (...parts: (string | false | null | undefined)[]) => parts.fil
 
 export const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-US')}`;
 
+/** The same where there is hardly room for it. Rounded down, so it never promises more than there is. */
+export function formatEuroShort(n: number): string {
+  if (n < 10000) return formatEuro(n);
+  const [size, unit] = n >= 1e6 ? [1e6, 'M'] : [1000, 'k'];
+  const v = n / size;
+  return `€${unit === 'M' ? Math.floor(v * 10) / 10 : Math.floor(v)}${unit}`;
+}
+
 /** Dark or light lettering, whichever reads better on the team colour. */
 export function letteringOn(hex: string): string {
   const n = parseInt(hex.slice(1), 16);
@@ -147,6 +155,14 @@ export const Change: React.FC<{ label: string; from: number; to: number; format?
 export const ProgressLine: React.FC<{ pct: number; done?: boolean; label: string }> = ({ pct, done, label }) => (
   <div className="h-2.5 rounded-full bg-road/90 ring-1 ring-inset ring-rule/40 overflow-hidden" role="img" aria-label={label}>
     <div className={cx('h-full rounded-full transition-[width] duration-300', done ? 'bg-good' : 'bg-maillot/80')} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+  </div>
+);
+
+/** Something reached that deserves its own card. */
+export const TitleCard: React.FC<{ title: string; text: string }> = ({ title, text }) => (
+  <div className="rounded-xl px-5 py-4 bg-card border border-rule/60 border-l-4 border-l-good text-hi">
+    <div className="font-display text-title font-bold text-good">{title}</div>
+    <div className="text-mid">{text}</div>
   </div>
 );
 

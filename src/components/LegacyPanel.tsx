@@ -1,17 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CareerState } from '../types/game';
-import { legacyRewardText, legacyViews, paintOf } from '../engine/legacy';
+import { legacyRewardText, legacyViews, nearestGoals, paintOf } from '../engine/legacy';
 import { cx, DoneMark, Panel, ProgressLine } from './ui';
+
+/** Goals shown to a rider in his first season, until he asks for all of them. */
+const FIRST_GOALS = 3;
 
 /** The goals that take a whole career, with the steps there and the title each one gives. */
 export const LegacyPanel: React.FC<{ career: CareerState; onWearTitle: (id: string) => void }> = ({ career, onWearTitle }) => {
   const views = legacyViews(career);
+  const [showsAll, setShowsAll] = useState(career.seasonNumber > 1);
+  const shown = showsAll ? views : nearestGoals(views, FIRST_GOALS);
   const done = views.filter((v) => v.season !== null).length;
   return (
     <Panel title="Legacy" aside={`${done} of ${views.length} reached`}>
       <p className="text-mid max-w-[75ch]">Goals that take several seasons. Each gives a title to wear under your name, and skill points or a frame paint that is never for sale.</p>
       <ul className="mt-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-        {views.map(({ goal, value, season, steps }) => {
+        {shown.map(({ goal, value, season, steps }) => {
           const isDone = season !== null;
           const isWorn = career.title === goal.id;
           const paint = paintOf(goal);
@@ -57,6 +62,11 @@ export const LegacyPanel: React.FC<{ career: CareerState; onWearTitle: (id: stri
           );
         })}
       </ul>
+      {shown.length < views.length && (
+        <button type="button" className="btn btn-secondary btn-sm mt-4" onClick={() => setShowsAll(true)}>
+          See all {views.length} goals
+        </button>
+      )}
     </Panel>
   );
 };

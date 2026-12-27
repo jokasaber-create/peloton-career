@@ -1,19 +1,19 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { DISTANCE_SCALE_META } from '../data/stages';
 import { CareerState, DistanceScale } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
-import { buildSeasonReview, goalReputation } from '../engine/careerDepth';
+import { closeSeason, goalReputation } from '../engine/careerDepth';
 import { getNextTierProgress, nextSeasonForm } from '../engine/career';
 import { canChooseType } from '../engine/riderType';
-import { titleOf } from '../engine/legacy';
+import { LEGACY_GOALS, legacyRewardText, titleOf } from '../engine/legacy';
 import { seasonHeadline, seasonStory } from '../engine/seasonStory';
-import { rankOf, rankProgress } from '../engine/standing';
+import { rankOf, rankProgress, RANKS } from '../engine/standing';
 import { MAX_DEMAND, sortStandings } from '../engine/seasonGoals';
 import { formatTierLabel, formatTierTeam } from '../utils/format';
 import { goalRewardText } from './GoalList';
 import { SeasonRoad } from './SeasonRoad';
 import { BikeButtonHint } from './bikeButtons';
-import { cx, DoneMark, formatEuro, Page, Panel, TeamBadge, useEnterKey } from './ui';
+import { cx, DoneMark, formatEuro, Page, Panel, TeamBadge, TitleCard, useEnterKey } from './ui';
 
 /** Podium steps for the final top three. */
 const STEPS = [
@@ -30,7 +30,9 @@ export const SeasonReviewView: React.FC<{
   onChangeScale?: (scale: DistanceScale) => void;
 }> = ({ career, onStartNextSeason, onChooseType, onExportSave, onChangeScale }) => {
   useEnterKey(onStartNextSeason);
-  const review = buildSeasonReview(career);
+  // Closed once ahead of time, to tell what the end of the season itself brings
+  const { review, legacy, rank: newRank } = useMemo(() => closeSeason(career), [career]);
+  const reached = LEGACY_GOALS.filter((g) => legacy.includes(g.id));
   const { entry } = review;
   const standings = sortStandings(career);
   const team = getTeamById(career.teamId);
@@ -119,6 +121,15 @@ export const SeasonReviewView: React.FC<{
           </ol>
         )}
       </section>
+
+      {(reached.length > 0 || newRank) && (
+        <section aria-label="Reached this season" className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(17rem,1fr))]">
+          {reached.map((g) => (
+            <TitleCard key={g.id} title={`Legacy goal reached: ${g.title}`} text={`They call you ${g.name} now. You get ${legacyRewardText(g)} when you move on.`} />
+          ))}
+          {newRank && <TitleCard title={`The bunch sees you as ${RANKS[newRank - 1].as} now`} text={RANKS[newRank - 1].gives} />}
+        </section>
+      )}
 
       <SeasonRoad career={career} />
 

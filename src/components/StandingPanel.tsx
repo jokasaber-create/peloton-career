@@ -7,10 +7,12 @@ import { DoneMark, Panel, ProgressLine, cx } from './ui';
 export const StandingPanel: React.FC<{ career: CareerState }> = ({ career }) => {
   const level = rankLevel(career);
   const progress = rankProgress(career);
+  // In the first season the rank after this one says enough
+  const shown = career.seasonNumber === 1 ? RANKS.slice(Math.max(0, level - 1), level + 1) : RANKS;
   return (
     <Panel title="Your name in the bunch" aside={`${career.reputation.toLocaleString('en-US')} reputation`}>
-      <ol className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
-        {RANKS.map((r, i) => (
+      <ol className={cx('grid grid-cols-1 sm:grid-cols-2 gap-3', shown.length > 2 && 'xl:grid-cols-5')}>
+        {shown.map((r) => ({ r, i: RANKS.indexOf(r) })).map(({ r, i }) => (
           <li key={r.name} className={cx('rounded-lg border-2 px-4 py-3 flex gap-3', i === level - 1 ? 'border-maillot bg-card-hover' : i < level ? 'border-rule/60 bg-card' : 'border-rule/40 bg-well')}>
             <DoneMark done={i < level} />
             <div>

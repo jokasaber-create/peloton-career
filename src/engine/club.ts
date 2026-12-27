@@ -44,11 +44,13 @@ const HOUSE_PRICE = 9000;
 export const HOUSE_FORM = 2;
 
 export const HOUSES: House[] = [
-  { id: 'house-north', name: 'House in Jutland', text: 'Wind, sea and short hills.', lat: 56.6, lon: 9.4 },
+  { id: 'house-north', name: 'House by the North Sea', text: 'Wind, sea and short hills, and a ferry to the fjords.', lat: 56.6, lon: 9.4 },
   { id: 'house-low', name: 'House in the Low Countries', text: 'Dykes and cobbles from the front door.', lat: 51.6, lon: 4 },
   { id: 'house-ardennes', name: 'House in the Ardennes', text: 'A climb in every direction.', lat: 50.2, lon: 5.9 },
-  { id: 'house-west', name: 'House on the Loire', text: 'Vineyards, chapels and a road to the ocean.', lat: 47.5, lon: -0.6 },
+  { id: 'house-west', name: 'House on the Loire', text: 'Vineyards, chapels, and the roads to Paris and the ocean.', lat: 47.5, lon: -0.6 },
   { id: 'house-alps', name: 'House in the Alps', text: 'The hairpins start at the end of the street.', lat: 45.3, lon: 6.3 },
+  { id: 'house-italy', name: 'House in Tuscany', text: 'White roads between the hills, and the sea an hour away.', lat: 43.5, lon: 10.4 },
+  { id: 'house-pyrenees', name: 'House in the Pyrenees', text: 'Sunflowers to the north, passes to the south.', lat: 43, lon: -0.4 },
 ];
 
 /** The house a route belongs to is simply the nearest one, so new routes on the map find theirs. */
@@ -64,6 +66,10 @@ export interface ClubItem {
   name: string;
   price: number;
 }
+
+/** Nothing here is within reach of a new rider, so it is not shown before it could be. */
+export const isClubOpen = (career: Pick<CareerState, 'seasonNumber' | 'cash' | 'club' | 'savingFor'>): boolean =>
+  career.seasonNumber > 1 || career.cash >= YOUTH_STAGES[0].price || career.club.youth.stage > 0 || career.savingFor?.kind === 'club';
 
 type Owner = { club: ClubState };
 
