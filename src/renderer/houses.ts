@@ -221,7 +221,8 @@ export function addHouses(ctx: DetailContext, plan: Stretch[]) {
         }
       } else if (s.kind !== 'wood' && rand(key + 3) > 0.45) {
         const d = s.fromM + (s.toM - s.fromM) * (0.3 + rand(key + 6) * 0.4);
-        const lat = 27 + rand(key + 9) * 16;
+        // A farm stands behind its crop, not in it
+        const lat = (ctx.land?.crop ? 66 : 27) + rand(key + 9) * 16;
         const v = Math.floor(rand(key + 12) * VARIANTS);
         if (place(homes[v], d, side, lat, 0.2)) place(barns, d + 17, side, lat + 5, -0.9);
       }

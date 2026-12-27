@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { landRand as rand, Stretch } from '../engine/landscape';
+import { landRand as rand, StageCrop, Stretch } from '../engine/landscape';
 import type { StageLandscape } from '../types/game';
 import { createWallMaterial, HouseLook } from './houses';
+import { addSunflowers } from './sunflowers';
 import { DetailContext, merge, Placed, placeChunked, standAt, tinted } from './worldDetails';
 
 const SEA_Y = -1.6;
@@ -328,7 +329,11 @@ const EXTRAS: Record<StageLandscape, Extra[]> = {
   autumn: [mist, fallenLeaves],
 };
 
-/** What only this landscape has: its towns on the skyline, its boats, its mist. */
+const CROPS: Record<StageCrop, Extra> = { sunflower: addSunflowers };
+
+/** What only this landscape has: its towns on the skyline, its boats, its mist, its crop. */
 export function addLandscapeExtras(ctx: DetailContext, plan: Stretch[]) {
-  if (ctx.land) for (const add of EXTRAS[ctx.land.key]) add(ctx, plan);
+  if (!ctx.land) return;
+  for (const add of EXTRAS[ctx.land.key]) add(ctx, plan);
+  if (ctx.land.crop) CROPS[ctx.land.crop](ctx, plan);
 }

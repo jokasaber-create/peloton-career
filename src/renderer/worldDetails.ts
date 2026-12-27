@@ -247,7 +247,7 @@ export function createTerrainMaterial(
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
     };
   }
-  mat.customProgramCacheKey = () => `terrain-${biome}-${land?.key ?? ''}`;
+  mat.customProgramCacheKey = () => `terrain-${biome}-${land?.key ?? ''}-${land?.crop ?? ''}`;
   return mat;
 }
 
@@ -703,7 +703,7 @@ export function addFarmLife(ctx: DetailContext, plan: Stretch[]) {
   for (let d = 160; d < spline.totalLengthM - 500; d += 260) {
     k++;
     const here = stretchAt(plan, d + 30).kind;
-    if (here === 'wood' || here === 'village') continue;
+    if (here === 'wood' || here === 'village' || (ctx.land?.crop && here === 'hedges')) continue;
     const side = biome === 'coastal' || biome === 'alpine' ? -1 : rand(k) > 0.5 ? 1 : -1;
     const max = ctx.reach(d, side) - 6;
     const useBales = biome !== 'alpine' && rand(k + 11) > 0.55;

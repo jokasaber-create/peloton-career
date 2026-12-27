@@ -1,4 +1,5 @@
-import type { StageLandscape } from '../types/game';
+import { cropOf, StageCrop } from '../engine/landscape';
+import type { StageDefinition, StageLandscape } from '../types/game';
 import type { HouseLook } from './houses';
 import type { Planting } from './landscapePlanting';
 
@@ -48,6 +49,8 @@ export interface GroundLook {
 
 export interface LandLook {
   key: StageLandscape;
+  /** Grown over whole fields along this course. */
+  crop?: StageCrop;
   fog: { color: string; density: number };
   /** Sun and sky on a fair day; other weather keeps its own. */
   sun: { color: string; strength: number };
@@ -263,3 +266,20 @@ export const LAND_LOOKS: Record<StageLandscape, LandLook> = {
     hasLakes: true,
   },
 };
+
+/** What a crop changes in the landscape it is grown in. */
+const CROP_LOOKS: Record<StageCrop, (land: LandLook) => LandLook> = {
+  sunflower: (land) => ({
+    ...land,
+    crop: 'sunflower',
+    ground: { ...land.ground, crops: [[0.66, 0.44, 0.05], [0.62, 0.5, 0.2], [0.29, 0.34, 0.1], [0.36, 0.25, 0.16], [0.6, 0.42, 0.06]] },
+    // The rows belong to the flowers; lone trees stand behind them
+    planting: { ...land.planting, rows: { ...land.planting.rows, latM: 60, rows: 0 } },
+  }),
+};
+
+export function landLookOf(stage: Pick<StageDefinition, 'id' | 'landscape'>): LandLook | undefined {
+  const land = stage.landscape && LAND_LOOKS[stage.landscape];
+  const crop = cropOf(stage.id);
+  return land && crop ? CROP_LOOKS[crop](land) : land;
+}

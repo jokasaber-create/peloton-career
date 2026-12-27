@@ -13,7 +13,7 @@ import { resolveCourseSegments } from '../engine/freeRideSegments';
 import { addTrees } from './trees';
 import { addHouses } from './houses';
 import { addLandscapeExtras } from './landscapeExtras';
-import { LAND_LOOKS } from './landscapeLooks';
+import { landLookOf } from './landscapeLooks';
 import { createGravelMaterial } from './gravel';
 import { addLakes, isOnLake, planLakes, sinkLakes } from './lakes';
 import {
@@ -495,7 +495,7 @@ export async function buildRaceWorld(
   isFreeRide = false
 ): Promise<BuiltWorld> {
   const root = new THREE.Group();
-  const land = stage.landscape ? LAND_LOOKS[stage.landscape] : undefined;
+  const land = landLookOf(stage);
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const track = {
     geos: new Set<THREE.BufferGeometry>(),
@@ -599,7 +599,7 @@ export async function buildRaceWorld(
     const arr = reachBySide[side < 0 ? 0 : 1];
     return arr[i] + (arr[i + 1] - arr[i]) * (x - i);
   };
-  const plan = planLandscape(stage.biome, spline.totalLengthM, stage.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0), stage.landscape);
+  const plan = planLandscape(stage.biome, spline.totalLengthM, stage.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0), stage.landscape, land?.crop);
   const lakes = land?.hasLakes ? planLakes(spline, plan, reach) : [];
   const groundY = (lat: number, distM: number, elev: number) => {
     const y = computeTerrainOffsetY(stage.biome, lat, distM, elev);

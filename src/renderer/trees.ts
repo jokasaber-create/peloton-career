@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { landRand as rand, Stretch } from '../engine/landscape';
+import { alphaTexture } from './alphaTexture';
 import { plantLandscape, PutTree } from './landscapePlanting';
 import { buildTree, Foliage, foliageOf, isLow, Species } from './treeShapes';
 import { animate, DetailContext, Placed, placeChunked, standAt } from './worldDetails';
 
 const FULL_DETAIL_M = 460;
 
-/** Leaf sprays as an alpha map. Colour is kept under the transparent pixels, so edges never turn black. */
+/** Leaf sprays as an alpha map. */
 function leafTexture(kind: Foliage): THREE.DataTexture {
   const S = 256;
   const c = document.createElement('canvas');
@@ -49,28 +50,7 @@ function leafTexture(kind: Foliage): THREE.DataTexture {
     }
     g.restore();
   }
-  const src = g.getImageData(0, 0, S, S).data;
-  const data = new Uint8Array(S * S * 4);
-  for (let y = 0; y < S; y++) {
-    for (let x = 0; x < S; x++) {
-      const from = ((S - 1 - y) * S + x) * 4;
-      const to = (y * S + x) * 4;
-      const solid = src[from + 3] > 30;
-      const dim = kind === 'sprays' ? 0.6 : 1;
-      data[to] = solid ? src[from] : 176 * dim;
-      data[to + 1] = solid ? src[from + 1] : 184 * dim;
-      data[to + 2] = solid ? src[from + 2] : 164 * dim;
-      data[to + 3] = src[from + 3];
-    }
-  }
-  const t = new THREE.DataTexture(data, S, S);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 4;
-  t.needsUpdate = true;
-  return t;
+  return alphaTexture(g, S, kind === 'sprays' ? [106, 110, 98] : [176, 184, 164]);
 }
 
 /** Woods, avenues, hedges and lone trees along the course, following the plan of its landscape. */

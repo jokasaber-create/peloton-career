@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { getStageById } from '../../data/stages';
 import { StageBiome, StageLandscape } from '../../types/game';
 import { isOnLake, planLakes, sinkLakes } from '../../renderer/lakes';
-import { LAND_LOOKS } from '../../renderer/landscapeLooks';
+import { LAND_LOOKS, landLookOf } from '../../renderer/landscapeLooks';
 import { pickFrom, plantLandscape } from '../../renderer/landscapePlanting';
 import { buildTree, Species } from '../../renderer/treeShapes';
 import type { DetailContext } from '../../renderer/worldDetails';
 import { CourseSpline } from '../CourseSpline';
-import { planLandscape } from '../landscape';
+import { cropOf, planLandscape } from '../landscape';
 
 const USED: Array<[StageLandscape, StageBiome, string]> = [
   ['tuscany', 'hills', 'ardennes-vejle-hills'],
@@ -42,6 +42,18 @@ describe('landscapes of their own', () => {
   it('leaves the usual country alone', () => {
     expect(planLandscape('hills', 6000, 5, undefined)).toEqual(planLandscape('hills', 6000, 5));
     expect(planLandscape('hills', 6000, 5, 'tuscany')).not.toEqual(planLandscape('hills', 6000, 5));
+  });
+
+  it('grows sunflowers along the course that is named after them, and nowhere else', () => {
+    const stage = getStageById('sunflower-sprint');
+    const look = landLookOf(stage)!;
+    expect(look.crop).toBe('sunflower');
+    expect(look.houses).toBe(LAND_LOOKS.tuscany.houses);
+    const L = new CourseSpline(stage, 0.28).totalLengthM;
+    const fields = planLandscape(stage.biome, L, 5, stage.landscape, cropOf(stage.id)).filter((s) => s.kind === 'hedges');
+    expect(fields.length).toBeGreaterThanOrEqual(5);
+    expect(landLookOf(getStageById('white-roads'))).toBe(LAND_LOOKS.tuscany);
+    expect(landLookOf(getStageById('two-passes'))).toBeUndefined();
   });
 
   it('picks from a mix by weight', () => {

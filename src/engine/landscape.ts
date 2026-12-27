@@ -25,6 +25,13 @@ const LAND_MIX: Record<StageLandscape, Array<[StretchKind, number]>> = {
   sierra: [['open', 0.52], ['wood', 0.2], ['village', 0.16], ['hedges', 0.12]],
   autumn: [['wood', 0.4], ['avenue', 0.2], ['open', 0.18], ['village', 0.12], ['hedges', 0.1]],
 };
+/** One crop may rule the fields of a course; it is grown where hedges or vines would stand. */
+export type StageCrop = 'sunflower';
+const COURSE_CROPS: Record<string, StageCrop> = { 'sunflower-sprint': 'sunflower' };
+export const cropOf = (stageId: string): StageCrop | undefined => COURSE_CROPS[stageId];
+const CROP_MIX: Record<StageCrop, Array<[StretchKind, number]>> = {
+  sunflower: [['hedges', 0.46], ['avenue', 0.2], ['open', 0.16], ['village', 0.1], ['wood', 0.08]],
+};
 const LENGTH: Record<StretchKind, [number, number]> = {
   open: [260, 520],
   avenue: [280, 560],
@@ -39,8 +46,8 @@ export function landRand(n: number): number {
 }
 
 /** Splits a course into woods, open country, avenues and villages. The same course always looks the same. */
-export function planLandscape(biome: StageBiome, totalM: number, courseSeed: number, landscape?: StageLandscape): Stretch[] {
-  const mix = landscape ? LAND_MIX[landscape] : MIX[biome];
+export function planLandscape(biome: StageBiome, totalM: number, courseSeed: number, landscape?: StageLandscape, crop?: StageCrop): Stretch[] {
+  const mix = crop ? CROP_MIX[crop] : landscape ? LAND_MIX[landscape] : MIX[biome];
   const out: Stretch[] = [];
   let d = 0;
   let last: StretchKind | null = null;
