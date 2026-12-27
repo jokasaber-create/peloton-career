@@ -24,10 +24,10 @@ describe('jobs that can be done', () => {
 
   it('never asks for an easy start on a summit finish, over early climbs or in side wind', () => {
     for (const tier of ['continental', 'proteam', 'worldtour'] as TeamTier[])
-      for (const calendarVariant of [0, 1])
+      for (const calendarVariant of [0, 1, 2, 3])
         for (const ev of getSeasonCalendar(tier, calendarVariant)) {
           const stage = buildStageFromCalendarEvent(ev);
-          if (stage.biome !== 'alpine' && !['ardennes-vejle-hills', 'high-fens'].includes(ev.baseStageId) && !getStageHazards(stage).hasCrosswind) continue;
+          if (stage.biome !== 'alpine' && !['ardennes-vejle-hills', 'high-fens', 'green-walls'].includes(ev.baseStageId) && !getStageHazards(stage).hasCrosswind) continue;
           for (const role of ['domestique', 'sprinter', 'climber', 'breakaway', 'free_role', 'leader'] as RiderRole[])
             for (let seasonNumber = 1; seasonNumber <= 12; seasonNumber++) {
               const career = { ...createInitialCareer(), role, seasonNumber, calendarVariant } as CareerState;

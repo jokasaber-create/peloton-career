@@ -19,7 +19,7 @@ describe('Iteration 83 — Short/Long length & rebalanced Conti/Pro calendars', 
 
   it('keeps time trials out of every career season, and reserves Alpe d’Huez for WorldTour', () => {
     for (const tier of ['continental', 'proteam', 'worldtour'] as const) {
-      for (const variant of [0, 1]) {
+      for (const variant of [0, 1, 2, 3]) {
         const season = getSeasonCalendar(tier, variant).map(buildStageFromCalendarEvent);
         expect(season).toHaveLength(5);
         expect(season.every((s) => s.format === 'road')).toBe(true);

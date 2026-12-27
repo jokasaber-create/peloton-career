@@ -367,7 +367,7 @@ const THIRD: Edition = {
   },
   'pro-1-nordic': {
     name: 'Fjord Road Pro', region: 'Rogaland, Norway', baseStageId: 'fjord-road',
-    description: 'Small hills and two stretches over open water with the wind from the side. Hold a place in front on the causeway, and look out for a break that stays away.',
+    description: 'Four small hills, then open water with the wind from the side. Look out for a break that stays away, and be in front when the shelter ends.',
   },
   'pro-2-fleche': {
     name: 'Green Hills Pro Classic', region: 'Basque Country, Spain', baseStageId: 'green-walls',
@@ -411,7 +411,7 @@ const FOURTH: Edition = {
   },
   'conti-3-kattegat-wind': {
     name: 'Fjord Road GP', region: 'Rogaland, Norway', baseStageId: 'fjord-road',
-    description: 'Two stretches over open water where the side wind stretches the bunch, and small hills where a break can get away.',
+    description: 'Small hills where a break can get away, then open water where the side wind stretches the bunch behind it.',
   },
   'conti-4-escaut': {
     name: 'Sunflower GP', region: 'Lauragais, France', baseStageId: 'sunflower-sprint',
