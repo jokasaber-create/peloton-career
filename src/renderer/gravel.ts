@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { NOISE_GLSL } from './worldDetails';
 
-/** White gravel road: pale, dry and dusty, with two swept wheel tracks and loose stones between and beside them. */
+/** White gravel road: pale even when wet; dry and dusty, with two swept wheel tracks and loose stones between and beside them. */
 export function createGravelMaterial(normalMap: THREE.Texture, isWet: boolean): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ color: isWet ? '#9c907c' : '#ffffff', normalMap, normalScale: new THREE.Vector2(0.7, 0.7), roughness: isWet ? 0.6 : 0.97, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ color: isWet ? '#e6dfd0' : '#ffffff', normalMap, normalScale: new THREE.Vector2(0.7, 0.7), roughness: isWet ? 0.6 : 0.97, metalness: 0 });
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE_GLSL}`).replace(
       '#include <color_fragment>',
