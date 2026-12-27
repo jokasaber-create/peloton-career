@@ -3,6 +3,7 @@ import { ChaseJudge, drawChaseJudge, stepChaseJudge, weakenChase } from './chase
 import { ClimbPlay, createClimbPlay } from './climbPlay';
 import { drawOpening, Opening } from './opening';
 import { createSecondEchelon, SecondEchelon } from './peloton/echelon';
+import { createPlayerMark, isMarked, markerNear, PlayerMark, stepPlayerMark } from './playerMark';
 import { drawPlot, PlotKind, RacePlot } from './racePlot';
 import { LiveRiderSimState, StageDefinition, TeamOrder } from '../types/game';
 import { riderEnergyPct } from './teamEnergy';
@@ -189,6 +190,13 @@ export interface RaceDirector {
   isRivalWheelTold: boolean;
   /** He hangs on to a player who jumps until this second. */
   rivalFollowUntilSec: number;
+  /** The man who does it: the rival, or one who has been told to mark the player. */
+  followerIdx: number;
+  /** What the others have seen of the player today. */
+  readonly mark: PlayerMark;
+  /** Attacks by companions who were tired of a passenger. After the second they stop working until he takes a turn. */
+  fedUpAttacks: number;
+  isStrike: boolean;
   playerJumpSec: number;
   readonly teamInFront: boolean[];
   playerTeamIdx: number;
@@ -252,6 +260,9 @@ const BUNCH_MS = 10.8;
 const RIVAL_REACH_M = 20;
 const RIVAL_MIN_RESERVE = 0.4;
 const RIVAL_FOLLOWS = 0.6;
+const MARKER_FOLLOWS = 0.8;
+/** Added to the bunch tempo behind a move by a marked man. */
+const MARKED_TEMPO = 0.03;
 const RIVAL_WHEEL_SHARE = 0.5;
 /** A jump is over this share of FTP for this long. Then he has so many seconds to see whether the player gets clear, and holds on for so many more. */
 const JUMP_OVER_FTP = 1.6;
@@ -449,6 +460,10 @@ export function attachRaceDirector(
     rivalWantsWheel: false,
     isRivalWheelTold: false,
     rivalFollowUntilSec: -Infinity,
+    followerIdx: -1,
+    mark: createPlayerMark(),
+    fedUpAttacks: 0,
+    isStrike: false,
     playerJumpSec: 0,
     teamInFront: teamIds.map((id) => breakRiders.some((r) => r.teamId === id)),
     playerTeamIdx: player ? teamIds.indexOf(player.teamId) : -1,
@@ -742,7 +757,7 @@ function isBridge(d: RaceDirector, riders: LiveRiderSimState[], player: LiveRide
   return false;
 }
 
-/** The player jumps: his rival does not let him go, whatever his place in his team. Decided once per jump, while the wheel is still near. */
+/** The player jumps: his rival does not let him go, whatever his place in his team, nor does a man who was told to mark him. Decided once per jump, while the wheel is still near. */
 function answerJump(d: RaceDirector, riders: LiveRiderSimState[], player: LiveRiderSimState, nowSec: number, dtSec: number, playerFtp: number, canAttackNow: boolean) {
   if (player.powerW < playerFtp * JUMP_OVER_FTP) {
     d.playerJumpSec = 0;
@@ -751,10 +766,13 @@ function answerJump(d: RaceDirector, riders: LiveRiderSimState[], player: LiveRi
   const before = d.playerJumpSec;
   d.playerJumpSec += dtSec;
   if (before >= JUMP_SEEN_SEC || d.playerJumpSec < JUMP_SEEN_SEC || !canAttackNow) return;
-  const r = riders[d.rivalIdx];
-  if (r.finished || r.isSpent || r.isBreakawayRider || d.move[d.rivalIdx] !== MOVE_NONE) return;
+  const marker = markerNear(d, riders, player);
+  d.followerIdx = marker >= 0 ? marker : d.rivalIdx;
+  if (d.followerIdx < 0) return;
+  const r = riders[d.followerIdx];
+  if (r.finished || r.isSpent || r.isBreakawayRider || d.move[d.followerIdx] !== MOVE_NONE) return;
   if (Math.abs(r.distanceM - player.distanceM) > RIVAL_REACH_M || r.wPrimeJ < r.wPrimeMaxJ * RIVAL_MIN_RESERVE) return;
-  if (d.rng() < RIVAL_FOLLOWS) d.rivalFollowUntilSec = nowSec + RIVAL_TRIES_SEC;
+  if (d.rng() < (marker >= 0 ? MARKER_FOLLOWS : RIVAL_FOLLOWS)) d.rivalFollowUntilSec = nowSec + RIVAL_TRIES_SEC;
 }
 
 /** Around an intermediate sprint he rides for the line. If he keeps going after it, it is an attack. */
@@ -767,12 +785,12 @@ export function isAtSprint(d: Pick<RaceDirector, 'sprintsM'>, distanceM: number)
 function startPlayerMove(d: RaceDirector, riders: LiveRiderSimState[], player: LiveRiderSimState, nowSec: number) {
   const isBridging = isBridge(d, riders, player);
   const isOwnMove = !d.moveActive;
-  const isRivalGoing = nowSec < d.rivalFollowUntilSec && player.distanceM - riders[d.rivalIdx].distanceM < RIVAL_REACH_M;
+  const isRivalGoing = nowSec < d.rivalFollowUntilSec && player.distanceM - riders[d.followerIdx].distanceM < RIVAL_REACH_M;
   if (isRivalGoing) {
     // He is on the wheel already, so he needs no jump of his own
-    d.move[d.rivalIdx] = MOVE_ATTACK;
-    d.moveSinceSec[d.rivalIdx] = nowSec - RIVAL_HOLDS_SEC;
-    d.attackingTeams.add(riders[d.rivalIdx].teamId);
+    d.move[d.followerIdx] = MOVE_ATTACK;
+    d.moveSinceSec[d.followerIdx] = nowSec - RIVAL_HOLDS_SEC;
+    d.attackingTeams.add(riders[d.followerIdx].teamId);
     d.rivalFollowUntilSec = nowSec + RIVAL_HOLDS_SEC;
   }
   if (isOwnMove) {
@@ -808,7 +826,7 @@ function startPlayerMove(d: RaceDirector, riders: LiveRiderSimState[], player: L
       say(d, nowSec, count > 0 ? `You attack! ${with_} with you` : 'You attack, and nobody follows!', true);
     }
   }
-  if (isRivalGoing) say(d, nowSec, `${isBridging || !isOwnMove ? '' : 'You attack! '}${surname(riders[d.rivalIdx].name)} is on your wheel`, true);
+  if (isRivalGoing) say(d, nowSec, `${isBridging || !isOwnMove ? '' : 'You attack! '}${surname(riders[d.followerIdx].name)} is on your wheel`, true);
   d.isPlayerMove = true;
   d.isPlayerBridging = isBridging;
   // Going after somebody else's attack counts as following it, once the player is there
@@ -880,6 +898,8 @@ function enterBreak(d: RaceDirector, nowSec: number) {
   d.lastPullSec[d.playerIdx] = nowSec; // new in the line: the others take their turns first
   d.breakLead = -1;
   d.playerPullSec = 0;
+  d.fedUpAttacks = 0;
+  d.isStrike = false;
   d.nextBreakAttackSec = nowSec + 40;
 }
 
@@ -924,6 +944,10 @@ function runPlayerBreak(
   if (d.breakAttacker >= 0 && (nowSec > d.breakAttackUntilSec || !riders[d.breakAttacker].isBreakawayRider)) {
     d.breakAttacker = -1;
     d.nextBreakAttackSec = nowSec + (toGoM < finaleFromM ? 14 : 90);
+    if (d.fedUpAttacks >= 2 && !d.isStrike && toGoM > finaleFromM) {
+      d.isStrike = true;
+      say(d, nowSec, 'They stop working because you only sit on. Take a turn or the bunch comes back', true);
+    }
     d.breakLead = -1;
   }
   const isFinale = toGoM < finaleFromM && toGoM > FINALE_ATTACKS_TO_M && d.finaleAttacksLeft > 0;
@@ -947,7 +971,10 @@ function runPlayerBreak(
       d.breakAttackSec = isFinale ? 24 : 15;
       d.breakAttackUntilSec = nowSec + d.breakAttackSec;
       if (isFinale) d.finaleAttacksLeft--;
-      else d.cooperation = FED_UP_BELOW + 0.1;
+      else {
+        d.cooperation = FED_UP_BELOW + 0.1;
+        d.fedUpAttacks++;
+      }
       say(
         d,
         nowSec,
@@ -1011,8 +1038,10 @@ function runPlayerBreak(
       d.breakLeadUntilSec = Math.max(d.breakLeadUntilSec, Math.min(nowSec + 3, d.playerTurnFromSec + PLAYER_COMING_MAX_SEC));
     }
     if (nowSec >= d.breakLeadUntilSec) {
-      if (d.playerPullSec >= FULL_PULL_SEC) countPlayerTurn(d);
-      else {
+      if (d.playerPullSec >= FULL_PULL_SEC) {
+        if (d.isStrike) say(d, nowSec, 'Good turn. They work with you again', true);
+        countPlayerTurn(d);
+      } else {
         d.playerSkips++;
         if (!hasMate) d.cooperation = Math.max(0, d.cooperation - 0.2);
         say(d, nowSec, hasMate ? 'Our man takes your turn' : 'They want you to take your turn');
@@ -1081,6 +1110,8 @@ const FULL_PULL_SEC = 7;
 
 function countPlayerTurn(d: RaceDirector) {
   d.playerTurns++;
+  d.fedUpAttacks = 0;
+  d.isStrike = false;
   d.cooperation = Math.min(1, d.cooperation + 0.15);
 }
 
@@ -1378,7 +1409,7 @@ export function directRace(
         breakRear = Math.min(breakRear, r.distanceM);
         breakFront = Math.max(breakFront, r.distanceM);
       }
-    } else if (!r.isPlayer && d.move[i] === MOVE_NONE && !(i === d.rivalIdx && nowSec < d.rivalFollowUntilSec)) {
+    } else if (!r.isPlayer && d.move[i] === MOVE_NONE && !(i === d.followerIdx && nowSec < d.rivalFollowUntilSec)) {
       // The rival on the wheel of a player who jumps is not the bunch
       if (r.distanceM > bunchFront) bunchFront = r.distanceM;
       if (player && r.distanceM > player.distanceM - 14) strays++;
@@ -1440,7 +1471,8 @@ export function directRace(
   d.frontCount = inBreak + (d.playerInBreak ? 1 : 0);
 
   // Attacks by the player and orders to the team
-  if (player && d.rivalIdx >= 0) {
+  if (player && !player.finished) stepPlayerMark(d, riders, player, nowSec, dtSec, toGoM);
+  if (player && (d.rivalIdx >= 0 || isMarked(d.mark))) {
     const canAttackNow = !d.playerInBreak && !d.isPlayerMove && order !== 'leadout' && toGoM > NO_ATTACKS_M + 200 && nowSec > 8 && player.distanceM > bunchFront - JUMP_FRONT_M;
     answerJump(d, riders, player, nowSec, dtSec, playerFtp, canAttackNow);
   }
@@ -1631,7 +1663,7 @@ export function directRace(
         d.isChasing = workTeam >= 0;
         d.tempo = d.isChasing ? Math.min(CLOSE_DOWN_MAX, 1.09 + (Math.max(0, ageSec - CHASE_REACT_SEC) * 0.0028) / d.moveScale) : 0.95;
         // With the player in it everyone looks at someone else, a little less so once the finish is near
-        if (d.playerInMove && ageSec > 5) d.tempo = Math.min(d.tempo, isOpening ? 0.97 : 1.01);
+        if (d.playerInMove && ageSec > 5) d.tempo = Math.min(d.tempo, (isOpening ? 0.97 : 1.01) + (d.isPlayerMove && isMarked(d.mark) ? MARKED_TEMPO : 0));
         const isMateMove = d.orderedMate >= 0 && d.move[d.orderedMate] === MOVE_ATTACK;
         const isLetGo =
           d.playerInMove

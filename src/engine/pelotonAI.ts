@@ -151,6 +151,8 @@ const BREAK_START_SEC = 170;
 const BREAK_FINALE_BOOST = 0.19;
 /** With the player in the break: how much willing or unwilling company changes its pace. */
 const BREAK_COOPERATION_PCT = 0.16;
+/** They have stopped working because the player never does. */
+const STRIKE_LOSS = 0.1;
 /** On longer courses a break that works together also commits more, or the bunch would simply ride it down. */
 const BREAK_LONG_RACE_PCT = 0.05;
 
@@ -304,7 +306,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
               const waitPct = !isAttack && director.cooperation >= 0.4 && behindM > 14 && behindM < 45 ? 0.07 : 0;
               const commitPct =
                 director.cooperation >= 0.5 ? BREAK_LONG_RACE_PCT * Math.max(0, Math.min(1, (totalDist - 6000) / 5000)) : 0;
-              const pacePct = Math.max(0.7, frontPct + (director.cooperation - 0.7) * BREAK_COOPERATION_PCT + commitPct - waitPct);
+              const pacePct = Math.max(0.7, frontPct + (director.cooperation - 0.7) * BREAK_COOPERATION_PCT + commitPct - waitPct - (director.isStrike && !isAttack ? STRIKE_LOSS : 0));
               director.breakPacePct = pacePct * aiScale;
               if (i === director.breakAttacker) {
                 const leftSec = director.breakAttackUntilSec - elapsedSec;
@@ -617,7 +619,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           onDuty = true;
         }
         if (r.leadoutPeelSide !== undefined) intent = 'recover';
-        if (playerRef && director && i === director.rivalIdx && (isRivalOnWheel || isRivalFollowing)) {
+        if (playerRef && director && ((isRivalOnWheel && i === director.rivalIdx) || (isRivalFollowing && i === director.followerIdx))) {
           const slotM = playerRef.distanceM - RIVAL_WHEEL_GAP_M - r.distanceM;
           targetPct = linePct(r, playerRef.speedMs + Math.max(-1.2, Math.min(isRivalFollowing ? 3 : 1.4, slotM * 0.3)), headwindMs, sample.grade, baseAiFtp, isRivalFollowing ? RIVAL_JUMP_PCT : undefined);
           intent = isRivalFollowing ? 'attack' : 'chase';

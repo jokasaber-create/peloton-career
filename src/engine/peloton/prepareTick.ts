@@ -191,7 +191,7 @@ function watchRivals(t: Tick): void {
   // Or he answers an attack, and then he goes as deep as it takes to hold on
   const isRivalFollowing =
     director !== undefined && playerRef !== null && elapsedSec < director.rivalFollowUntilSec &&
-    !riders[director.rivalIdx].isBreakawayRider && !riders[director.rivalIdx].finished && playerRef.distanceM - riders[director.rivalIdx].distanceM < RIVAL_LOST_M;
+    !riders[director.followerIdx].isBreakawayRider && !riders[director.followerIdx].finished && playerRef.distanceM - riders[director.followerIdx].distanceM < RIVAL_LOST_M;
   if (isRivalOnWheel && director && playerRef && !director.isRivalWheelTold) {
     const behindM = playerRef.distanceM - riders[director.rivalIdx].distanceM;
     if (behindM > 1 && behindM < 5) {
