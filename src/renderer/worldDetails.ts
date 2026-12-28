@@ -787,6 +787,183 @@ export function addSkyBirds(ctx: DetailContext) {
   placeChunked(ctx, geo, birdMat, items, true);
 }
 
+export interface BendChevron {
+  distM: number;
+  side: 1 | -1;
+  turnSign: 1 | -1;
+}
+
+/** Places chevron warning signs on the outside of sharp bends outside city limits. */
+export function planBendChevrons(
+  spline: CourseSpline,
+  cityFromM: number,
+  reach: (d: number, side: number) => number,
+  isWater?: (d: number, lat: number) => boolean,
+  isTaken?: (d: number, lat: number) => boolean,
+  roadHalfWidth = 4.6
+): BendChevron[] {
+  const out: BendChevron[] = [];
+  const endM = Math.min(spline.totalLengthM - 320, cityFromM - 20);
+  let runCount = 0;
+  let lastTurnSign: 1 | -1 | 0 = 0;
+  let d = 45;
+  while (d < endM) {
+    const h0 = spline.sampleAtDistance(Math.max(0, d - 15)).headingRad;
+    const h1 = spline.sampleAtDistance(Math.min(spline.totalLengthM, d + 15)).headingRad;
+    const turn = Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0)); // positive = left
+    if (Math.abs(turn) > 0.042) {
+      const turnSign: 1 | -1 = turn > 0 ? 1 : -1;
+      const side: 1 | -1 = turnSign;
+      if (turnSign !== lastTurnSign) runCount = 0;
+      const lat = side * (roadHalfWidth + 1.4);
+      const clear =
+        Math.abs(lat) < reach(d, side) - 1 &&
+        !isWater?.(d, lat) &&
+        !isTaken?.(d, lat);
+      if (clear) {
+        out.push({ distM: d, side, turnSign });
+        runCount++;
+        lastTurnSign = turnSign;
+        if (runCount >= 3) {
+          runCount = 0;
+          lastTurnSign = 0;
+          d += 40;
+          continue;
+        }
+        d += 18;
+        continue;
+      }
+    } else {
+      runCount = 0;
+      lastTurnSign = 0;
+    }
+    d += 24;
+  }
+  return out;
+}
+
+function createChevronTexture(direction: 'left' | 'right', isAlpine: boolean): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  const bg = isAlpine ? '#f8fafc' : '#facc15';
+  const fg = isAlpine ? '#dc2626' : '#0f172a';
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = fg;
+  g.lineWidth = 6;
+  g.strokeRect(3, 3, 122, 122);
+  g.fillStyle = fg;
+  g.beginPath();
+  if (direction === 'left') {
+    g.moveTo(92, 18);
+    g.lineTo(54, 18);
+    g.lineTo(22, 64);
+    g.lineTo(54, 110);
+    g.lineTo(92, 110);
+    g.lineTo(60, 64);
+  } else {
+    g.moveTo(36, 18);
+    g.lineTo(74, 18);
+    g.lineTo(106, 64);
+    g.lineTo(74, 110);
+    g.lineTo(36, 110);
+    g.lineTo(68, 64);
+  }
+  g.closePath();
+  g.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** High-visibility chevron warning boards on the outside of sharp bends. */
+export function addBendChevrons(ctx: DetailContext) {
+  const spots = planBendChevrons(ctx.spline, ctx.cityFromM, ctx.reach, ctx.isWater, ctx.isTaken, ctx.roadHalfWidth);
+  if (spots.length === 0) return;
+  const isAlpine = ctx.biome === 'alpine';
+  const postGeo = merge([
+    tinted(box(0.08, 1.55, 0.08, 0, 0.72, -0.05), '#64748b'),
+    tinted(box(0.76, 0.76, 0.05, 0, 1.38, -0.02), '#334155'),
+  ]);
+  const postMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.4 });
+  const faceGeo = new THREE.PlaneGeometry(0.7, 0.7).translate(0, 1.38, 0.015);
+  const leftTex = createChevronTexture('left', isAlpine);
+  const rightTex = createChevronTexture('right', isAlpine);
+  ctx.track.texs.add(leftTex).add(rightTex);
+  const leftMat = new THREE.MeshStandardMaterial({ map: leftTex, roughness: 0.4 });
+  const rightMat = new THREE.MeshStandardMaterial({ map: rightTex, roughness: 0.4 });
+
+  const allPosts: Placed[] = [];
+  const leftSigns: Placed[] = [];
+  const rightSigns: Placed[] = [];
+  for (const spot of spots) {
+    const mat = standAt(ctx, spot.distM, spot.side * (ctx.roadHalfWidth + 1.4), spot.side * 0.25);
+    allPosts.push({ distM: spot.distM, matrix: mat });
+    (spot.turnSign > 0 ? leftSigns : rightSigns).push({ distM: spot.distM, matrix: mat });
+  }
+  placeChunked(ctx, postGeo, postMat, allPosts);
+  if (leftSigns.length > 0) placeChunked(ctx, faceGeo, leftMat, leftSigns);
+  if (rightSigns.length > 0) placeChunked(ctx, faceGeo, rightMat, rightSigns);
+}
+
+/** Roadside pennant flagpoles fluttering near the finish and KOM approaches (never spanning the road). */
+export function addRaceBunting(ctx: DetailContext, komDists: number[]) {
+  const L = ctx.spline.totalLengthM;
+  const dists: number[] = [];
+  for (let d = Math.max(20, L - 160); d <= L - 16; d += 16) dists.push(d);
+  for (const kom of komDists) {
+    for (const off of [60, 40, 20]) {
+      const d = kom - off;
+      if (d > 20 && d < L - 20) dists.push(d);
+    }
+  }
+  if (dists.length === 0) return;
+
+  const poleGeo = tinted(new THREE.CylinderGeometry(0.032, 0.045, 3.2, 6).translate(0, 1.55, 0), '#cbd5e1');
+  const poleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.4 });
+  const flagGeo = new THREE.BufferGeometry();
+  flagGeo.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute([
+      0.04, 2.35, 0,
+      0.04, 3.12, 0,
+      0.92, 2.74, 0,
+      0.04, 2.35, 0,
+      0.48, 2.55, 0.03,
+      0.48, 2.93, 0.03,
+    ], 3)
+  );
+  flagGeo.computeVertexNormals();
+  const flagMat = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
+  animate(
+    flagMat,
+    ctx.time,
+    `float wdFlex = max(0.0, transformed.x - 0.04);
+     transformed.z += sin(wdTime * 6.5 + wdPhase * 17.0 + wdFlex * 4.5) * wdFlex * 0.24;
+     transformed.y += cos(wdTime * 4.2 + wdPhase * 11.0) * wdFlex * 0.05;`,
+    'race-bunting'
+  );
+
+  const palette = ['#facc15', '#f8fafc', '#ef4444', '#38bdf8', '#22c55e'].map((h) => new THREE.Color(h));
+  const poles: Placed[] = [];
+  const flags: Placed[] = [];
+  let idx = 0;
+  for (const d of dists) {
+    for (const side of [-1, 1] as const) {
+      const lat = side * (ctx.roadHalfWidth + 1.95);
+      if (Math.abs(lat) > ctx.reach(d, side) - 0.5) continue;
+      const m = standAt(ctx, d, lat, side > 0 ? Math.PI : 0);
+      poles.push({ distM: d, matrix: m });
+      flags.push({ distM: d, matrix: m, color: palette[idx % palette.length] });
+      idx++;
+    }
+  }
+  placeChunked(ctx, poleGeo, poleMat, poles, true);
+  placeChunked(ctx, flagGeo, flagMat, flags, true);
+}
+
 /** Slim street lamp; the arm points along -Z. */
 export function createLampAsset(track: DisposeTrack): LoadedModelAsset {
   const geometry = merge([

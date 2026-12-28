@@ -20,10 +20,12 @@ import { createGravelMaterial } from './gravel';
 import { addLakes, isOnLake, planLakes, sinkLakes, namedLakes } from './lakes';
 import {
   addBarriers,
+  addBendChevrons,
   crowdInZones,
   addFarmLife,
   addFinishVillage,
   addHorizon,
+  addRaceBunting,
   addRoadFurniture,
   addSkyBirds,
   addVerge,
@@ -33,6 +35,7 @@ import {
   CrowdZone,
   DetailContext,
   groundColumns,
+  NOISE_GLSL,
 } from './worldDetails';
 
 export interface BuiltWorld {
@@ -439,6 +442,27 @@ function createLastKmArch(position: THREE.Vector3, headingRad: number, track: { 
   return g;
 }
 
+function createFinishLineTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 512, 128);
+  const cols = 16;
+  const cellW = 512 / cols;
+  const cellH = 44;
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < cols; col++) {
+      ctx.fillStyle = (row + col) % 2 === 0 ? '#0f172a' : '#f8fafc';
+      ctx.fillRect(col * cellW, 20 + row * cellH, cellW, cellH);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createArchGantry(
   label: string,
   sublabel: string,
@@ -469,12 +493,15 @@ function createArchGantry(
     );
   }
 
-  const stripMat = new THREE.MeshBasicMaterial({
-    color: isFinish ? '#f8fafc' : fgColor,
-    transparent: true,
-    opacity: 0.85,
-  });
-  const stripGeo = new THREE.PlaneGeometry(ROAD_HALF_WIDTH * 2, isFinish ? 0.9 : 0.45);
+  const finishTex = isFinish ? createFinishLineTexture() : null;
+  const stripMat = finishTex
+    ? new THREE.MeshBasicMaterial({ map: finishTex })
+    : new THREE.MeshBasicMaterial({
+        color: fgColor,
+        transparent: true,
+        opacity: 0.85,
+      });
+  const stripGeo = new THREE.PlaneGeometry(ROAD_HALF_WIDTH * 2, isFinish ? 1.15 : 0.45);
   const strip = new THREE.Mesh(stripGeo, stripMat);
   strip.rotation.x = -Math.PI / 2;
   strip.position.y = 0.04;
@@ -483,6 +510,7 @@ function createArchGantry(
   if (track) {
     track.geos.add(stripGeo);
     track.mats.add(stripMat);
+    if (finishTex) track.texs.add(finishTex);
   }
 
   return g;
@@ -704,6 +732,37 @@ export async function buildRaceWorld(
     roughness: 0.88,
     metalness: 0.04,
   });
+  roadMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${NOISE_GLSL}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float wdUNorm = clamp(vMapUv.x / 1.5, 0.0, 1.0);
+        float wdTrackL = exp(-pow((wdUNorm - 0.25) / 0.11, 2.0));
+        float wdTrackR = exp(-pow((wdUNorm - 0.75) / 0.11, 2.0));
+        float wdTrackC = exp(-pow((wdUNorm - 0.50) / 0.10, 2.0)) * 0.45;
+        float wdWear = clamp(wdTrackL + wdTrackR + wdTrackC, 0.0, 1.0);
+        float wdMacro = wdNoise(vec2(wdUNorm * 3.5, vMapUv.y * 0.28));
+        float wdGrain = wdNoise(vec2(wdUNorm * 14.0, vMapUv.y * 2.2));
+        float wdPatina = 0.90 + wdMacro * 0.11 + wdGrain * 0.07;
+        diffuseColor.rgb *= wdPatina * mix(1.0, 0.92, wdWear);
+        float wdEdge = 1.0 - smoothstep(0.0, 0.07, min(wdUNorm, 1.0 - wdUNorm));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 1.04, 0.92), wdEdge * 0.35);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        float wdUNormR = clamp(vMapUv.x / 1.5, 0.0, 1.0);
+        float wdWearR = clamp(exp(-pow((wdUNormR - 0.25) / 0.11, 2.0)) + exp(-pow((wdUNormR - 0.75) / 0.11, 2.0)), 0.0, 1.0);
+        roughnessFactor = max(0.08, roughnessFactor - wdWearR * 0.05);
+        if (roughnessFactor < 0.55) {
+          float wdPuddle = wdNoise(vec2(wdUNormR * 5.0, vMapUv.y * 0.45));
+          roughnessFactor *= mix(0.64, 1.0, smoothstep(0.32, 0.65, wdPuddle));
+        }`
+      );
+  };
+  roadMat.customProgramCacheKey = () => 'road-asphalt-v2';
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.receiveShadow = true;
   root.add(roadMesh);
@@ -862,6 +921,7 @@ export async function buildRaceWorld(
   });
   addVerge(detail);
   addRoadFurniture(detail);
+  addBendChevrons(detail);
   addFarmLife(detail, plan);
   addSkyBirds(detail);
   const updateTrees = addTrees(detail, plan);
@@ -1290,6 +1350,7 @@ export async function buildRaceWorld(
   addBarriers(detail, barrierFromM, L + 45, stage.name);
   const people = [...crowdInZones(detail, zones), ...addFinishVillage(detail)];
   const komDists = planKomSmokeSpots(stage.lines, spline.scaleFactor, L);
+  addRaceBunting(detail, komDists);
   const moveCrowd = buildCrowd(detail, await loadCrowdModel(), people, fan, komDists);
   spectatorAnimators.push((_t, playerDistM) => moveCrowd(playerDistM));
 
