@@ -397,6 +397,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let draftSumPct = 0;
     let maxPlayerWatts = 0;
     let sprintPeakW = 0;
+    let lastGearKey = '';
+    let lastActiveSegmentId: string | null = null;
     let inZoneSamples = 0;
     let lastUiPush = 0;
     let lastFpsPush = 0;
@@ -1101,6 +1103,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
             if (freeRideTracker) {
               const segDone = freeRideTracker.step(player.distanceM, appliedW, FIXED_DT);
+              const activeSegId = freeRideTracker.getActiveSegmentId();
+              if (activeSegId !== null && activeSegId !== lastActiveSegmentId) {
+                audio.playSegmentStart();
+              }
+              lastActiveSegmentId = activeSegId;
               if (segDone) {
                 audio.playBeep(segDone.isNewPr ? 1320 : 1040, 0.25, 0.24);
                 const bonusTxt = segDone.bonusCash > 0 ? ` +€${segDone.bonusCash}` : '';
@@ -1130,6 +1137,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               }
               activityRecorder.markWrap();
               freeRideTracker?.onWrap();
+              lastActiveSegmentId = null;
             }
 
             if (mode === 'race') {
@@ -1411,6 +1419,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
             setMessage(nextMessage);
           }
 
+          const currentGear = bleTrainer.gear;
+          const gearKey = currentGear ? `${currentGear.front}-${currentGear.rear}` : '';
+          if (gearKey && lastGearKey && gearKey !== lastGearKey) audio.playShiftClick();
+          if (gearKey) lastGearKey = gearKey;
+
           setHud({
             elapsedSec: session.elapsedSec,
             distanceTotalM: spline.totalLengthM,
@@ -1423,7 +1436,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             avgPowerW: Math.round(wattSum / Math.max(1, wattSamples)),
             liveNpW: meters.liveNpW(),
             sprintPeakW: sprintPeakW > 0 ? Math.round(sprintPeakW) : undefined,
-            gear: bleTrainer.gear,
+            gear: currentGear,
             powerTrace: meters.trace(),
             workKj: Math.round(totalWorkJ / 1000),
             riderCount: activeRiders.length,

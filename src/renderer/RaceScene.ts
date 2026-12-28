@@ -15,7 +15,7 @@ import { getStageWeather, StageWeather } from '../data/weather';
 import { getSunOffset } from './atmosphere';
 import { RoadSpray } from './spray';
 import { Confetti } from './confetti';
-import { chooseEffort, shouldBikeThrow, TIRED_STAMINA_PCT } from './riderPose';
+import { chooseEffort, climbCameraLookOffset, shouldBikeThrow, TIRED_STAMINA_PCT } from './riderPose';
 import { RaceVehicles } from './raceVehicles';
 import { surroundings } from './ambience';
 import { LAND_LOOKS } from './landscapeLooks';
@@ -174,6 +174,7 @@ export class RaceSceneController {
   wheelRiderId: string | null = null;
   private camTuckDrop = 0;
   private camLookCurve = 0;
+  private camGradeLook = 0;
 
   get motoAheadM(): number | null {
     return this.vehicles?.motoAheadM ?? null;
@@ -679,6 +680,7 @@ export class RaceSceneController {
       this.camTuckDrop += (tuckTarget - this.camTuckDrop) * camModS;
       const lookCurveTarget = Math.max(-1.6, Math.min(1.6, ps.curvature * 140));
       this.camLookCurve += (lookCurveTarget - this.camLookCurve) * camModS;
+      this.camGradeLook += (climbCameraLookOffset(ps.gradePct) - this.camGradeLook) * (1 - Math.exp(-3.5 * safeDt));
 
       if (this.cameraMode === 'heli') {
         this.desiredPos
@@ -702,7 +704,7 @@ export class RaceSceneController {
             .copy(this.smoothTangent)
             .multiplyScalar(16)
             .addScaledVector(this.smoothRight, this.camLookCurve);
-          this.modeLookOffset.y -= 0.25;
+          this.modeLookOffset.y += -0.25 + this.camGradeLook;
         } else if (this.cameraMode === 'peloton') {
           this.modeOffset
             .copy(this.smoothTangent)
@@ -713,7 +715,7 @@ export class RaceSceneController {
             .copy(this.smoothTangent)
             .multiplyScalar(14)
             .addScaledVector(this.smoothRight, this.camLookCurve);
-          this.modeLookOffset.y += 1.25;
+          this.modeLookOffset.y += 1.25 + this.camGradeLook;
         } else if (this.cameraMode === 'moto') {
           this.modeOffset
             .copy(this.smoothTangent)

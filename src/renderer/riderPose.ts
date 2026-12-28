@@ -41,3 +41,10 @@ export function shouldBikeThrow(
 ): boolean {
   return !isTimeTrial && !isCelebrating && isCloseFinish && effort === 'sprint' && distToFinishM > 0 && distToFinishM <= 8;
 }
+
+/** Vertical look-target shift (m) so climbs open the road ahead and descents open the horizon. */
+export function climbCameraLookOffset(gradePct: number): number {
+  if (gradePct > 3) return Math.min(1.05, ((gradePct - 3) / 9) * 1.05);
+  if (gradePct < -3) return Math.max(-0.45, ((gradePct + 3) / 6) * 0.45);
+  return 0;
+}

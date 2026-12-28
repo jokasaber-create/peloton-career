@@ -331,6 +331,10 @@ export class FreeRideSegmentTracker {
     return null;
   }
 
+  getActiveSegmentId(): string | null {
+    return this.activeIdx >= 0 ? this.segments[this.activeIdx].id : null;
+  }
+
   getSessionBonusCash(): number {
     return this.sessionBonusCash;
   }

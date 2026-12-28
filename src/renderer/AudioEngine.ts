@@ -416,6 +416,20 @@ export class AudioEngine {
     }
   }
 
+  /** Crisp mechanical derailleur click when changing gears. */
+  playShiftClick() {
+    if (!this.enabled || !this.ctx || !this.masterGain || this.muted) return;
+    this.playClick(1950, 0.045);
+    this.playTone(3200, 0.018, 0.022, 0.03);
+  }
+
+  /** Bright rising 2-note chime when entering a timed Free Ride sprint or KOM segment. */
+  playSegmentStart() {
+    if (!this.enabled || !this.ctx || !this.masterGain || this.muted) return;
+    this.playTone(660, 0, 0.11, 0.14);
+    this.playTone(990, 0.10, 0.18, 0.16);
+  }
+
   private playTone(freq: number, delaySec: number, durationSec: number, vol: number) {
     if (!this.enabled || !this.ctx || !this.masterGain || this.muted) return;
     const at = this.ctx.currentTime + delaySec;
