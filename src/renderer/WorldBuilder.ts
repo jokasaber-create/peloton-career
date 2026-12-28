@@ -47,6 +47,8 @@ export interface BuiltWorld {
   ambience: Ambience;
   /** Falling rain and the like; call once per frame with the active camera. */
   updateWeather: Weather['update'];
+  /** Adjusts directional sun shadow map resolution cleanly. */
+  setShadowMapSize: (size: 1024 | 2048) => void;
   /** Drops roadside decoration on slow graphics hardware. */
   setLowDetail: () => void;
   dispose: () => void;
@@ -564,16 +566,16 @@ export async function buildRaceWorld(
   );
   sunLight.position.set(80, 130, 50);
   sunLight.castShadow = true;
-  // Crisp 1024x1024 shadow map tightly tracking player (4x faster GPU fill!)
-  sunLight.shadow.mapSize.set(1024, 1024);
+  // Crisp 2048x2048 shadow map tightly tracking player & roadside village (adaptive downgrade to 1024)
+  sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 10;
   sunLight.shadow.camera.far = 260;
-  sunLight.shadow.camera.left = -30;
-  sunLight.shadow.camera.right = 30;
-  sunLight.shadow.camera.top = 30;
-  sunLight.shadow.camera.bottom = -30;
-  sunLight.shadow.bias = -0.0004;
-  sunLight.shadow.normalBias = 0.02;
+  sunLight.shadow.camera.left = -26;
+  sunLight.shadow.camera.right = 26;
+  sunLight.shadow.camera.top = 26;
+  sunLight.shadow.camera.bottom = -26;
+  sunLight.shadow.bias = -0.0003;
+  sunLight.shadow.normalBias = 0.018;
   root.add(sunLight);
   root.add(sunLight.target);
 
@@ -1366,6 +1368,14 @@ export async function buildRaceWorld(
     crowdLineDists,
     ambience: planAmbience(stage, spline, plan, places),
     updateWeather: atmosphere.update,
+    setShadowMapSize: (size: 1024 | 2048) => {
+      if (sunLight.shadow.mapSize.x === size && sunLight.shadow.mapSize.y === size) return;
+      sunLight.shadow.mapSize.set(size, size);
+      if (sunLight.shadow.map) {
+        sunLight.shadow.map.dispose();
+        sunLight.shadow.map = null;
+      }
+    },
     setLowDetail: () => {
       atmosphere.setLowDetail();
       root.traverse((obj) => {

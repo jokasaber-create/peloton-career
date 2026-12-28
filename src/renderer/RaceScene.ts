@@ -20,6 +20,7 @@ import { RaceVehicles } from './raceVehicles';
 import { surroundings } from './ambience';
 import { LAND_LOOKS } from './landscapeLooks';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
+import { PostProcessPipeline } from './postProcess';
 import { releaseRenderer } from './releaseRenderer';
 import { formatSurname } from '../utils/format';
 import { isUnderHud } from '../utils/hudLayout';
@@ -180,8 +181,10 @@ export class RaceSceneController {
     return this.vehicles?.motoAheadM ?? null;
   }
 
-  // Adaptive quality: reduce nearby full-detail models first, then sharpness, then roadside grass, shadows & PiP TV
+  // Adaptive quality: disable post-process first, then reduce nearby full-detail models, sharpness, roadside grass, shadows & PiP TV
   private quality: GraphicsQuality = 'auto';
+  private postProcess: PostProcessPipeline | null = null;
+  private postProcessEnabled = true;
   private fullDetailRiders = 3;
   private maxShadowRiders = 8;
   private shadowsEnabled = true;
@@ -206,7 +209,14 @@ export class RaceSceneController {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.25, 950);
-    this.resize(canvas.clientWidth || 1280, canvas.clientHeight || 720);
+    const w = canvas.clientWidth || 1280;
+    const h = canvas.clientHeight || 720;
+    this.resize(w, h);
+    try {
+      this.postProcess = new PostProcessPipeline(this.renderer, this.scene, this.camera, w, h, this.pixelRatio);
+    } catch {
+      this.postProcess = null;
+    }
   }
 
   setQuality(q: GraphicsQuality) {
@@ -215,6 +225,7 @@ export class RaceSceneController {
     const dpr = window.devicePixelRatio || 1;
     if (q === 'performance') {
       this.pixelRatio = Math.min(dpr, 0.85);
+      this.postProcessEnabled = false;
       this.fullDetailRiders = 0;
       this.maxShadowRiders = 0;
       this.shadowsEnabled = false;
@@ -225,19 +236,23 @@ export class RaceSceneController {
       for (const rig of this.rigs.values()) rig.setCastShadow(false);
     } else if (q === 'balanced') {
       this.pixelRatio = Math.min(dpr, 1.2);
+      this.postProcessEnabled = false;
       this.fullDetailRiders = 1;
       this.maxShadowRiders = 4;
       this.shadowsEnabled = true;
       this.tvEnabled = true;
       this.renderer.shadowMap.enabled = true;
+      this.world?.setShadowMapSize(1024);
     } else {
       // 'high' or fresh 'auto'
       this.pixelRatio = Math.min(dpr, 1.5);
+      this.postProcessEnabled = true;
       this.fullDetailRiders = 3;
       this.maxShadowRiders = 8;
       this.shadowsEnabled = true;
       this.tvEnabled = true;
       this.renderer.shadowMap.enabled = true;
+      this.world?.setShadowMapSize(2048);
     }
     // Without this the last shadows drawn would stay lying on the road
     if (this.world) this.world.sunLight.castShadow = this.shadowsEnabled;
@@ -250,6 +265,7 @@ export class RaceSceneController {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.postProcess?.setSize(w, h, this.pixelRatio);
   }
 
   startFinishMoment(won: boolean, celebrate = won) {
@@ -334,7 +350,10 @@ export class RaceSceneController {
     const threshold = isVerySlow ? 2 : 5;
     if (this.slowWindows < threshold) return;
     this.slowWindows = 0;
-    if (this.fullDetailRiders > 0) {
+    if (this.postProcessEnabled) {
+      this.postProcessEnabled = false;
+      this.world?.setShadowMapSize(1024);
+    } else if (this.fullDetailRiders > 0) {
       this.fullDetailRiders = this.fullDetailRiders === 3 ? 1 : 0;
       if (isVerySlow) this.maxShadowRiders = Math.min(this.maxShadowRiders, 4);
     } else if (this.pixelRatio > 0.8) {
@@ -384,7 +403,14 @@ export class RaceSceneController {
     this.spline = spline;
     const weather = opts.weatherOverride ?? getStageWeather(stage, opts.seasonNumber);
     this.sunOffset.copy(getSunOffset(weather));
+    this.postProcess?.setWeather(weather);
     this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan, Boolean(opts.isFreeRide));
+    this.world.sunLight.castShadow = this.shadowsEnabled;
+    if (this.quality === 'balanced' || !this.postProcessEnabled) {
+      this.world.setShadowMapSize(1024);
+    } else {
+      this.world.setShadowMapSize(2048);
+    }
     surroundings.ambience = this.world.ambience;
     this.isTimeTrial = stage.format === 'tt';
     const isDusty = weather !== 'rain' && stage.landscape !== undefined && LAND_LOOKS[stage.landscape].hasGravel === true;
@@ -943,7 +969,11 @@ export class RaceSceneController {
       this.spray.end(this.smoothTangent, safeDt, this.renderer.domElement.height);
     }
     this.world?.updateWeather(this.camera, this.elapsed, (this.pPos.y - this.lowestM) / this.climbedM);
-    this.renderer.render(this.scene, this.camera);
+    if (this.postProcessEnabled && this.postProcess) {
+      this.postProcess.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     if (this.tvEnabled && this.tv && this.tvDist >= 0) this.renderTv(this.tv);
     return { crowdIntensity, fps: this.currentFps };
   }
@@ -970,6 +1000,8 @@ export class RaceSceneController {
     this.vehicles = null;
     this.spray?.dispose();
     this.spray = null;
+    this.postProcess?.dispose();
+    this.postProcess = null;
     this.clearRigs();
     this.world?.dispose();
     releaseRenderer(this.renderer);
