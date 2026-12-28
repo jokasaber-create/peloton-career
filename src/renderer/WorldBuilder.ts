@@ -17,7 +17,7 @@ import { addLandmarks, takenBy } from './landmarks';
 import { addLandscapeExtras, SEA_Y } from './landscapeExtras';
 import { landLookOf } from './landscapeLooks';
 import { createGravelMaterial } from './gravel';
-import { addLakes, isOnLake, planLakes, sinkLakes, namedLakes } from './lakes';
+import { addLakes, createSeaMaterial, isOnLake, planLakes, sinkLakes, namedLakes } from './lakes';
 import {
   addBarriers,
   addBendChevrons,
@@ -224,40 +224,6 @@ function createAsphaltPaintTexture(label: string, fgHex: string): THREE.CanvasTe
   ctx.fillText(label, 256, 98, 460);
   ctx.restore();
   const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createWaveRippleTexture(base = '#0284c7'): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, 256, 256);
-  // Subtle organic wave crests and glints (tileable sine bands)
-  for (let y = 0; y < 256; y += 8) {
-    const alpha = 0.08 + (Math.sin((y / 256) * Math.PI * 8) * 0.5 + 0.5) * 0.09;
-    ctx.strokeStyle = `rgba(224, 242, 254, ${alpha.toFixed(3)})`;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    for (let x = 0; x <= 256; x += 8) {
-      const wy = y + Math.sin((x / 256) * Math.PI * 4 + y * 0.07) * 3.0;
-      if (x === 0) ctx.moveTo(x, wy);
-      else ctx.lineTo(x, wy);
-    }
-    ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(12, 74, 110, 0.16)';
-  for (let i = 0; i < 18; i++) {
-    const rx = ((i * 73) % 256);
-    const ry = ((i * 137) % 256);
-    ctx.fillRect(rx, ry, 28, 4);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(36, 36);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -837,25 +803,17 @@ export async function buildRaceWorld(
 
   const spectatorAnimators: Array<(t: number, playerDistM: number) => void> = [];
 
-  // Sparkling North Sea water plane with scrolling ripples & soft shoreline edge for coastal stages
+  // Sparkling coastal sea plane with procedural GPU wave ripples, Fresnel reflection & soft shoreline edge
   if (stage.biome === 'coastal') {
     const water = land?.water;
-    const waveTex = createWaveRippleTexture(water?.ripple);
     const seaGeo = new THREE.PlaneGeometry(spline.totalLengthM * 2.5, spline.totalLengthM * 2.5);
-    const seaMat = new THREE.MeshStandardMaterial({
-      color: water?.sea ?? '#0ea5e9',
-      map: waveTex,
-      roughness: 0.22,
-      metalness: 0.22,
-      envMapIntensity: 1.25,
-    });
+    const seaMat = createSeaMaterial(time, water?.sea, water?.ripple);
     const sea = new THREE.Mesh(seaGeo, seaMat);
     sea.rotation.x = -Math.PI / 2;
     sea.position.set(200, -1.6, -spline.totalLengthM * 0.45);
     root.add(sea);
     track.geos.add(seaGeo);
     track.mats.add(seaMat);
-    track.texs.add(waveTex);
 
     // Translucent shoreline foam / shallow sand overlap strip hugging right coastal bank
     const shoreSegs = Math.min(260, Math.max(80, Math.floor(spline.totalLengthM / 28)));
@@ -896,8 +854,6 @@ export async function buildRaceWorld(
     track.texs.add(shoreTex);
 
     spectatorAnimators.push((t: number, _playerDistM: number) => {
-      waveTex.offset.x = (t * 0.016) % 1;
-      waveTex.offset.y = (t * 0.011) % 1;
       shoreTex.offset.y = -(t * 0.03) % 1;
     });
   }
@@ -1320,9 +1276,9 @@ export async function buildRaceWorld(
         polygonOffsetFactor: -2,
       });
       const decal = new THREE.Mesh(chalkGeo, decalMat);
-      // Lay flat in road plane first, then yaw around world Y to align with headingRad
-      decal.rotation.set(-Math.PI / 2, cs.headingRad, 0, 'YXZ');
-      decal.position.copy(cs.position).add(new THREE.Vector3(0, 0.04, 0));
+      // Match road grade pitch so chalk sits flush on steep 8-12% alpine ramps
+      decal.rotation.set(-Math.PI / 2 + Math.atan(cs.grade), cs.headingRad, 0, 'YXZ');
+      decal.position.copy(cs.position).add(new THREE.Vector3(0, 0.045, 0));
       root.add(decal);
       track.mats.add(decalMat);
       track.texs.add(chalkTex);

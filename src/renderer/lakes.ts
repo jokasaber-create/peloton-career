@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CourseSpline } from '../engine/CourseSpline';
 import { landRand as rand, Places, Stretch } from '../engine/landscape';
-import { DisposeTrack, NOISE_GLSL } from './worldDetails';
+import { DisposeTrack, NOISE_GLSL, SURFGRAD_BUMP_GLSL } from './worldDetails';
 
 const LENGTH_M = 250;
 const NEAR_M = 24;
@@ -77,6 +77,54 @@ export function sinkLakes(lakes: Lake[], offsetY: number, lat: number, distM: nu
 
 export const isOnLake = (lakes: Lake[], distM: number, lat: number) => lakes.some((l) => share(l, distM, lat) > 0.3);
 
+/** Still or rippling water that mirrors the sky with Fresnel sheen and animated ripple normals. */
+export function createSeaMaterial(
+  time: { value: number } = { value: 0 },
+  seaColor?: string,
+  rippleTint?: string
+): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    color: seaColor ?? '#0b74a8',
+    roughness: 0.14,
+    metalness: 0.42,
+    envMapIntensity: 1.55,
+  });
+  const ripple = new THREE.Color(rippleTint ?? '#0284c7');
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.wdTime = time;
+    shader.uniforms.wdRipple = { value: ripple };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 wdPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 wdPos;\nuniform float wdTime;\nuniform vec3 wdRipple;\n${NOISE_GLSL}\n${SURFGRAD_BUMP_GLSL}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float wdS1 = wdNoise(wdPos.xz * 0.085 + vec2(wdTime * 0.24, wdTime * 0.14));
+        float wdS2 = wdNoise(wdPos.xz * 0.29 - vec2(wdTime * 0.18, -wdTime * 0.16));
+        float wdWave = wdS1 * 0.58 + wdS2 * 0.42;
+        vec3 wdSeaCol = mix(diffuseColor.rgb * 0.86, wdRipple * 1.18, wdWave * 0.55);
+        float wdFres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.0);
+        wdSeaCol = mix(wdSeaCol, vec3(0.58, 0.74, 0.86), wdFres * 0.55);
+        wdSeaCol += vec3(0.72, 0.80, 0.86) * smoothstep(0.76, 0.95, wdWave) * 0.22;
+        diffuseColor.rgb = wdSeaCol;`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + (wdWave - 0.5) * 0.12, 0.06, 0.28);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        normal = wdSurfgradBump(normal, vViewPosition, wdWave, 0.28);`
+      );
+  };
+  mat.customProgramCacheKey = () => 'coastal-sea-v2';
+  return mat;
+}
+
 /** Still or rippling water that mirrors the sky; its edge is wherever the ground rises through it. */
 export function addLakes(
   root: THREE.Group,
@@ -100,23 +148,31 @@ export function addLakes(
       .replace('#include <common>', '#include <common>\nvarying vec3 wdPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 wdPos;\nuniform float wdTime;\n${NOISE_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 wdPos;\nuniform float wdTime;\n${NOISE_GLSL}\n${SURFGRAD_BUMP_GLSL}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         float wdW1 = wdNoise(wdPos.xz * 0.22 + vec2(wdTime * 0.34, wdTime * 0.17));
         float wdW2 = wdNoise(wdPos.xz * 0.58 - vec2(wdTime * 0.26, -wdTime * 0.21));
         float wdWave = wdW1 * 0.6 + wdW2 * 0.4;
-        diffuseColor.rgb *= 0.88 + wdWave * 0.28;
-        diffuseColor.rgb += vec3(0.06, 0.08, 0.10) * smoothstep(0.68, 0.92, wdWave);`
+        vec3 wdLakeCol = diffuseColor.rgb * (0.88 + wdWave * 0.28);
+        float wdFres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.0);
+        wdLakeCol = mix(wdLakeCol, vec3(0.56, 0.72, 0.84), wdFres * 0.5);
+        wdLakeCol += vec3(0.06, 0.08, 0.10) * smoothstep(0.68, 0.92, wdWave);
+        diffuseColor.rgb = wdLakeCol;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor + (wdWave - 0.5) * 0.14, 0.06, 0.26);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        normal = wdSurfgradBump(normal, vViewPosition, wdWave, 0.24);`
       );
   };
-  mat.customProgramCacheKey = () => 'lake-water';
+  mat.customProgramCacheKey = () => 'lake-water-v2';
   track.mats.add(mat);
   for (const l of lakes) {
     const pos: number[] = [];
