@@ -379,3 +379,80 @@ export function addCableCar(ctx: DetailContext, atM: number, side: number, mat: 
   }
   placeChunked(ctx, merge(parts), mat, [{ distM: atM, matrix: standAt(ctx, atM, side * near, 0) }]);
 }
+
+/** Grand two-tier Roman stone aqueduct/viaduct inspired by Pont du Gard. */
+export function buildViaduct(): THREE.BufferGeometry {
+  const stone = '#d4c7ac';
+  const warm = '#c9b898';
+  const shade = '#bfb094';
+  const parts: THREE.BufferGeometry[] = [];
+  const lowerBays = 6;
+  const bayW = 9.2;
+  const totalW = lowerBays * bayW;
+  const startX = -totalW / 2;
+
+  // Lower tier piers & arches
+  for (let i = 0; i <= lowerBays; i++) {
+    const px = startX + i * bayW;
+    parts.push(box(2.6, 16.5, 5.2, px, 6.25, 0, i % 2 === 0 ? stone : warm));
+    parts.push(box(3.1, 0.8, 5.8, px, 12.2, 0, shade));
+  }
+  for (let i = 0; i < lowerBays; i++) {
+    const cx = startX + (i + 0.5) * bayW;
+    parts.push(tinted(new THREE.TorusGeometry(3.35, 0.9, 6, 12, Math.PI).translate(cx, 12.0, 0), stone));
+    parts.push(box(bayW, 1.8, 4.8, cx, 15.1, 0, warm));
+  }
+  // Mid cornice ledge
+  parts.push(box(totalW + 3.8, 0.9, 5.6, 0, 16.3, 0, '#ded2b8'));
+
+  // Upper tier smaller arches (two per lower bay)
+  const upperBays = lowerBays * 2;
+  const uW = totalW / upperBays;
+  for (let i = 0; i <= upperBays; i++) {
+    const px = startX + i * uW;
+    parts.push(box(1.35, 6.2, 3.6, px, 19.6, 0, i % 2 === 0 ? warm : stone));
+  }
+  for (let i = 0; i < upperBays; i++) {
+    const cx = startX + (i + 0.5) * uW;
+    parts.push(tinted(new THREE.TorusGeometry(1.65, 0.48, 5, 10, Math.PI).translate(cx, 20.6, 0), stone));
+    parts.push(box(uW, 1.15, 3.4, cx, 22.6, 0, stone));
+  }
+  // Top channel parapet walls
+  parts.push(box(totalW + 3.4, 0.65, 4.1, 0, 23.4, 0, '#e3d8c1'));
+  parts.push(box(totalW + 3.4, 1.0, 0.55, 0, 24.1, 1.75, shade));
+  parts.push(box(totalW + 3.4, 1.0, 0.55, 0, 24.1, -1.75, shade));
+  return merge(parts);
+}
+
+/** Iconic summit weather observatory and red-and-white telecom tower (Mont Ventoux style). */
+export function buildObservatory(): THREE.BufferGeometry {
+  const concrete = '#c9c5bc';
+  const white = '#f4f2ec';
+  const red = '#d12f28';
+  const parts: THREE.BufferGeometry[] = [
+    // Grounded limestone terrace platform
+    box(20, 6, 15, 0, -1, 0, '#b9b4aa'),
+    box(16, 4.4, 10, -1.5, 4.1, 0, white),
+    box(16.6, 0.5, 10.6, -1.5, 6.5, 0, concrete),
+    // Observation windows
+    box(2.2, 1.3, 10.2, -5.5, 4.7, 0, GLASS),
+    box(2.2, 1.3, 10.2, -1.5, 4.7, 0, GLASS),
+    box(2.2, 1.3, 10.2, 2.5, 4.7, 0, GLASS),
+    // Radar cylinder + hemispherical radome
+    tubeAt(3.1, 3.3, 6.2, -4.5, 6.5, -0.5, white, 16),
+    tinted(new THREE.SphereGeometry(3.0, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).translate(-4.5, 12.6, -0.5), '#fbfaf6'),
+    // Iconic red-and-white striped tower spire
+    tubeAt(1.6, 2.2, 5.5, 3.5, 6.5, 0.4, white, 12),
+  ];
+  for (let i = 0; i < 6; i++) {
+    const y = 12.0 + i * 3.2;
+    const r0 = 1.55 - i * 0.16;
+    const r1 = 1.55 - (i + 1) * 0.16;
+    parts.push(tubeAt(r1, r0, 3.2, 3.5, y, 0.4, i % 2 === 0 ? red : white, 10));
+  }
+  parts.push(tubeAt(0.42, 0.62, 4.2, 3.5, 31.2, 0.4, red, 8));
+  parts.push(tubeAt(0.08, 0.2, 5.5, 3.5, 35.2, 0.4, white, 6));
+  // Side radar dish collar
+  parts.push(tubeAt(1.85, 1.85, 0.65, 3.5, 21.8, 0.4, '#475569', 12));
+  return merge(parts);
+}

@@ -413,6 +413,41 @@ const passesWaypoints = buildRoute([
   { distKm: 25.0, elevM: 1506, turnRad: 0.08, landmark: 'Finish: Eagle Pass (1,506 m)' },
 ]);
 
+// 21. Provence Lavender Road: rolling plateaus, Roman viaduct, purple lavender fields
+const provenceLavenderWaypoints = buildRoute([
+  { distKm: 0, elevM: 420, turnRad: 0, landmark: 'Start: Valensole Square' },
+  { distKm: 2.0, elevM: 432, turnRad: 0.12 },
+  { distKm: 4.0, elevM: 468, turnRad: -0.18, landmark: 'Lavender Plateau' },
+  { distKm: 6.0, elevM: 440, turnRad: 0.16 },
+  { distKm: 8.0, elevM: 432, turnRad: -0.14 },
+  { distKm: 9.8, elevM: 472, turnRad: 0.2 },
+  { distKm: 11.4, elevM: 444, turnRad: -0.18, landmark: 'Viaduct Sprint' },
+  { distKm: 13.4, elevM: 452, turnRad: 0.14 },
+  { distKm: 15.2, elevM: 498, turnRad: -0.22 },
+  { distKm: 17.0, elevM: 586, turnRad: 0.24, landmark: 'Côte de Valensole (4.9%)' },
+  { distKm: 19.0, elevM: 512, turnRad: -0.2 },
+  { distKm: 20.8, elevM: 472, turnRad: 0.14, landmark: 'Chapel Hill' },
+  { distKm: 22.4, elevM: 462, turnRad: -0.1, landmark: 'Cypress Avenue' },
+  { distKm: 24.0, elevM: 458, turnRad: 0, landmark: 'Finish: Lavender Market' },
+]);
+
+// 22. Giant of Provence (Mont Ventoux): forest climb -> Chalet Reynard -> lunar white summit observatory
+const ventouxWaypoints = buildRoute([
+  { distKm: 0, elevM: 300, turnRad: 0, landmark: 'Start: Bédoin Village' },
+  { distKm: 1.8, elevM: 326, turnRad: 0.1 },
+  { distKm: 3.6, elevM: 392, turnRad: -0.18, landmark: 'Saint-Estève Bend' },
+  { distKm: 5.4, elevM: 498, turnRad: 0.28 },
+  { distKm: 7.2, elevM: 618, turnRad: -0.34, landmark: 'Lower Pine Forest' },
+  { distKm: 9.0, elevM: 742, turnRad: 0.36 },
+  { distKm: 10.8, elevM: 866, turnRad: -0.36 },
+  { distKm: 12.6, elevM: 982, turnRad: 0.34 },
+  { distKm: 14.4, elevM: 1084, turnRad: -0.3, landmark: 'Chalet Reynard (1,084 m)' },
+  { distKm: 16.2, elevM: 1170, turnRad: 0.28, landmark: 'Lunar Scree' },
+  { distKm: 18.0, elevM: 1252, turnRad: -0.3 },
+  { distKm: 19.8, elevM: 1326, turnRad: 0.24 },
+  { distKm: 21.5, elevM: 1380, turnRad: -0.08, landmark: 'Finish: Summit Observatory (1,380 m)' },
+]);
+
 export const STAGES: StageDefinition[] = [
   {
     id: 'nordic-coastal-classic',
@@ -1105,6 +1140,75 @@ export const STAGES: StageDefinition[] = [
       'Two real mountains in one day. The first pass takes the sprinters away, the valley gives a moment to eat, and the second goes all the way to the finish at 1,506 metres.',
     featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
     geo: { lat: 42.9100, lng: 0.1500, bearingDeg: 165 },
+  },
+  {
+    id: 'provence-lavender',
+    name: 'Provence Lavender Road',
+    subtitle: 'Purple Plateaus & Roman Stone',
+    region: 'Provence, France',
+    biome: 'hills',
+    landscape: 'provence',
+    hdri: 'assets/hdri/meadow_2_1k.hdr',
+    tier: 'continental',
+    format: 'road',
+    baseDistanceKm: 24.0,
+    elevationGainM: 230,
+    estMinutesStandard: '35–42 min',
+    estMinutesExtended: '46–56 min',
+    windSpeedMs: 1.9,
+    windDirectionDeg: 115,
+    waypoints: provenceLavenderWaypoints,
+    profile: 'rolling',
+    scenery: [
+      { kind: 'hedges', fromKm: 2.4, toKm: 5.2 },
+      { kind: 'village', fromKm: 7.0, toKm: 7.9 },
+      { kind: 'viaduct', fromKm: 11.1 },
+      { kind: 'hedges', fromKm: 13.0, toKm: 15.6 },
+      { kind: 'chapel', fromKm: 20.6 },
+      { kind: 'avenue', fromKm: 21.6, toKm: 24.0 },
+    ],
+    lines: [
+      { id: 'sp-1', type: 'sprint', label: 'Viaduct Sprint', distKm: 11.4, points: [20, 15, 11, 8, 6, 4] },
+      { id: 'kom-1', type: 'kom', label: 'Côte de Valensole', distKm: 17.0, points: [10, 7, 5, 3, 2, 1] },
+      { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 23.0, points: [] },
+    ],
+    description:
+      'Sun-baked plateaus lined with rows of purple lavender and a towering Roman aqueduct. The roads roll constantly, rewarding riders who surf the draft and strike over the top of Côte de Valensole.',
+    featuredRivals: ['tcq-1', 'gfc-1', 'vld-2', 'ldd-1', 'rnb-1', 'cop-2'],
+    geo: { lat: 43.8400, lng: 6.1200, bearingDeg: 65 },
+  },
+  {
+    id: 'ventoux-giant',
+    name: 'Giant of Provence',
+    subtitle: 'Forest, Chalet & Lunar Summit',
+    region: 'Mont Ventoux, France',
+    biome: 'alpine',
+    landscape: 'provence',
+    hdri: 'assets/hdri/alps_field_1k.hdr',
+    tier: 'worldtour',
+    format: 'road',
+    baseDistanceKm: 21.5,
+    elevationGainM: 1080,
+    estMinutesStandard: '56–68 min',
+    estMinutesExtended: '74–90 min',
+    windSpeedMs: 2.2,
+    windDirectionDeg: 105,
+    waypoints: ventouxWaypoints,
+    scenery: [
+      { kind: 'village', fromKm: 0.0, toKm: 1.0 },
+      { kind: 'wood', fromKm: 2.2, toKm: 12.8 },
+      { kind: 'hut', fromKm: 14.3 },
+      { kind: 'open', fromKm: 15.0, toKm: 21.5 },
+      { kind: 'observatory', fromKm: 21.25 },
+    ],
+    lines: [
+      { id: 'kom-1', type: 'kom', label: 'Chalet Reynard', distKm: 14.4, points: [15, 10, 7, 5, 3, 1] },
+      { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 20.5, points: [] },
+    ],
+    description:
+      'Long shaded ramps through the pine forest rise to Chalet Reynard, where the trees vanish into blinding white limestone scree beneath the red-and-white summit tower.',
+    featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
+    geo: { lat: 44.1800, lng: 5.1800, bearingDeg: 40 },
   },
 ];
 

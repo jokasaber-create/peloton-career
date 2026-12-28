@@ -35,4 +35,6 @@ export const TRAINING_ROUTES: TrainingRoute[] = [
   { id: 'sierra-summit', name: 'Sierra Summit', place: 'La Rioja, Spain', lat: 42.33, lon: -2.98, skill: 'climbingEfficiency', points: 3, text: 'One long climb in dry country. Never steep, and never flat.' },
   { id: 'sunflower-sprint', name: 'Sunflower Road', place: 'Lauragais, France', lat: 43.4, lon: 1.75, skill: 'sprintExplosiveness', points: 1, text: 'Wide, fast and nearly flat. A good road to sprint for the signs.' },
   { id: 'two-passes', name: 'Two Passes', place: 'Pyrenees, France', lat: 42.91, lon: 0.15, skill: 'climbingEfficiency', points: 3, text: 'Over one pass and up another. A long day in the mountains, at your own pace.' },
+  { id: 'provence-lavender', name: 'Lavender Plateau', place: 'Haute-Provence, France', lat: 43.84, lon: 6.12, skill: 'enduranceTank', points: 2, text: 'Rolling plateaus lined with purple lavender rows and a Roman viaduct.' },
+  { id: 'ventoux-giant', name: 'Giant of Provence', place: 'Mont Ventoux, France', lat: 44.18, lon: 5.18, skill: 'climbingEfficiency', points: 3, text: 'Out of the pines past Chalet Reynard onto bare white limestone to the summit tower.' },
 ];

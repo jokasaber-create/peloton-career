@@ -304,6 +304,46 @@ export const LAND_LOOKS: Record<StageLandscape, LandLook> = {
     livestock: 'cow',
     hasLakes: true,
   },
+  provence: {
+    key: 'provence',
+    fog: { color: '#eae2d3', density: 0.00095 },
+    sun: { color: '#fff1cc', strength: 1.18 },
+    sky: { zenith: [26, 84, 178], mid: [92, 154, 218], horizon: [228, 224, 212], cloudFrom: 0.62 },
+    ground: {
+      grass: '#b9aa68',
+      shore: '#dfd3b5',
+      crops: [[0.46, 0.34, 0.56], [0.58, 0.47, 0.24], [0.32, 0.36, 0.17], [0.52, 0.44, 0.3], [0.39, 0.28, 0.5]],
+      soil: [0.64, 0.58, 0.46],
+      soilShare: 0.58,
+      shoulder: [0.56, 0.52, 0.44],
+      rock: { from: 0.13, to: 0.28, tint: [1.38, 1.35, 1.28] },
+      top: { fromShare: 0.66, color: [1.28, 1.26, 1.22] },
+    },
+    relief: {
+      isCraggy: true,
+      segments: 340,
+      rows: 16,
+      layers: [
+        { r: 880, base: -120, amp: 360, min: 190, rough: 0.72, low: '#8d9276', high: '#ece9e0', rock: '#d9d4c8', snow: 0.62 },
+        { r: 680, base: -90, amp: 140, min: 110, rough: 0.48, low: '#9c9868', high: '#dfd9cc', rock: '#c4bfb2', snow: 0.72 },
+      ],
+    },
+    planting: {
+      wood: { mix: [['pine', 4], ['olive', 3], ['umbrella', 2]], stepM: 8.5, rows: 6, rowGapM: 7, edgeM: 11, size: 1, fill: 0.78, under: [['scrub', 1]] },
+      avenue: { species: ['cypress'], stepM: 9, latM: 8.4 },
+      rows: { species: 'bush', stepM: 2.2, latM: 8.8, rows: 1, rowGapM: 0, size: 0.9, lone: [['cypress', 2], ['olive', 1]], loneEveryM: 32 },
+      village: [['plane', 2], ['cypress', 2], ['olive', 1]],
+      open: { clump: [['cypress', 3], ['olive', 3], ['umbrella', 1]], everyM: 72, size: 0.95, shrubs: [['scrub', 4], ['bush', 1]], shrubEveryM: 9, shrubChance: 0.44 },
+      far: { row: [['cypress', 2], ['olive', 1]], copse: [['olive', 2], ['pine', 2], ['cypress', 1]], copseSize: 1.02 },
+      seaside: [],
+      treelineShare: 0.64,
+      tints: { scrub: ['#b8ba92', '#cfc6a8', '#9fa67e'], pine: ['#cce0c4', '#b8cfb2'] },
+    },
+    houses: { walls: ['#dfd1b4', '#d4c19c', '#e6dac2', '#ccb48c'], roofs: ['#b86846', '#c57754', '#a85d3f'], trim: '#eee6d6', shutters: ['#6d82a8', '#687d63', '#8474a1'], pitch: 0.3, eaves: 0.42, storeys: [2, 2], isPlain: true },
+    verge: { grass: ['#cbb978', '#b8a866', '#dcd098'], flowers: ['#8b5cf6', '#a855f7', '#facc15', '#dc2626'] },
+    livestock: 'sheep',
+    roadCalls: ['ALLEZ!', 'VENTOUX!', 'COURAGE!', 'BRAVO!', 'FORZA!'],
+  },
 };
 
 /** What a crop changes in the landscape it is grown in. */
@@ -313,6 +353,12 @@ const CROP_LOOKS: Record<StageCrop, (land: LandLook) => LandLook> = {
     crop: 'sunflower',
     ground: { ...land.ground, crops: [[0.66, 0.44, 0.05], [0.62, 0.5, 0.2], [0.29, 0.34, 0.1], [0.36, 0.25, 0.16], [0.6, 0.42, 0.06]] },
     // The rows belong to the flowers; lone trees stand behind them
+    planting: { ...land.planting, rows: { ...land.planting.rows, latM: 60, rows: 0 } },
+  }),
+  lavender: (land) => ({
+    ...land,
+    crop: 'lavender',
+    ground: { ...land.ground, crops: [[0.38, 0.22, 0.58], [0.46, 0.28, 0.64], [0.58, 0.49, 0.28], [0.34, 0.19, 0.52], [0.3, 0.34, 0.16]] },
     planting: { ...land.planting, rows: { ...land.planting.rows, latM: 60, rows: 0 } },
   }),
 };

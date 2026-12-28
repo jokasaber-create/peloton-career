@@ -30,7 +30,7 @@ export function planAmbience(stage: StageDefinition, spline: CourseSpline, plan:
   const heights = Array.from({ length: 41 }, (_, i) => heightAt((i / 40) * spline.totalLengthM));
   const [low, high] = [Math.min(...heights), Math.max(...heights)];
   const isCoast = stage.biome === 'coastal';
-  const isHot = land?.key === 'tuscany' || land?.key === 'sierra';
+  const isHot = land?.key === 'tuscany' || land?.key === 'sierra' || land?.key === 'provence';
   const isMountain = stage.biome === 'alpine';
   /** Nearest first: 1 beside it, 0 out of earshot. */
   const closeTo = (kinds: SceneryLandmark[], distM: number) => Math.max(0, ...places.landmarks.filter((l) => kinds.includes(l.kind)).map((l) => 1 - step(NEAR_M * 0.4, NEAR_M, Math.abs(l.atM - distM))));

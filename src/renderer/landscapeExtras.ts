@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { landRand as rand, StageCrop, Stretch } from '../engine/landscape';
 import type { StageLandscape } from '../types/game';
 import { createWallMaterial, HouseLook } from './houses';
+import { addLavender } from './lavender';
 import { addSunflowers } from './sunflowers';
 import { animate, DetailContext, groundColumns, merge, NOISE_GLSL, Placed, placeChunked, standAt, standOnSlope, tinted } from './worldDetails';
 
@@ -438,9 +439,10 @@ const EXTRAS: Record<StageLandscape, Extra[]> = {
   sierra: [slopeVillages(1300, 66), terraces('#9c7a55', [22, 31])],
   autumn: [mist, fallenLeaves],
   basque: [terraces('#8c8878', [14.5, 27], true)],
+  provence: [towns({ houses: 28, towers: 2, towerH: 22, hill: '#a89a78', hillH: 24 }, 1450, 134, 11), terraces('#cfc4ae', [20, 32], true)],
 };
 
-const CROPS: Record<StageCrop, Extra> = { sunflower: addSunflowers };
+const CROPS: Record<StageCrop, Extra> = { sunflower: addSunflowers, lavender: addLavender };
 
 /** What only this landscape has: its towns on the skyline, its boats, its mist, its crop. */
 export function addLandscapeExtras(ctx: DetailContext, plan: Stretch[]) {

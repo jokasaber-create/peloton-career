@@ -25,13 +25,18 @@ const LAND_MIX: Record<StageLandscape, Array<[StretchKind, number]>> = {
   sierra: [['open', 0.52], ['wood', 0.2], ['village', 0.16], ['hedges', 0.12]],
   basque: [['wood', 0.28], ['open', 0.32], ['hedges', 0.18], ['village', 0.16], ['avenue', 0.06]],
   autumn: [['wood', 0.4], ['avenue', 0.2], ['open', 0.18], ['village', 0.12], ['hedges', 0.1]],
+  provence: [['open', 0.28], ['hedges', 0.24], ['wood', 0.2], ['avenue', 0.14], ['village', 0.14]],
 };
 /** One crop may rule the fields of a course; it is grown where hedges or vines would stand. */
-export type StageCrop = 'sunflower';
-const COURSE_CROPS: Record<string, StageCrop> = { 'sunflower-sprint': 'sunflower' };
+export type StageCrop = 'sunflower' | 'lavender';
+const COURSE_CROPS: Record<string, StageCrop> = {
+  'sunflower-sprint': 'sunflower',
+  'provence-lavender': 'lavender',
+};
 export const cropOf = (stageId: string): StageCrop | undefined => COURSE_CROPS[stageId];
 const CROP_MIX: Record<StageCrop, Array<[StretchKind, number]>> = {
   sunflower: [['hedges', 0.46], ['avenue', 0.2], ['open', 0.16], ['village', 0.1], ['wood', 0.08]],
+  lavender: [['hedges', 0.48], ['avenue', 0.18], ['open', 0.16], ['village', 0.1], ['wood', 0.08]],
 };
 const LENGTH: Record<StretchKind, [number, number]> = {
   open: [260, 520],

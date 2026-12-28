@@ -156,6 +156,22 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     startFrac: 0.58,
     endFrac: 0.76,
   },
+  {
+    id: 'provence-viaduct-sprint',
+    stageId: 'provence-lavender',
+    name: 'Roman Viaduct Sprint',
+    kind: 'sprint',
+    startFrac: 0.40,
+    endFrac: 0.56,
+  },
+  {
+    id: 'ventoux-chalet-kom',
+    stageId: 'ventoux-giant',
+    name: 'Lunar Ridge KOM',
+    kind: 'kom',
+    startFrac: 0.62,
+    endFrac: 0.92,
+  },
 ];
 
 export function getSegmentsForCourse(stageId: string): FreeRideSegmentDef[] {
