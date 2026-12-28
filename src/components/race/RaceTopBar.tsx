@@ -7,11 +7,13 @@ interface RaceTopBarProps {
   mode: 'race' | 'workout' | 'calibration';
   title: string;
   isTT: boolean;
+  isRoute?: boolean;
 }
 
 /** Zwift-inspired compact top-center telemetry bar with stage progress rail. */
-export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT }) => {
+export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT, isRoute = false }) => {
   const isRace = mode === 'race';
+  const showDistance = isRace || isRoute;
   const leftM = Math.max(0, hud.distanceTotalM - hud.player.distanceM);
   const progressPct = Math.max(0, Math.min(100, (hud.player.distanceM / Math.max(1, hud.distanceTotalM)) * 100));
   const gradeShown = Math.round(hud.player.gradePct * 10) / 10 || 0;
@@ -35,7 +37,7 @@ export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT }
         </div>
 
         <div className="flex items-baseline gap-1 whitespace-nowrap">
-          {isRace ? (
+          {showDistance ? (
             <>
               <span
                 className={`font-mono text-2xl sm:text-3xl font-extrabold leading-none ${
@@ -65,9 +67,16 @@ export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT }
         </div>
       </div>
 
-      {isRace && (
+      {showDistance && (
         <div className="mt-1.5 h-1.5 rounded-full bg-slate-800 overflow-hidden" role="progressbar" aria-valuenow={Math.round(progressPct)} aria-valuemin={0} aria-valuemax={100}>
-          <div className="h-full bg-sky-400 transition-[width] duration-200" style={{ width: `${progressPct}%` }} />
+          <div className={`h-full transition-[width] duration-200 ${isRoute ? 'bg-emerald-400' : 'bg-sky-400'}`} style={{ width: `${progressPct}%` }} />
+        </div>
+      )}
+
+      {isRoute && !isRace && (
+        <div className="mt-1 flex items-center justify-between gap-2 text-[12px] font-mono text-slate-300 whitespace-nowrap">
+          <span className="truncate font-sans font-semibold text-emerald-300">{title}</span>
+          <span className="shrink-0 text-slate-300">{Math.round(progressPct)}% complete</span>
         </div>
       )}
 

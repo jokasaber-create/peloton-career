@@ -1,11 +1,23 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, MapPin } from 'lucide-react';
 import { ABILITY_META } from '../data/equipmentAndSkills';
 import { LAND, MAP_HEIGHT, MAP_WIDTH, toMap } from '../data/routeMapLand';
 import { TRAINING_ROUTES } from '../data/trainingRoutes';
+import { getSegmentsForCourse } from '../engine/freeRideSegments';
 import { isRouteDone, routeInfo, RouteInfo, routesDone, routeWorkout } from '../engine/trainingRoutes';
 import { CareerState, WorkoutDefinition } from '../types/game';
 import { cx, Modal, ProgressLine } from './ui';
+
+type RouteFilter = 'all' | 'todo' | 'climbs' | 'flat';
+
+const FILTER_LABELS: ReadonlyArray<{ id: RouteFilter; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'todo', label: 'To ride' },
+  { id: 'climbs', label: 'Climbs' },
+  { id: 'flat', label: 'Flat & Cobbles' },
+];
+
+const isClimbRoute = (info: RouteInfo) => info.climbM >= 180 || info.route.skill === 'climbingEfficiency';
 
 const pointsText = (n: number) => `${n} skill point${n === 1 ? '' : 's'}`;
 
@@ -30,10 +42,54 @@ export const RouteMapModal: React.FC<{
   onRide: (workout: WorkoutDefinition) => void;
 }> = ({ career, onClose, onRide }) => {
   const routes = useMemo(() => TRAINING_ROUTES.map((r) => routeInfo(r, career.distanceScale)), [career.distanceScale]);
+  const [filter, setFilter] = useState<RouteFilter>('all');
   const [pickedId, setPickedId] = useState(() => (TRAINING_ROUTES.find((r) => !isRouteDone(career, r.id)) ?? TRAINING_ROUTES[0]).id);
-  const picked = routes.find((r) => r.route.id === pickedId)!;
+
+  const filterCounts = useMemo<Record<RouteFilter, number>>(() => ({
+    all: routes.length,
+    todo: routes.filter((r) => !isRouteDone(career, r.route.id)).length,
+    climbs: routes.filter(isClimbRoute).length,
+    flat: routes.filter((r) => !isClimbRoute(r)).length,
+  }), [routes, career]);
+
+  const visibleRoutes = useMemo(() => {
+    if (filter === 'todo') return routes.filter((r) => !isRouteDone(career, r.route.id));
+    if (filter === 'climbs') return routes.filter(isClimbRoute);
+    if (filter === 'flat') return routes.filter((r) => !isClimbRoute(r));
+    return routes;
+  }, [routes, filter, career]);
+
+  useEffect(() => {
+    if (visibleRoutes.length > 0 && !visibleRoutes.some((r) => r.route.id === pickedId)) {
+      setPickedId(visibleRoutes[0].route.id);
+    }
+  }, [visibleRoutes, pickedId]);
+
+  useEffect(() => {
+    if (visibleRoutes.length <= 1) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const idx = visibleRoutes.findIndex((r) => r.route.id === pickedId);
+      if (idx < 0) return;
+      const next = e.key === 'ArrowRight'
+        ? (idx + 1) % visibleRoutes.length
+        : (idx - 1 + visibleRoutes.length) % visibleRoutes.length;
+      setPickedId(visibleRoutes[next].route.id);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [visibleRoutes, pickedId]);
+
+  const picked = visibleRoutes.find((r) => r.route.id === pickedId) ?? routes.find((r) => r.route.id === pickedId) ?? routes[0];
   const doneCount = routesDone(career);
-  const isPickedDone = isRouteDone(career, pickedId);
+  const isPickedDone = isRouteDone(career, picked.route.id);
+  const pickedSegments = getSegmentsForCourse(picked.route.id);
+  const pickedPos = toMap(picked.route.lat, picked.route.lon);
+  const labelLeft = pickedPos.x > MAP_WIDTH * 0.62;
+  const labelW = Math.min(200, Math.max(112, picked.route.name.length * 8.4 + 24));
+  const rawLabelX = labelLeft ? pickedPos.x - 24 - labelW : pickedPos.x + 24;
+  const labelX = Math.max(8, Math.min(MAP_WIDTH - labelW - 8, rawLabelX));
+  const labelY = Math.max(18, Math.min(MAP_HEIGHT - 18, pickedPos.y));
 
   return (
     <Modal onClose={onClose} title="Route map" icon={<MapPin className="w-5 h-5" aria-hidden />} ariaLabel="Route map" maxWidth="xl">
@@ -42,9 +98,9 @@ export const RouteMapModal: React.FC<{
           {LAND.map((c) => (
             <path key={c.country} d={c.d} className={cx('stroke-rule', c.isHost ? 'fill-raised' : 'fill-panel')} strokeWidth={1.2} strokeLinejoin="round" />
           ))}
-          {routes.map(({ route }) => {
+          {visibleRoutes.map(({ route }) => {
             const { x, y } = toMap(route.lat, route.lon);
-            const isPicked = route.id === pickedId;
+            const isPicked = route.id === picked.route.id;
             const isDone = isRouteDone(career, route.id);
             return (
               <g
@@ -69,9 +125,33 @@ export const RouteMapModal: React.FC<{
               </g>
             );
           })}
+          {/* Clamped active route callout */}
+          <g className="pointer-events-none" aria-hidden>
+            <rect
+              x={labelX.toFixed(1)}
+              y={(labelY - 14).toFixed(1)}
+              width={labelW.toFixed(1)}
+              height={28}
+              rx={7}
+              fill="#081820"
+              stroke="#ffd21a"
+              strokeWidth={1.8}
+            />
+            <text
+              x={(labelX + labelW / 2).toFixed(1)}
+              y={(labelY + 5).toFixed(1)}
+              textAnchor="middle"
+              fill="#f2f7f5"
+              fontSize={13.5}
+              fontWeight={700}
+              fontFamily="var(--font-menu)"
+            >
+              {picked.route.name}
+            </text>
+          </g>
         </svg>
 
-        <div className="flex flex-col gap-4 min-w-0">
+        <div className="flex flex-col gap-3.5 min-w-0">
           <div>
             <div className="flex items-baseline justify-between gap-2 text-meta">
               <span className="font-semibold">Ridden this season</span>
@@ -80,6 +160,26 @@ export const RouteMapModal: React.FC<{
             <div className="mt-1.5">
               <ProgressLine pct={(doneCount / routes.length) * 100} done={doneCount === routes.length} label={`${doneCount} of ${routes.length} routes ridden`} />
             </div>
+          </div>
+
+          <div role="group" aria-label="Filter routes" className="flex flex-wrap gap-1.5">
+            {FILTER_LABELS.map((f) => {
+              const active = filter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setFilter(f.id)}
+                  className={cx(
+                    'px-2.5 py-1 rounded-md border text-[13px] font-semibold cursor-pointer transition-colors',
+                    active ? 'bg-hi text-print border-hi' : 'bg-card border-rule/60 text-mid hover:text-hi hover:border-mid'
+                  )}
+                >
+                  {f.label} <span className="font-mono opacity-75">{filterCounts[f.id]}</span>
+                </button>
+              );
+            })}
           </div>
 
           <section className="rounded-xl bg-card border border-rule/55 p-4 space-y-3" aria-live="polite">
@@ -92,6 +192,11 @@ export const RouteMapModal: React.FC<{
               {picked.km.toFixed(1)} km · {picked.climbM} m up · about {picked.minutes} min
             </p>
             <p className="text-meta text-mid">{picked.route.text}</p>
+            {pickedSegments.length > 0 && (
+              <p className="text-[13px] font-semibold text-sky-300">
+                {pickedSegments.length} timed Free Ride {pickedSegments.length === 1 ? 'segment' : 'segments'} on the full-length loop
+              </p>
+            )}
             <p className={cx('text-meta font-semibold', isPickedDone ? 'text-good' : 'text-maillot')}>
               {isPickedDone ? (
                 <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4" aria-hidden />Done. New points next season</span>
@@ -105,23 +210,27 @@ export const RouteMapModal: React.FC<{
             </button>
           </section>
 
-          <ul className="space-y-0.5 max-h-44 overflow-y-auto" aria-label="All routes">
-            {routes.map(({ route, points }) => (
-              <li key={route.id}>
-                <button
-                  type="button"
-                  onClick={() => setPickedId(route.id)}
-                  className={cx('w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-left text-meta cursor-pointer', route.id === pickedId ? 'bg-raised' : 'hover:bg-card')}
-                >
-                  <span className="truncate">{route.name}</span>
-                  {isRouteDone(career, route.id) ? (
-                    <Check className="w-4 h-4 text-good shrink-0" aria-label="Done this season" />
-                  ) : (
-                    <span className="font-mono text-mid shrink-0">+{points} SP</span>
-                  )}
-                </button>
-              </li>
-            ))}
+          <ul className="space-y-0.5 max-h-40 overflow-y-auto" aria-label="Filtered routes">
+            {visibleRoutes.length === 0 ? (
+              <li className="px-2 py-2 text-meta text-mid">Every route is done this season.</li>
+            ) : (
+              visibleRoutes.map(({ route, points }) => (
+                <li key={route.id}>
+                  <button
+                    type="button"
+                    onClick={() => setPickedId(route.id)}
+                    className={cx('w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-left text-meta cursor-pointer', route.id === picked.route.id ? 'bg-raised' : 'hover:bg-card')}
+                  >
+                    <span className="truncate">{route.name}</span>
+                    {isRouteDone(career, route.id) ? (
+                      <Check className="w-4 h-4 text-good shrink-0" aria-label="Done this season" />
+                    ) : (
+                      <span className="font-mono text-mid shrink-0">+{points} SP</span>
+                    )}
+                  </button>
+                </li>
+              ))
+            )}
           </ul>
         </div>
       </div>

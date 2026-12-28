@@ -1621,6 +1621,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 mode={mode}
                 title={mode === 'workout' ? workout?.name ?? '' : '11-Min Calibration'}
                 isTT={stage.format === 'tt' && mode === 'race'}
+                isRoute={Boolean(route)}
               />
             )}
             {centerColumn}

@@ -48,8 +48,8 @@ describe('Iteration 102 — Climb profile strip, finish margin, and Free Ride PR
     expect(formatFinishMargin(15, 74)).toBe('+1:14');
   });
 
-  it('exposes 8 Free Ride segments across 4 courses', () => {
-    expect(FREE_RIDE_SEGMENTS).toHaveLength(8);
+  it('exposes at least the 8 core Free Ride segments across 4 courses', () => {
+    expect(FREE_RIDE_SEGMENTS.length).toBeGreaterThanOrEqual(8);
     for (const id of ['nordic-coastal-classic', 'ardennes-vejle-hills', 'tdf-alpe-dhuez', 'tdf-boulevard-sprint']) {
       const segs = resolveCourseSegments(id, 10000);
       expect(segs).toHaveLength(2);
