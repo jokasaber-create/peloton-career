@@ -15,7 +15,7 @@ import { getStageWeather, StageWeather } from '../data/weather';
 import { getSunOffset } from './atmosphere';
 import { RoadSpray } from './spray';
 import { Confetti } from './confetti';
-import { chooseEffort, climbCameraLookOffset, shouldBikeThrow, TIRED_STAMINA_PCT } from './riderPose';
+import { chooseEffort, climbCameraLookOffset, computeCameraBankRad, computeRoadVibrationM, shouldBikeThrow, TIRED_STAMINA_PCT } from './riderPose';
 import { RaceVehicles } from './raceVehicles';
 import { surroundings } from './ambience';
 import { LAND_LOOKS } from './landscapeLooks';
@@ -176,6 +176,9 @@ export class RaceSceneController {
   private camTuckDrop = 0;
   private camLookCurve = 0;
   private camGradeLook = 0;
+  private camBankRad = 0;
+  private isGravelStage = false;
+  private readonly camUpScratch = new THREE.Vector3(0, 1, 0);
 
   get motoAheadM(): number | null {
     return this.vehicles?.motoAheadM ?? null;
@@ -449,7 +452,10 @@ export class RaceSceneController {
     this.world.setShadowMapSize(this.quality === 'high' ? 1536 : 1024);
     surroundings.ambience = this.world.ambience;
     this.isTimeTrial = stage.format === 'tt';
-    const isDusty = weather !== 'rain' && stage.landscape !== undefined && LAND_LOOKS[stage.landscape].hasGravel === true;
+    this.isGravelStage = stage.landscape !== undefined && LAND_LOOKS[stage.landscape].hasGravel === true;
+    this.camBankRad = 0;
+    this.camera.up.set(0, 1, 0);
+    const isDusty = weather !== 'rain' && this.isGravelStage;
     if (weather === 'rain' || isDusty) this.spray = new RoadSpray(this.scene, isDusty);
     let highestM = -Infinity;
     this.lowestM = Infinity;
@@ -734,16 +740,18 @@ export class RaceSceneController {
         this.prevCameraMode = this.cameraMode;
       }
 
-      const cobbleShake =
-        player.surface === 'cobbles' && player.speedMs > 5
-          ? Math.sin(this.elapsed * 42) * 0.04
-          : 0;
+      const cobbleShake = computeRoadVibrationM(player.speedMs, player.surface, this.isGravelStage, this.elapsed);
       const camModS = 1 - Math.exp(-5.0 * safeDt);
       const tuckTarget = player.effortState === 'tuck' ? (this.cameraMode === 'peloton' ? -0.15 : -0.22) : 0;
       this.camTuckDrop += (tuckTarget - this.camTuckDrop) * camModS;
       const lookCurveTarget = Math.max(-1.6, Math.min(1.6, ps.curvature * 140));
       this.camLookCurve += (lookCurveTarget - this.camLookCurve) * camModS;
       this.camGradeLook += (climbCameraLookOffset(ps.gradePct) - this.camGradeLook) * (1 - Math.exp(-3.5 * safeDt));
+      const bankTarget =
+        this.finish || this.startBoxProgress !== null || replaySec !== null
+          ? 0
+          : computeCameraBankRad(player.speedMs, ps.curvature, this.cameraMode);
+      this.camBankRad += (bankTarget - this.camBankRad) * camModS;
 
       if (this.cameraMode === 'heli') {
         this.desiredPos
@@ -833,6 +841,12 @@ export class RaceSceneController {
         this.camLook.y += sbPose.lookUpM;
       }
 
+      if (this.finish || this.startBoxProgress !== null || replaySec !== null || Math.abs(this.camBankRad) < 0.0001) {
+        this.camera.up.set(0, 1, 0);
+      } else {
+        this.camUpScratch.copy(this.worldUp).addScaledVector(this.smoothRight, Math.sin(this.camBankRad)).normalize();
+        this.camera.up.copy(this.camUpScratch);
+      }
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
 

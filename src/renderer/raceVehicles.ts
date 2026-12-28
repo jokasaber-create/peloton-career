@@ -26,6 +26,27 @@ function extrude(profile: Array<[number, number]>, width: number, color: string)
   return paint(g, color);
 }
 
+function roofBike(x: number, frameHex: string, barHex: string): THREE.BufferGeometry[] {
+  const wheelY = 1.98;
+  const r = 0.27;
+  const zF = 1.2;
+  const zR = 1.88;
+  return [
+    // Rack rail holding the bike upright on the car roof
+    box(0.05, 0.04, 0.92, x, 1.66, 1.54, '#334155'),
+    paint(new THREE.TorusGeometry(r, 0.022, 6, 16).rotateY(Math.PI / 2).translate(x, wheelY, zF), '#131519'),
+    paint(new THREE.TorusGeometry(r, 0.022, 6, 16).rotateY(Math.PI / 2).translate(x, wheelY, zR), '#131519'),
+    paint(new THREE.CylinderGeometry(r * 0.65, r * 0.65, 0.02, 10).rotateZ(Math.PI / 2).translate(x, wheelY, zF), '#8a929d'),
+    paint(new THREE.CylinderGeometry(r * 0.65, r * 0.65, 0.02, 10).rotateZ(Math.PI / 2).translate(x, wheelY, zR), '#8a929d'),
+    // Main frame diamond + saddle + drop bar silhouette
+    box(0.032, 0.045, 0.44, x, 2.22, 1.52, frameHex),
+    box(0.032, 0.28, 0.045, x, 2.1, 1.68, frameHex),
+    box(0.032, 0.34, 0.045, x, 2.09, 1.33, frameHex),
+    box(0.04, 0.03, 0.14, x, 2.34, 1.72, '#15171b'),
+    box(0.22, 0.026, 0.035, x, 2.3, 1.24, barHex),
+  ];
+}
+
 function buildLeadCar() {
   const red = '#c81e1e';
   const glass = '#0b1220';
@@ -36,9 +57,13 @@ function buildLeadCar() {
     ...[-0.8, 0.8].flatMap((x) => [...wheel(0.33, 0.2, x, -1.4), ...wheel(0.33, 0.2, x, 1.35)]),
     ...[-0.7, 0.7].map((x) => box(0.34, 0.13, 0.05, x, 0.8, 2.2, '#ef4444')),
     box(1.0, 0.26, 0.03, 0, 0.62, 2.23, '#f8fafc'),
-    // Roof sign and antennas
+    // Roof sign, amber beacon bar, rack crossbars, 2 spare pro bikes & antennas
     box(1.3, 0.34, 0.22, 0, 1.76, 0.5, '#f8fafc'),
     box(1.1, 0.2, 0.24, 0, 1.76, 0.5, '#facc15'),
+    box(1.38, 0.045, 0.07, 0, 1.61, 1.18, '#334155'),
+    box(1.38, 0.045, 0.07, 0, 1.61, 1.86, '#334155'),
+    ...roofBike(-0.38, '#2563eb', '#15171b'),
+    ...roofBike(0.38, '#facc15', '#15171b'),
     ...[-0.5, 0.5].map((x) => paint(new THREE.CylinderGeometry(0.008, 0.008, 1.3, 4).translate(x, 2.15, 1.4), '#334155')),
   ])!;
 }
@@ -137,7 +162,7 @@ function linVec3(hex: string): string {
  * reflective windscreen glass, matte rubber tires, bare alloy rims, and emissive
  * LED brake lights / roof beacons directly from vertex colors.
  */
-export function createVehicleMaterial(): THREE.MeshPhysicalMaterial {
+export function createVehicleMaterial(time: { value: number } = { value: 0 }): THREE.MeshPhysicalMaterial {
   const mat = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
     roughness: 0.28,
@@ -160,7 +185,9 @@ export function createVehicleMaterial(): THREE.MeshPhysicalMaterial {
   const beacon = linVec3('#facc15');
 
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.wdTime = time;
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float wdTime;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -200,7 +227,8 @@ export function createVehicleMaterial(): THREE.MeshPhysicalMaterial {
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance += wdIsTailLed * vec3(2.3, 0.14, 0.10) + wdIsBeacon * vec3(1.5, 1.1, 0.12);`
+        float wdPulse = 0.55 + 0.65 * (0.5 + 0.5 * sin(wdTime * 9.0));
+        totalEmissiveRadiance += wdIsTailLed * vec3(2.3, 0.14, 0.10) + wdIsBeacon * vec3(1.5, 1.1, 0.12) * wdPulse;`
       )
       .replace(
         '#include <lights_physical_fragment>',
@@ -217,7 +245,8 @@ export function createVehicleMaterial(): THREE.MeshPhysicalMaterial {
 
 /** The race director's car ahead of the leaders and the TV motorbike working along the bunch. */
 export class RaceVehicles {
-  private mat = createVehicleMaterial();
+  private readonly time = { value: 0 };
+  private mat = createVehicleMaterial(this.time);
   private car = new THREE.Mesh(buildLeadCar(), this.mat);
   private moto = new THREE.Mesh(buildTvMoto(), this.mat);
   private carDist = -1;
@@ -243,6 +272,7 @@ export class RaceVehicles {
   }
 
   update(leaderDistM: number, playerDistM: number, elapsed: number, dt: number) {
+    this.time.value = elapsed;
     const total = this.spline.totalLengthM;
     const ease = 1 - Math.exp(-1.4 * dt);
     const carTarget = leaderDistM + 58 + Math.sin(elapsed * 0.13) * 8;
