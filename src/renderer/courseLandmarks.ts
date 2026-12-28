@@ -536,3 +536,52 @@ export function addRockGallery(ctx: DetailContext, atM: number, side: number, ma
   }
   placeChunked(ctx, bay, mat, bays);
 }
+
+/** Muur-Kapelmuur red-brick hilltop pilgrimage chapel with stepped gable, stone retaining terrace, slate spire, and iron cross. */
+export function buildFlandersChapel(_look: HouseLook): THREE.BufferGeometry {
+  const brick = '#a44b38';
+  const darkBrick = '#873d2e';
+  const stone = '#9c968b';
+  const light = '#ece6d8';
+  const slate = '#323944';
+  const parts: THREE.BufferGeometry[] = [
+    // Tiered stone retaining terrace & front steps
+    box(15.5, 4.6, 12.5, 0, -0.5, 0, stone),
+    box(15.9, 0.45, 12.9, 0, 1.85, 0, light),
+    box(4.6, 0.85, 1.6, 0, 0.55, 6.9, light),
+    box(4.2, 0.85, 1.2, 0, 1.35, 6.3, light),
+    // Red-brick nave & limestone plinth
+    box(6.8, 0.8, 10.6, 0, 2.4, -0.2, stone),
+    box(6.6, 5.8, 10.2, 0, 5.6, -0.2, brick),
+    // Stepped Flemish front gable facing the road
+    box(6.2, 1.1, 0.72, 0, 8.9, 4.85, brick),
+    box(4.6, 1.1, 0.72, 0, 9.9, 4.85, brick),
+    box(3.0, 1.0, 0.72, 0, 10.85, 4.85, brick),
+    box(1.5, 0.9, 0.72, 0, 11.7, 4.85, brick),
+    box(6.5, 0.22, 0.82, 0, 9.48, 4.85, light),
+    box(4.9, 0.22, 0.82, 0, 10.48, 4.85, light),
+    box(3.3, 0.22, 0.82, 0, 11.38, 4.85, light),
+    // Pitched slate nave roof
+    tinted(new THREE.CylinderGeometry(0.1, 4.95, 10.5, 4).rotateY(Math.PI / 4).rotateX(Math.PI / 2).scale(1.02, 0.62, 1).translate(0, 9.9, -0.2), slate),
+    // Apse at rear
+    tubeAt(2.4, 2.4, 5.2, 0, 2.4, -5.2, darkBrick, 10),
+    tinted(new THREE.ConeGeometry(2.65, 2.6, 10).translate(0, 8.9, -5.2), slate),
+    // Bellcote spire & iron cross
+    box(1.65, 3.0, 1.65, 0, 11.7, 2.2, brick),
+    box(1.85, 0.25, 1.85, 0, 13.25, 2.2, light),
+    tinted(new THREE.ConeGeometry(1.3, 4.4, 4).rotateY(Math.PI / 4).translate(0, 15.5, 2.2), slate),
+    box(0.14, 1.8, 0.14, 0, 18.4, 2.2, DARK),
+    box(0.95, 0.14, 0.14, 0, 18.75, 2.2, DARK),
+    // Arched limestone portal & dark oak door
+    box(2.5, 3.4, 0.36, 0, 3.9, 4.92, light),
+    box(1.65, 2.8, 0.42, 0, 3.6, 4.96, DARK),
+    // Tall arched side windows with limestone surrounds
+    ...[-2.8, 0, 2.8].flatMap((z) => [
+      box(7.05, 2.7, 1.15, 0, 5.8, z, light),
+      box(7.15, 2.3, 0.72, 0, 5.8, z, GLASS),
+    ]),
+    // Low side-wall buttresses
+    ...[-3.4, -0.4, 2.6].flatMap((z) => [-3.55, 3.55].map((x) => box(0.6, 4.6, 0.7, x, 4.3, z, darkBrick))),
+  ];
+  return merge(parts);
+}

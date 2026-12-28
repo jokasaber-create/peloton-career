@@ -442,6 +442,7 @@ const EXTRAS: Record<StageLandscape, Extra[]> = {
   provence: [towns({ houses: 28, towers: 2, towerH: 22, hill: '#a89a78', hillH: 24 }, 1450, 134, 11), terraces('#cfc4ae', [20, 32], true)],
   dolomites: [terraces('#b8afa4', [20], true)],
   highlands: [mist, terraces('#6f7276', [14, 28], true)],
+  flanders: [terraces('#8c6c56', [18], false)],
 };
 
 const CROPS: Record<StageCrop, Extra> = { sunflower: addSunflowers, lavender: addLavender };

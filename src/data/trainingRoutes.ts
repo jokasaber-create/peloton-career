@@ -39,4 +39,5 @@ export const TRAINING_ROUTES: TrainingRoute[] = [
   { id: 'ventoux-giant', name: 'Giant of Provence', place: 'Mont Ventoux, France', lat: 44.18, lon: 5.18, skill: 'climbingEfficiency', points: 3, text: 'Out of the pines past Chalet Reynard onto bare white limestone to the summit tower.' },
   { id: 'dolomites-pass', name: 'Dolomite Spires', place: 'South Tyrol, Italy', lat: 46.5, lon: 12.05, skill: 'climbingEfficiency', points: 3, text: 'Emerald lakes, an alpine rock gallery, and towering pale limestone spires.' },
   { id: 'highland-lochs', name: 'Highland Lochs', place: 'Scottish Highlands, UK', lat: 56.68, lon: -4.98, skill: 'enduranceTank', points: 2, text: 'Heather moors, misty lochs, standing stones, and a weathered castle ruin.' },
+  { id: 'flanders-bergs', name: 'Flanders Bergs', place: 'Flemish Ardennes, Belgium', lat: 50.77, lon: 3.88, skill: 'climbingEfficiency', points: 2, text: 'Cobbled climbs through the Flemish Ardennes: Oude Kwaremont, Paterberg, and the chapel ramp of the Kapelmuur.' },
 ];

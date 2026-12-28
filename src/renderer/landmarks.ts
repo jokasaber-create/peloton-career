@@ -221,6 +221,7 @@ const SITES: Record<Exclude<SceneryLandmark, 'gate' | 'harbour' | 'roadNames' | 
   viaduct: { lat: 54, roomM: 28, build: course.buildViaduct, yaw: 0.55, side: -1, pastM: 34, viewM: 90 },
   observatory: { lat: 26, roomM: 16, build: course.buildObservatory, yaw: 0.45, side: -1, pastM: 18, viewM: 110 },
   castle: { lat: 36, roomM: 22, build: course.buildCastle, yaw: 0.72, side: 1, pastM: 28, viewM: 95 },
+  flandersChapel: { lat: 16, roomM: 12, build: course.buildFlandersChapel, yaw: 0.72, side: 1, viewM: 85 },
 };
 /** Just past the line it is named after, so the arch does not hide it. */
 const PAST_M = 14;

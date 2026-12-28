@@ -425,6 +425,44 @@ export const LAND_LOOKS: Record<StageLandscape, LandLook> = {
     hasLakes: true,
     water: { sea: '#5a7384', ripple: '#293e4e', shallows: '70, 96, 110', shallowsToM: 50 },
   },
+  flanders: {
+    key: 'flanders',
+    fog: { color: '#d0dce4', density: 0.00126 },
+    sun: { color: '#f6f2e8', strength: 1.02 },
+    sky: { zenith: [58, 102, 158], mid: [128, 166, 200], horizon: [212, 224, 232], cloudFrom: 0.46 },
+    ground: {
+      grass: '#699446',
+      shore: '#9c927d',
+      crops: [[0.34, 0.42, 0.14], [0.46, 0.48, 0.18], [0.24, 0.34, 0.11], [0.38, 0.32, 0.19], [0.54, 0.46, 0.18]],
+      soil: [0.34, 0.27, 0.18],
+      soilShare: 0.38,
+      shoulder: [0.29, 0.27, 0.23],
+    },
+    relief: {
+      isCraggy: false,
+      segments: 260,
+      rows: 10,
+      layers: [
+        { r: 880, base: -48, amp: 88, min: 48, rough: 0.28, low: '#4f703a', high: '#7e9468', snow: 2 },
+        { r: 690, base: -42, amp: 52, min: 32, rough: 0.22, low: '#456433', high: '#6e8452', snow: 2 },
+      ],
+    },
+    planting: {
+      wood: { mix: [['beech', 5], ['birch', 2], ['pine', 1]], stepM: 7.5, rows: 6, rowGapM: 6.4, edgeM: 10.5, size: 1.0, fill: 0.78, under: [['bush', 2]] },
+      avenue: { species: ['plane', 'birch'], stepM: 12, latM: 8.6 },
+      rows: { species: 'bush', stepM: 1.6, latM: 8.4, rows: 1, rowGapM: 0, size: 0.96, lone: [['beech', 2], ['birch', 1]], loneEveryM: 30 },
+      village: [['beech', 1], ['birch', 1]],
+      open: { clump: [['beech', 3], ['birch', 2]], everyM: 78, size: 0.94, shrubs: [['bush', 2]], shrubEveryM: 11, shrubChance: 0.3 },
+      far: { row: [['beech', 2], ['birch', 1]], copse: [['beech', 4], ['birch', 2]], copseSize: 1.04 },
+      seaside: [],
+      tints: { beech: ['#d0e6bc', '#b8d8a2', '#a4c88c'], bush: ['#cbe0ae', '#b2cf94'], plane: ['#cce0b2'] },
+    },
+    houses: { walls: ['#a84f3b', '#b8624a', '#e8e0cf', '#984636'], roofs: ['#393f48', '#8a3e2c', '#4a433d'], trim: '#ede6d6', shutters: ['#2b4b3c', '#7c2b24', '#384654'], pitch: 0.64, eaves: 0.24, storeys: [1, 2] },
+    verge: { grass: ['#6f9c46', '#84ae54', '#5c843c'], flowers: ['#f8fafc', '#facc15', '#ef4444'] },
+    boulder: [0.58, 0.56, 0.52],
+    livestock: 'cow',
+    roadCalls: ['HUP!', 'KOMAAN!', 'MUUR!', 'RONDE!', 'ALLEZ!'],
+  },
 };
 
 /** What a crop changes in the landscape it is grown in. */

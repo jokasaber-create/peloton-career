@@ -188,6 +188,14 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     startFrac: 0.44,
     endFrac: 0.66,
   },
+  {
+    id: 'flanders-kapelmuur-kom',
+    stageId: 'flanders-bergs',
+    name: 'Kapelmuur Cobble KOM',
+    kind: 'kom',
+    startFrac: 0.78,
+    endFrac: 0.96,
+  },
 ];
 
 export function getSegmentsForCourse(stageId: string): FreeRideSegmentDef[] {

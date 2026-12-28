@@ -15,7 +15,7 @@ export interface Ambience {
 
 /** Heard from this far before a place to this far after it. */
 const NEAR_M = 160;
-const WITH_BELL: SceneryLandmark[] = ['chapel', 'bellTower', 'abbey', 'dome'];
+const WITH_BELL: SceneryLandmark[] = ['chapel', 'bellTower', 'abbey', 'dome', 'flandersChapel'];
 const WITH_GULLS: SceneryLandmark[] = ['harbour', 'lighthouse'];
 const WITH_SHEEP: SceneryLandmark[] = ['dyke', 'hut'];
 const step = (a: number, b: number, x: number) => {

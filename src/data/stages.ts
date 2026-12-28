@@ -10,6 +10,7 @@ export const LANDSCAPE_LABEL: Record<StageLandscape, string> = {
   provence: 'Provence',
   dolomites: 'Dolomites',
   highlands: 'Highlands',
+  flanders: 'Flanders',
 };
 
 /** Generates a smooth winding horizontal route with exact elevation profile and surface segments. */
@@ -492,6 +493,23 @@ const highlandsWaypoints = buildRoute([
   { distKm: 20.4, elevM: 94, turnRad: -0.16 },
   { distKm: 22.5, elevM: 62, turnRad: 0.1 },
   { distKm: 24.5, elevM: 58, turnRad: 0, landmark: 'Finish: Glen Loch Front' },
+]);
+
+// 25. Flanders Bergs: rolling Flemish Ardennes cobbles — Oude Kwaremont, Paterberg, and the Kapelmuur chapel finish
+const flandersWaypoints = buildRoute([
+  { distKm: 0, elevM: 42, turnRad: 0, surface: 'asphalt', landmark: 'Start: Oudenaarde Square' },
+  { distKm: 2.2, elevM: 48, turnRad: 0.12, surface: 'asphalt' },
+  { distKm: 4.8, elevM: 46, turnRad: -0.14, surface: 'cobbles', landmark: 'Oude Kwaremont Cobbles' },
+  { distKm: 7.4, elevM: 112, turnRad: 0.18, surface: 'asphalt', landmark: 'Oude Kwaremont' },
+  { distKm: 9.6, elevM: 64, turnRad: -0.16, surface: 'asphalt' },
+  { distKm: 11.4, elevM: 50, turnRad: 0.14, surface: 'cobbles', landmark: 'Paterberg Base' },
+  { distKm: 12.8, elevM: 108, turnRad: -0.18, surface: 'asphalt', landmark: 'Paterberg' },
+  { distKm: 15.2, elevM: 62, turnRad: 0.16, surface: 'asphalt', landmark: 'Flemish Village' },
+  { distKm: 17.6, elevM: 76, turnRad: -0.14, surface: 'asphalt' },
+  { distKm: 19.6, elevM: 52, turnRad: 0.12, surface: 'asphalt', landmark: 'Geraardsbergen Approach' },
+  { distKm: 20.6, elevM: 60, turnRad: 0.14, surface: 'cobbles', landmark: 'Kapelmuur Cobbles' },
+  { distKm: 22.0, elevM: 108, turnRad: -0.12, surface: 'cobbles', landmark: 'Flamme Rouge' },
+  { distKm: 23.0, elevM: 138, turnRad: 0, surface: 'cobbles', landmark: 'Finish: Kapelmuur Chapel' },
 ]);
 
 export const STAGES: StageDefinition[] = [
@@ -1326,6 +1344,44 @@ export const STAGES: StageDefinition[] = [
       'Misty lochs, purple heather moors, and a weathered stone castle ruin along rolling Scottish glens. Wind shifts through the valley while Glen Etive Rise breaks up the peloton.',
     featuredRivals: ['tud-1', 'tud-2', 'q36-1', 'cof-1', 'ten-1', 'urr-2'],
     geo: { lat: 56.6800, lng: -4.9800, bearingDeg: 115 },
+  },
+  {
+    id: 'flanders-bergs',
+    name: 'Flanders Bergs Classic',
+    subtitle: 'Cobbled Bergs & Kapelmuur Chapel',
+    region: 'Flemish Ardennes, Belgium',
+    biome: 'hills',
+    landscape: 'flanders',
+    hdri: 'assets/hdri/meadow_2_1k.hdr',
+    tier: 'proteam',
+    format: 'road',
+    baseDistanceKm: 23.0,
+    elevationGainM: 238,
+    estMinutesStandard: '34–42 min',
+    estMinutesExtended: '45–56 min',
+    windSpeedMs: 2.2,
+    windDirectionDeg: 85,
+    waypoints: flandersWaypoints,
+    profile: 'rolling',
+    scenery: [
+      { kind: 'village', fromKm: 0.4, toKm: 1.6 },
+      { kind: 'wood', fromKm: 3.0, toKm: 4.5 },
+      { kind: 'roadNames', fromKm: 5.2 },
+      { kind: 'brewery', fromKm: 9.8, side: -1 },
+      { kind: 'village', fromKm: 14.8, toKm: 15.8 },
+      { kind: 'hedges', fromKm: 16.5, toKm: 18.8 },
+      { kind: 'village', fromKm: 19.4, toKm: 20.4 },
+      { kind: 'flandersChapel', fromKm: 22.4, side: 1 },
+    ],
+    lines: [
+      { id: 'kom-1', type: 'kom', label: 'Oude Kwaremont', distKm: 7.4, points: [10, 7, 5, 3, 2, 1] },
+      { id: 'kom-2', type: 'kom', label: 'Paterberg', distKm: 12.8, points: [15, 10, 7, 5, 3, 1] },
+      { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 22.0, points: [] },
+    ],
+    description:
+      'Brutal Flemish Ardennes cobbles linking Oude Kwaremont, Paterberg, and the uphill stone finish beneath the red-brick pilgrimage chapel of the Kapelmuur.',
+    featuredRivals: ['tud-1', 'tud-2', 'q36-1', 'cof-1', 'ten-1', 'urr-2'],
+    geo: { lat: 50.7700, lng: 3.8800, bearingDeg: 75 },
   },
 ];
 
