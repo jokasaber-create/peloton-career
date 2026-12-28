@@ -1209,9 +1209,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
           }
           if (now - lastFpsPush > 500) {
             lastFpsPush = now;
-            const fpsTxt = `${fps} FPS`;
-            if (fpsElRef.current && fpsElRef.current.textContent !== fpsTxt) fpsElRef.current.textContent = fpsTxt;
-            if (liveFpsElRef.current && liveFpsElRef.current.textContent !== fpsTxt) liveFpsElRef.current.textContent = fpsTxt;
+            const liveFpsTxt = `${fps} FPS`;
+            const pauseFpsTxt = sceneCtrl.gpuRendererLabel ? `${fps} FPS · ${sceneCtrl.gpuRendererLabel}` : liveFpsTxt;
+            if (fpsElRef.current && fpsElRef.current.textContent !== pauseFpsTxt) fpsElRef.current.textContent = pauseFpsTxt;
+            if (liveFpsElRef.current && liveFpsElRef.current.textContent !== liveFpsTxt) liveFpsElRef.current.textContent = liveFpsTxt;
             // Measured twice a second, so the zones follow the HUD whatever its scale and content
             for (let i = 0; i < hudPanelElsRef.current.length; i++) {
               const box = hudPanelElsRef.current[i]?.getBoundingClientRect();

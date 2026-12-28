@@ -328,7 +328,7 @@ function paintedRelief(track: DisposeTrack, low: THREE.Color, rock: THREE.Color,
         `// Stretched down the slope, the way water and snow run, with fine rock strata crevices
         float wdGully = wdNoise(vec2(wdFace.x * 0.07, wdFace.y * 0.016)) - 0.5;
         float wdFine = wdNoise(vec2(wdFace.x * 0.22, wdFace.y * 0.07)) - 0.5;
-        float wdStrata = wdNoise(vec2(wdFace.x * 0.05, wdFace.y * 0.14)) - 0.5;
+        float wdStrata = sin(wdFace.y * 0.28 + wdGully * 4.0) * 0.5;
         float wdLvl = wdFace.z + wdGully * 0.42 + wdFine * 0.2;
         vec3 wdC = mix(wdLow, wdMidC, smoothstep(wdHighFrom * 0.42, wdHighFrom * 0.62, wdLvl));
         wdC = mix(wdC, wdHigh, smoothstep(wdHighFrom - 0.02, wdHighFrom + 0.04, wdLvl));
@@ -341,8 +341,7 @@ function paintedRelief(track: DisposeTrack, low: THREE.Color, rock: THREE.Color,
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        float wdRelH = wdNoise(vec2(wdFace.x * 0.14, wdFace.y * 0.065)) * 0.65 + wdNoise(vec2(wdFace.x * 0.48, wdFace.y * 0.22)) * 0.35;
-        normal = wdSurfgradBump(normal, vViewPosition, wdRelH, 0.42);`
+        normal = wdSurfgradBump(normal, vViewPosition, wdGully * 0.58 + wdFine * 0.42, 0.42);`
       );
   };
   mat.customProgramCacheKey = () => 'relief-painted-v2';
@@ -372,8 +371,7 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        float wdRidgH = wdNoise(vec2((wdRelPos.x + wdRelPos.z) * 0.025, wdRelPos.y * 0.05)) * 0.65 + wdNoise(vec2((wdRelPos.x - wdRelPos.z) * 0.08, wdRelPos.y * 0.14)) * 0.35;
-        normal = wdSurfgradBump(normal, vViewPosition, wdRidgH, wdBump);`
+        normal = wdSurfgradBump(normal, vViewPosition, wdRelVar, wdBump);`
       );
   };
   mat.customProgramCacheKey = () => `relief-smooth-v2-${isCraggy ? 'crag' : 'soft'}`;

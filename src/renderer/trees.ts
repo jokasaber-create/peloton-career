@@ -201,7 +201,9 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        normal = wdSurfgradBump(normal, vViewPosition, wdBarkH, 0.35);`
+        if (vViewPosition.z < 45.0) {
+          normal = wdSurfgradBump(normal, vViewPosition, wdBarkH, 0.35);
+        }`
       );
   };
   bark.customProgramCacheKey = () => 'bark-wood-v1';
@@ -218,8 +220,11 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
     mat.onBeforeCompile = (shader, renderer) => {
       sway.call(mat, shader, renderer);
       shader.uniforms.wdSunDir = { value: sunDir };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 wdSunDir;\nvarying vec3 wdSunV;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdSunV = normalize((viewMatrix * vec4(wdSunDir, 0.0)).xyz);');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 wdSunDir;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 wdSunV;')
         // The crown is lit as one round volume, whichever way a spray of leaves happens to face
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;')
         // Smaller mip levels thin the leaves out: give the cover back, or far trees vanish
@@ -229,7 +234,6 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
           '#include <lights_fragment_end>',
           `#include <lights_fragment_end>
           vec3 wdV = normalize(vViewPosition);
-          vec3 wdSunV = normalize((viewMatrix * vec4(wdSunDir, 0.0)).xyz);
           float wdSss = pow(clamp(dot(wdV, -wdSunV), 0.0, 1.0), 3.0);
           float wdRim = pow(1.0 - abs(dot(normal, wdV)), 2.0);
           reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.12, 1.28, 0.52) * (wdSss * 0.45 + wdRim * 0.14);`
@@ -240,21 +244,25 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
   };
   const full: THREE.InstancedMesh[] = [];
   const light: THREE.InstancedMesh[] = [];
-  const plant = (sp: Species, items: Placed[], share: number, shadow: boolean): THREE.InstancedMesh[] => {
+  const shadowTrees: THREE.InstancedMesh[] = [];
+  const plant = (sp: Species, items: Placed[], share: number): THREE.InstancedMesh[] => {
     const { leaves, wood } = buildTree(sp, share);
-    const made = leaves ? placeChunked(ctx, leaves, leafMat(foliageOf(sp)), items, false, shadow) : [];
+    const made = leaves ? placeChunked(ctx, leaves, leafMat(foliageOf(sp)), items, false, false) : [];
     // Bark keeps its own colour
-    if (wood) made.push(...placeChunked(ctx, wood, bark, items.map((i) => ({ distM: i.distM, matrix: i.matrix })), false, shadow));
+    if (wood) made.push(...placeChunked(ctx, wood, bark, items.map((i) => ({ distM: i.distM, matrix: i.matrix })), false, false));
     return made;
   };
   for (const [sp, items] of near) {
-    full.push(...plant(sp, items, 1, !isLow(sp)));
-    light.push(...plant(sp, items, 0.34, false));
+    const madeFull = plant(sp, items, 1);
+    full.push(...madeFull);
+    if (!isLow(sp)) shadowTrees.push(...madeFull);
+    light.push(...plant(sp, items, 0.34));
   }
-  for (const [sp, items] of far) plant(sp, items, 0.34, false);
-  // Roadside trees are drawn in full only around the rider
+  for (const [sp, items] of far) plant(sp, items, 0.34);
+  // Roadside trees are drawn in full only around the rider; only nearby full trees cast shadows
   return (playerDistM) => {
-    for (const m of full) m.visible = Math.abs(m.userData.midM - playerDistM) < FULL_DETAIL_M;
-    for (const m of light) m.visible = Math.abs(m.userData.midM - playerDistM) >= FULL_DETAIL_M;
+    for (let i = 0; i < full.length; i++) full[i].visible = Math.abs(full[i].userData.midM - playerDistM) < FULL_DETAIL_M;
+    for (let i = 0; i < light.length; i++) light[i].visible = Math.abs(light[i].userData.midM - playerDistM) >= FULL_DETAIL_M;
+    for (let i = 0; i < shadowTrees.length; i++) shadowTrees[i].castShadow = Math.abs(shadowTrees[i].userData.midM - playerDistM) < 185;
   };
 }

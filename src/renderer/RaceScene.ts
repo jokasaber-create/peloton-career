@@ -20,7 +20,7 @@ import { RaceVehicles } from './raceVehicles';
 import { surroundings } from './ambience';
 import { LAND_LOOKS } from './landscapeLooks';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
-import { PostProcessPipeline } from './postProcess';
+import { formatGpuRendererLabel, PostProcessPipeline } from './postProcess';
 import { releaseRenderer } from './releaseRenderer';
 import { formatSurname } from '../utils/format';
 import { isUnderHud } from '../utils/hudLayout';
@@ -181,12 +181,15 @@ export class RaceSceneController {
     return this.vehicles?.motoAheadM ?? null;
   }
 
-  // Adaptive quality: disable post-process first, then reduce nearby full-detail models, sharpness, roadside grass, shadows & PiP TV
+  readonly gpuRendererLabel: string;
+  // Adaptive quality: dial back MSAA+bloom first, then DPR, then composite, then rider detail/shadows & PiP TV
   private quality: GraphicsQuality = 'auto';
   private postProcess: PostProcessPipeline | null = null;
   private postProcessEnabled = true;
+  private postBloomEnabled = true;
+  private postMsaaSamples: 0 | 2 | 4 = 2;
   private fullDetailRiders = 3;
-  private maxShadowRiders = 8;
+  private maxShadowRiders = 6;
   private shadowsEnabled = true;
   private tvEnabled = true;
   private pixelRatio = 1;
@@ -199,8 +202,8 @@ export class RaceSceneController {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    // Capped at 1.5x pixelRatio so 4K/HiDPI screens stay silky smooth
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    // Start balanced at up to 1.25x DPR so HiDPI laptops stay silky smooth while 'high' allows 1.5x
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.25);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -208,12 +211,22 @@ export class RaceSceneController {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+    let rawGpu = '';
+    try {
+      const gl = this.renderer.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      rawGpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+    } catch {
+      rawGpu = '';
+    }
+    this.gpuRendererLabel = formatGpuRendererLabel(rawGpu);
+
     this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.25, 950);
     const w = canvas.clientWidth || 1280;
     const h = canvas.clientHeight || 720;
     this.resize(w, h);
     try {
-      this.postProcess = new PostProcessPipeline(this.renderer, this.scene, this.camera, w, h, this.pixelRatio);
+      this.postProcess = new PostProcessPipeline(this.renderer, this.scene, this.camera, w, h, this.pixelRatio, 2);
     } catch {
       this.postProcess = null;
     }
@@ -226,6 +239,8 @@ export class RaceSceneController {
     if (q === 'performance') {
       this.pixelRatio = Math.min(dpr, 0.85);
       this.postProcessEnabled = false;
+      this.postBloomEnabled = false;
+      this.postMsaaSamples = 0;
       this.fullDetailRiders = 0;
       this.maxShadowRiders = 0;
       this.shadowsEnabled = false;
@@ -235,25 +250,42 @@ export class RaceSceneController {
       this.spray?.setLowDetail();
       for (const rig of this.rigs.values()) rig.setCastShadow(false);
     } else if (q === 'balanced') {
-      this.pixelRatio = Math.min(dpr, 1.2);
-      this.postProcessEnabled = false;
+      this.pixelRatio = Math.min(dpr, 1.0);
+      this.postProcessEnabled = true;
+      this.postBloomEnabled = false;
+      this.postMsaaSamples = 0;
       this.fullDetailRiders = 1;
       this.maxShadowRiders = 4;
       this.shadowsEnabled = true;
       this.tvEnabled = true;
       this.renderer.shadowMap.enabled = true;
       this.world?.setShadowMapSize(1024);
-    } else {
-      // 'high' or fresh 'auto'
+    } else if (q === 'high') {
       this.pixelRatio = Math.min(dpr, 1.5);
       this.postProcessEnabled = true;
+      this.postBloomEnabled = true;
+      this.postMsaaSamples = 2;
       this.fullDetailRiders = 3;
       this.maxShadowRiders = 8;
       this.shadowsEnabled = true;
       this.tvEnabled = true;
       this.renderer.shadowMap.enabled = true;
-      this.world?.setShadowMapSize(2048);
+      this.world?.setShadowMapSize(1536);
+    } else {
+      // Fresh 'auto'
+      this.pixelRatio = Math.min(dpr, 1.25);
+      this.postProcessEnabled = true;
+      this.postBloomEnabled = true;
+      this.postMsaaSamples = 2;
+      this.fullDetailRiders = 3;
+      this.maxShadowRiders = 6;
+      this.shadowsEnabled = true;
+      this.tvEnabled = true;
+      this.renderer.shadowMap.enabled = true;
+      this.world?.setShadowMapSize(1024);
     }
+    this.postProcess?.setBloomEnabled(this.postBloomEnabled);
+    this.postProcess?.setSamples(this.postMsaaSamples);
     // Without this the last shadows drawn would stay lying on the road
     if (this.world) this.world.sunLight.castShadow = this.shadowsEnabled;
     this.renderer.setPixelRatio(this.pixelRatio);
@@ -345,21 +377,29 @@ export class RaceSceneController {
 
   private adaptQuality() {
     if (this.fixedQuality || this.quality !== 'auto' || document.hidden) return;
-    const isVerySlow = this.currentFps < 26;
-    this.slowWindows = this.currentFps < 47 ? this.slowWindows + 1 : 0;
-    const threshold = isVerySlow ? 2 : 5;
+    const isVerySlow = this.currentFps < 36;
+    this.slowWindows = this.currentFps < 52 ? this.slowWindows + 1 : 0;
+    const threshold = isVerySlow ? 2 : 3;
     if (this.slowWindows < threshold) return;
     this.slowWindows = 0;
-    if (this.postProcessEnabled) {
+    if (this.postProcessEnabled && (this.postMsaaSamples > 0 || this.postBloomEnabled)) {
+      this.postMsaaSamples = 0;
+      this.postBloomEnabled = false;
+      this.postProcess?.setSamples(0);
+      this.postProcess?.setBloomEnabled(false);
+    } else if (this.pixelRatio > 1.0) {
+      this.pixelRatio = Math.max(1.0, this.pixelRatio * 0.85);
+      this.renderer.setPixelRatio(this.pixelRatio);
+      this.postProcess?.setSize(this.renderer.domElement.clientWidth || 1280, this.renderer.domElement.clientHeight || 720, this.pixelRatio);
+    } else if (this.postProcessEnabled) {
       this.postProcessEnabled = false;
-      this.world?.setShadowMapSize(1024);
     } else if (this.fullDetailRiders > 0) {
       this.fullDetailRiders = this.fullDetailRiders === 3 ? 1 : 0;
       if (isVerySlow) this.maxShadowRiders = Math.min(this.maxShadowRiders, 4);
     } else if (this.pixelRatio > 0.8) {
       this.pixelRatio = Math.max(0.8, this.pixelRatio * (isVerySlow ? 0.78 : 0.85));
       this.renderer.setPixelRatio(this.pixelRatio);
-    } else if (this.shadowsEnabled && this.currentFps < 22) {
+    } else if (this.shadowsEnabled && this.currentFps < 25) {
       this.shadowsEnabled = false;
       this.maxShadowRiders = 0;
       this.tvEnabled = false;
@@ -406,11 +446,7 @@ export class RaceSceneController {
     this.postProcess?.setWeather(weather);
     this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan, Boolean(opts.isFreeRide));
     this.world.sunLight.castShadow = this.shadowsEnabled;
-    if (this.quality === 'balanced' || !this.postProcessEnabled) {
-      this.world.setShadowMapSize(1024);
-    } else {
-      this.world.setShadowMapSize(2048);
-    }
+    this.world.setShadowMapSize(this.quality === 'high' ? 1536 : 1024);
     surroundings.ambience = this.world.ambience;
     this.isTimeTrial = stage.format === 'tt';
     const isDusty = weather !== 'rain' && stage.landscape !== undefined && LAND_LOOKS[stage.landscape].hasGravel === true;
@@ -668,8 +704,9 @@ export class RaceSceneController {
       this.pPos.copy(ps.position).addScaledVector(ps.right, this.smoothPlayerLat);
 
       if (this.world) {
-        // Snap directional shadow target to texel grid (60m frustum / 1024px) to prevent edge shimmer
-        const texelStep = 60 / 1024;
+        // Snap directional shadow target to texel grid dynamically to prevent edge shimmer at any shadow size
+        const shCam = this.world.sunLight.shadow.camera;
+        const texelStep = (shCam.right - shCam.left) / Math.max(1, this.world.sunLight.shadow.mapSize.x);
         const sx = Math.round(this.pPos.x / texelStep) * texelStep;
         const sy = Math.round(this.pPos.y / texelStep) * texelStep;
         const sz = Math.round(this.pPos.z / texelStep) * texelStep;

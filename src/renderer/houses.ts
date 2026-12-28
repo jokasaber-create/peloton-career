@@ -194,11 +194,15 @@ export function createWallMaterial(hasBoards = false): THREE.MeshStandardMateria
         float wdMortar = ${hasBoards ? 'smoothstep(0.78, 0.95, fract(wdB.y))' : 'max(smoothstep(0.86, 0.97, fract(wdB.x)), smoothstep(0.84, 0.97, fract(wdB.y)))'};
         float wdWallH = (1.0 - wdMortar * 0.65) * 0.7 + wdNoise(wdW * 6.5) * 0.3;
 ${hasBoards ? '        wdStoneV -= wdMortar * 0.22 * wdNear;\n' : '        wdStoneV -= wdMortar * 0.09 * wdNear;\n'}        vec3 wdWallCol = diffuseColor.rgb * (0.86 + wdNoise(wdW * vec2(0.9, 0.35)) * 0.16 + wdNoise(wdW * 5.0) * 0.07 + wdStoneV - 0.14 * (1.0 - smoothstep(0.0, 1.6, wdObj.y)));
-        vec3 wdGlassV = normalize(vViewPosition);
-        float wdFres = pow(1.0 - abs(dot(normalize(vNormal), wdGlassV)), 2.2);
-        float wdRoom = step(0.72, wdHash(floor(wdObj.xy * 0.65)));
-        vec3 wdGlassCol = mix(diffuseColor.rgb * 0.85, vec3(0.42, 0.56, 0.72), 0.25 + wdFres * 0.55) + vec3(0.20, 0.14, 0.06) * wdRoom * 0.32;
-        diffuseColor.rgb = mix(wdWallCol, wdGlassCol, wdIsGlass);`
+        vec3 wdOut = wdWallCol;
+        if (wdIsGlass > 0.01) {
+          vec3 wdGlassV = normalize(vViewPosition);
+          float wdFres = pow(1.0 - abs(dot(normalize(vNormal), wdGlassV)), 2.2);
+          float wdRoom = step(0.72, wdHash(floor(wdObj.xy * 0.65)));
+          vec3 wdGlassCol = mix(diffuseColor.rgb * 0.85, vec3(0.42, 0.56, 0.72), 0.25 + wdFres * 0.55) + vec3(0.20, 0.14, 0.06) * wdRoom * 0.32;
+          wdOut = mix(wdWallCol, wdGlassCol, wdIsGlass);
+        }
+        diffuseColor.rgb = wdOut;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -213,7 +217,9 @@ ${hasBoards ? '        wdStoneV -= wdMortar * 0.22 * wdNear;\n' : '        wdSto
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        normal = wdSurfgradBump(normal, vViewPosition, wdWallH, (1.0 - wdIsGlass) * wdNear * 0.28);`
+        if (wdNear > 0.01 && wdIsGlass < 0.5) {
+          normal = wdSurfgradBump(normal, vViewPosition, wdWallH, wdNear * 0.28);
+        }`
       );
   };
   mat.customProgramCacheKey = () => (hasBoards ? 'house-boards-v2' : 'house-v2');
@@ -222,14 +228,15 @@ ${hasBoards ? '        wdStoneV -= wdMortar * 0.22 * wdNear;\n' : '        wdSto
 
 export const houseLookOf = (ctx: DetailContext): HouseLook => ctx.land?.houses ?? LOOKS[ctx.biome];
 
-/** Villages with a church, and the odd farm out in the fields, built in the style of the region. */
-export function addHouses(ctx: DetailContext, plan: Stretch[], towns: Places['towns'] = []) {
+/** Villages with a church, and the odd farm out in the fields, built in the style of the region. Returns per-frame shadow caster culler. */
+export function addHouses(ctx: DetailContext, plan: Stretch[], towns: Places['towns'] = []): (playerDistM: number) => void {
   const { biome, spline } = ctx;
   const L = spline.totalLengthM;
   const look = houseLookOf(ctx);
   const VARIANTS = 6;
   const houses = Array.from({ length: VARIANTS }, (_, v) => buildHouse(look, v));
-  const homes: Placed[][] = houses.map(() => []);
+  const nearHomes: Placed[][] = houses.map(() => []);
+  const farHomes: Placed[][] = houses.map(() => []);
   const churches: Placed[] = [];
   const barns: Placed[] = [];
   const walls: Placed[] = [];
@@ -237,6 +244,10 @@ export function addHouses(ctx: DetailContext, plan: Stretch[], towns: Places['to
     if (d < 25 || d > L - 300 || d > ctx.cityFromM - 25 || lat + room > ctx.reach(d, side) || ctx.isWater?.(d, side * lat) || ctx.isTaken?.(d, side * lat)) return false;
     list.push({ distM: d, matrix: standAt(ctx, d, side * lat, (side > 0 ? -Math.PI / 2 : Math.PI / 2) + turn) });
     return true;
+  };
+  const placeHome = (v: number, d: number, side: number, lat: number, turn = 0, room = 14) => {
+    const bucket = Math.abs(lat) <= 18 ? nearHomes[v] : farHomes[v];
+    return place(bucket, d, side, lat, turn, room);
   };
   plan.forEach((s, si) => {
     for (const side of [-1, 1]) {
@@ -256,9 +267,9 @@ export function addHouses(ctx: DetailContext, plan: Stretch[], towns: Places['to
           const w = houses[v].width;
           // Some stand at the pavement, others behind a small front garden
           const lat = rand(key + i * 3.1) > 0.45 ? 9.6 : 12.4 + rand(key + i) * 2.5;
-          place(homes[v], d + w / 2, side, lat, (rand(key + i * 7) - 0.5) * 0.06);
+          placeHome(v, d + w / 2, side, lat, (rand(key + i * 7) - 0.5) * 0.06);
           if (lat > 12) for (let x = 1; x < w; x += 2) place(walls, d + x, side, 9.4, 0, 2);
-          if (rand(key + i * 5) > 0.55) place(homes[(v + 2) % VARIANTS], d + w / 2, side, 31 + rand(key + i * 9) * 9, rand(key + i) * 3);
+          if (rand(key + i * 5) > 0.55) placeHome((v + 2) % VARIANTS, d + w / 2, side, 31 + rand(key + i * 9) * 9, rand(key + i) * 3);
           d += w + 1.5 + Math.pow(rand(key + i * 11), 2) * 11;
         }
       } else if (s.kind !== 'wood' && rand(key + 3) > 0.45) {
@@ -266,7 +277,7 @@ export function addHouses(ctx: DetailContext, plan: Stretch[], towns: Places['to
         // A farm stands behind its crop, not in it
         const lat = (ctx.land?.crop ? 66 : 27) + rand(key + 9) * 16;
         const v = Math.floor(rand(key + 12) * VARIANTS);
-        if (place(homes[v], d, side, lat, 0.2)) place(barns, d + 17, side, lat + 5, -0.9);
+        if (placeHome(v, d, side, lat, 0.2)) place(barns, d + 17, side, lat + 5, -0.9);
       }
     }
   });
@@ -278,15 +289,26 @@ export function addHouses(ctx: DetailContext, plan: Stretch[], towns: Places['to
           const v = Math.floor(rand(i * 2.3 + side * 7 + row * 31) * VARIANTS);
           const w = houses[v].width;
           const lat = side * (street + rand(i + row * 9 + side) * 3);
-          if (Math.abs(lat) + 10 < ctx.reach(d + w / 2, side) && !ctx.isWater?.(d, lat)) homes[v].push({ distM: d + w / 2, matrix: standAt(ctx, d + w / 2, lat, side > 0 ? -Math.PI / 2 : Math.PI / 2) });
+          if (Math.abs(lat) + 10 < ctx.reach(d + w / 2, side) && !ctx.isWater?.(d, lat)) {
+            farHomes[v].push({ distM: d + w / 2, matrix: standAt(ctx, d + w / 2, lat, side > 0 ? -Math.PI / 2 : Math.PI / 2) });
+          }
           d += w + 0.6 + rand(i * 3 + side) ** 3 * 9 + row * 5;
         }
       });
     }
   }
   const mat = createWallMaterial(look.hasBoards);
-  houses.forEach((h, v) => placeChunked(ctx, h.geo, mat, homes[v], false, true));
-  placeChunked(ctx, buildChurch(look), mat, churches, false, true);
+  const shadowCasters: THREE.InstancedMesh[] = [];
+  houses.forEach((h, v) => {
+    if (nearHomes[v].length > 0) shadowCasters.push(...placeChunked(ctx, h.geo, mat, nearHomes[v], false, false));
+    if (farHomes[v].length > 0) placeChunked(ctx, h.geo, mat, farHomes[v], false, false);
+  });
+  if (churches.length > 0) shadowCasters.push(...placeChunked(ctx, buildChurch(look), mat, churches, false, false));
   placeChunked(ctx, buildBarn(look), mat, barns);
   placeChunked(ctx, merge([box(2.05, 0.8 + FOOT, 0.3, 0, (0.8 - FOOT) / 2, 0, shade(look.walls[0], 0.8)), box(2.05, 0.1, 0.4, 0, 0.84, 0, '#b5afa3')]), mat, walls);
+  return (playerDistM: number) => {
+    for (let i = 0; i < shadowCasters.length; i++) {
+      shadowCasters[i].castShadow = Math.abs(shadowCasters[i].userData.midM - playerDistM) < 185;
+    }
+  };
 }
