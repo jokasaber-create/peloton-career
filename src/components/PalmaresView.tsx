@@ -384,6 +384,7 @@ export const PalmaresView: React.FC<{
               connected={stravaConnected}
               uploadingId={uploadingId}
               maxHeightClass="max-h-96"
+              ftp={career.calibration.ftp}
               onUpload={handleUpload}
               onOpenStrava={onOpenStrava}
             />

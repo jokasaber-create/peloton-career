@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Download, ExternalLink, RefreshCw, Trash2, UploadCloud } from 'lucide-react';
+import { Activity, ChevronUp, Download, ExternalLink, RefreshCw, Trash2, UploadCloud } from 'lucide-react';
 import {
   deleteActivity,
   downloadActivityFit,
   RecordedActivity,
 } from '../storage/activityStorage';
 import { formatTime } from '../utils/format';
+import { RideTelemetryPanel } from './RideTelemetryPanel';
 import { Empty } from './ui';
 
 interface ActivityListProps {
@@ -13,6 +14,7 @@ interface ActivityListProps {
   connected: boolean;
   uploadingId: string | null;
   maxHeightClass?: string;
+  ftp?: number;
   onUpload: (activity: RecordedActivity) => void;
   onOpenStrava?: () => void;
 }
@@ -22,10 +24,12 @@ export const ActivityList: React.FC<ActivityListProps> = ({
   connected,
   uploadingId,
   maxHeightClass = 'max-h-72',
+  ftp = 250,
   onUpload,
   onOpenStrava,
 }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!confirmDeleteId) return;
@@ -42,6 +46,8 @@ export const ActivityList: React.FC<ActivityListProps> = ({
       {activities.map((a) => {
         const isUp = uploadingId === a.id || a.stravaStatus === 'uploading';
         const isConfirming = confirmDeleteId === a.id;
+        const canInspect = (a.chartSeries?.length ?? 0) >= 2 || Boolean(a.zoneSeconds);
+        const isExpanded = expandedId === a.id;
         const stravaUrl = a.stravaActivityId
           ? `https://www.strava.com/activities/${a.stravaActivityId}`
           : null;
@@ -70,6 +76,18 @@ export const ActivityList: React.FC<ActivityListProps> = ({
               )}
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {canInspect && (
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  onClick={() => setExpandedId(isExpanded ? null : a.id)}
+                  className="btn btn-secondary !px-3"
+                  title={isExpanded ? 'Hide ride telemetry' : 'Inspect ride power & zones'}
+                >
+                  {isExpanded ? <ChevronUp className="w-4 h-4" aria-hidden /> : <Activity className="w-4 h-4" aria-hidden />}
+                  {isExpanded ? 'Close' : 'Inspect'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => downloadActivityFit(a)}
@@ -111,6 +129,7 @@ export const ActivityList: React.FC<ActivityListProps> = ({
                   type="button"
                   onClick={() => {
                     setConfirmDeleteId(null);
+                    if (expandedId === a.id) setExpandedId(null);
                     void deleteActivity(a.id);
                   }}
                   className="btn btn-secondary !px-2.5 text-bad border-bad"
@@ -129,6 +148,11 @@ export const ActivityList: React.FC<ActivityListProps> = ({
                 </button>
               )}
             </div>
+            {isExpanded && (
+              <div className="w-full pt-2">
+                <RideTelemetryPanel activityId={a.id} ftp={a.ftpW ?? ftp} isWorkout={a.kind === 'workout'} />
+              </div>
+            )}
           </li>
         );
       })}

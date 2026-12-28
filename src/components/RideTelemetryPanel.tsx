@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { computePeakPowers, findNearestChartIndex } from '../engine/rideAnalytics';
 import { getActivity, RecordedActivity, subscribeActivities } from '../storage/activityStorage';
-import { formatTime } from '../utils/format';
+import { formatTime, getPowerZone } from '../utils/format';
 
 const ZONE_META = [
   { label: 'Z1', name: 'Recovery', color: '#94a3b8' },
@@ -25,6 +26,7 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
   hidesWork = false,
 }) => {
   const [activity, setActivity] = useState<RecordedActivity | null>(null);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -113,6 +115,25 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
   const hasLapHr = laps.some((l) => l.avgHrBpm > 0);
   const hasLapCad = laps.some((l) => l.avgCadenceRpm > 0);
 
+  const peaks = computePeakPowers(series, activity.maxWatts);
+  const peakItems: Array<[string, number]> = [
+    ...(peaks.peak5sW !== null ? ([['5s peak', peaks.peak5sW]] as Array<[string, number]>) : []),
+    ...(peaks.peak1mW !== null ? ([['1 min peak', peaks.peak1mW]] as Array<[string, number]>) : []),
+    ...(peaks.peak5mW !== null ? ([['5 min peak', peaks.peak5mW]] as Array<[string, number]>) : []),
+  ];
+
+  const hoverPt = hoveredIdx !== null && series[hoveredIdx] ? series[hoveredIdx] : null;
+  const hoverX = hoveredIdx !== null && hoverPt ? px(hoveredIdx) : 0;
+  const hoverZone = hoverPt ? getPowerZone(hoverPt.watts, effFtp) : null;
+
+  const handleChartPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!hasChart) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const normX = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const idx = findNearestChartIndex(series, normX);
+    setHoveredIdx(idx >= 0 ? idx : null);
+  };
+
   return (
     <div className="space-y-5 mt-5 pt-4 border-t-2 border-raised tabular-nums">
       <dl className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-6 gap-y-3">
@@ -124,10 +145,38 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
         ))}
       </dl>
 
+      {peakItems.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-meta font-semibold text-mid mr-1">Best efforts</span>
+          {peakItems.map(([label, watts]) => (
+            <span
+              key={label}
+              className="rounded-lg bg-well border border-rule/50 px-3 py-1.5 text-meta flex items-baseline gap-2"
+            >
+              <span className="text-mid">{label}</span>
+              <span className="font-mono font-bold text-hi">{watts} W</span>
+            </span>
+          ))}
+        </div>
+      )}
+
       {hasChart && (
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-meta text-mid mb-1.5">
-            <span className="font-semibold text-hi">Power &amp; elevation</span>
+            {hoverPt && hoverZone ? (
+              <span className="font-mono text-hi flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="font-semibold">{formatTime(hoverPt.tSec)}</span>
+                <span className="text-mid">· {(hoverPt.distM / 1000).toFixed(2)} km</span>
+                <span className={hoverZone.colorClass}>
+                  · {Math.round(hoverPt.watts)} W ({Math.round((hoverPt.watts / Math.max(1, effFtp)) * 100)}% FTP)
+                </span>
+                <span className="text-mid">· {Math.round(hoverPt.altM)} m</span>
+                {hoverPt.hr ? <span className="text-rose-300">· {hoverPt.hr} bpm</span> : null}
+                {hoverPt.targetW ? <span className="text-good">· Target {Math.round(hoverPt.targetW)} W</span> : null}
+              </span>
+            ) : (
+              <span className="font-semibold text-hi">Power &amp; elevation</span>
+            )}
             <span className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-0.5 bg-maillot inline-block" /> Power (W)
@@ -146,7 +195,15 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
             </span>
           </div>
           <div className="rounded-lg bg-well border border-rule/50 p-2.5">
-            <svg viewBox={`0 0 ${chartW} ${chartH}`} preserveAspectRatio="none" className="w-full h-36 block" role="img" aria-label="Power and elevation profile">
+            <svg
+              viewBox={`0 0 ${chartW} ${chartH}`}
+              preserveAspectRatio="none"
+              className="w-full h-36 block cursor-crosshair touch-none"
+              role="img"
+              aria-label="Power and elevation profile. Hover or drag to inspect values."
+              onPointerMove={handleChartPointerMove}
+              onPointerLeave={() => setHoveredIdx(null)}
+            >
               <path d={elevAreaPath} fill="#2f5866" fillOpacity={0.35} />
               <line
                 x1={0}
@@ -169,6 +226,21 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
                 />
               )}
               <path d={powerLinePath} fill="none" stroke="#ffd21a" strokeWidth={1.9} />
+              {hoverPt && (
+                <>
+                  <line
+                    x1={hoverX}
+                    y1={padT}
+                    x2={hoverX}
+                    y2={padT + innerH}
+                    stroke="#f8fafc"
+                    strokeWidth={1}
+                    opacity={0.6}
+                  />
+                  <circle cx={hoverX} cy={pyAlt(hoverPt.altM)} r={3.2} fill="#94a3b8" stroke="#081820" strokeWidth={1} />
+                  <circle cx={hoverX} cy={pyW(hoverPt.watts)} r={4} fill="#ffd21a" stroke="#081820" strokeWidth={1.2} />
+                </>
+              )}
               <text x={3} y={chartH - 3} fill="#b7cdd1" fontSize={13} fontFamily="monospace">
                 0:00
               </text>
