@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, MapPin } from 'lucide-react';
 import { ABILITY_META } from '../data/equipmentAndSkills';
 import { LAND, MAP_HEIGHT, MAP_WIDTH, toMap } from '../data/routeMapLand';
+import { getStageById, LANDSCAPE_LABEL } from '../data/stages';
 import { TRAINING_ROUTES } from '../data/trainingRoutes';
 import { getSegmentsForCourse } from '../engine/freeRideSegments';
+import { cropOf } from '../engine/landscape';
 import { isRouteDone, routeInfo, RouteInfo, routesDone, routeWorkout } from '../engine/trainingRoutes';
 import { CareerState, WorkoutDefinition } from '../types/game';
 import { cx, Modal, ProgressLine } from './ui';
@@ -84,6 +86,11 @@ export const RouteMapModal: React.FC<{
   const doneCount = routesDone(career);
   const isPickedDone = isRouteDone(career, picked.route.id);
   const pickedSegments = getSegmentsForCourse(picked.route.id);
+  const pickedLandscape = getStageById(picked.route.id).landscape;
+  const pickedCrop = cropOf(picked.route.id);
+  const pickedWorldLabel = pickedLandscape
+    ? `${LANDSCAPE_LABEL[pickedLandscape]}${pickedCrop === 'lavender' ? ' · Lavender' : pickedCrop === 'sunflower' ? ' · Sunflowers' : ''}`
+    : null;
   const pickedPos = toMap(picked.route.lat, picked.route.lon);
   const labelLeft = pickedPos.x > MAP_WIDTH * 0.62;
   const labelW = Math.min(200, Math.max(112, picked.route.name.length * 8.4 + 24));
@@ -185,7 +192,14 @@ export const RouteMapModal: React.FC<{
           <section className="rounded-xl bg-card border border-rule/55 p-4 space-y-3" aria-live="polite">
             <div>
               <h3 className="font-display text-title font-bold leading-tight">{picked.route.name}</h3>
-              <p className="text-meta text-mid">{picked.route.place}</p>
+              <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                <p className="text-meta text-mid">{picked.route.place}</p>
+                {pickedWorldLabel && (
+                  <span className="px-1.5 py-0.5 rounded border border-rule/70 bg-well text-[11px] font-semibold uppercase tracking-wide text-hi">
+                    {pickedWorldLabel}
+                  </span>
+                )}
+              </div>
             </div>
             <Profile info={picked} />
             <p className="text-meta font-mono tabular-nums">

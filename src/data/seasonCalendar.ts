@@ -338,6 +338,10 @@ const SECOND: Edition = {
     name: 'Stage 2: Vineyard Roads', region: 'Loire Valley, France', baseStageId: 'vineyard-rolling',
     description: 'Small hills give a break a chance before the finish. The sprinters need their teams all day.',
   },
+  'wt-5-tdf-3': {
+    name: 'Stage 3: Giant of Provence', region: 'Mont Ventoux, France', baseStageId: 'ventoux-giant',
+    description: 'From the shaded pine forest past Chalet Reynard onto the white lunar limestone of Mont Ventoux. Pogačar, Vingegaard, and Evenepoel settle the Tour beneath the summit observatory.',
+  },
 };
 
 /** The WorldTour classics take turns between the first two editions, so each Big Five trophy can be won every other season. */
@@ -358,8 +362,8 @@ const THIRD: Edition = {
     description: 'Flat roads along the canal, then narrow cobbled sectors late in the race. Be near the front before the stones, and sprint against whoever is left.',
   },
   'conti-4-escaut': {
-    name: 'Vineyard GP', region: 'Loire Valley, France', baseStageId: 'vineyard-rolling',
-    description: 'Small hills between the vines, made for a break. The sprinters need their teams to bring it back.',
+    name: 'Provence Lavender GP', region: 'Provence, France', baseStageId: 'provence-lavender',
+    description: 'Rolling Provençal plateaus lined with swaying lavender fields and a towering Roman viaduct. A punchy day where attacks fly on every limestone rise.',
   },
   'conti-5-isere': {
     name: 'Autumn Lake GP', region: 'Lake Como, Italy', baseStageId: 'autumn-lakes',
@@ -441,9 +445,13 @@ const FOURTH: Edition = {
     name: 'Stage 2: Along the Riviera', region: 'Liguria, Italy', baseStageId: 'riviera-capes',
     description: 'The coast road to France, with two capes and one last climb before the promenade. The sprinters have to earn this one.',
   },
+  'wt-5-tdf-3': {
+    name: 'Stage 3: Dolomite Spires Pass', region: 'South Tyrol, Italy', baseStageId: 'dolomites-pass',
+    description: 'Emerald mountain lakes, an alpine rock gallery, and towering pale limestone spires. The Tour reaches its climax above two thousand metres.',
+  },
   'pro-4-tours': {
-    name: 'Vineyard Pro Race', region: 'Loire Valley, France', baseStageId: 'vineyard-rolling',
-    description: 'Small hills between the vines, made for a break. The sprinters need their teams to bring it back.',
+    name: 'Highland Lochs Pro Classic', region: 'Scottish Highlands, UK', baseStageId: 'highland-lochs',
+    description: 'Misty lochs, purple heather moors, and a weathered Highland castle ruin along rolling Scottish glens. Be ready for attacks over Glen Etive Rise.',
   },
 };
 

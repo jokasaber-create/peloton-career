@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Play } from 'lucide-react';
 import { CareerState, DistanceScale, StageDefinition, TeamTier } from '../types/game';
 import { getEquipmentById } from '../data/equipmentAndSkills';
-import { DISTANCE_SCALE_META, getDistanceScaleFactor, STAGES } from '../data/stages';
+import { DISTANCE_SCALE_META, getDistanceScaleFactor, LANDSCAPE_LABEL, STAGES } from '../data/stages';
 import { getRiderById } from '../data/teamsAndRiders';
 import { StageWeather, WEATHER_LABEL } from '../data/weather';
 import { compareSetups, estimateMinutes, getCourse } from '../engine/courseInsight';
@@ -178,12 +178,19 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
                 )}
               >
                 <div className="flex items-center justify-between gap-2 text-[13.5px] font-mono uppercase text-mid">
-                  <span>{s.format === 'tt' ? 'Time Trial' : s.biome}</span>
+                  <span className="truncate">{s.format === 'tt' ? 'Time Trial' : s.biome}</span>
                   <span>{formatTierLabel(s.tier)}</span>
                 </div>
                 <div>
                   <div className="font-display text-title font-bold leading-tight text-hi">{s.name}</div>
-                  <div className="text-[14px] text-mid mt-0.5 truncate">{s.region}</div>
+                  <div className="flex items-center gap-2 mt-0.5 min-w-0">
+                    <span className="text-[14px] text-mid truncate">{s.region}</span>
+                    {s.landscape && (
+                      <span className="shrink-0 px-1.5 py-0.5 rounded border border-rule/70 bg-well text-[11px] font-semibold uppercase tracking-wide text-hi">
+                        {LANDSCAPE_LABEL[s.landscape]}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <svg viewBox="0 0 120 26" className="w-full h-7 block" aria-hidden preserveAspectRatio="none">
                   <path d={spark.area} fill={active ? 'rgba(255, 210, 26, 0.22)' : 'rgba(183, 205, 209, 0.14)'} />
@@ -201,7 +208,10 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
         <div className="lg:sticky lg:top-20 space-y-4">
           <div className="paper on-paper px-5 py-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-meta font-semibold text-print-mid">
-              <span>{selected.region}</span>
+              <span>
+                {selected.region}
+                {selected.landscape ? ` · ${LANDSCAPE_LABEL[selected.landscape]}` : ''}
+              </span>
               <span>{weather === 'auto' ? 'Auto weather' : WEATHER_LABEL[weather]}</span>
             </div>
             <h2 className="font-display text-head font-extrabold leading-tight mt-0.5">{selected.name}</h2>
