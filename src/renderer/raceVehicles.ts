@@ -243,12 +243,56 @@ export function createVehicleMaterial(time: { value: number } = { value: 0 }): T
   return mat;
 }
 
-/** The race director's car ahead of the leaders and the TV motorbike working along the bunch. */
+function buildBroadcastHeli(): { group: THREE.Group; mainRotor: THREE.Mesh; tailRotor: THREE.Mesh; mats: THREE.Material[]; geos: THREE.BufferGeometry[] } {
+  const group = new THREE.Group();
+  const bodyGeo = mergeGeometries([
+    // Aerodynamic white/blue TV broadcast fuselage & cabin glass bubble
+    paint(new THREE.SphereGeometry(0.95, 14, 10).scale(0.88, 0.76, 1.85).translate(0, 0.15, 0), '#f1f5f9'),
+    paint(new THREE.SphereGeometry(0.82, 12, 8).scale(0.82, 0.62, 1.05).translate(0, 0.22, -0.95), '#0b1220'),
+    paint(new THREE.BoxGeometry(1.42, 0.22, 1.9).translate(0, -0.05, 0.15), '#0284c7'),
+    // Tail boom, fin, horizontal stabilizers & skids
+    paint(new THREE.CylinderGeometry(0.11, 0.24, 3.6, 8).rotateX(Math.PI / 2).translate(0, 0.34, 2.75), '#f1f5f9'),
+    paint(new THREE.BoxGeometry(0.12, 1.15, 0.52).rotateX(-0.22).translate(0, 0.72, 4.42), '#0284c7'),
+    paint(new THREE.BoxGeometry(1.65, 0.08, 0.34).translate(0, 0.35, 3.9), '#e2e8f0'),
+    paint(new THREE.CylinderGeometry(0.045, 0.045, 2.9, 6).rotateX(Math.PI / 2).translate(-0.78, -0.78, -0.1), '#1e293b'),
+    paint(new THREE.CylinderGeometry(0.045, 0.045, 2.9, 6).rotateX(Math.PI / 2).translate(0.78, -0.78, -0.1), '#1e293b'),
+    paint(new THREE.BoxGeometry(0.07, 0.56, 0.07).translate(-0.78, -0.5, -0.65), '#334155'),
+    paint(new THREE.BoxGeometry(0.07, 0.56, 0.07).translate(0.78, -0.5, -0.65), '#334155'),
+    paint(new THREE.BoxGeometry(0.07, 0.56, 0.07).translate(-0.78, -0.5, 0.55), '#334155'),
+    paint(new THREE.BoxGeometry(0.07, 0.56, 0.07).translate(0.78, -0.5, 0.55), '#334155'),
+    // Nose gyro-stabilized TV camera gimbal + mast + blinking red tail beacon
+    paint(new THREE.SphereGeometry(0.24, 10, 8).translate(0, -0.45, -1.55), '#1e293b'),
+    paint(new THREE.CylinderGeometry(0.09, 0.14, 0.55, 8).translate(0, 1.05, 0.05), '#334155'),
+    paint(new THREE.SphereGeometry(0.09, 6, 6).translate(0, 1.32, 4.46), '#ef4444'),
+  ])!;
+  const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.25, envMapIntensity: 1.2 });
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  group.add(body);
+
+  const mainRotorGeo = mergeGeometries([
+    paint(new THREE.BoxGeometry(7.2, 0.04, 0.24), '#111827'),
+    paint(new THREE.BoxGeometry(0.24, 0.04, 7.2), '#111827'),
+  ])!;
+  const rotorMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.4 });
+  const mainRotor = new THREE.Mesh(mainRotorGeo, rotorMat);
+  mainRotor.position.set(0, 1.32, 0.05);
+  group.add(mainRotor);
+
+  const tailRotorGeo = paint(new THREE.BoxGeometry(0.04, 1.3, 0.12), '#111827');
+  const tailRotor = new THREE.Mesh(tailRotorGeo, rotorMat);
+  tailRotor.position.set(0.14, 0.72, 4.42);
+  group.add(tailRotor);
+
+  return { group, mainRotor, tailRotor, mats: [bodyMat, rotorMat], geos: [bodyGeo, mainRotorGeo, tailRotorGeo] };
+}
+
+/** The race director's car ahead of the leaders, the TV motorbike along the bunch, and the overhead TV helicopter. */
 export class RaceVehicles {
   private readonly time = { value: 0 };
   private mat = createVehicleMaterial(this.time);
   private car = new THREE.Mesh(buildLeadCar(), this.mat);
   private moto = new THREE.Mesh(buildTvMoto(), this.mat);
+  private readonly heliParts = buildBroadcastHeli();
   private carDist = -1;
   private motoDist = -1;
   private sample;
@@ -260,6 +304,7 @@ export class RaceVehicles {
       m.frustumCulled = true;
       scene.add(m);
     }
+    scene.add(this.heliParts.group);
   }
 
   /** Metres from the rider to the motorbike, or null when it is not on the road. */
@@ -286,6 +331,22 @@ export class RaceVehicles {
     this.moto.visible = this.motoDist > 3 && this.motoDist < total - 260 && this.motoDist < this.carDist - 12;
     if (this.moto.visible) this.place(this.moto, this.motoDist, 3.8);
     this.motoAheadM = this.moto.visible ? this.motoDist - playerDistM : null;
+
+    // Overhead broadcast TV helicopter orbiting gently ahead of the peloton
+    const heliOn = total >= 1200 && playerDistM < total - 220;
+    this.heliParts.group.visible = heliOn;
+    if (heliOn) {
+      const hDist = Math.min(total - 80, playerDistM + 65 + Math.sin(elapsed * 0.17) * 20);
+      const hLat = Math.sin(elapsed * 0.21) * 28;
+      const hAlt = 36 + Math.sin(elapsed * 0.25) * 8;
+      const hs = this.spline.sampleAtDistanceInto(hDist, this.sample);
+      this.heliParts.group.position.copy(hs.position).addScaledVector(hs.right, hLat);
+      this.heliParts.group.position.y += hAlt;
+      const sweepVel = Math.cos(elapsed * 0.21);
+      this.heliParts.group.rotation.set(-0.08, hs.headingRad + sweepVel * 0.35, -sweepVel * 0.18, 'YXZ');
+      this.heliParts.mainRotor.rotation.y += dt * 26;
+      this.heliParts.tailRotor.rotation.x += dt * 42;
+    }
   }
 
   dispose() {
@@ -293,6 +354,9 @@ export class RaceVehicles {
       this.scene.remove(m);
       m.geometry.dispose();
     }
+    this.scene.remove(this.heliParts.group);
+    for (const g of this.heliParts.geos) g.dispose();
+    for (const m of this.heliParts.mats) m.dispose();
     this.mat.dispose();
   }
 }

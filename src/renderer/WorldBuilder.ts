@@ -8,7 +8,7 @@ import { assetUrl } from '../utils/assetUrl';
 import { StageWeather } from '../data/weather';
 import { applyWeather, getSunOffset, Weather } from './atmosphere';
 import { placesOf, planLandscape, stretchAt, withPlaces } from '../engine/landscape';
-import { planAsphaltPaints, planDistanceBoards, planKomSmokeSpots } from '../engine/routeMarkers';
+import { planAsphaltPaints, planDistanceBoards, planFeedZone, planKomSmokeSpots, planSectorSigns } from '../engine/routeMarkers';
 import { resolveCourseSegments } from '../engine/freeRideSegments';
 import { addTrees } from './trees';
 import { addHouses } from './houses';
@@ -23,10 +23,12 @@ import {
   addBendChevrons,
   crowdInZones,
   addFarmLife,
+  addFeedZone,
   addFinishVillage,
   addHorizon,
   addRaceBunting,
   addRoadFurniture,
+  addSectorSigns,
   addSkyBirds,
   addVerge,
   createGantry,
@@ -881,6 +883,8 @@ export async function buildRaceWorld(
   addVerge(detail);
   addRoadFurniture(detail);
   addBendChevrons(detail);
+  addSectorSigns(detail, planSectorSigns(spline, Boolean(land?.hasGravel)));
+  addFeedZone(detail, planFeedZone(spline.totalLengthM, stage.format === 'road', isFreeRide));
   addFarmLife(detail, plan);
   addSkyBirds(detail);
   const updateTrees = addTrees(detail, plan);

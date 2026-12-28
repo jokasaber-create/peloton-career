@@ -1,3 +1,4 @@
+import type { CourseSpline } from './CourseSpline';
 import { SprintOrKomLine } from '../types/game';
 
 export interface DistanceBoardSpec {
@@ -15,6 +16,20 @@ export interface AsphaltPaintSpec {
   distM: number;
   fgHex: string;
   kind: 'finish' | 'sprint' | 'kom';
+}
+
+export interface SectorSignSpec {
+  number: number;
+  title: string;
+  distM: number;
+  lengthM: number;
+  stars: number;
+  isGravel: boolean;
+}
+
+export interface FeedZoneSpec {
+  distM: number;
+  lengthM: number;
 }
 
 /**
@@ -101,4 +116,65 @@ export function planKomSmokeSpots(
   }
   out.sort((a, b) => a - b);
   return out;
+}
+
+/**
+ * Scans a course spline for cobbled/white-gravel sectors and returns entry signboards
+ * with 1-5 star difficulty ratings based on length and steepest grade.
+ */
+export function planSectorSigns(spline: CourseSpline, isGravel: boolean): SectorSignSpec[] {
+  const total = spline.totalLengthM;
+  if (!Number.isFinite(total) || total < 200) return [];
+  const out: SectorSignSpec[] = [];
+  let inSector = false;
+  let startM = 0;
+  let maxGradePct = 0;
+  const step = 25;
+
+  for (let d = 0; d <= total; d += step) {
+    const s = spline.sampleAtDistance(Math.min(d, total));
+    const isRough = s.surface === 'cobbles';
+    if (isRough && !inSector) {
+      inSector = true;
+      startM = d;
+      maxGradePct = Math.max(0, s.gradePct);
+    } else if (isRough && inSector) {
+      if (s.gradePct > maxGradePct) maxGradePct = s.gradePct;
+    } else if (!isRough && inSector) {
+      const lengthM = d - startM;
+      if (lengthM >= 40 && startM >= 60 && startM <= total - 60) {
+        const stars = Math.max(1, Math.min(5, Math.round(lengthM / 180) + (maxGradePct >= 5 ? 1 : 0)));
+        out.push({
+          number: out.length + 1,
+          title: isGravel ? 'WHITE ROAD' : 'PAVÉ SECTOR',
+          distM: Math.max(40, startM - 25),
+          lengthM: Math.round(lengthM),
+          stars,
+          isGravel,
+        });
+      }
+      inSector = false;
+    }
+  }
+  if (inSector) {
+    const lengthM = total - startM;
+    if (lengthM >= 40 && startM >= 60 && startM <= total - 60) {
+      const stars = Math.max(1, Math.min(5, Math.round(lengthM / 180) + (maxGradePct >= 5 ? 1 : 0)));
+      out.push({
+        number: out.length + 1,
+        title: isGravel ? 'WHITE ROAD' : 'PAVÉ SECTOR',
+        distM: Math.max(40, startM - 25),
+        lengthM: Math.round(lengthM),
+        stars,
+        isGravel,
+      });
+    }
+  }
+  return out;
+}
+
+/** Places one classic mid-stage musette feed zone on road races >= 2.2 km. */
+export function planFeedZone(totalLengthM: number, isRoadRace: boolean, isFreeRide: boolean): FeedZoneSpec | null {
+  if (!isRoadRace || isFreeRide || !Number.isFinite(totalLengthM) || totalLengthM < 2200) return null;
+  return { distM: Math.round(totalLengthM * 0.46), lengthM: 48 };
 }
