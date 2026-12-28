@@ -3,8 +3,9 @@ import { Award, ChevronLeft, ChevronRight, Flag, MapPin, Mountain, Target } from
 import { CareerState, StageDefinition } from '../types/game';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
 import { getDistanceScaleFactor } from '../data/stages';
+import { getStageWeather, WEATHER_LABEL } from '../data/weather';
 import { bigRaceChoices, getSeasonYear } from '../engine/career';
-import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
+import { compareSetups, estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { planStageObjectives } from '../engine/objectives';
 import { getRiderById } from '../data/teamsAndRiders';
 import { formatOrdinal } from '../utils/format';
@@ -40,23 +41,25 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
   }, [initialIndex, calendar.length]);
 
   useEffect(() => {
-    if (mode !== 'walkthrough') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') setIdx((i) => Math.min(calendar.length - 1, i + 1));
       else if (e.key === 'ArrowLeft') setIdx((i) => Math.max(0, i - 1));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, calendar.length]);
+  }, [calendar.length]);
 
   const isLast = idx >= calendar.length - 1;
   const goOn = () => (mode === 'walkthrough' && !isLast ? setIdx(idx + 1) : onClose());
 
   const ev = calendar[idx];
+  const scaleFactor = getDistanceScaleFactor(career.distanceScale);
   const stage = useMemo(() => buildStageFromCalendarEvent(ev), [ev]);
-  const course = useMemo(() => getCourse(stage, getDistanceScaleFactor(career.distanceScale)), [stage, career.distanceScale]);
+  const course = useMemo(() => getCourse(stage, scaleFactor), [stage, scaleFactor]);
   const kind = RACE_KIND_TEXT[getRaceKind(stage, course)];
   const raceTime = useMemo(() => estimateMinutes(stage, career.distanceScale, career), [stage, career.distanceScale, career]);
+  const setups = useMemo(() => compareSetups(stage, scaleFactor, career), [stage, scaleFactor, career]);
+  const weatherLabel = WEATHER_LABEL[getStageWeather(stage, career.seasonNumber)];
   const objectives = useMemo(() => planStageObjectives(stage, career), [stage, career]);
   const pastResult = career.calendarResults[ev.id];
   const isNext = !career.seasonCompleted && !pastResult && idx === career.calendarIndex;
@@ -120,9 +123,29 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
       </>
     ) : (
       <>
-        <span className="text-meta text-mid">
-          {pastResult ? 'Completed race' : isNext ? 'Next up on your calendar' : `Upcoming · Race ${idx + 1} of ${calendar.length}`}
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={idx === 0}
+            onClick={() => setIdx((i) => Math.max(0, i - 1))}
+            className="btn btn-secondary btn-sm disabled:opacity-40"
+            aria-label="Previous race"
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden />
+          </button>
+          <span className="text-meta text-mid">
+            {pastResult ? 'Completed race' : isNext ? 'Next up' : `Race ${idx + 1} of ${calendar.length}`}
+          </span>
+          <button
+            type="button"
+            disabled={idx >= calendar.length - 1}
+            onClick={() => setIdx((i) => Math.min(calendar.length - 1, i + 1))}
+            className="btn btn-secondary btn-sm disabled:opacity-40"
+            aria-label="Next race"
+          >
+            <ChevronRight className="w-4 h-4" aria-hidden />
+          </button>
+        </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={onClose} className="btn btn-secondary btn-sm px-4">
             Close
@@ -163,7 +186,7 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 text-meta text-print-mid">
           <span className="inline-flex items-center gap-1.5 font-semibold">
             <MapPin className="w-4 h-4" aria-hidden />
-            {ev.region}
+            {ev.region} · {weatherLabel}
           </span>
           <span className="font-semibold">
             {ev.dateLabel} · {ev.categoryLabel}
@@ -192,9 +215,16 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
             <dd className="font-display text-lead font-extrabold">{raceTime.low}–{raceTime.high} min</dd>
           </div>
         </dl>
-        <p className="text-[13.5px] text-print-mid">
-          Shown for your <b>{career.distanceScale === 'short' ? 'Short' : 'Long'}</b> career length.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[13.5px] text-print-mid">
+          <span>
+            Shown for your <b>{career.distanceScale === 'short' ? 'Short' : 'Long'}</b> career length.
+          </span>
+          <span className="font-semibold text-print">
+            {setups.faster === 'same'
+              ? 'Aero & Climbing closely matched'
+              : `${setups.faster === 'aero' ? 'Aero' : 'Climbing'} setup ~${Math.max(1, setups.seconds)} s faster`}
+          </span>
+        </div>
       </div>
 
       {/* Past result or Coach's tactical objectives */}

@@ -728,6 +728,7 @@ export function App() {
           <QuickRaceView
             career={career}
             onBack={() => setView(career.calibrated ? (needsContract ? 'contracts' : 'hub') : 'welcome')}
+            onSwitchPreset={handleSwitchPreset}
             onStartQuickRace={(stage, scale, weather) => {
               setSelectedStage(stage);
               setActiveWorkout(undefined);
