@@ -26,6 +26,7 @@ const BY_LANDSCAPE: Partial<Record<StageLandscape, StageWeather[]>> = {
   highlands: ['overcast', 'mist', 'rain', 'sunny'],
   fjord: ['overcast', 'sunny', 'rain', 'mist'],
   flanders: ['overcast', 'sunny', 'rain', 'golden'],
+  pyrenees: ['sunny', 'mist', 'golden', 'overcast'],
 };
 
 /** Weather for one race. Fixed per stage and season, so the briefing and the race always agree. It changes the look, not the speed. */

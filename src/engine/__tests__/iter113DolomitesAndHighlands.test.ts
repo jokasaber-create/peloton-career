@@ -58,8 +58,8 @@ describe('Iteration 113 — Dolomites & Scottish Highlands worlds', () => {
       }
     }
     expect(LAND.find((c) => c.country === 'United Kingdom')?.isHost).toBe(true);
-    expect(STAGES).toHaveLength(24);
-    expect(TRAINING_ROUTES).toHaveLength(24);
-    expect(FREE_RIDE_SEGMENTS).toHaveLength(18);
+    expect(STAGES).toHaveLength(26);
+    expect(TRAINING_ROUTES).toHaveLength(26);
+    expect(FREE_RIDE_SEGMENTS).toHaveLength(20);
   });
 });

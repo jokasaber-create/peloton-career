@@ -16,6 +16,7 @@ const ALL_LANDSCAPES: StageLandscape[] = [
   'dolomites',
   'highlands',
   'flanders',
+  'pyrenees',
 ];
 
 describe('Iteration 114 — Career calendar integration, weather tuning, and world labels', () => {

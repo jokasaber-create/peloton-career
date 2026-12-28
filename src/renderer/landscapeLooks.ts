@@ -463,6 +463,48 @@ export const LAND_LOOKS: Record<StageLandscape, LandLook> = {
     livestock: 'cow',
     roadCalls: ['HUP!', 'KOMAAN!', 'MUUR!', 'RONDE!', 'ALLEZ!'],
   },
+  pyrenees: {
+    key: 'pyrenees',
+    fog: { color: '#cedce8', density: 0.00088 },
+    sun: { color: '#fff4df', strength: 1.12 },
+    sky: { zenith: [30, 82, 168], mid: [98, 152, 212], horizon: [212, 226, 240], cloudFrom: 0.52 },
+    ground: {
+      grass: '#668f4a',
+      shore: '#9e9c96',
+      soil: [0.34, 0.32, 0.29],
+      soilShare: 0.34,
+      shoulder: [0.34, 0.35, 0.36],
+      rock: { from: 0.11, to: 0.25, tint: [0.84, 0.87, 0.92] },
+      top: { fromShare: 0.82, color: [1.04, 1.06, 1.1] },
+    },
+    relief: {
+      isCraggy: true,
+      segments: 440,
+      rows: 24,
+      layers: [
+        { r: 880, base: -145, amp: 500, min: 250, rough: 0.92, low: '#3b583a', high: '#dde4ec', rock: '#68717c', snow: 0.54 },
+        { r: 675, base: -120, amp: 220, min: 155, rough: 0.68, low: '#355436', high: '#b8c0c8', rock: '#5c646e', snow: 0.72 },
+      ],
+    },
+    planting: {
+      wood: { mix: [['spruce', 4], ['pine', 3], ['beech', 2], ['birch', 1]], stepM: 7.5, rows: 6, rowGapM: 6.5, edgeM: 10.5, size: 1.0, fill: 0.82, under: [['bush', 1]] },
+      avenue: { species: ['birch', 'beech'], stepM: 12, latM: 8.8 },
+      rows: { species: 'bush', stepM: 2.0, latM: 8.8, rows: 1, rowGapM: 0, size: 0.84, lone: [['spruce', 2], ['birch', 1]], loneEveryM: 32 },
+      village: [['spruce', 1], ['beech', 2]],
+      open: { clump: [['spruce', 2], ['pine', 2], ['birch', 1]], everyM: 72, size: 0.9, shrubs: [['scrub', 3], ['bush', 1]], shrubEveryM: 11, shrubChance: 0.36 },
+      far: { row: [['spruce', 2], ['pine', 1]], copse: [['spruce', 4], ['pine', 3], ['beech', 1]], copseSize: 1.06 },
+      seaside: [],
+      treelineShare: 0.7,
+      tints: { spruce: ['#cbe2d4', '#b6d2c2', '#d8e8dc'], pine: ['#c0d8c0', '#b0cab2'] },
+    },
+    houses: { walls: ['#c8c4bc', '#b6b1a8', '#dcd8cf'], roofs: ['#343b46', '#2b323c', '#404854'], trim: '#e6e2da', shutters: ['#365846', '#7c342b', '#44586c'], pitch: 0.62, eaves: 0.42, storeys: [1, 2], isPlain: true },
+    verge: { grass: ['#6f964e', '#84a65a', '#5b7e40'], flowers: ['#facc15', '#f8fafc', '#60a5fa'] },
+    boulder: [0.76, 0.79, 0.84],
+    livestock: 'sheep',
+    hasLakes: true,
+    water: { sea: '#5a94a8', ripple: '#2a586d', shallows: '80, 140, 158', shallowsToM: 48 },
+    roadCalls: ['ALLEZ!', 'TOURMALET!', 'AUPA!', 'COURAGE!', 'BRAVO!'],
+  },
 };
 
 /** What a crop changes in the landscape it is grown in. */

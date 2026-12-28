@@ -11,6 +11,7 @@ export const LANDSCAPE_LABEL: Record<StageLandscape, string> = {
   dolomites: 'Dolomites',
   highlands: 'Highlands',
   flanders: 'Flanders',
+  pyrenees: 'Pyrenees',
 };
 
 /** Generates a smooth winding horizontal route with exact elevation profile and surface segments. */
@@ -510,6 +511,22 @@ const flandersWaypoints = buildRoute([
   { distKm: 20.6, elevM: 60, turnRad: 0.14, surface: 'cobbles', landmark: 'Kapelmuur Cobbles' },
   { distKm: 22.0, elevM: 108, turnRad: -0.12, surface: 'cobbles', landmark: 'Flamme Rouge' },
   { distKm: 23.0, elevM: 138, turnRad: 0, surface: 'cobbles', landmark: 'Finish: Kapelmuur Chapel' },
+]);
+
+// 26. Col du Tourmalet: mythic Pyrenean hors-catégorie ascent from Luz-Saint-Sauveur past Barèges and avalanche gallery
+const tourmaletWaypoints = buildRoute([
+  { distKm: 0, elevM: 710, turnRad: 0, landmark: 'Start: Luz-Saint-Sauveur' },
+  { distKm: 2.0, elevM: 760, turnRad: 0.1 },
+  { distKm: 4.0, elevM: 880, turnRad: -0.18, landmark: 'Barèges' },
+  { distKm: 6.2, elevM: 1030, turnRad: 0.24 },
+  { distKm: 8.4, elevM: 1190, turnRad: -0.26, landmark: 'Alpine Woods' },
+  { distKm: 10.6, elevM: 1355, turnRad: 0.26 },
+  { distKm: 12.6, elevM: 1500, turnRad: -0.24, landmark: 'Avalanche Gallery' },
+  { distKm: 14.8, elevM: 1665, turnRad: 0.26, landmark: 'La Mongie Ramp' },
+  { distKm: 17.0, elevM: 1825, turnRad: -0.26 },
+  { distKm: 19.0, elevM: 1965, turnRad: 0.24 },
+  { distKm: 20.5, elevM: 2055, turnRad: -0.14, landmark: 'Flamme Rouge' },
+  { distKm: 21.5, elevM: 2115, turnRad: 0, landmark: 'Finish: Col du Tourmalet (2,115 m)' },
 ]);
 
 export const STAGES: StageDefinition[] = [
@@ -1382,6 +1399,42 @@ export const STAGES: StageDefinition[] = [
       'Brutal Flemish Ardennes cobbles linking Oude Kwaremont, Paterberg, and the uphill stone finish beneath the red-brick pilgrimage chapel of the Kapelmuur.',
     featuredRivals: ['tud-1', 'tud-2', 'q36-1', 'cof-1', 'ten-1', 'urr-2'],
     geo: { lat: 50.7700, lng: 3.8800, bearingDeg: 75 },
+  },
+  {
+    id: 'pyrenees-tourmalet',
+    name: 'Col du Tourmalet',
+    subtitle: 'High Pyrenees Hors-Catégorie Summit',
+    region: 'Hautes-Pyrénées, France',
+    biome: 'alpine',
+    landscape: 'pyrenees',
+    hdri: 'assets/hdri/alps_field_1k.hdr',
+    tier: 'worldtour',
+    format: 'road',
+    baseDistanceKm: 21.5,
+    elevationGainM: 1405,
+    estMinutesStandard: '62–76 min',
+    estMinutesExtended: '80–98 min',
+    windSpeedMs: 1.5,
+    windDirectionDeg: 240,
+    waypoints: tourmaletWaypoints,
+    scenery: [
+      { kind: 'village', fromKm: 0.4, toKm: 1.6 },
+      { kind: 'village', fromKm: 3.6, toKm: 4.8 },
+      { kind: 'wood', fromKm: 5.5, toKm: 10.2 },
+      { kind: 'waterfall', fromKm: 9.2, side: -1 },
+      { kind: 'rockGallery', fromKm: 12.6 },
+      { kind: 'open', fromKm: 14.0, toKm: 21.5 },
+      { kind: 'passMonument', fromKm: 21.0, side: -1 },
+      { kind: 'hut', fromKm: 21.1, side: 1 },
+    ],
+    lines: [
+      { id: 'kom-1', type: 'kom', label: 'La Mongie Ramp', distKm: 14.8, points: [15, 10, 7, 5, 3, 1] },
+      { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 20.5, points: [] },
+    ],
+    description:
+      'The mythic giant of the Pyrenees. Climb from Luz-Saint-Sauveur past Barèges and the slate rock gallery to the open sky above 2,100 metres beneath the granite pass monument.',
+    featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
+    geo: { lat: 42.9080, lng: 0.1450, bearingDeg: 95 },
   },
 ];
 

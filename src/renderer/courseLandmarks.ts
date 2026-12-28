@@ -585,3 +585,45 @@ export function buildFlandersChapel(_look: HouseLook): THREE.BufferGeometry {
   ];
   return merge(parts);
 }
+
+/** High-mountain granite pass obelisk with bronze cyclist sculpture pedestal, stone retaining wall, and French col sign. */
+export function buildPassMonument(_look: HouseLook): THREE.BufferGeometry {
+  const granite = '#8d9096';
+  const darkStone = '#636870';
+  const plinth = '#a5a7ac';
+  const bronze = '#6b5338';
+  const colYellow = '#e6b835';
+  const colWhite = '#f3f1ea';
+  const parts: THREE.BufferGeometry[] = [
+    // Low curved-feel stone retaining wall & terrace
+    box(13.5, 3.8, 9.2, 0, -0.3, 0, darkStone),
+    box(14.0, 0.42, 9.6, 0, 1.75, 0, plinth),
+    // Stepped granite pedestal & obelisk shaft
+    box(4.6, 1.2, 4.6, -1.6, 2.55, -0.6, darkStone),
+    box(3.4, 1.6, 3.4, -1.6, 3.9, -0.6, granite),
+    tinted(new THREE.CylinderGeometry(0.45, 1.15, 7.6, 4).rotateY(Math.PI / 4).translate(-1.6, 8.5, -0.6), granite),
+    tinted(new THREE.ConeGeometry(0.65, 1.4, 4).rotateY(Math.PI / 4).translate(-1.6, 13.0, -0.6), plinth),
+    // Bronze plaque facing road
+    box(1.5, 0.9, 0.14, -1.6, 3.95, 1.14, bronze),
+    // Bronze cyclist sculpture silhouette on adjacent plinth
+    box(2.8, 1.3, 2.0, 2.6, 2.6, 0.4, darkStone),
+    box(2.4, 0.25, 1.6, 2.6, 3.35, 0.4, plinth),
+    // Wheels + frame bars + sculpted rider torso/head
+    tinted(new THREE.TorusGeometry(0.55, 0.08, 6, 12).translate(1.85, 4.02, 0.4), bronze),
+    tinted(new THREE.TorusGeometry(0.55, 0.08, 6, 12).translate(3.35, 4.02, 0.4), bronze),
+    bar([1.85, 4.02, 0.4], [2.55, 4.02, 0.4], 0.11, bronze),
+    bar([2.55, 4.02, 0.4], [3.12, 4.7, 0.4], 0.11, bronze),
+    bar([3.35, 4.02, 0.4], [3.12, 4.7, 0.4], 0.11, bronze),
+    bar([2.55, 4.02, 0.4], [2.32, 4.82, 0.4], 0.11, bronze),
+    tinted(new THREE.BoxGeometry(1.1, 0.46, 0.42).rotateZ(-0.42).translate(2.58, 5.25, 0.4), bronze),
+    tinted(new THREE.SphereGeometry(0.28, 8, 8).translate(3.15, 5.65, 0.4), bronze),
+    // Classic yellow-and-white French col marker tablet facing riders
+    box(0.18, 2.6, 0.18, -4.4, 3.25, 2.8, darkStone),
+    box(0.18, 2.6, 0.18, -2.4, 3.25, 2.8, darkStone),
+    box(2.6, 1.55, 0.16, -3.4, 4.5, 2.8, colWhite),
+    box(2.6, 0.52, 0.19, -3.4, 5.02, 2.8, colYellow),
+    // Roadside stone bollards
+    ...[-5.8, -4.0, 0.0, 4.0, 5.8].map((x) => tubeAt(0.22, 0.28, 0.9, x, 1.95, 4.2, granite, 8)),
+  ];
+  return merge(parts);
+}

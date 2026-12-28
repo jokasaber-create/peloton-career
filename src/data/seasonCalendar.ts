@@ -314,9 +314,17 @@ const SECOND: Edition = {
     name: 'Cobbled Classic Pro', region: 'Flanders / Northern France', baseStageId: 'pave-classic',
     description: 'Five cobbled sectors to open the ProTeam season. Be near the front before each one.',
   },
+  'pro-2-fleche': {
+    name: 'Flanders Bergs Pro Classic', region: 'Flemish Ardennes, Belgium', baseStageId: 'flanders-bergs',
+    description: 'Cobbled bergs in the Flemish Ardennes — Oude Kwaremont, Paterberg, and the brutal finish up to the Kapelmuur chapel.',
+  },
   'pro-4-tours': {
     name: 'Canal Classic Pro', region: 'Scheldt Valley', baseStageId: 'canal-cobbles',
     description: 'Flat roads along the canals, then narrow cobbled sectors late in the race and a sprint for those who are left.',
+  },
+  'pro-5-alpes-pro': {
+    name: 'Col du Tourmalet Pro', region: 'Hautes-Pyrénées, France', baseStageId: 'pyrenees-tourmalet',
+    description: 'Hors-catégorie summit test up the mythic Col du Tourmalet. Strong points here unlock WorldTour contracts.',
   },
   'wt-1-classic': {
     name: 'North Sea Dyke Race', region: 'Denmark / North Sea', baseStageId: 'polder-crosswind',

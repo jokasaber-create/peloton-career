@@ -29,6 +29,7 @@ const LAND_MIX: Record<StageLandscape, Array<[StretchKind, number]>> = {
   dolomites: [['wood', 0.4], ['open', 0.42], ['village', 0.12], ['hedges', 0.06]],
   highlands: [['open', 0.48], ['wood', 0.22], ['hedges', 0.16], ['village', 0.14]],
   flanders: [['open', 0.28], ['village', 0.22], ['hedges', 0.22], ['wood', 0.16], ['avenue', 0.12]],
+  pyrenees: [['open', 0.44], ['wood', 0.34], ['village', 0.14], ['hedges', 0.08]],
 };
 /** One crop may rule the fields of a course; it is grown where hedges or vines would stand. */
 export type StageCrop = 'sunflower' | 'lavender';

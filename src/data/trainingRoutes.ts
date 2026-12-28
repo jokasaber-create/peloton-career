@@ -40,4 +40,5 @@ export const TRAINING_ROUTES: TrainingRoute[] = [
   { id: 'dolomites-pass', name: 'Dolomite Spires', place: 'South Tyrol, Italy', lat: 46.5, lon: 12.05, skill: 'climbingEfficiency', points: 3, text: 'Emerald lakes, an alpine rock gallery, and towering pale limestone spires.' },
   { id: 'highland-lochs', name: 'Highland Lochs', place: 'Scottish Highlands, UK', lat: 56.68, lon: -4.98, skill: 'enduranceTank', points: 2, text: 'Heather moors, misty lochs, standing stones, and a weathered castle ruin.' },
   { id: 'flanders-bergs', name: 'Flanders Bergs', place: 'Flemish Ardennes, Belgium', lat: 50.77, lon: 3.88, skill: 'climbingEfficiency', points: 2, text: 'Cobbled climbs through the Flemish Ardennes: Oude Kwaremont, Paterberg, and the chapel ramp of the Kapelmuur.' },
+  { id: 'pyrenees-tourmalet', name: 'Col du Tourmalet', place: 'Hautes-Pyrénées, France', lat: 42.908, lon: 0.145, skill: 'climbingEfficiency', points: 3, text: 'The mythic Pyrenean hors-catégorie ascent from Luz-Saint-Sauveur past Barèges and the avalanche gallery to the summit monument.' },
 ];

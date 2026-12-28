@@ -196,6 +196,14 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     startFrac: 0.78,
     endFrac: 0.96,
   },
+  {
+    id: 'pyrenees-tourmalet-kom',
+    stageId: 'pyrenees-tourmalet',
+    name: 'Col du Tourmalet KOM',
+    kind: 'kom',
+    startFrac: 0.58,
+    endFrac: 0.94,
+  },
 ];
 
 export function getSegmentsForCourse(stageId: string): FreeRideSegmentDef[] {

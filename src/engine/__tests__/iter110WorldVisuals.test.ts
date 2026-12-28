@@ -48,7 +48,7 @@ describe('Iteration 110 — Atmospheric sky, shimmering lakes, bobbing boats, an
     expect(root.children).toHaveLength(1);
     const mesh = root.children[0] as THREE.Mesh;
     const mat = mesh.material as THREE.MeshStandardMaterial;
-    expect(mat.customProgramCacheKey()).toBe('lake-water');
+    expect(mat.customProgramCacheKey()).toBe('lake-water-v2');
     expect(mat.color.getHexString()).toBe('25707d');
   });
 

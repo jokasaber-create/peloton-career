@@ -11,7 +11,7 @@ export type SurfaceType = 'asphalt' | 'cobbles';
 export type StageBiome = 'coastal' | 'hills' | 'boulevard' | 'alpine';
 
 /** How the country round the road looks, where that is not the usual look of its biome. The racing goes by the biome alone. */
-export type StageLandscape = 'tuscany' | 'riviera' | 'fjord' | 'sierra' | 'autumn' | 'basque' | 'provence' | 'dolomites' | 'highlands' | 'flanders';
+export type StageLandscape = 'tuscany' | 'riviera' | 'fjord' | 'sierra' | 'autumn' | 'basque' | 'provence' | 'dolomites' | 'highlands' | 'flanders' | 'pyrenees';
 /** Country a stretch of road can be given, whatever the random plan says. */
 export type SceneryStretch = 'open' | 'avenue' | 'wood' | 'hedges' | 'village' | 'town' | 'lake';
 export type SceneryLandmark =
@@ -20,7 +20,7 @@ export type SceneryLandmark =
   | 'canal' | 'lock' | 'liftBridge' | 'dyke' | 'cableCar' | 'roadNames'
   | 'viaduct' | 'observatory'
   | 'castle' | 'rockGallery'
-  | 'flandersChapel';
+  | 'flandersChapel' | 'passMonument';
 
 /** What stands at a named place, in kilometres of the full-length course. A landmark stands at `fromKm`. */
 export type SceneryPart =
