@@ -116,9 +116,16 @@ const PowerBox: React.FC<{
           </div>
           <div className="flex flex-col items-end gap-1 shrink-0 pt-0.5">
             {!hud.isWaiting && rideBadge && (
-              <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold tracking-wider leading-none ${rideBadge.cls}`}>
-                {rideBadge.label}
-              </span>
+              <div className="flex items-center gap-1">
+                <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold tracking-wider leading-none ${rideBadge.cls}`}>
+                  {rideBadge.label}
+                </span>
+                {hud.player.effortState === 'sprint' && hud.sprintPeakW && hud.sprintPeakW > 0 && (
+                  <span className="px-1.5 py-0.5 rounded border border-yellow-400/60 bg-yellow-400/15 text-yellow-300 font-mono text-[10px] font-bold leading-none whitespace-nowrap">
+                    PEAK {hud.sprintPeakW}W
+                  </span>
+                )}
+              </div>
             )}
             <span className="text-[11px] font-mono font-bold text-slate-300 leading-none">
               {hud.isWaiting ? '–' : `${Math.round(ratio * 100)}% FTP`}

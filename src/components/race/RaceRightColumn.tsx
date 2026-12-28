@@ -288,13 +288,33 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
           {/* Zwift-style Expanded 9-10 Rider Leaderboard with Live Gap Dividers */}
           {isRace && hud.nearbyRiders.length > 0 && showNearby && (
             <div className="hidden sm:block w-[296px] rounded-2xl bg-slate-950/92 border border-slate-700/80 overflow-hidden tabular-nums shadow-2xl">
-              <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-900/95 border-b border-slate-800">
-                <span className="font-display text-lg font-extrabold text-white leading-none">
-                  P{hud.player.position}
-                  <span className="text-xs font-sans font-semibold text-slate-400 ml-0.5">/ {hud.riderCount}</span>
-                </span>
-                <span className="text-[11px] font-semibold text-slate-300 truncate">{stage.name}</span>
-              </div>
+              {(() => {
+                const isFinalKm = hud.distanceTotalM - hud.player.distanceM <= 1000;
+                const posCls =
+                  isFinalKm && hud.player.position === 1
+                    ? 'text-yellow-300'
+                    : isFinalKm && hud.player.position === 2
+                    ? 'text-slate-100'
+                    : isFinalKm && hud.player.position === 3
+                    ? 'text-amber-400'
+                    : 'text-white';
+                return (
+                  <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-900/95 border-b border-slate-800">
+                    <span className={`font-display text-lg font-extrabold leading-none shrink-0 ${posCls}`}>
+                      P{hud.player.position}
+                      <span className="text-xs font-sans font-semibold text-slate-400 ml-0.5">/ {hud.riderCount}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      {isFinalKm && hud.player.position <= 3 && (
+                        <span className="shrink-0 px-1.5 py-0.5 rounded bg-yellow-400 text-slate-950 font-mono text-[9.5px] font-extrabold tracking-wide leading-none">
+                          FINAL KM
+                        </span>
+                      )}
+                      <span className="text-[11px] font-semibold text-slate-300 truncate">{stage.name}</span>
+                    </span>
+                  </div>
+                );
+              })()}
 
               <div className="p-1 space-y-0.5">
                 {items.map((item, idx) => {

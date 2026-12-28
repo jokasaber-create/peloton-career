@@ -396,6 +396,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let speedSumMs = 0;
     let draftSumPct = 0;
     let maxPlayerWatts = 0;
+    let sprintPeakW = 0;
     let inZoneSamples = 0;
     let lastUiPush = 0;
     let lastFpsPush = 0;
@@ -614,7 +615,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const stopBikeAction = bleTrainer.subscribeBikeAction((action) => {
       if (ended || loadingRef.current || controlsDisabledRef.current || pausedRef.current) return;
       if (action === 'cycle_camera') {
-        setCameraMode(sceneCtrl.cycleCameraMode());
+        const next = sceneCtrl.cycleCameraMode();
+        setCameraMode(next);
+        showCameraToastRef.current?.(next);
       } else if (mode === 'race' && stage.format === 'road') {
         const idx = ORDER_CYCLE.indexOf(pendingOrderRef.current ?? teamOrderRef.current);
         const step = action === 'cycle_order_back' ? ORDER_CYCLE.length - 1 : 1;
@@ -1045,6 +1048,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
             wattSamples += 1;
             totalWorkJ += rawWatts * FIXED_DT;
             if (rawWatts > maxPlayerWatts) maxPlayerWatts = rawWatts;
+            if (player.effortState === 'sprint') {
+              if (rawWatts > sprintPeakW) sprintPeakW = rawWatts;
+            } else {
+              sprintPeakW = 0;
+            }
 
             if (mode === 'workout' && targetErgWatts > 0) {
               const inGrace = session.elapsedSec - blockStartSec < 5.0 || session.elapsedSec - session.ergResumeSec < 10;
@@ -1414,6 +1422,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             rawPower3sW,
             avgPowerW: Math.round(wattSum / Math.max(1, wattSamples)),
             liveNpW: meters.liveNpW(),
+            sprintPeakW: sprintPeakW > 0 ? Math.round(sprintPeakW) : undefined,
             gear: bleTrainer.gear,
             powerTrace: meters.trace(),
             workKj: Math.round(totalWorkJ / 1000),

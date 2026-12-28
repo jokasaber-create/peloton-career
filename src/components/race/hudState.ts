@@ -64,6 +64,7 @@ export interface HudState {
   rawPower3sW: number;
   avgPowerW: number;
   liveNpW: number | null;
+  sprintPeakW?: number;
   gear?: { front: number; frontCount: number; rear: number; rearCount: number } | null;
   powerTrace: number[];
   workKj: number;
