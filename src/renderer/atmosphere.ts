@@ -33,15 +33,16 @@ export function computeSunGlow(cosAngle: number, isGolden: boolean): { disc: num
   return { disc, halo, rim };
 }
 
-/** Painted sky panorama: scattered clouds in fair weather, a closed layered deck otherwise. */
+/** Painted sky panorama (2K): wispy cirrus + sunlit cumulus in fair weather, a layered deck otherwise. */
 function createCloudSky(kind: StageWeather, fair?: LandLook['sky']): THREE.CanvasTexture {
-  const W = 1024;
-  const H = 512;
+  const W = 2048;
+  const H = 1024;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d')!;
   const img = ctx.createImageData(W, H);
+  const data = img.data;
   const N = 64;
   const grid = new Float32Array(N * N);
   const dark = kind === 'rain';
@@ -49,68 +50,131 @@ function createCloudSky(kind: StageWeather, fair?: LandLook['sky']): THREE.Canva
   const closed = dark || kind === 'overcast' || kind === 'mist';
   const [zenith, mid, horizon, cloudLit, cloudShade] =
     isGolden
-      ? [[70, 104, 158], [150, 160, 182], [250, 205, 150], [255, 226, 190], [176, 150, 156]]
-      : [fair?.zenith ?? [42, 98, 176], fair?.mid ?? [110, 164, 218], fair?.horizon ?? [205, 225, 240], [255, 255, 255], [186, 200, 216]];
-  const sunTint = isGolden ? [255, 196, 128] : [255, 248, 224];
+      ? [[62, 98, 156], [148, 158, 182], [250, 200, 142], [255, 224, 182], [162, 138, 148]]
+      : [fair?.zenith ?? [36, 92, 174], fair?.mid ?? [106, 162, 218], fair?.horizon ?? [206, 226, 242], [255, 255, 255], [176, 192, 210]];
+  const sunTint = isGolden ? [255, 196, 124] : [255, 248, 224];
   const sunDir = sunDirectionForWeather(kind);
+  const sunX = sunDir.x;
+  const sunY = sunDir.y;
+  const sunZ = sunDir.z;
   const cloudFrom = (kind === 'sunny' && fair?.cloudFrom) || 0.53;
   let seed = dark ? 11 : 29;
   for (let i = 0; i < grid.length; i++) {
     seed = (seed * 16807) % 2147483647;
     grid[i] = seed / 2147483647;
   }
-  const noise = (x: number, y: number, period: number) => {
+
+  // Precompute horizontal trig LUTs once outside the 2M-pixel loop
+  const cosPhiLut = new Float32Array(W);
+  const sinPhiLut = new Float32Array(W);
+  const uLut = new Float32Array(W);
+  for (let x = 0; x < W; x++) {
+    const u = x / W;
+    const phi = (u - 0.5) * Math.PI * 2;
+    uLut[x] = u;
+    cosPhiLut[x] = Math.cos(phi);
+    sinPhiLut[x] = Math.sin(phi);
+  }
+
+  // Inline periodic bilinear value-noise helper (zero closure allocations)
+  const pNoise = (x: number, y: number, period: number): number => {
     const xi = Math.floor(x);
     const yi = Math.floor(y);
     const fx = x - xi;
     const fy = y - yi;
     const sx = fx * fx * (3 - 2 * fx);
     const sy = fy * fy * (3 - 2 * fy);
-    const g = (a: number, b: number) => grid[((b % N) + N) % N * N + (((a % period) + period) % period)];
-    return (g(xi, yi) * (1 - sx) + g(xi + 1, yi) * sx) * (1 - sy) + (g(xi, yi + 1) * (1 - sx) + g(xi + 1, yi + 1) * sx) * sy;
+    const x0 = ((xi % period) + period) % period;
+    const x1 = x0 + 1 === period ? 0 : x0 + 1;
+    const y0 = ((yi % N) + N) % N;
+    const y1 = y0 + 1 === N ? 0 : y0 + 1;
+    const r0 = y0 * N;
+    const r1 = y1 * N;
+    const v0 = grid[r0 + x0] + (grid[r0 + x1] - grid[r0 + x0]) * sx;
+    const v1 = grid[r1 + x0] + (grid[r1 + x1] - grid[r1 + x0]) * sx;
+    return v0 + (v1 - v0) * sy;
   };
+
   for (let y = 0; y < H; y++) {
     const up = Math.max(0, 1 - y / (H * 0.5)); // 1 straight up, 0 at the horizon
     const down = Math.max(0, y / (H * 0.5) - 1);
     const theta = (0.5 - y / H) * Math.PI;
     const cosTheta = Math.cos(theta);
     const dirY = Math.sin(theta);
+    const v = 7 / (up * 3 + 0.9);
+    const v1 = v * 1.1;
+    const v2 = v * 2.3 + 7;
+    const v3 = v * 4.7 + 3;
+    const v4 = v * 9 + 5;
+    const cv1 = v * 2.8 + 13;
+    const cv2 = v * 6.4 + 19;
+    const horizonPow = Math.pow(1 - up, 3.2);
+    const horizonPow3 = (1 - up) * (1 - up) * (1 - up);
+    const horizonWarmPow = Math.pow(1 - up, 2.2);
+    const horizonFade = Math.min(1, up * 9);
+    const cirrusFade = Math.max(0, Math.min(1, (up - 0.1) * 4.5));
+    const seam = 1 - down * 0.16;
+    const above = up > 0.01 ? 1 : 0;
+    const baseR = up > 0.45 ? zenith[0] + (mid[0] - zenith[0]) * ((1 - up) / 0.55) : mid[0] + (horizon[0] - mid[0]) * ((0.45 - up) / 0.45);
+    const baseG = up > 0.45 ? zenith[1] + (mid[1] - zenith[1]) * ((1 - up) / 0.55) : mid[1] + (horizon[1] - mid[1]) * ((0.45 - up) / 0.45);
+    const baseB = up > 0.45 ? zenith[2] + (mid[2] - zenith[2]) * ((1 - up) / 0.55) : mid[2] + (horizon[2] - mid[2]) * ((0.45 - up) / 0.45);
+    const sunYTerm = dirY * sunY;
+
     for (let x = 0; x < W; x++) {
-      const u = x / W;
-      const phi = (u - 0.5) * Math.PI * 2;
-      const dirX = cosTheta * Math.cos(phi);
-      const dirZ = cosTheta * Math.sin(phi);
-      const cosAngle = dirX * sunDir.x + dirY * sunDir.y + dirZ * sunDir.z;
+      const u = uLut[x];
+      const cosAngle = cosTheta * (cosPhiLut[x] * sunX + sinPhiLut[x] * sunZ) + sunYTerm;
       // Clouds flatten into bands near the horizon
-      const v = 7 / (up * 3 + 0.9);
-      const n = noise(u * 8, v * 1.1, 8) * 0.5 + noise(u * 16, v * 2.3 + 7, 16) * 0.28 + noise(u * 32, v * 4.7 + 3, 32) * 0.15 + noise(u * 64, v * 9 + 5, 64) * 0.07;
+      const n =
+        pNoise(u * 8, v1, 8) * 0.5 +
+        pNoise(u * 16, v2, 16) * 0.28 +
+        pNoise(u * 32, v3, 32) * 0.15 +
+        pNoise(u * 64, v4, 64) * 0.07;
       const i = (y * W + x) * 4;
       if (closed) {
         const diffGlow = Math.pow(Math.max(0, cosAngle), 4) * (dark ? 10 : 18) * Math.min(1, up * 4);
-        const lum = (dark ? 96 : 150) + (n - 0.5) * (dark ? 95 : 105) + (1 - up) ** 3 * (dark ? 44 : 50) + diffGlow;
-        const seam = 1 - down * 0.16;
-        img.data[i] = lum * 0.95 * seam;
-        img.data[i + 1] = lum * 0.99 * seam;
-        img.data[i + 2] = lum * 1.06 * seam;
+        const lum = (dark ? 96 : 150) + (n - 0.5) * (dark ? 95 : 105) + horizonPow3 * (dark ? 44 : 50) + diffGlow;
+        data[i] = lum * 0.95 * seam;
+        data[i + 1] = lum * 0.99 * seam;
+        data[i + 2] = lum * 1.06 * seam;
       } else {
-        const cover = Math.max(0, Math.min(1, (n - cloudFrom) * 6.5)) * Math.min(1, up * 9);
-        const body = Math.max(0, Math.min(1, (n - cloudFrom - 0.03) * 5));
-        const t = Math.pow(1 - up, 3.2);
-        const glow = computeSunGlow(cosAngle, isGolden);
-        const above = up > 0.01 ? 1 : 0;
-        const seam = 1 - down * 0.16;
-        const horizonWarmth = Math.pow(1 - up, 2.2) * glow.halo * 0.8;
-        const rimBoost = glow.rim * cover * (1 - body * 0.65);
-        for (let ch = 0; ch < 3; ch++) {
-          const base = up > 0.45 ? zenith[ch] + (mid[ch] - zenith[ch]) * ((1 - up) / 0.55) : mid[ch] + (horizon[ch] - mid[ch]) * ((0.45 - up) / 0.45);
-          const cloud = cloudShade[ch] + (cloudLit[ch] - cloudShade[ch]) * (1 - body * 0.55);
-          let col = base + (cloud - base) * cover * (1 - t * 0.35);
-          col += (sunTint[ch] - col) * (Math.min(1, (glow.halo * 0.65 + horizonWarmth) * above + rimBoost));
-          col += (255 - col) * Math.min(1, glow.disc * above * 1.15);
-          img.data[i + ch] = Math.min(255, col * seam);
+        // High-altitude wispy cirrus streaks above the main horizon haze
+        let cR = baseR;
+        let cG = baseG;
+        let cB = baseB;
+        if (cirrusFade > 0) {
+          const streak = pNoise(u * 24 + v1 * 0.35, cv1, 24) * 0.65 + pNoise(u * 48 - v2 * 0.2, cv2, 48) * 0.35;
+          const cirrus = Math.max(0, Math.min(1, (streak - 0.61) * 3.8)) * cirrusFade * 0.28;
+          cR += (cloudLit[0] - cR) * cirrus;
+          cG += (cloudLit[1] - cG) * cirrus;
+          cB += (cloudLit[2] - cB) * cirrus;
         }
+        const cover = Math.max(0, Math.min(1, (n - cloudFrom) * 7.0)) * horizonFade;
+        const body = Math.max(0, Math.min(1, (n - cloudFrom - 0.025) * 5.2));
+        const glow = computeSunGlow(cosAngle, isGolden);
+        const horizonWarmth = horizonWarmPow * glow.halo * 0.8;
+        const rimBoost = glow.rim * cover * (1 - body * 0.68);
+        const litShare = Math.max(0.08, Math.min(1, 1 - body * 0.66 + glow.rim * 0.22));
+        const mixCov = cover * (1 - horizonPow * 0.35);
+        const clR = cloudShade[0] + (cloudLit[0] - cloudShade[0]) * litShare;
+        const clG = cloudShade[1] + (cloudLit[1] - cloudShade[1]) * litShare;
+        const clB = cloudShade[2] + (cloudLit[2] - cloudShade[2]) * litShare;
+        const sunMix = Math.min(1, (glow.halo * 0.65 + horizonWarmth) * above + rimBoost);
+        const discMix = Math.min(1, glow.disc * above * 1.15);
+
+        let r = cR + (clR - cR) * mixCov;
+        let g = cG + (clG - cG) * mixCov;
+        let b = cB + (clB - cB) * mixCov;
+        r += (sunTint[0] - r) * sunMix;
+        g += (sunTint[1] - g) * sunMix;
+        b += (sunTint[2] - b) * sunMix;
+        r += (255 - r) * discMix;
+        g += (255 - g) * discMix;
+        b += (255 - b) * discMix;
+        data[i] = Math.min(255, r * seam);
+        data[i + 1] = Math.min(255, g * seam);
+        data[i + 2] = Math.min(255, b * seam);
       }
-      img.data[i + 3] = 255;
+      data[i + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);

@@ -3,33 +3,34 @@ import { landRand as rand, Stretch } from '../engine/landscape';
 import { alphaTexture } from './alphaTexture';
 import { plantLandscape, PutTree } from './landscapePlanting';
 import { buildTree, Foliage, foliageOf, isLow, Species } from './treeShapes';
-import { animate, DetailContext, Placed, placeChunked, standAt } from './worldDetails';
+import { animate, DetailContext, NOISE_GLSL, Placed, placeChunked, standAt, SURFGRAD_BUMP_GLSL } from './worldDetails';
 
 const FULL_DETAIL_M = 460;
 
-/** Leaf sprays as an alpha map. */
+/** Leaf sprays as a crisp 512px layered botanical alpha map. */
 function leafTexture(kind: Foliage): THREE.DataTexture {
-  const S = 256;
+  const S = 512;
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d', { willReadFrequently: true })!;
-  const n = { leaves: 230, branches: 420, sprays: 1700 }[kind];
+  const n = { leaves: 360, branches: 580, sprays: 2400 }[kind];
   for (let i = 0; i < n; i++) {
+    const layer = i / n; // 0 = dark recessed interior, 1 = bright sunlit outer tips
     const a = rand(i + 0.3) * Math.PI * 2;
-    const r = Math.pow(rand(i + 77), 0.62) * S * 0.41;
-    const lum = Math.round(150 + (i / n) * 70 + rand(i + 9) * 35);
+    const r = Math.pow(rand(i + 77), 0.6) * S * (0.37 + layer * 0.06);
+    const lum = Math.round(112 + layer * 108 + rand(i + 9) * 30);
     g.save();
     if (kind === 'sprays') {
-      // A tuft of fine scales, all growing upwards: closed in the middle, ragged at the rim, pointed at the top
+      // A tuft of fine conifer scales: closed in the middle, ragged at the rim, pointed at the top
       const y = 1 - Math.pow(rand(i + 77), 0.8);
       const x = rand(i + 0.3) * 2 - 1;
       const wide = 0.4 * Math.min(1, 0.4 + (1 - y) * 2) * Math.min(1, y * 1.3 + 0.02);
-      const shine = Math.round(48 + (i / n) * 40 + Math.pow(rand(i + 9), 1.6) * 150);
+      const shine = Math.round(42 + layer * 54 + Math.pow(rand(i + 9), 1.55) * 148);
       g.translate(S * (0.5 + x * wide), S * (0.09 + y * 0.8));
-      g.rotate(x * 0.4 + (rand(i + 5) - 0.5) * 0.7);
-      g.fillStyle = `rgb(${Math.round(shine * 0.97)},${shine},${Math.round(shine * 0.86)})`;
+      g.rotate(x * 0.42 + (rand(i + 5) - 0.5) * 0.72);
+      g.fillStyle = `rgb(${Math.round(shine * 0.96)},${shine},${Math.round(shine * 0.84)})`;
       g.beginPath();
-      g.ellipse(0, 0, 1.7 + rand(i + 21) * 1.5, 9 + rand(i + 31) * 10, 0, 0, Math.PI * 2);
+      g.ellipse(0, 0, 2.8 + rand(i + 21) * 2.8, 16 + rand(i + 31) * 20, 0, 0, Math.PI * 2);
       g.fill();
     } else if (kind === 'branches') {
       // A drooping branch seen from the side: twigs hang from a horizontal spine
@@ -38,19 +39,33 @@ function leafTexture(kind: Foliage): THREE.DataTexture {
       const y = S * 0.32 + (x / S) * S * 0.16 + (rand(i + 77) - 0.3) * S * 0.5 * (0.25 + taper * 0.75);
       g.translate(x, y);
       g.rotate(0.55 + rand(i + 5) * 0.9);
-      g.fillStyle = `rgb(${lum - 12},${lum},${lum - 14})`;
-      g.fillRect(-13, -2.2, 26, 4.4);
+      g.fillStyle = `rgb(${lum - 14},${lum},${lum - 16})`;
+      g.fillRect(-25, -4, 50, 8);
     } else {
+      const len = 24 + rand(i + 21) * 14;
+      const wid = 11 + rand(i + 31) * 6.5;
       g.translate(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r);
       g.rotate(rand(i + 5) * Math.PI);
-      g.fillStyle = `rgb(${lum - 8},${lum},${lum - 30})`;
+      g.fillStyle = `rgb(${lum - 10},${lum},${Math.max(0, lum - 32)})`;
       g.beginPath();
-      g.ellipse(0, 0, 13 + rand(i + 21) * 6, 7 + rand(i + 31) * 3, 0, 0, Math.PI * 2);
+      g.moveTo(-len, 0);
+      g.quadraticCurveTo(-len * 0.25, -wid * 1.15, len, 0);
+      g.quadraticCurveTo(-len * 0.25, wid * 1.15, -len, 0);
+      g.closePath();
       g.fill();
+      if (layer > 0.28) {
+        const vein = Math.min(255, lum + 24);
+        g.strokeStyle = `rgb(${vein - 8},${vein},${Math.max(0, vein - 24)})`;
+        g.lineWidth = 1.3;
+        g.beginPath();
+        g.moveTo(-len * 0.78, 0);
+        g.lineTo(len * 0.72, 0);
+        g.stroke();
+      }
     }
     g.restore();
   }
-  return alphaTexture(g, S, kind === 'sprays' ? [106, 110, 98] : [176, 184, 164]);
+  return alphaTexture(g, S, kind === 'sprays' ? [102, 108, 94] : [164, 174, 152]);
 }
 
 /** Woods, avenues, hedges and lone trees along the course, following the plan of its landscape. */
@@ -169,7 +184,28 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
   if (land) plantLandscape(ctx, land.planting, plan, put);
   else plan.forEach(usual);
 
-  const bark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  const bark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 });
+  bark.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 wdBarkPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdBarkPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 wdBarkPos;\n${NOISE_GLSL}\n${SURFGRAD_BUMP_GLSL}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float wdBarkH = wdNoise(vec2((wdBarkPos.x + wdBarkPos.z) * 14.0, wdBarkPos.y * 2.2)) * 0.7 + wdNoise(vec2((wdBarkPos.x - wdBarkPos.z) * 32.0, wdBarkPos.y * 6.5)) * 0.3;
+        float wdMoss = smoothstep(1.4, 0.0, wdBarkPos.y) * wdNoise(vec2(wdBarkPos.x * 7.0 + wdBarkPos.z * 7.0, wdBarkPos.y * 3.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb * (0.74 + wdBarkH * 0.42), diffuseColor.rgb * vec3(0.62, 0.96, 0.56), wdMoss * 0.55);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        normal = wdSurfgradBump(normal, vViewPosition, wdBarkH, 0.35);`
+      );
+  };
+  bark.customProgramCacheKey = () => 'bark-wood-v1';
+  const sunDir = ctx.sunDir ?? new THREE.Vector3(0.48, 0.75, 0.31).normalize();
   const leafMats = new Map<Foliage, THREE.MeshStandardMaterial>();
   const leafMat = (kind: Foliage) => {
     const made = leafMats.get(kind);
@@ -177,15 +213,27 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
     const map = leafTexture(kind);
     ctx.track.texs.add(map);
     const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 1.15 });
-    animate(mat, ctx.time, 'float wdSway = sin(wdTime * 1.3 + wdPhase * 25.0 + transformed.y * 0.35) * max(0.0, transformed.y - 1.0) * 0.012; transformed.x += wdSway; transformed.z += wdSway * 0.7;', `leaf-${kind}`);
+    animate(mat, ctx.time, 'float wdSway = sin(wdTime * 1.3 + wdPhase * 25.0 + transformed.y * 0.35) * max(0.0, transformed.y - 1.0) * 0.012; transformed.x += wdSway; transformed.z += wdSway * 0.7;', `leaf-sss-${kind}`);
     const sway = mat.onBeforeCompile;
     mat.onBeforeCompile = (shader, renderer) => {
       sway.call(mat, shader, renderer);
+      shader.uniforms.wdSunDir = { value: sunDir };
       shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 wdSunDir;')
         // The crown is lit as one round volume, whichever way a spray of leaves happens to face
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;')
         // Smaller mip levels thin the leaves out: give the cover back, or far trees vanish
-        .replace('#include <alphatest_fragment>', 'vec2 wdPx = vMapUv * 256.0;\nfloat wdMip = max(0.0, 0.5 * log2(max(dot(dFdx(wdPx), dFdx(wdPx)), dot(dFdy(wdPx), dFdy(wdPx)))));\ndiffuseColor.a *= 1.0 + wdMip * 0.22;\n#include <alphatest_fragment>');
+        .replace('#include <alphatest_fragment>', 'vec2 wdPx = vMapUv * 512.0;\nfloat wdMip = max(0.0, 0.5 * log2(max(dot(dFdx(wdPx), dFdx(wdPx)), dot(dFdy(wdPx), dFdy(wdPx)))));\ndiffuseColor.a *= 1.0 + wdMip * 0.22;\n#include <alphatest_fragment>')
+        // Backlit foliage subsurface translucency (SSS) and soft sunlit crown rim
+        .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+          vec3 wdV = normalize(vViewPosition);
+          vec3 wdSunV = normalize((viewMatrix * vec4(wdSunDir, 0.0)).xyz);
+          float wdSss = pow(clamp(dot(wdV, -wdSunV), 0.0, 1.0), 3.0);
+          float wdRim = pow(1.0 - abs(dot(normal, wdV)), 2.0);
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.12, 1.28, 0.52) * (wdSss * 0.45 + wdRim * 0.14);`
+        );
     };
     leafMats.set(kind, mat);
     return mat;

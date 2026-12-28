@@ -6,7 +6,7 @@ import { CourseSpline } from '../engine/CourseSpline';
 import { assetManager, LoadedModelAsset } from './AssetManager';
 import { assetUrl } from '../utils/assetUrl';
 import { StageWeather } from '../data/weather';
-import { applyWeather, Weather } from './atmosphere';
+import { applyWeather, getSunOffset, Weather } from './atmosphere';
 import { placesOf, planLandscape, stretchAt, withPlaces } from '../engine/landscape';
 import { planAsphaltPaints, planDistanceBoards, planKomSmokeSpots } from '../engine/routeMarkers';
 import { resolveCourseSegments } from '../engine/freeRideSegments';
@@ -827,7 +827,8 @@ export async function buildRaceWorld(
     const lowest = Math.min(...heights);
     snowFromM = land.ground.top ? lowest + (Math.max(...heights) - lowest) * land.ground.top.fromShare : 1e6;
   }
-  const terrMat = createTerrainMaterial(stage.biome, grassTex, cliffTex, snowFromM, cityFromM, land);
+  const time = { value: 0 };
+  const terrMat = createTerrainMaterial(stage.biome, grassTex, cliffTex, snowFromM, cityFromM, land, time);
   const terrMesh = new THREE.Mesh(terrGeo, terrMat);
   terrMesh.receiveShadow = true;
   root.add(terrMesh);
@@ -901,7 +902,6 @@ export async function buildRaceWorld(
     });
   }
 
-  const time = { value: 0 };
   const detail: DetailContext = {
     root,
     spline,
@@ -915,6 +915,7 @@ export async function buildRaceWorld(
     isWater: lakes.length > 0 ? (distM, lat) => isOnLake(lakes, distM, lat) : undefined,
     isTaken: takenBy(places.landmarks),
     cityFromM,
+    sunDir: getSunOffset(weather).normalize(),
   };
   const followHorizon = addHorizon(detail);
   spectatorAnimators.push((t, playerDistM) => {
