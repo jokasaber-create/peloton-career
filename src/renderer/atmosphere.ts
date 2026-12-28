@@ -18,6 +18,21 @@ const LOOK: Record<StageWeather, { sun: string; sunI: number; hemiI: number; env
   mist: { sun: '#e9eef3', sunI: 0.7, hemiI: 1.15, env: 1.45, sky: 1.12, fogMul: 1, fogTint: '#a3abb5', fogMix: 0.9 },
 };
 
+/** Normalized direction toward the sun for a given weather preset. */
+export function sunDirectionForWeather(weather: StageWeather): THREE.Vector3 {
+  return getSunOffset(weather).normalize();
+}
+
+/** Directional sun disc, atmospheric Mie halo, and cloud silver-lining intensity for a view angle cosine. */
+export function computeSunGlow(cosAngle: number, isGolden: boolean): { disc: number; halo: number; rim: number } {
+  const c = Math.max(0, cosAngle);
+  if (c <= 0) return { disc: 0, halo: 0, rim: 0 };
+  const disc = Math.pow(c, isGolden ? 260 : 380);
+  const halo = Math.pow(c, isGolden ? 6 : 9) * (isGolden ? 0.55 : 0.34);
+  const rim = Math.pow(c, isGolden ? 3.5 : 5) * (isGolden ? 0.42 : 0.25);
+  return { disc, halo, rim };
+}
+
 /** Painted sky panorama: scattered clouds in fair weather, a closed layered deck otherwise. */
 function createCloudSky(kind: StageWeather, fair?: LandLook['sky']): THREE.CanvasTexture {
   const W = 1024;
@@ -30,11 +45,14 @@ function createCloudSky(kind: StageWeather, fair?: LandLook['sky']): THREE.Canva
   const N = 64;
   const grid = new Float32Array(N * N);
   const dark = kind === 'rain';
+  const isGolden = kind === 'golden';
   const closed = dark || kind === 'overcast' || kind === 'mist';
   const [zenith, mid, horizon, cloudLit, cloudShade] =
-    kind === 'golden'
+    isGolden
       ? [[70, 104, 158], [150, 160, 182], [250, 205, 150], [255, 226, 190], [176, 150, 156]]
       : [fair?.zenith ?? [42, 98, 176], fair?.mid ?? [110, 164, 218], fair?.horizon ?? [205, 225, 240], [255, 255, 255], [186, 200, 216]];
+  const sunTint = isGolden ? [255, 196, 128] : [255, 248, 224];
+  const sunDir = sunDirectionForWeather(kind);
   const cloudFrom = (kind === 'sunny' && fair?.cloudFrom) || 0.53;
   let seed = dark ? 11 : 29;
   for (let i = 0; i < grid.length; i++) {
@@ -53,25 +71,43 @@ function createCloudSky(kind: StageWeather, fair?: LandLook['sky']): THREE.Canva
   };
   for (let y = 0; y < H; y++) {
     const up = Math.max(0, 1 - y / (H * 0.5)); // 1 straight up, 0 at the horizon
+    const down = Math.max(0, y / (H * 0.5) - 1);
+    const theta = (0.5 - y / H) * Math.PI;
+    const cosTheta = Math.cos(theta);
+    const dirY = Math.sin(theta);
     for (let x = 0; x < W; x++) {
       const u = x / W;
+      const phi = (u - 0.5) * Math.PI * 2;
+      const dirX = cosTheta * Math.cos(phi);
+      const dirZ = cosTheta * Math.sin(phi);
+      const cosAngle = dirX * sunDir.x + dirY * sunDir.y + dirZ * sunDir.z;
       // Clouds flatten into bands near the horizon
       const v = 7 / (up * 3 + 0.9);
       const n = noise(u * 8, v * 1.1, 8) * 0.5 + noise(u * 16, v * 2.3 + 7, 16) * 0.28 + noise(u * 32, v * 4.7 + 3, 32) * 0.15 + noise(u * 64, v * 9 + 5, 64) * 0.07;
       const i = (y * W + x) * 4;
       if (closed) {
-        const lum = (dark ? 96 : 150) + (n - 0.5) * (dark ? 95 : 105) + (1 - up) ** 3 * (dark ? 44 : 50);
-        img.data[i] = lum * 0.95;
-        img.data[i + 1] = lum * 0.99;
-        img.data[i + 2] = lum * 1.06;
+        const diffGlow = Math.pow(Math.max(0, cosAngle), 4) * (dark ? 10 : 18) * Math.min(1, up * 4);
+        const lum = (dark ? 96 : 150) + (n - 0.5) * (dark ? 95 : 105) + (1 - up) ** 3 * (dark ? 44 : 50) + diffGlow;
+        const seam = 1 - down * 0.16;
+        img.data[i] = lum * 0.95 * seam;
+        img.data[i + 1] = lum * 0.99 * seam;
+        img.data[i + 2] = lum * 1.06 * seam;
       } else {
         const cover = Math.max(0, Math.min(1, (n - cloudFrom) * 6.5)) * Math.min(1, up * 9);
         const body = Math.max(0, Math.min(1, (n - cloudFrom - 0.03) * 5));
         const t = Math.pow(1 - up, 3.2);
+        const glow = computeSunGlow(cosAngle, isGolden);
+        const above = up > 0.01 ? 1 : 0;
+        const seam = 1 - down * 0.16;
+        const horizonWarmth = Math.pow(1 - up, 2.2) * glow.halo * 0.8;
+        const rimBoost = glow.rim * cover * (1 - body * 0.65);
         for (let ch = 0; ch < 3; ch++) {
           const base = up > 0.45 ? zenith[ch] + (mid[ch] - zenith[ch]) * ((1 - up) / 0.55) : mid[ch] + (horizon[ch] - mid[ch]) * ((0.45 - up) / 0.45);
           const cloud = cloudShade[ch] + (cloudLit[ch] - cloudShade[ch]) * (1 - body * 0.55);
-          img.data[i + ch] = base + (cloud - base) * cover * (1 - t * 0.35);
+          let col = base + (cloud - base) * cover * (1 - t * 0.35);
+          col += (sunTint[ch] - col) * (Math.min(1, (glow.halo * 0.65 + horizonWarmth) * above + rimBoost));
+          col += (255 - col) * Math.min(1, glow.disc * above * 1.15);
+          img.data[i + ch] = Math.min(255, col * seam);
         }
       }
       img.data[i + 3] = 255;

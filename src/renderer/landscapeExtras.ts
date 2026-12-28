@@ -3,7 +3,7 @@ import { landRand as rand, StageCrop, Stretch } from '../engine/landscape';
 import type { StageLandscape } from '../types/game';
 import { createWallMaterial, HouseLook } from './houses';
 import { addSunflowers } from './sunflowers';
-import { DetailContext, groundColumns, merge, NOISE_GLSL, Placed, placeChunked, standAt, standOnSlope, tinted } from './worldDetails';
+import { animate, DetailContext, groundColumns, merge, NOISE_GLSL, Placed, placeChunked, standAt, standOnSlope, tinted } from './worldDetails';
 
 export const SEA_Y = -1.6;
 
@@ -273,6 +273,29 @@ const capes = (stone: string, wall: string): Extra => (ctx, plan) => {
   placeChunked(ctx, rock, rockMat, rocks);
 };
 
+/** Shared sailing boat material with gentle GPU wave roll and vertical heave. */
+export function createBoatMaterial(time: { value: number }): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.6,
+    side: THREE.DoubleSide,
+    emissive: '#5c6470',
+  });
+  animate(
+    mat,
+    time,
+    `float wdRoll = sin(wdTime * 1.15 + wdPhase * 12.0) * 0.045;
+     float wdHeave = sin(wdTime * 1.45 + wdPhase * 9.0) * 0.14;
+     float wdCr = cos(wdRoll);
+     float wdSr = sin(wdRoll);
+     vec2 wdBoatXY = vec2(transformed.x * wdCr - transformed.y * wdSr, transformed.x * wdSr + transformed.y * wdCr);
+     transformed.x = wdBoatXY.x;
+     transformed.y = wdBoatXY.y + wdHeave;`,
+    'sailing-boat'
+  );
+  return mat;
+}
+
 const boats = (everyM: number, nearM: number, farM: number): Extra => (ctx) => {
   if (ctx.biome !== 'coastal') return;
   const { spline } = ctx;
@@ -287,7 +310,7 @@ const boats = (everyM: number, nearM: number, farM: number): Extra => (ctx) => {
     const size = 0.9 + rand(i + 5) * 0.7;
     items.push({ distM: Math.min(d, spline.totalLengthM), matrix: new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand(i + 9) * 6.28), new THREE.Vector3(size, size, size)) });
   }
-  placeChunked(ctx, buildSailingBoat(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, emissive: '#5c6470' }), items);
+  placeChunked(ctx, buildSailingBoat(), createBoatMaterial(ctx.time), items);
 };
 
 const boathouses: Extra = (ctx, plan) => {

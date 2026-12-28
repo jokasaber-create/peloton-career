@@ -728,6 +728,65 @@ export function addFarmLife(ctx: DetailContext, plan: Stretch[]) {
   placeChunked(ctx, bale, mat, bales);
 }
 
+/** Lightweight GPU-animated soaring bird flocks circling above the course. */
+export function addSkyBirds(ctx: DetailContext) {
+  const { spline, biome } = ctx;
+  const isCoastal = biome === 'coastal';
+  const isAlpine = biome === 'alpine';
+  const bodyColor = isCoastal ? '#f1f5f9' : isAlpine ? '#4a3728' : '#334155';
+  const wingColor = isCoastal ? '#e2e8f0' : isAlpine ? '#5c4433' : '#475569';
+  const tipColor = isCoastal ? '#334155' : isAlpine ? '#2b1e16' : '#f1f5f9';
+
+  const tri = (pts: number[], color: string) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    g.computeVertexNormals();
+    return tinted(g, color);
+  };
+  const wingspan = isAlpine ? 1.55 : isCoastal ? 1.15 : 0.72;
+  const half = wingspan;
+  const mid = wingspan * 0.55;
+  const body = tri([-0.08, 0, -0.45, 0.08, 0, -0.45, 0, 0.05, 0.52, -0.06, -0.04, -0.35, 0.06, -0.04, -0.35, 0, 0.02, 0.45], bodyColor);
+  const leftInner = tri([0, 0.02, 0.14, -mid, 0.12, -0.02, 0, 0.02, -0.18], wingColor);
+  const leftTip = tri([-mid, 0.12, -0.02, -half, 0.04, -0.26, -mid * 0.85, 0.1, -0.18], tipColor);
+  const rightInner = tri([0, 0.02, 0.14, 0, 0.02, -0.18, mid, 0.12, -0.02], wingColor);
+  const rightTip = tri([mid, 0.12, -0.02, mid * 0.85, 0.1, -0.18, half, 0.04, -0.26], tipColor);
+  const geo = merge([body, leftInner, leftTip, rightInner, rightTip]);
+
+  const birdMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  animate(
+    birdMat,
+    ctx.time,
+    `float wdFlapGate = smoothstep(0.1, 0.75, sin(wdTime * 0.65 + wdPhase * 11.0));
+     float wdWingX = max(0.0, abs(transformed.x) - 0.12);
+     transformed.y += sin(wdTime * 5.2 + wdPhase * 19.0) * wdWingX * 0.34 * wdFlapGate;
+     float wdOrbitA = wdTime * (0.24 + wdPhase * 0.14) + wdPhase * 6.283185;
+     float wdOrbitR = 18.0 + wdPhase * 14.0;
+     float wdCa = cos(-wdOrbitA);
+     float wdSa = sin(-wdOrbitA);
+     vec2 wdRot = vec2(transformed.x * wdCa - transformed.z * wdSa, transformed.x * wdSa + transformed.z * wdCa);
+     transformed.x = wdRot.x + cos(wdOrbitA) * wdOrbitR;
+     transformed.z = wdRot.y + sin(wdOrbitA) * wdOrbitR;
+     transformed.y += sin(wdOrbitA * 2.0) * 2.2;`,
+    'sky-birds'
+  );
+
+  const items: Placed[] = [];
+  let k = 0;
+  for (let d = 120; d < spline.totalLengthM - 120; d += 280) {
+    const count = 2 + (k % 2);
+    for (let i = 0; i < count; i++) {
+      k++;
+      const dd = Math.min(spline.totalLengthM - 40, d + (rand(k * 2.1) - 0.5) * 90);
+      const lat = isCoastal ? 12 + rand(k * 3.7) * 53 : (rand(k * 3.7) - 0.5) * 96;
+      const lift = 24 + rand(k * 5.3) * 22;
+      const sc = 0.85 + rand(k * 7.1) * 0.45;
+      items.push({ distM: dd, matrix: standAt(ctx, dd, lat, rand(k) * 6.283, sc, lift) });
+    }
+  }
+  placeChunked(ctx, geo, birdMat, items, true);
+}
+
 /** Slim street lamp; the arm points along -Z. */
 export function createLampAsset(track: DisposeTrack): LoadedModelAsset {
   const geometry = merge([

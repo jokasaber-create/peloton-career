@@ -25,6 +25,7 @@ import {
   addFinishVillage,
   addHorizon,
   addRoadFurniture,
+  addSkyBirds,
   addVerge,
   createGantry,
   createLampAsset,
@@ -862,12 +863,13 @@ export async function buildRaceWorld(
   addVerge(detail);
   addRoadFurniture(detail);
   addFarmLife(detail, plan);
+  addSkyBirds(detail);
   const updateTrees = addTrees(detail, plan);
   spectatorAnimators.push((_t, playerDistM) => updateTrees(playerDistM));
   addHouses(detail, plan, places.towns);
   addLandmarks(detail, places.landmarks);
   addLandscapeExtras(detail, plan);
-  addLakes(root, spline, lakes, track);
+  addLakes(root, spline, lakes, track, time, land?.water?.ripple);
 
   // --- 2. LOAD & SCATTER CC0 GLB/GLTF MODELS ON EXACT TERRAIN HEIGHT ---
   onProgress?.(55, 'Loading 3D trees, villages & buildings...');

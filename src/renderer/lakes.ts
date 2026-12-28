@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CourseSpline } from '../engine/CourseSpline';
 import { landRand as rand, Places, Stretch } from '../engine/landscape';
-import type { DisposeTrack } from './worldDetails';
+import { DisposeTrack, NOISE_GLSL } from './worldDetails';
 
 const LENGTH_M = 250;
 const NEAR_M = 24;
@@ -77,11 +77,46 @@ export function sinkLakes(lakes: Lake[], offsetY: number, lat: number, distM: nu
 
 export const isOnLake = (lakes: Lake[], distM: number, lat: number) => lakes.some((l) => share(l, distM, lat) > 0.3);
 
-/** Still, dark water that mirrors the sky; its edge is wherever the ground rises through it. */
-export function addLakes(root: THREE.Group, spline: CourseSpline, all: Lake[], track: DisposeTrack) {
+/** Still or rippling water that mirrors the sky; its edge is wherever the ground rises through it. */
+export function addLakes(
+  root: THREE.Group,
+  spline: CourseSpline,
+  all: Lake[],
+  track: DisposeTrack,
+  time: { value: number } = { value: 0 },
+  waterTint?: string
+) {
   const lakes = all.filter((l) => !l.isSea);
   if (lakes.length === 0) return;
-  const mat = new THREE.MeshStandardMaterial({ color: '#4d6068', roughness: 0.12, metalness: 0.55, envMapIntensity: 1.5 });
+  const mat = new THREE.MeshStandardMaterial({
+    color: waterTint ?? '#4d6068',
+    roughness: 0.12,
+    metalness: 0.55,
+    envMapIntensity: 1.5,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.wdTime = time;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 wdPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 wdPos;\nuniform float wdTime;\n${NOISE_GLSL}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float wdW1 = wdNoise(wdPos.xz * 0.22 + vec2(wdTime * 0.34, wdTime * 0.17));
+        float wdW2 = wdNoise(wdPos.xz * 0.58 - vec2(wdTime * 0.26, -wdTime * 0.21));
+        float wdWave = wdW1 * 0.6 + wdW2 * 0.4;
+        diffuseColor.rgb *= 0.88 + wdWave * 0.28;
+        diffuseColor.rgb += vec3(0.06, 0.08, 0.10) * smoothstep(0.68, 0.92, wdWave);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + (wdWave - 0.5) * 0.14, 0.06, 0.26);`
+      );
+  };
+  mat.customProgramCacheKey = () => 'lake-water';
   track.mats.add(mat);
   for (const l of lakes) {
     const pos: number[] = [];

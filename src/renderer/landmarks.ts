@@ -3,7 +3,7 @@ import { landRand as rand, Places } from '../engine/landscape';
 import type { SceneryLandmark } from '../types/game';
 import * as course from './courseLandmarks';
 import { createWallMaterial, houseLookOf, HouseLook } from './houses';
-import { block, buildSailingBoat, SEA_Y } from './landscapeExtras';
+import { block, buildSailingBoat, createBoatMaterial, SEA_Y } from './landscapeExtras';
 import { DetailContext, merge, Placed, placeChunked, standAt, tinted } from './worldDetails';
 
 const DARK = '#38352f';
@@ -170,7 +170,7 @@ function addHarbour(ctx: DetailContext, atM: number, mat: THREE.Material) {
     boats.push(onSea(d + rand(i + 20) * 2, 45.5 + rand(i + 9), Math.PI / 2 + (rand(i + 30) - 0.5) * 0.12, SEA_Y));
   }
   placeChunked(ctx, merge([box(9.2, 5, 6, 0, 0, 0, '#8f8b82'), box(9.2, 0.3, 6.3, 0, 2.6, 0, '#b5afa3'), tube(0.22, 0.28, 0.7, 2.75, DARK, 8), box(1.2, 0.8, 1, 2.6, 3.1, -1.4, '#b2703a'), box(1, 0.6, 1, 2.4, 3.8, -1.3, '#4c7f94')]), mat, quay);
-  placeChunked(ctx, buildSailingBoat(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, emissive: '#5c6470' }), boats);
+  placeChunked(ctx, buildSailingBoat(), createBoatMaterial(ctx.time), boats);
 }
 
 interface Site {
