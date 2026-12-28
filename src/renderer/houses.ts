@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { StageBiome } from '../types/game';
 import { landRand as rand, Places, Stretch } from '../engine/landscape';
-import { DetailContext, merge, NOISE_GLSL, Placed, placeChunked, standAt, tinted } from './worldDetails';
+import { DetailContext, merge, NOISE_GLSL, Placed, placeChunked, standAt, SURFGRAD_BUMP_GLSL, tinted } from './worldDetails';
 
 export interface HouseLook {
   walls: string[];
@@ -28,6 +28,8 @@ const LOOKS: Record<StageBiome, HouseLook> = {
   alpine: { walls: ['#efe9dc', '#e6dfd0'], roofs: ['#6a5445', '#5a4a3f', '#75665a'], trim: '#f3eee2', shutters: ['#8a3a2e', '#46603f'], pitch: 0.3, eaves: 1.1, storeys: [2, 2], chalet: true },
 };
 const GLASS = '#2a3947';
+const GLASS_C = new THREE.Color(GLASS);
+const GLASS_LIN = `vec3(${GLASS_C.r.toFixed(4)}, ${GLASS_C.g.toFixed(4)}, ${GLASS_C.b.toFixed(4)})`;
 /** Walls carry on this far below the door, so nothing floats on a slope. */
 const FOOT = 2.6;
 
@@ -171,25 +173,50 @@ function buildBarn(look: HouseLook): THREE.BufferGeometry {
   ]);
 }
 
-/** Vertex-coloured walls and roofs, weathered in the shader; boarded or in courses of stone. */
+/** Vertex-coloured walls and roofs, weathered with reflective glass windows and masonry/board normal relief. */
 export function createWallMaterial(hasBoards = false): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide });
-  // Weathering: stained, slightly uneven masonry, darker towards the ground
+  // Weathering: stained, slightly uneven masonry, darker towards the ground, reflective windows
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 wdObj;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdObj = position;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 wdObj;\n${NOISE_GLSL}`).replace(
-      '#include <color_fragment>',
-      `#include <color_fragment>
-      vec2 wdW = vec2(wdObj.x + wdObj.z, wdObj.y);
-      vec2 wdB = ${hasBoards ? 'vec2(floor(wdW.x / 4.5), wdW.y / 0.2)' : 'vec2(wdW.x / 0.5 + step(0.5, fract(wdW.y / 0.44)) * 0.5, wdW.y / 0.22)'};
-      float wdNear = 1.0 - smoothstep(18.0, 45.0, vViewPosition.z);
-      float wdStoneV = (wdHash(floor(wdB)) - 0.5) * 0.13 * wdNear;
-${hasBoards ? '      wdStoneV -= smoothstep(0.78, 0.95, fract(wdB.y)) * 0.22 * wdNear;\n' : ''}      diffuseColor.rgb *= 0.86 + wdNoise(wdW * vec2(0.9, 0.35)) * 0.16 + wdNoise(wdW * 5.0) * 0.07 + wdStoneV - 0.14 * (1.0 - smoothstep(0.0, 1.6, wdObj.y));`
-    );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 wdObj;\n${NOISE_GLSL}\n${SURFGRAD_BUMP_GLSL}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec2 wdW = vec2(wdObj.x + wdObj.z, wdObj.y);
+        vec2 wdB = ${hasBoards ? 'vec2(floor(wdW.x / 4.5), wdW.y / 0.2)' : 'vec2(wdW.x / 0.5 + step(0.5, fract(wdW.y / 0.44)) * 0.5, wdW.y / 0.22)'};
+        float wdNear = 1.0 - smoothstep(18.0, 45.0, vViewPosition.z);
+        float wdIsGlass = 1.0 - smoothstep(0.012, 0.026, length(vColor.rgb - ${GLASS_LIN}));
+        float wdStoneV = (wdHash(floor(wdB)) - 0.5) * 0.13 * wdNear;
+        float wdMortar = ${hasBoards ? 'smoothstep(0.78, 0.95, fract(wdB.y))' : 'max(smoothstep(0.86, 0.97, fract(wdB.x)), smoothstep(0.84, 0.97, fract(wdB.y)))'};
+        float wdWallH = (1.0 - wdMortar * 0.65) * 0.7 + wdNoise(wdW * 6.5) * 0.3;
+${hasBoards ? '        wdStoneV -= wdMortar * 0.22 * wdNear;\n' : '        wdStoneV -= wdMortar * 0.09 * wdNear;\n'}        vec3 wdWallCol = diffuseColor.rgb * (0.86 + wdNoise(wdW * vec2(0.9, 0.35)) * 0.16 + wdNoise(wdW * 5.0) * 0.07 + wdStoneV - 0.14 * (1.0 - smoothstep(0.0, 1.6, wdObj.y)));
+        vec3 wdGlassV = normalize(vViewPosition);
+        float wdFres = pow(1.0 - abs(dot(normalize(vNormal), wdGlassV)), 2.2);
+        float wdRoom = step(0.72, wdHash(floor(wdObj.xy * 0.65)));
+        vec3 wdGlassCol = mix(diffuseColor.rgb * 0.85, vec3(0.42, 0.56, 0.72), 0.25 + wdFres * 0.55) + vec3(0.20, 0.14, 0.06) * wdRoom * 0.32;
+        diffuseColor.rgb = mix(wdWallCol, wdGlassCol, wdIsGlass);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.07, wdIsGlass);`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 0.44, wdIsGlass);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        normal = wdSurfgradBump(normal, vViewPosition, wdWallH, (1.0 - wdIsGlass) * wdNear * 0.28);`
+      );
   };
-  mat.customProgramCacheKey = () => (hasBoards ? 'house-boards' : 'house');
+  mat.customProgramCacheKey = () => (hasBoards ? 'house-boards-v2' : 'house-v2');
   return mat;
 }
 
@@ -258,8 +285,8 @@ export function addHouses(ctx: DetailContext, plan: Stretch[], towns: Places['to
     }
   }
   const mat = createWallMaterial(look.hasBoards);
-  houses.forEach((h, v) => placeChunked(ctx, h.geo, mat, homes[v], false, false));
-  placeChunked(ctx, buildChurch(look), mat, churches);
+  houses.forEach((h, v) => placeChunked(ctx, h.geo, mat, homes[v], false, true));
+  placeChunked(ctx, buildChurch(look), mat, churches, false, true);
   placeChunked(ctx, buildBarn(look), mat, barns);
   placeChunked(ctx, merge([box(2.05, 0.8 + FOOT, 0.3, 0, (0.8 - FOOT) / 2, 0, shade(look.walls[0], 0.8)), box(2.05, 0.1, 0.4, 0, 0.84, 0, '#b5afa3')]), mat, walls);
 }

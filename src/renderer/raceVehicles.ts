@@ -127,9 +127,97 @@ function buildTvMoto() {
   ])!;
 }
 
+function linVec3(hex: string): string {
+  const c = new THREE.Color(hex);
+  return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
+}
+
+/**
+ * Physical clearcoat metallic shader for race vehicles: classifies paint, dark
+ * reflective windscreen glass, matte rubber tires, bare alloy rims, and emissive
+ * LED brake lights / roof beacons directly from vertex colors.
+ */
+export function createVehicleMaterial(): THREE.MeshPhysicalMaterial {
+  const mat = new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    roughness: 0.28,
+    metalness: 0.22,
+    clearcoat: 0.86,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.35,
+  });
+  const glassA = linVec3('#0b1220');
+  const glassB = linVec3('#0b0f16');
+  const glassC = linVec3('#5b6876');
+  const tireA = linVec3('#15171b');
+  const tireB = linVec3('#131519');
+  const tireC = linVec3('#0f1216');
+  const metalA = linVec3('#aab2bd');
+  const metalB = linVec3('#8a929d');
+  const metalC = linVec3('#9aa3ae');
+  const metalD = linVec3('#a7afb9');
+  const tailLed = linVec3('#ef4444');
+  const beacon = linVec3('#facc15');
+
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec3 wdVc = vColor.rgb;
+        float wdMatchG = max(max(
+          1.0 - smoothstep(0.010, 0.022, length(wdVc - ${glassA})),
+          1.0 - smoothstep(0.010, 0.022, length(wdVc - ${glassB}))),
+          1.0 - smoothstep(0.012, 0.026, length(wdVc - ${glassC})));
+        float wdIsTire = max(max(
+          1.0 - smoothstep(0.010, 0.022, length(wdVc - ${tireA})),
+          1.0 - smoothstep(0.010, 0.022, length(wdVc - ${tireB}))),
+          1.0 - smoothstep(0.010, 0.022, length(wdVc - ${tireC})));
+        float wdIsMetal = max(max(
+          1.0 - smoothstep(0.016, 0.032, length(wdVc - ${metalA})),
+          1.0 - smoothstep(0.016, 0.032, length(wdVc - ${metalB}))),
+          max(
+            1.0 - smoothstep(0.016, 0.032, length(wdVc - ${metalC})),
+            1.0 - smoothstep(0.016, 0.032, length(wdVc - ${metalD}))));
+        float wdIsGlass = wdMatchG * (1.0 - wdIsTire);
+        float wdIsTailLed = 1.0 - smoothstep(0.025, 0.055, length(wdVc - ${tailLed}));
+        float wdIsBeacon = 1.0 - smoothstep(0.025, 0.055, length(wdVc - ${beacon}));`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.22, wdIsMetal);
+        roughnessFactor = mix(roughnessFactor, 0.88, wdIsTire);
+        roughnessFactor = mix(roughnessFactor, 0.05, wdIsGlass);`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 0.85, wdIsMetal);
+        metalnessFactor = mix(metalnessFactor, 0.0, wdIsTire);
+        metalnessFactor = mix(metalnessFactor, 0.25, wdIsGlass);`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance += wdIsTailLed * vec3(2.3, 0.14, 0.10) + wdIsBeacon * vec3(1.5, 1.1, 0.12);`
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+        material.clearcoat = saturate(mix(material.clearcoat, 0.0, wdIsTire));
+        material.clearcoat = saturate(mix(material.clearcoat, 1.0, wdIsGlass));
+        #endif`
+      );
+  };
+  mat.customProgramCacheKey = () => 'race-vehicle-pbr-v1';
+  return mat;
+}
+
 /** The race director's car ahead of the leaders and the TV motorbike working along the bunch. */
 export class RaceVehicles {
-  private mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.15, envMapIntensity: 1.1 });
+  private mat = createVehicleMaterial();
   private car = new THREE.Mesh(buildLeadCar(), this.mat);
   private moto = new THREE.Mesh(buildTvMoto(), this.mat);
   private carDist = -1;
