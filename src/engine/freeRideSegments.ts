@@ -172,6 +172,22 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     startFrac: 0.62,
     endFrac: 0.92,
   },
+  {
+    id: 'dolomites-spires-kom',
+    stageId: 'dolomites-pass',
+    name: 'Dolomite Spires KOM',
+    kind: 'kom',
+    startFrac: 0.56,
+    endFrac: 0.88,
+  },
+  {
+    id: 'highland-glen-kom',
+    stageId: 'highland-lochs',
+    name: 'Highland Glen KOM',
+    kind: 'kom',
+    startFrac: 0.44,
+    endFrac: 0.66,
+  },
 ];
 
 export function getSegmentsForCourse(stageId: string): FreeRideSegmentDef[] {

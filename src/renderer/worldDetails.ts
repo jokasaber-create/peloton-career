@@ -732,7 +732,7 @@ export function addFarmLife(ctx: DetailContext, plan: Stretch[]) {
 export function addSkyBirds(ctx: DetailContext) {
   const { spline, biome } = ctx;
   const isCoastal = biome === 'coastal';
-  const isAlpine = biome === 'alpine';
+  const isAlpine = biome === 'alpine' || ctx.land?.key === 'highlands';
   const bodyColor = isCoastal ? '#f1f5f9' : isAlpine ? '#4a3728' : '#334155';
   const wingColor = isCoastal ? '#e2e8f0' : isAlpine ? '#5c4433' : '#475569';
   const tipColor = isCoastal ? '#334155' : isAlpine ? '#2b1e16' : '#f1f5f9';

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { landRand as rand } from '../engine/landscape';
 import type { HouseLook } from './houses';
 import { block } from './landscapeExtras';
-import { animate, DetailContext, farmAnimal, merge, Placed, placeChunked, standAt, tinted } from './worldDetails';
+import { animate, DetailContext, farmAnimal, merge, Placed, placeChunked, standAt, standOnSlope, tinted } from './worldDetails';
 
 const DARK = '#38352f';
 const GLASS = '#33434f';
@@ -455,4 +455,84 @@ export function buildObservatory(): THREE.BufferGeometry {
   // Side radar dish collar
   parts.push(tubeAt(1.85, 1.85, 0.65, 3.5, 21.8, 0.4, '#475569', 12));
   return merge(parts);
+}
+
+/** Atmospheric Scottish Highland granite castle ruin overlooking a loch. */
+export function buildCastle(): THREE.BufferGeometry {
+  const stone = '#81827d';
+  const light = '#999992';
+  const darkStone = '#5e5f5b';
+  const parts: THREE.BufferGeometry[] = [];
+  // Rocky knoll foundation
+  const knoll = new THREE.CylinderGeometry(14, 21, 10, 18, 2).translate(0, -1, 0);
+  const p = knoll.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const a = Math.atan2(p.getZ(i), p.getX(i));
+    const bump = 0.9 + Math.sin(a * 5 + p.getY(i) * 0.4) * 0.08 + Math.cos(a * 9) * 0.05;
+    p.setXYZ(i, p.getX(i) * bump, p.getY(i), p.getZ(i) * bump);
+  }
+  const rock = knoll.toNonIndexed();
+  rock.computeVertexNormals();
+  parts.push(tinted(rock, (x, y, z) => new THREE.Color(y > 2.2 && Math.sin(x * 0.5 + z * 0.5) > 0.2 ? '#596b47' : '#6b6d6b').multiplyScalar(0.86 + rand(Math.round(x + z)) * 0.22)));
+
+  // Square tower keep with battlements & corner bartizan turret
+  parts.push(box(9.5, 18, 8.8, -3.2, 11.5, -1, stone));
+  parts.push(box(10.1, 0.6, 9.4, -3.2, 20.5, -1, light));
+  for (const dx of [-4.4, -1.5, 1.5, 4.4]) {
+    for (const dz of [-4.1, 4.1]) {
+      parts.push(box(1.3, 1.5, 0.85, -3.2 + dx, 21.5, -1 + dz, light));
+    }
+  }
+  parts.push(tubeAt(1.65, 1.5, 6.2, 1.8, 17.5, 3.6, stone, 10));
+  parts.push(tinted(new THREE.ConeGeometry(2.1, 3.8, 10).translate(1.8, 25.6, 3.6), '#3d444e'));
+  // Arrow slits & gate portal
+  for (const y of [8.5, 14.2]) {
+    parts.push(box(0.85, 2.2, 9.0, -3.2, y, -1, DARK));
+    parts.push(box(9.7, 2.2, 0.85, -3.2, y, -1, DARK));
+  }
+  // Curtain wall & ruined jagged gable overlooking the loch
+  parts.push(box(18, 6.8, 1.5, 2.5, 6.8, 5.4, stone));
+  parts.push(box(1.6, 7.6, 11, 10.6, 7.2, 0.6, darkStone));
+  parts.push(box(13, 5.2, 1.5, 4.8, 6.0, -4.6, stone));
+  parts.push(box(3.4, 4.4, 1.9, 3.2, 5.4, 5.5, DARK));
+  // Ruined stepped corner fragments
+  parts.push(box(3.2, 5.5, 1.8, 9.5, 11.4, -4.2, light));
+  parts.push(box(2.2, 3.8, 1.8, 10.6, 12.2, 4.2, stone));
+  // Highland flag
+  parts.push(tubeAt(0.1, 0.14, 7.5, -5.6, 20.6, -3.4, '#e5e7eb', 6));
+  parts.push(box(3.2, 1.9, 0.08, -4.0, 27.0, -3.4, '#1d4ed8'));
+  return merge(parts);
+}
+
+/** Open-sided alpine avalanche rock gallery flanking the mountain wall, keeping the road lane & camera sightline clear. */
+export function addRockGallery(ctx: DetailContext, atM: number, side: number, mat: THREE.Material) {
+  const bayLen = 8.4;
+  const half = 46;
+  const concrete = '#9a968c';
+  const stone = '#7d7a72';
+  const beam = '#6b675f';
+  // Built in local space where X runs along the road (rotated by yaw = Math.PI/2) and +Z points away from road toward mountain
+  const parts: THREE.BufferGeometry[] = [
+    // Heavy mountain-side retaining wall
+    box(bayLen + 0.2, 8.6, 1.6, 0, 2.5, 4.4, stone),
+    // Roadside concrete pillar (positioned outside road half-width)
+    box(0.82, 5.6, 0.82, -bayLen * 0.44, 2.6, 0.85, concrete),
+    box(0.82, 5.6, 0.82, bayLen * 0.44, 2.6, 0.85, concrete),
+    // Edge curb beam
+    box(bayLen + 0.2, 0.72, 1.15, 0, 5.35, 0.9, beam),
+    // Slanted avalanche roof slab leaning down toward the road edge
+    tinted(new THREE.BoxGeometry(bayLen + 0.2, 0.65, 5.6).rotateX(-0.22).translate(0, 6.2, 3.0), concrete),
+    // Timber/concrete roof ribs
+    box(0.45, 0.42, 5.2, 0, 5.85, 2.9, beam),
+  ];
+  const bay = merge(parts);
+  const bays: Placed[] = [];
+  const lat = side * (ctx.roadHalfWidth + 0.55);
+  for (let d = Math.max(12, atM - half); d <= Math.min(ctx.spline.totalLengthM - 12, atM + half); d += bayLen) {
+    bays.push({
+      distM: d,
+      matrix: standOnSlope(ctx, d, lat, side > 0 ? Math.PI / 2 : -Math.PI / 2),
+    });
+  }
+  placeChunked(ctx, bay, mat, bays);
 }

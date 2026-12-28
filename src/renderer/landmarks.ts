@@ -188,13 +188,14 @@ interface Site {
 }
 
 /** Laid along the road instead of standing at one spot. */
-type Run = 'canal' | 'lock' | 'liftBridge' | 'dyke' | 'cableCar';
+type Run = 'canal' | 'lock' | 'liftBridge' | 'dyke' | 'cableCar' | 'rockGallery';
 const RUNS: Record<Run, { side: 1 | -1; nearM: number; farM: number; halfM: number }> = {
   canal: { side: 1, nearM: 11, farM: 36, halfM: course.RUN_M },
   lock: { side: 1, nearM: 11, farM: 44, halfM: course.RUN_M },
   liftBridge: { side: 1, nearM: 11, farM: 38, halfM: course.RUN_M },
   dyke: { side: -1, nearM: 12, farM: 40, halfM: course.RUN_M },
   cableCar: { side: -1, nearM: 12, farM: 130, halfM: 48 },
+  rockGallery: { side: -1, nearM: 5.5, farM: 18, halfM: 48 },
 };
 const isRun = (kind: SceneryLandmark): kind is Run => kind in RUNS;
 
@@ -219,6 +220,7 @@ const SITES: Record<Exclude<SceneryLandmark, 'gate' | 'harbour' | 'roadNames' | 
   shrine: { lat: 8.6, roomM: 3, build: course.buildShrine, yaw: 0.6, side: -1 },
   viaduct: { lat: 54, roomM: 28, build: course.buildViaduct, yaw: 0.55, side: -1, pastM: 34, viewM: 90 },
   observatory: { lat: 26, roomM: 16, build: course.buildObservatory, yaw: 0.45, side: -1, pastM: 18, viewM: 110 },
+  castle: { lat: 36, roomM: 22, build: course.buildCastle, yaw: 0.72, side: 1, pastM: 28, viewM: 95 },
 };
 /** Just past the line it is named after, so the arch does not hide it. */
 const PAST_M = 14;
@@ -256,6 +258,7 @@ export function addLandmarks(ctx: DetailContext, landmarks: Landmarks) {
       const side = l.side ?? RUNS[l.kind].side;
       if (l.kind === 'dyke') course.addDyke(ctx, l.atM, side, mat);
       else if (l.kind === 'cableCar') course.addCableCar(ctx, l.atM, side, mat);
+      else if (l.kind === 'rockGallery') course.addRockGallery(ctx, l.atM, side, mat);
       else course.addCanal(ctx, l.atM, side, mat, l.kind === 'canal' ? undefined : l.kind);
     } else if (site) {
       const side = l.side ?? site.side;

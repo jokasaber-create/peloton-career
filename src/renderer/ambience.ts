@@ -51,6 +51,7 @@ export function planAmbience(stage: StageDefinition, spline: CourseSpline, plan:
       if (high - low > 25) out.gusts = step(0.62, 0.9, up) * (isMountain ? 0.5 + 0.5 * country(['open'], distM) : country(['open'], distM));
     }
     if (isHot) out.cicadas = Math.max(0.5, country(['wood', 'avenue', 'hedges'], distM)) * (1 - 0.6 * country(['village'], distM)) * (isMountain ? 1 - step(0.55, 0.85, up) : 1);
+    if (land?.key === 'highlands') out.sheep = Math.max(out.sheep ?? 0, 0.35 * country(['open'], distM));
     if (isMountain && land?.livestock !== 'sheep') out.cows = country(['open'], distM) * (1 - step(0.8, 0.95, up));
     out.church = Math.max(0.8 * country(['village'], distM), closeTo(WITH_BELL, distM));
     return out;

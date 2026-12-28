@@ -448,6 +448,40 @@ const ventouxWaypoints = buildRoute([
   { distKm: 21.5, elevM: 1380, turnRad: -0.08, landmark: 'Finish: Summit Observatory (1,380 m)' },
 ]);
 
+// 23. Dolomite Spires Pass: emerald lake approach, rock gallery, cable car, pale limestone towers
+const dolomitesWaypoints = buildRoute([
+  { distKm: 0, elevM: 1180, turnRad: 0, landmark: 'Start: Lake Valley' },
+  { distKm: 2.0, elevM: 1202, turnRad: 0.1 },
+  { distKm: 4.0, elevM: 1278, turnRad: -0.18, landmark: 'Alpine Village' },
+  { distKm: 6.0, elevM: 1388, turnRad: 0.28 },
+  { distKm: 7.8, elevM: 1492, turnRad: -0.34, landmark: 'Larch Woods' },
+  { distKm: 9.6, elevM: 1602, turnRad: 0.36 },
+  { distKm: 11.4, elevM: 1712, turnRad: -0.32, landmark: 'Gallery Ramp (6.1%)' },
+  { distKm: 13.4, elevM: 1824, turnRad: 0.34 },
+  { distKm: 15.2, elevM: 1924, turnRad: -0.36, landmark: 'Cable Car Station' },
+  { distKm: 17.0, elevM: 2006, turnRad: 0.32 },
+  { distKm: 18.8, elevM: 2076, turnRad: -0.28 },
+  { distKm: 20.4, elevM: 2118, turnRad: 0.18 },
+  { distKm: 22.0, elevM: 2140, turnRad: -0.06, landmark: 'Finish: Dolomite Pass (2,140 m)' },
+]);
+
+// 24. Highland Lochs Classic: heather moors, lochside castle ruin, standing stones, rolling glens
+const highlandsWaypoints = buildRoute([
+  { distKm: 0, elevM: 48, turnRad: 0, landmark: 'Start: Loch Pier' },
+  { distKm: 2.0, elevM: 54, turnRad: 0.1 },
+  { distKm: 4.0, elevM: 64, turnRad: -0.16, landmark: 'Castle Bay' },
+  { distKm: 6.0, elevM: 118, turnRad: 0.2 },
+  { distKm: 8.0, elevM: 216, turnRad: -0.24, landmark: 'Glen Etive Rise (4.9%)' },
+  { distKm: 10.0, elevM: 162, turnRad: 0.18, landmark: 'Standing Stones' },
+  { distKm: 12.0, elevM: 154, turnRad: -0.14 },
+  { distKm: 14.0, elevM: 238, turnRad: 0.24, landmark: 'Moorland Pass' },
+  { distKm: 16.2, elevM: 140, turnRad: -0.2, landmark: 'Lochside Village Sprint' },
+  { distKm: 18.4, elevM: 168, turnRad: 0.18 },
+  { distKm: 20.4, elevM: 94, turnRad: -0.16 },
+  { distKm: 22.5, elevM: 62, turnRad: 0.1 },
+  { distKm: 24.5, elevM: 58, turnRad: 0, landmark: 'Finish: Glen Loch Front' },
+]);
+
 export const STAGES: StageDefinition[] = [
   {
     id: 'nordic-coastal-classic',
@@ -1209,6 +1243,77 @@ export const STAGES: StageDefinition[] = [
       'Long shaded ramps through the pine forest rise to Chalet Reynard, where the trees vanish into blinding white limestone scree beneath the red-and-white summit tower.',
     featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
     geo: { lat: 44.1800, lng: 5.1800, bearingDeg: 40 },
+  },
+  {
+    id: 'dolomites-pass',
+    name: 'Dolomite Spires Pass',
+    subtitle: 'Emerald Lakes, Galleries & Pale Towers',
+    region: 'South Tyrol, Italy',
+    biome: 'alpine',
+    landscape: 'dolomites',
+    hdri: 'assets/hdri/alps_field_1k.hdr',
+    tier: 'worldtour',
+    format: 'road',
+    baseDistanceKm: 22.0,
+    elevationGainM: 960,
+    estMinutesStandard: '55–66 min',
+    estMinutesExtended: '72–88 min',
+    windSpeedMs: 1.4,
+    windDirectionDeg: 95,
+    waypoints: dolomitesWaypoints,
+    scenery: [
+      { kind: 'lake', fromKm: 0.4, toKm: 2.4 },
+      { kind: 'village', fromKm: 4.2, toKm: 5.2 },
+      { kind: 'wood', fromKm: 6.0, toKm: 9.2 },
+      { kind: 'rockGallery', fromKm: 11.2 },
+      { kind: 'cableCar', fromKm: 15.6 },
+      { kind: 'open', fromKm: 16.5, toKm: 22.0 },
+      { kind: 'hut', fromKm: 21.6 },
+    ],
+    lines: [
+      { id: 'kom-1', type: 'kom', label: 'Gallery Ramp', distKm: 11.4, points: [15, 10, 7, 5, 3, 1] },
+      { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 21.0, points: [] },
+    ],
+    description:
+      'From an emerald alpine lake through golden larches and an avalanche rock gallery beneath jagged rose-white Dolomite spires. The road climbs steadily above two thousand metres.',
+    featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
+    geo: { lat: 46.5000, lng: 12.0500, bearingDeg: 35 },
+  },
+  {
+    id: 'highland-lochs',
+    name: 'Highland Lochs Classic',
+    subtitle: 'Heather Moors, Misty Glens & Stone',
+    region: 'Scottish Highlands, UK',
+    biome: 'hills',
+    landscape: 'highlands',
+    hdri: 'assets/hdri/meadow_2_1k.hdr',
+    tier: 'proteam',
+    format: 'road',
+    baseDistanceKm: 24.5,
+    elevationGainM: 280,
+    estMinutesStandard: '36–44 min',
+    estMinutesExtended: '48–58 min',
+    windSpeedMs: 2.4,
+    windDirectionDeg: 110,
+    waypoints: highlandsWaypoints,
+    profile: 'rolling',
+    scenery: [
+      { kind: 'lake', fromKm: 1.2, toKm: 4.2, side: 1 },
+      { kind: 'castle', fromKm: 3.8, side: 1 },
+      { kind: 'open', fromKm: 8.5, toKm: 11.2 },
+      { kind: 'stones', fromKm: 10.2 },
+      { kind: 'village', fromKm: 16.2, toKm: 17.2 },
+      { kind: 'lake', fromKm: 20.8, toKm: 24.5, side: 1 },
+    ],
+    lines: [
+      { id: 'kom-1', type: 'kom', label: 'Glen Etive Rise', distKm: 8.0, points: [10, 7, 5, 3, 2, 1] },
+      { id: 'sp-1', type: 'sprint', label: 'Lochside Village Sprint', distKm: 16.2, points: [20, 15, 11, 8, 6, 4] },
+      { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 23.5, points: [] },
+    ],
+    description:
+      'Misty lochs, purple heather moors, and a weathered stone castle ruin along rolling Scottish glens. Wind shifts through the valley while Glen Etive Rise breaks up the peloton.',
+    featuredRivals: ['tud-1', 'tud-2', 'q36-1', 'cof-1', 'ten-1', 'urr-2'],
+    geo: { lat: 56.6800, lng: -4.9800, bearingDeg: 115 },
   },
 ];
 

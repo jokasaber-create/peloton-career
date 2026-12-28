@@ -37,4 +37,6 @@ export const TRAINING_ROUTES: TrainingRoute[] = [
   { id: 'two-passes', name: 'Two Passes', place: 'Pyrenees, France', lat: 42.91, lon: 0.15, skill: 'climbingEfficiency', points: 3, text: 'Over one pass and up another. A long day in the mountains, at your own pace.' },
   { id: 'provence-lavender', name: 'Lavender Plateau', place: 'Haute-Provence, France', lat: 43.84, lon: 6.12, skill: 'enduranceTank', points: 2, text: 'Rolling plateaus lined with purple lavender rows and a Roman viaduct.' },
   { id: 'ventoux-giant', name: 'Giant of Provence', place: 'Mont Ventoux, France', lat: 44.18, lon: 5.18, skill: 'climbingEfficiency', points: 3, text: 'Out of the pines past Chalet Reynard onto bare white limestone to the summit tower.' },
+  { id: 'dolomites-pass', name: 'Dolomite Spires', place: 'South Tyrol, Italy', lat: 46.5, lon: 12.05, skill: 'climbingEfficiency', points: 3, text: 'Emerald lakes, an alpine rock gallery, and towering pale limestone spires.' },
+  { id: 'highland-lochs', name: 'Highland Lochs', place: 'Scottish Highlands, UK', lat: 56.68, lon: -4.98, skill: 'enduranceTank', points: 2, text: 'Heather moors, misty lochs, standing stones, and a weathered castle ruin.' },
 ];
