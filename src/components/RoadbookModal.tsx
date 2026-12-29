@@ -78,23 +78,23 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
   const footer =
     mode === 'walkthrough' ? (
       <>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center">
           {calendar.map((c, i) => (
             <button
               key={c.id}
               type="button"
               aria-label={`Jump to race ${i + 1}: ${c.name}`}
               onClick={() => setIdx(i)}
-              className={cx(
-                'w-3 h-3 rounded-full transition-colors cursor-pointer',
-                i === idx ? 'bg-maillot' : 'bg-rule hover:bg-mid'
-              )}
-            />
+              aria-current={i === idx}
+              className="group py-2 px-1 cursor-pointer"
+            >
+              <span className={cx('block w-3 h-3 rounded-full transition-colors', i === idx ? 'bg-maillot' : 'bg-rule group-hover:bg-mid')} />
+            </button>
           ))}
         </div>
         <div className="flex items-center gap-2">
           {idx < calendar.length - 1 && (
-            <button type="button" onClick={onClose} className="btn btn-secondary btn-sm">
+            <button type="button" onClick={onClose} className="btn btn-secondary btn-sm whitespace-nowrap">
               Skip tour
             </button>
           )}
@@ -104,18 +104,18 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
             onClick={() => setIdx((i) => Math.max(0, i - 1))}
             className="btn btn-secondary btn-sm disabled:opacity-40"
           >
-            <ChevronLeft className="w-4 h-4" aria-hidden /> Prev
+            <ChevronLeft className="w-4 h-4" aria-hidden /> <span className="max-sm:sr-only">Prev</span>
           </button>
           {idx < calendar.length - 1 ? (
             <button
               type="button"
               onClick={() => setIdx((i) => Math.min(calendar.length - 1, i + 1))}
-              className="btn btn-primary btn-sm px-5 text-lead"
+              className="btn btn-primary btn-sm px-5 text-lead whitespace-nowrap"
             >
               Next race <ChevronRight className="w-4 h-4" aria-hidden />
             </button>
           ) : (
-            <button type="button" onClick={onClose} className="btn btn-primary btn-sm px-5 text-lead">
+            <button type="button" onClick={onClose} className="btn btn-primary btn-sm px-5 text-lead whitespace-nowrap">
               Finish tour
             </button>
           )}
@@ -221,8 +221,8 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
           </span>
           <span className="font-semibold text-print">
             {setups.faster === 'same'
-              ? 'Aero & Climbing closely matched'
-              : `${setups.faster === 'aero' ? 'Aero' : 'Climbing'} setup ~${Math.max(1, setups.seconds)} s faster`}
+              ? 'Both bike setups are equally fast'
+              : `${setups.faster === 'aero' ? 'Aero' : 'Climbing'} setup is about ${Math.max(1, setups.seconds)} s faster`}
           </span>
         </div>
       </div>

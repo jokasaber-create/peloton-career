@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Play } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Play } from 'lucide-react';
 import { CareerState, DistanceScale, StageDefinition, TeamTier } from '../types/game';
 import { getEquipmentById } from '../data/equipmentAndSkills';
-import { DISTANCE_SCALE_META, getDistanceScaleFactor, LANDSCAPE_LABEL, STAGES } from '../data/stages';
+import { DISTANCE_SCALE_META, getDistanceScaleFactor, STAGES } from '../data/stages';
 import { getRiderById } from '../data/teamsAndRiders';
 import { StageWeather, WEATHER_LABEL } from '../data/weather';
 import { compareSetups, estimateMinutes, getCourse } from '../engine/courseInsight';
@@ -84,6 +84,7 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
   const [scale, setScale] = useState<DistanceScale>(career.distanceScale);
   const [weather, setWeather] = useState<StageWeather | 'auto'>('auto');
 
+  const chosenRef = useRef<HTMLDivElement>(null);
   const sparklines = useMemo(
     () => Object.fromEntries(STAGES.map((s) => [s.id, buildSparklinePath(s)])),
     []
@@ -122,6 +123,12 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
     onStartQuickRace(configuredStage, scale, weather === 'auto' ? undefined : weather);
   };
 
+  // Picked far down a long list, the race is shown where it can be started
+  const pick = (id: string) => {
+    setSelectedId(id);
+    if (window.innerWidth < 1024) chosenRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+
   useEnterKey(handleLaunch);
   useEscapeKey(onBack);
 
@@ -138,80 +145,73 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
           </button>
           <h1 className="font-display text-hero font-extrabold mt-1">Quick Race</h1>
           <p className="text-lead text-mid mt-1 max-w-[65ch]">
-            Ride any of the {STAGES.length} courses immediately. Raw power and .FIT telemetry are saved; career standings stay untouched.
+            Race any of the {STAGES.length} courses right away. It does not count in your career.
           </p>
         </div>
       </div>
 
-      <div role="group" aria-label="Filter stages by terrain" className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            aria-pressed={filter === f.id}
-            onClick={() => setFilter(f.id)}
-            className={cx(
-              'min-h-11 px-4 rounded-lg border-2 font-semibold cursor-pointer transition-colors',
-              filter === f.id ? 'bg-hi text-print border-hi' : 'bg-card border-rule/70 text-mid hover:text-hi hover:border-mid'
-            )}
-          >
-            {f.label} <span className="font-mono text-[13px] opacity-75">({filterCounts[f.id]})</span>
-          </button>
-        ))}
-      </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_1fr] gap-5 items-start">
-        {/* Stage list */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {visibleStages.map((s) => {
-            const active = s.id === selected.id;
-            const spark = sparklines[s.id];
-            return (
+        <div className="space-y-4">
+          <div role="group" aria-label="Filter stages by terrain" className="flex flex-wrap gap-2">
+            {FILTERS.map((f) => (
               <button
-                key={s.id}
+                key={f.id}
                 type="button"
-                aria-pressed={active}
-                onClick={() => setSelectedId(s.id)}
+                aria-pressed={filter === f.id}
+                onClick={() => setFilter(f.id)}
                 className={cx(
-                  'rounded-xl border-2 px-4 py-3.5 text-left transition-colors cursor-pointer flex flex-col gap-2',
-                  active ? 'bg-card-hover border-maillot' : 'bg-card border-rule/60 hover:border-mid'
+                  'min-h-11 px-4 rounded-lg border-2 font-semibold cursor-pointer transition-colors',
+                  filter === f.id ? 'bg-hi text-print border-hi' : 'bg-card border-rule/70 text-mid hover:text-hi hover:border-mid'
                 )}
               >
-                <div className="flex items-center justify-between gap-2 text-[13.5px] font-mono uppercase text-mid">
-                  <span className="truncate">{s.format === 'tt' ? 'Time Trial' : s.biome}</span>
-                  <span>{formatTierLabel(s.tier)}</span>
-                </div>
-                <div>
-                  <div className="font-display text-title font-bold leading-tight text-hi">{s.name}</div>
-                  <div className="flex items-center gap-2 mt-0.5 min-w-0">
-                    <span className="text-[14px] text-mid truncate">{s.region}</span>
-                    {s.landscape && (
-                      <span className="shrink-0 px-1.5 py-0.5 rounded border border-rule/70 bg-well text-[11px] font-semibold uppercase tracking-wide text-hi">
-                        {LANDSCAPE_LABEL[s.landscape]}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <svg viewBox="0 0 120 26" className="w-full h-7 block" aria-hidden preserveAspectRatio="none">
-                  <path d={spark.area} fill={active ? 'rgba(255, 210, 26, 0.22)' : 'rgba(183, 205, 209, 0.14)'} />
-                  <path d={spark.line} fill="none" stroke={active ? '#ffd21a' : '#b7cdd1'} strokeWidth="1.75" strokeLinejoin="round" />
-                </svg>
-                <div className="text-meta font-mono tabular-nums text-hi mt-auto">
-                  {(s.baseDistanceKm * factor).toFixed(1)} km · {Math.round(s.elevationGainM * factor)} m climbing
-                </div>
+                {f.label} <span className="font-mono text-[13px] opacity-75">({filterCounts[f.id]})</span>
               </button>
-            );
-          })}
+            ))}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {visibleStages.map((s) => {
+              const active = s.id === selected.id;
+              const spark = sparklines[s.id];
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => pick(s.id)}
+                  className={cx(
+                    'rounded-xl border-2 px-4 py-3.5 text-left transition-colors cursor-pointer flex flex-col gap-2',
+                    active ? 'bg-card-hover border-maillot' : 'bg-card border-rule/60 hover:border-mid'
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[13.5px] font-mono uppercase text-mid">
+                    <span className="truncate">{s.format === 'tt' ? 'Time Trial' : s.biome}</span>
+                    <span>{formatTierLabel(s.tier)}</span>
+                  </div>
+                  <div>
+                    <div className="font-display text-title font-bold leading-tight text-hi">{s.name}</div>
+                    <div className="text-[14px] text-mid mt-0.5 truncate">{s.region}</div>
+                  </div>
+                  <svg viewBox="0 0 120 26" className="w-full h-7 block" aria-hidden preserveAspectRatio="none">
+                    <path d={spark.area} fill={active ? 'rgba(255, 210, 26, 0.22)' : 'rgba(183, 205, 209, 0.14)'} />
+                    <path d={spark.line} fill="none" stroke={active ? '#ffd21a' : '#b7cdd1'} strokeWidth="1.75" strokeLinejoin="round" />
+                  </svg>
+                  <div className="text-meta font-mono tabular-nums text-hi mt-auto">
+                    {(s.baseDistanceKm * factor).toFixed(1)} km · {Math.round(s.elevationGainM * factor)} m climbing
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Sticky preview paper + un-nested controls panel */}
-        <div className="lg:sticky lg:top-20 space-y-4">
+        {/* The chosen race stands above the list on a phone, and beside it from there on */}
+        <div
+          ref={chosenRef}
+          className="max-lg:order-first scroll-mt-32 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:overscroll-contain"
+        >
           <div className="paper on-paper px-5 py-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-meta font-semibold text-print-mid">
-              <span>
-                {selected.region}
-                {selected.landscape ? ` · ${LANDSCAPE_LABEL[selected.landscape]}` : ''}
-              </span>
+              <span>{selected.region}</span>
               <span>{weather === 'auto' ? 'Auto weather' : WEATHER_LABEL[weather]}</span>
             </div>
             <h2 className="font-display text-head font-extrabold leading-tight mt-0.5">{selected.name}</h2>
@@ -232,9 +232,12 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
                 <dd className="font-display text-title font-bold">{mins.low}–{mins.high} min</dd>
               </div>
             </dl>
+            <button type="button" onClick={handleLaunch} className="btn btn-primary btn-hero w-full mt-3 border-2 border-print">
+              <Play className="w-5 h-5 fill-current" aria-hidden /> Start race
+            </button>
             {rivals.length > 0 && (
               <div className="mt-3 pt-2.5 border-t border-print/20 flex flex-wrap items-center gap-1.5">
-                <span className="text-[13px] font-semibold text-print-mid mr-1">Featured rivals:</span>
+                <span className="text-[13px] font-semibold text-print-mid mr-1">Riders to watch:</span>
                 {rivals.map((r) => (
                   <span key={r.id} className="px-2 py-0.5 rounded bg-print/10 border border-print/15 text-[13px] font-semibold text-print">
                     {r.name}
@@ -269,18 +272,12 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
               <fieldset>
                 <legend className="font-semibold mb-2 flex items-center justify-between gap-2 w-full">
                   <span>Bike setup</span>
-                  <span className="text-[13px] font-normal text-mid">
+                  <span className={cx('text-[13.5px]', wrongSetup ? 'font-semibold text-warn' : 'font-normal text-mid')}>
                     {setups.faster === 'same'
-                      ? 'Both setups closely matched'
-                      : `${setups.faster === 'aero' ? 'Aero' : 'Climbing'} ~${Math.max(1, setups.seconds)} s faster`}
+                      ? 'Equally fast here'
+                      : `${setups.faster === 'aero' ? 'Aero' : 'Climbing'} is about ${Math.max(1, setups.seconds)} s faster here`}
                   </span>
                 </legend>
-                {wrongSetup && (
-                  <div className="mb-2 flex items-center gap-2 rounded-md border border-warn/60 bg-warn/15 px-2.5 py-1.5 text-[13px] font-semibold text-warn" role="status">
-                    <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden />
-                    <span>Switch to {setups.faster === 'aero' ? 'Aero' : 'Climbing'} for ~{Math.max(1, setups.seconds)} s here.</span>
-                  </div>
-                )}
                 <div className="grid grid-cols-2 gap-2">
                   {(['aero', 'climbing'] as const).map((preset) => {
                     const active = career.activePreset === preset;
@@ -346,10 +343,6 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
                 ))}
               </div>
             </fieldset>
-
-            <button type="button" onClick={handleLaunch} className="btn btn-primary btn-hero w-full">
-              <Play className="w-5 h-5 fill-current" aria-hidden /> Start Quick Race
-            </button>
           </Panel>
         </div>
       </div>
