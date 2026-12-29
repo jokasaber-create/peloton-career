@@ -2,6 +2,7 @@ import { spokenSprintCue, spokenWheel } from '../../engine/coachVoice';
 import { CourseSpline } from '../../engine/CourseSpline';
 import { ContactHold } from '../../engine/cueHold';
 import { PlayerGroups, raceGapSec, readBunchBehind, readGroups } from '../../engine/groups';
+import { isTrainMan } from '../../engine/peloton/leadout';
 import { PelotonStepMetrics } from '../../engine/pelotonAI';
 import { MOVE_ATTACK, RaceDirector } from '../../engine/raceDirector';
 import { RaceStoryRecorder } from '../../engine/raceTracker';
@@ -14,6 +15,7 @@ import {
   sprintGoDistanceM,
   updateSprintCoach,
   updateWheel,
+  followTrain,
   WheelState,
   WHEEL_FROM_M,
 } from '../../engine/sprintCoach';
@@ -31,7 +33,7 @@ const LATE_MOVE_UP_M = 800;
 /** Own lead-out man this close ahead: the player is in the train. */
 const TRAIN_WHEEL_M = 9;
 /** Seconds between two spoken words about wheels before a sprint. */
-const WAIT_CUE_VOICE_SEC = 12;
+const WAIT_CUE_VOICE_SEC = 30;
 
 interface SprintCueDeps {
   session: RaceSession;
@@ -71,6 +73,7 @@ export function createSprintCueReader({ session, radio, audio, scene, story, spl
   let announcedLeadoutGo = false;
   let waitCueSaidSec = -Infinity;
   const isTrainSprinter = (i: number) => !!director && hasTrain(director.rivalTrains, i);
+  const isOwnTrainMan = (i: number) => isTrainMan(activeRiders[i], director, i);
   const isMovingRider = (i: number) => director?.move[i] === MOVE_ATTACK;
 
   return (player: LiveRiderSimState, nextLine: StageDefinition['lines'][number] | undefined, hasWheelAhead: boolean): SprintCue | null => {
@@ -108,16 +111,17 @@ export function createSprintCueReader({ session, radio, audio, scene, story, spl
     coachInput.isFrontGone = !!director && director.bunchFrontM - player.distanceM > FRONT_GONE_M && (groups.groupNumber > 1 || coachInput.finishM < LATE_MOVE_UP_M);
     coachInput.isInTrain = isBehindMate && getOrder() === 'leadout';
     const sprintCue = updateSprintCoach(sprintCoach, coachInput);
-    // From the GO on, and with the player's own train in front, there is no wheel to look for
-    const isWheelOpen =
+    // From the GO on there is no wheel to look for
+    const isOpen =
       !!director?.isFlat &&
       coachInput.finishM <= WHEEL_FROM_M &&
       coachInput.finishM > sprintGoDistanceM(player.speedMs, player.gradePct) &&
       sprintCue !== 'wind_up' && sprintCue !== 'go' && sprintCue !== 'keep_pushing' && sprintCue !== 'to_the_line' &&
-      getOrder() !== 'leadout' &&
       !isDropped && !director.playerInBreak && !director.playerInMove && !stepMetrics.isPlayerInGutter &&
       groups.finishedCount === 0;
-    if (updateWheel(wheel, activeRiders, player, isTrainSprinter, isMovingRider, isWheelOpen, session.elapsedSec)) {
+    // His own men first; once they are spent, the best wheel that is left
+    const hasOwnTrain = isOpen && getOrder() === 'leadout' && followTrain(wheel, activeRiders, player, isOwnTrainMan);
+    if (!hasOwnTrain && updateWheel(wheel, activeRiders, player, isTrainSprinter, isMovingRider, isOpen, session.elapsedSec)) {
       say(spokenWheel(formatSurname(activeRiders[wheel.target].name)), 3);
     }
     scene.wheelRiderId = wheel.target >= 0 ? activeRiders[wheel.target].id : null;

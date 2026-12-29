@@ -35,7 +35,7 @@ const BUNCH_MIN_COMPANY = 5;
 /** Asked to move up beyond the first, satisfied at the second: the gap stops the cue from flickering. */
 const MOVE_UP_ABOVE_PLACE = 10;
 const MOVE_UP_DONE_PLACE = 8;
-const MIN_CUE_SEC = 2;
+const MIN_CUE_SEC = 5;
 /** An all-out effort this close to the line is the sprint itself, even if it came before the GO. */
 const EARLY_JUMP_FACTOR = 1.8;
 const SPRINTING_FTP = 1.9;
@@ -145,6 +145,8 @@ export function isBunchSprintStage(
 /** The wheel to follow on a flat run-in: from here until the GO. */
 export const WHEEL_FROM_M = 2000;
 const TRAIN_REACH_M = 18;
+/** His own men wait for him, so their wheel is worth more effort. */
+const OWN_TRAIN_REACH_M = 40;
 const SPRINTER_REACH_M = 15;
 const WHEEL_LOST_M = 24;
 /** Drawn level with him counts as passed only from here. */
@@ -221,11 +223,29 @@ export function updateWheel(
       isNew = true;
     }
   }
-  if (s.target < 0) return false;
+  if (s.target >= 0) readWheel(s, riders, player);
+  return isNew;
+}
+
+/** Behind the player's own train there is only one wheel: the last man of it who is still ahead of him. False when nobody is. */
+export function followTrain(s: WheelState, riders: ReadonlyArray<LiveRiderSimState>, player: LiveRiderSimState, isTrainMan: (i: number) => boolean): boolean {
+  let last = -1;
+  for (let i = 0; i < riders.length; i++) {
+    const aheadM = riders[i].distanceM - player.distanceM;
+    if (aheadM < 0.5 || aheadM > OWN_TRAIN_REACH_M || !isTrainMan(i)) continue;
+    if (last < 0 || riders[i].distanceM < riders[last].distanceM) last = i;
+  }
+  if (last < 0) return false;
+  if (s.target !== last) s.isOn = false;
+  s.target = last;
+  readWheel(s, riders, player);
+  return true;
+}
+
+function readWheel(s: WheelState, riders: ReadonlyArray<LiveRiderSimState>, player: LiveRiderSimState): void {
   s.aheadM = riders[s.target].distanceM - player.distanceM;
   s.sideM = riders[s.target].lateralOffsetM - player.lateralOffsetM;
   s.isOn = s.aheadM <= (s.isOn ? OFF_WHEEL_M : ON_WHEEL_M) && Math.abs(s.sideM) <= (s.isOn ? OFF_WHEEL_SIDE_M : ON_WHEEL_SIDE_M);
-  return isNew;
 }
 
 export const possessive = (name: string): string => (/s$/i.test(name) ? `${name}'` : `${name}'s`);

@@ -18,7 +18,7 @@ import { RaceStoryRecorder } from '../../../engine/raceTracker';
 import { createSprintCoach, createWheelState, SprintCue } from '../../../engine/sprintCoach';
 import { buildStartList, fieldProgressIn } from '../../../engine/startList';
 import { CoachSpeaker } from '../../../renderer/CoachSpeaker';
-import { CareerState, LiveRiderSimState, StageDefinition } from '../../../types/game';
+import { CareerState, LiveRiderSimState, StageDefinition, TeamOrder } from '../../../types/game';
 import { createActionReader } from '../actionInput';
 import { createBreakawayLog } from '../breakawayLog';
 import { HudState } from '../hudState';
@@ -64,9 +64,17 @@ export interface ScreenRaceOptions {
   style: RideStyle;
   /** Hardest he can go outside a sprint, as a share of FTP. Below 1 he will lose the bunch. */
   maxPct: number;
+  /** What the team is asked to do at this distance from the line. */
+  order?: (leftM: number) => TeamOrder;
+  /** Where in the bunch he rides, in metres ahead of its middle. */
+  offsetM?: number;
+  /** Changes the field before the start, for tired helpers and the like. */
+  prepare?: (riders: LiveRiderSimState[]) => void;
   onFrame: (f: ScreenFrame) => void;
   /** Every line on screen, shown or not. */
   onMessage?: (text: string, nowSec: number, priority: number) => void;
+  /** Every line meant for the ear, heard or not. */
+  onSay?: (text: string, nowSec: number, priority: number) => void;
   onSpoken?: (text: string, nowSec: number) => void;
 }
 
@@ -119,10 +127,11 @@ function withRaceVoice<T>(run: (voice: { advance: (nowSec: number) => void; spok
  * Rides one race with the parts of the race screen wired up as RaceView does, without a canvas.
  * Returns the place in the finish and the race time.
  */
-export function rideRaceScreen({ stage, career, scale, seed, style, maxPct, onFrame, onMessage, onSpoken }: ScreenRaceOptions): { place: number; sec: number } {
+export function rideRaceScreen({ stage, career, scale, seed, style, maxPct, order = () => 'sit_in', offsetM = -1, prepare, onFrame, onMessage, onSay, onSpoken }: ScreenRaceOptions): { place: number; sec: number } {
   return withRaceVoice((voice) => {
     const spline = new CourseSpline(stage, scale);
     const riders = buildStartList({ stage, career, spline, seed, ...racePrep(career, stage.id) });
+    prepare?.(riders);
     const player = riders.find((r) => r.isPlayer)!;
     const session = createRaceSession(planStageObjectives(stage, career), new GapClock(riders, spline.totalLengthM));
     const director = getRaceDirector(riders)!;
@@ -161,13 +170,20 @@ export function rideRaceScreen({ stage, career, scale, seed, style, maxPct, onFr
       };
     }
     const speaker = new CoachSpeaker(() => undefined);
+    if (onSay) {
+      const say = speaker.say.bind(speaker);
+      speaker.say = (text, priority = 2, canRepeat = false) => {
+        if (text) onSay(text, session.elapsedSec, priority);
+        say(text, priority, canRepeat);
+      };
+    }
     const sprintCoach = createSprintCoach();
     const reader = new RaceReader(features);
     const groups = createPlayerGroups();
     const wheel = createWheelState();
     const audio = quiet as never;
     const radio = createRaceRadio({ session, reader, messages, speaker, audio, sprintCoach, teamNames: new Map(TEAMS_2026.map((t) => [t.code, t.shortName])), role: career.role });
-    const getOrder = () => 'sit_in' as const;
+    const getOrder = () => order(spline.totalLengthM - player.distanceM);
     const calls = createRaceCalls({ session, radio, audio, career, stage, spline, activeRiders: riders, stepMetrics: metrics, director, climbCalls: climbs, getOrder, resetOrder: () => undefined });
     const story = new RaceStoryRecorder(ftp, spline.totalLengthM);
     const breakaway = createBreakawayLog(session, metrics, director, 0);
@@ -206,9 +222,11 @@ export function rideRaceScreen({ stage, career, scale, seed, style, maxPct, onFr
       const leftM = spline.totalLengthM - player.distanceM;
       // What it takes to keep his place, or to get away
       const isAway = style === 'attack' && nowSec > 60 && leftM > 1500;
-      const targetM = isAway && !director.playerInBreak && metrics.playerToBreakM === null ? metrics.pelotonDist + 60 : isAway && director.playerInBreak ? player.distanceM + Math.min(8, director.companionAheadM - 2) : metrics.pelotonDist - 1;
-      const baseMs = isAway && director.playerInBreak ? Math.max(5, player.speedMs) : metrics.pelotonSpeedMs;
-      const wantMs = baseMs + Math.max(-1, Math.min(1.2, (targetM - player.distanceM) * 0.15));
+      const roadTargetM = isAway && !director.playerInBreak && metrics.playerToBreakM === null ? metrics.pelotonDist + 60 : isAway && director.playerInBreak ? player.distanceM + Math.min(8, director.companionAheadM - 2) : metrics.pelotonDist + offsetM;
+      const wheelMan = style === 'coach' && leftM > 250 && wheel.target >= 0 && /WHEEL/.test(action?.text ?? '') ? riders[wheel.target] : null;
+      ctx.playerLateralSteer = wheelMan && Math.abs(wheel.sideM) > 0.4 ? Math.sign(wheel.sideM) : 0;
+      const baseMs = wheelMan ? wheelMan.speedMs : isAway && director.playerInBreak ? Math.max(5, player.speedMs) : metrics.pelotonSpeedMs;
+      const wantMs = baseMs + Math.max(-1, Math.min(1.2, ((wheelMan ? wheelMan.distanceM - 2.2 : roadTargetM) - player.distanceM) * 0.15));
       const windMs = windStage.windSpeedMs * Math.cos(spline.sampleAtDistance(player.distanceM).headingRad - (windStage.windDirectionDeg * Math.PI) / 180);
       const airMs = wantMs + windMs;
       const forceN = 0.6 * (0.295 + equipment.totalCdaDelta) * abilities.cdaMult * (1 - player.draftFactor) * airMs * Math.abs(airMs)
@@ -224,6 +242,7 @@ export function rideRaceScreen({ stage, career, scale, seed, style, maxPct, onFr
       session.lastRawWatts = watts;
       ctx.elapsedSec = nowSec;
       ctx.playerRawWatts = watts;
+      ctx.teamOrder = getOrder();
       stepPelotonSimulation(ctx);
       // The meters are made for 60 Hz
       for (let k = 0; k < 3; k++) meters.applied.push(player.powerW);
