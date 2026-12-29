@@ -385,7 +385,8 @@ export const RaceCenter: React.FC<RaceCenterProps> = ({
 
     {!hud?.startBox && isRace && hud && <Countdown hud={hud} />}
     {!hud?.startBox && isRace && hud?.situation && (
-      <div className={`${PILL} text-sm sm:text-base flex flex-wrap items-center justify-center gap-x-3 max-sm:whitespace-normal max-sm:rounded-2xl text-center ${SITUATION_CLS[hud.situation.tone]}`}>
+      // A phone has no room for both without covering the player, and what to do comes first
+      <div className={`${PILL} ${hud.action ? 'max-sm:hidden' : ''} text-sm sm:text-base flex flex-wrap items-center justify-center gap-x-3 max-sm:whitespace-normal max-sm:rounded-2xl text-center ${SITUATION_CLS[hud.situation.tone]}`}>
         <span>{hud.situation.lead}</span>
         {hud.situation.detail && <span className="opacity-85 font-semibold">{hud.situation.detail}</span>}
       </div>

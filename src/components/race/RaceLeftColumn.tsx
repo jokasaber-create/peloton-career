@@ -470,7 +470,8 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
               RIVAL
             </span>
             <span className="font-menu text-[14px] font-bold text-white truncate">{hud.rivalWatch.name}</span>
-            <span className="text-slate-400 shrink-0">P{hud.rivalWatch.position}</span>
+            {/* With a gap to show there is no room for his place beside a long name */}
+            {(hud.rivalWatch.name.length <= 10 || Math.abs(hud.rivalWatch.gapSec) < 0.5) && <span className="text-slate-400 shrink-0">P{hud.rivalWatch.position}</span>}
           </div>
           <div className="shrink-0 flex items-center gap-1.5 font-bold">
             <span
