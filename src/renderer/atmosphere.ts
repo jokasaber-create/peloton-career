@@ -14,7 +14,7 @@ const LOOK: Record<StageWeather, { sun: string; sunI: number; hemiI: number; env
   sunny: { sun: '#fff6e0', sunI: 1.08, hemiI: 1, env: 1, sky: 1, fogMul: 1, fogTint: '#ffffff', fogMix: 0 },
   golden: { sun: '#ffb566', sunI: 1.3, hemiI: 0.8, env: 0.78, sky: 0.86, fogMul: 1.25, fogTint: '#f7c795', fogMix: 0.7 },
   overcast: { sun: '#e6edf5', sunI: 0.85, hemiI: 1.15, env: 1.5, sky: 1.1, fogMul: 1.7, fogTint: '#bcc7d1', fogMix: 0.75 },
-  rain: { sun: '#d5e0ec', sunI: 0.62, hemiI: 1.0, env: 1.7, sky: 1.05, fogMul: 2.6, fogTint: '#98a5b2', fogMix: 0.9 },
+  rain: { sun: '#d5e0ec', sunI: 0.62, hemiI: 1.0, env: 1.7, sky: 1.05, fogMul: 2.6, fogTint: '#808c99', fogMix: 0.92 },
   mist: { sun: '#e9eef3', sunI: 0.7, hemiI: 1.15, env: 1.45, sky: 1.12, fogMul: 1, fogTint: '#a3abb5', fogMix: 0.9 },
 };
 

@@ -18,14 +18,14 @@ function leafTexture(kind: Foliage): THREE.DataTexture {
     const layer = i / n; // 0 = dark recessed interior, 1 = bright sunlit outer tips
     const a = rand(i + 0.3) * Math.PI * 2;
     const r = Math.pow(rand(i + 77), 0.6) * S * (0.37 + layer * 0.06);
-    const lum = Math.round(112 + layer * 108 + rand(i + 9) * 30);
+    const lum = Math.round(132 + layer * 90 + rand(i + 9) * 32);
     g.save();
     if (kind === 'sprays') {
       // A tuft of fine conifer scales: closed in the middle, ragged at the rim, pointed at the top
       const y = 1 - Math.pow(rand(i + 77), 0.8);
       const x = rand(i + 0.3) * 2 - 1;
       const wide = 0.4 * Math.min(1, 0.4 + (1 - y) * 2) * Math.min(1, y * 1.3 + 0.02);
-      const shine = Math.round(42 + layer * 54 + Math.pow(rand(i + 9), 1.55) * 148);
+      const shine = Math.round(52 + layer * 44 + Math.pow(rand(i + 9), 1.55) * 148);
       g.translate(S * (0.5 + x * wide), S * (0.09 + y * 0.8));
       g.rotate(x * 0.42 + (rand(i + 5) - 0.5) * 0.72);
       g.fillStyle = `rgb(${Math.round(shine * 0.96)},${shine},${Math.round(shine * 0.84)})`;
@@ -65,7 +65,7 @@ function leafTexture(kind: Foliage): THREE.DataTexture {
     }
     g.restore();
   }
-  return alphaTexture(g, S, kind === 'sprays' ? [102, 108, 94] : [164, 174, 152]);
+  return alphaTexture(g, S, kind === 'sprays' ? [106, 110, 98] : [176, 184, 164]);
 }
 
 /** Woods, avenues, hedges and lone trees along the course, following the plan of its landscape. */

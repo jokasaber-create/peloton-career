@@ -51,7 +51,7 @@ export interface BuiltWorld {
   /** Falling rain and the like; call once per frame with the active camera. */
   updateWeather: Weather['update'];
   /** Adjusts directional sun shadow map resolution cleanly. */
-  setShadowMapSize: (size: 1024 | 1536 | 2048) => void;
+  setShadowMapSize: (size: 1024 | 1536) => void;
   /** Drops roadside decoration on slow graphics hardware. */
   setLowDetail: () => void;
   dispose: () => void;
@@ -148,7 +148,7 @@ function createBannerTexture(label: string, sublabel: string, bg: string, fg: st
   ctx.font = 'bold 80px "Barlow Condensed", Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label.toUpperCase(), 512, 82);
+  ctx.fillText(label.toUpperCase(), 512, 82, 980);
   ctx.font = '600 32px Arial, sans-serif';
   ctx.globalAlpha = 0.88;
   ctx.fillText(sublabel.toUpperCase(), 512, 144);
@@ -535,16 +535,16 @@ export async function buildRaceWorld(
   );
   sunLight.position.set(80, 130, 50);
   sunLight.castShadow = true;
-  // Tight 1024x1024 shadow map (25.6 texels/m, +-20m) keeps shadows crisp and fast; 'high' scales up to 1536x1536 (+-22m)
+  // The bunch ahead keeps its shadows to 30 m; 'high' draws them sharper
   sunLight.shadow.mapSize.set(1024, 1024);
   sunLight.shadow.camera.near = 10;
   sunLight.shadow.camera.far = 260;
-  sunLight.shadow.camera.left = -20;
-  sunLight.shadow.camera.right = 20;
-  sunLight.shadow.camera.top = 20;
-  sunLight.shadow.camera.bottom = -20;
-  sunLight.shadow.bias = -0.0003;
-  sunLight.shadow.normalBias = 0.018;
+  sunLight.shadow.camera.left = -30;
+  sunLight.shadow.camera.right = 30;
+  sunLight.shadow.camera.top = 30;
+  sunLight.shadow.camera.bottom = -30;
+  sunLight.shadow.bias = -0.0004;
+  sunLight.shadow.normalBias = 0.02;
   root.add(sunLight);
   root.add(sunLight.target);
 
@@ -1337,17 +1337,8 @@ export async function buildRaceWorld(
     crowdLineDists,
     ambience: planAmbience(stage, spline, plan, places),
     updateWeather: atmosphere.update,
-    setShadowMapSize: (size: 1024 | 1536 | 2048) => {
-      const half = size >= 2048 ? 26 : size >= 1536 ? 22 : 20;
-      const shCam = sunLight.shadow.camera;
-      if (shCam.right !== half) {
-        shCam.left = -half;
-        shCam.right = half;
-        shCam.top = half;
-        shCam.bottom = -half;
-        shCam.updateProjectionMatrix();
-      }
-      if (sunLight.shadow.mapSize.x === size && sunLight.shadow.mapSize.y === size) return;
+    setShadowMapSize: (size: 1024 | 1536) => {
+      if (sunLight.shadow.mapSize.x === size) return;
       sunLight.shadow.mapSize.set(size, size);
       if (sunLight.shadow.map) {
         sunLight.shadow.map.dispose();
