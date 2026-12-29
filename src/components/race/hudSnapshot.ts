@@ -1,7 +1,7 @@
 import { LiveRiderSimState, StageDefinition, TeamOrder, WorkoutDefinition } from '../../types/game';
 import { getIntervalTargetFtpPct } from '../../data/workouts';
 import { CourseSpline } from '../../engine/CourseSpline';
-import { PelotonStepMetrics } from '../../engine/pelotonAI';
+import { PlayerGroups } from '../../engine/groups';
 import { energyState, riderEnergyPct, shortReservePct, teammateJob } from '../../engine/teamEnergy';
 import { formatSurname } from '../../utils/format';
 import { HudState, NearbyRider, RivalWatchHud } from './hudState';
@@ -14,7 +14,7 @@ import { HudState, NearbyRider, RivalWatchHud } from './hudState';
 /** From this target up, a block of a Free Ride is an optional sprint. */
 export const FREE_SPRINT_FROM_PCT = 1.2;
 const LEADERBOARD_ROWS = 10;
-const MAX_MARKER_DOTS = 6;
+const MAX_BREAK_DOTS = 3;
 /** A rival this close in time is always listed. */
 const RIVAL_LISTED_SEC = 30;
 
@@ -85,11 +85,9 @@ export function readNearbyRiders(riders: Riders, player: LiveRiderSimState, riva
 }
 
 /** The bunch behind a player who is up the road. */
-export function readChasers(riders: Riders, player: LiveRiderSimState, m: PelotonStepMetrics): HudState['chaserSummary'] {
-  const leadM = player.distanceM - m.pelotonDist;
-  if (leadM <= 10) return undefined;
-  const count = riders.filter((r) => !r.isPlayer && r.groupLabel === 'Peloton' && r.distanceM < player.distanceM).length;
-  return count > 0 ? { label: 'PELOTON', distM: Math.round(leadM), gapSec: leadM / Math.max(2, m.pelotonSpeedMs), count } : undefined;
+export function readChasers(g: PlayerGroups): HudState['chaserSummary'] {
+  if (g.bunchBackM === null || g.bunchBackM <= 10) return undefined;
+  return { label: 'PELOTON', distM: Math.round(g.bunchBackM), gapSec: g.bunchBackSec, count: g.bunchBackSize };
 }
 
 export function readTeammates(riders: Riders, order: TeamOrder, escortIdx: number | undefined): HudState['teammates'] {
@@ -112,18 +110,24 @@ export function readTeammates(riders: Riders, order: TeamOrder, escortIdx: numbe
   return rows;
 }
 
-/** Who gets a dot on the course profile: the break, the rival, the leader and one man for the bunch. */
-export function readMarkerDots(riders: Riders, rivalId: string | null): HudState['markerDots'] {
+/** Who gets a dot on the course profile: the break, the rival, the leader and the man at `bunchM` for the bunch. */
+export function readMarkerDots(riders: Riders, rivalId: string | null, bunchM: number): HudState['markerDots'] {
+  const isInFront = (r: LiveRiderSimState) => r.groupLabel === 'Breakaway' || !!r.isBreakawayRider;
+  let bunchMan: LiveRiderSimState | null = null;
+  for (const r of riders) {
+    if (r.isPlayer || r.finished || isInFront(r)) continue;
+    if (!bunchMan || Math.abs(r.distanceM - bunchM) < Math.abs(bunchMan.distanceM - bunchM)) bunchMan = r;
+  }
   const isWanted = [
-    (r: LiveRiderSimState) => r.groupLabel === 'Breakaway',
+    isInFront,
     (r: LiveRiderSimState) => r.id === rivalId,
     (r: LiveRiderSimState) => r.position === 1,
-    (r: LiveRiderSimState) => r.position === 12,
+    (r: LiveRiderSimState) => r === bunchMan,
   ];
-  const picked = new Set(isWanted.flatMap((want) => riders.filter((r) => !r.isPlayer && want(r))));
+  // A large break must not take the dots of the others
+  const picked = new Set(isWanted.flatMap((want) => riders.filter((r) => !r.isPlayer && want(r)).slice(0, MAX_BREAK_DOTS)));
   return [...picked]
-    .slice(0, MAX_MARKER_DOTS)
-    .map((r) => ({ id: r.id, distanceM: r.distanceM, isBreakaway: r.groupLabel === 'Breakaway' }));
+    .map((r) => ({ id: r.id, distanceM: r.distanceM, isBreakaway: isInFront(r) }));
 }
 
 /** What to do now on a Free Ride, and the next optional sprint. */

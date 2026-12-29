@@ -15,13 +15,18 @@ export interface Situation {
 }
 
 const riders = (n: number) => (n === 1 ? '1 rider' : `${n} riders`);
+const metres = (m: number) => `${Math.max(1, Math.round(m))} m`;
 const sec = (s: number) => `${Math.max(1, Math.round(s))}s`;
 
 /** A hole this big to the next rider means he is losing the group rather than riding in it. */
 const LOSING_WHEEL_M = 6;
+/** This far behind the first man the front group is a line, and the place in it matters more than being there. */
+const OFF_THE_FRONT_M = 20;
+/** This close to the line nobody is told to wait behind a wheel. */
+export const LAST_METRES_M = 200;
 
 /** Who is in front and where that leaves the player, in the last two kilometres. */
-export function describeFinale(g: PlayerGroups): Situation | null {
+export function describeFinale(g: PlayerGroups, leftM = Infinity): Situation | null {
   if (g.groupNumber === 0) return null;
   if (g.finishedCount > 0) {
     // The winner is home, so what is left is a place and the company to fight for it
@@ -35,6 +40,9 @@ export function describeFinale(g: PlayerGroups): Situation | null {
         detail: g.behindSec === null ? '' : `${sec(g.behindSec)} ahead of ${riders(g.behindSize)}`,
         tone: 'good',
       };
+    }
+    if (leftM < LAST_METRES_M || g.toHeadM > OFF_THE_FRONT_M) {
+      return { lead: `FRONT GROUP (${g.groupSize})`, detail: g.toHeadM < 1 ? 'you lead it' : `you are P${g.place}, ${metres(g.toHeadM)} from the front`, tone: 'neutral' };
     }
     // Still counted with the group, but the wheel in front is going
     if (g.wheelGapM > LOSING_WHEEL_M) return { lead: `FRONT GROUP (${g.groupSize})`, detail: 'hold the wheel', tone: 'neutral' };
@@ -55,7 +63,7 @@ export function describeFinale(g: PlayerGroups): Situation | null {
 export function describeClimb(g: PlayerGroups): Situation | null {
   if (g.groupNumber === 0 || g.groupCount < 2) return null;
   const isFront = g.aheadSec === null && g.finishedCount === 0;
-  const ahead = isFront ? 'You are in the front group' : g.aheadSec === null ? `P${g.place}` : `${riders(g.aheadSize)} ${sec(g.aheadSec)} ahead`;
+  const ahead = isFront ? (g.toHeadM > OFF_THE_FRONT_M ? `Front group, ${metres(g.toHeadM)} to the first rider` : 'You are in the front group') : g.aheadSec === null ? `P${g.place}` : `${riders(g.aheadSize)} ${sec(g.aheadSec)} ahead`;
   const behind = g.behindSec === null ? 'nobody behind' : `${riders(g.behindSize)} ${sec(g.behindSec)} behind`;
   return { lead: `YOUR GROUP (${g.groupSize})`, detail: `${ahead} · ${behind}`, tone: isFront ? 'good' : 'neutral' };
 }
@@ -229,6 +237,8 @@ export interface NextActionInput {
   /** What the player can hold alone to the line; null where the climb target already says it. */
   soloW: { lowW: number; highW: number } | null;
   spot: RoadSpot;
+  /** The line above names the gaps already, so no second number is needed. */
+  isGapShown: boolean;
   openMove: OpenMove | null;
   groupAheadSec: number | null;
   groupAheadSize: number;
@@ -264,13 +274,12 @@ export interface NextActionInput {
 export function createNextActionInput(): NextActionInput {
   return {
     sprintCue: null, breakCue: null, breakTurnSec: 0, isPaced: false, pullLowW: 0, pullHighW: 0, breakAttackerName: null, breakAttackerM: 0,
-    sitLowW: 0, sitHighW: 0, easeW: 0, toWheelM: Infinity, soloW: null, spot: { kind: 'bunch' }, openMove: null,
+    sitLowW: 0, sitHighW: 0, easeW: 0, toWheelM: Infinity, soloW: null, spot: { kind: 'bunch' }, isGapShown: false, openMove: null,
     groupAheadSec: null, groupAheadSize: 0, canCallHelp: false, crosswindInM: null, cobblesInM: null, isOnCobbles: false, gapAheadM: Infinity, linePlace: 1, leftM: Infinity,
     isSurging: false, helperName: null, helperAheadM: 0, escort: null, canBringUp: false, isInGutter: false, secondEchelonSec: null, wheel: null,
   };
 }
 
-const metres = (m: number) => `${Math.max(1, Math.round(m))} m`;
 const watts = (w: { lowW: number; highW: number }) => `${w.lowW}–${w.highW} W`;
 const joined = (...parts: Array<string | null>) => parts.filter(Boolean).join(' · ');
 /** Room for every rider in the first echelon who is no further back than this. */
@@ -292,12 +301,13 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
   if (i.breakCue === 'follow' && i.breakAttackerName) {
     return { text: `FOLLOW ${i.breakAttackerName.toUpperCase()}`, detail: metres(i.breakAttackerM), tone: 'push', isUrgent: true };
   }
-  if (i.wheel) {
+  if (i.wheel && i.sprintCue !== 'wind_up') {
     const whose = `${possessive(i.wheel.name).toUpperCase()} WHEEL`;
     return i.wheel.isOn
       ? { text: `ON ${whose}`, detail: '', tone: 'calm', isUrgent: false, isBunchSprint: true }
       : { text: `TAKE ${whose}`, detail: wheelDetail(i.wheel.aheadM, i.wheel.sideM), tone: 'push', isUrgent: false, isBunchSprint: true };
   }
+  if (i.sprintCue === 'wind_up') return { text: SPRINT_CUE_TEXT.wind_up, detail: '', tone: 'push', isUrgent: true };
   if (i.sprintCue) {
     return { text: SPRINT_CUE_TEXT[i.sprintCue], detail: '', tone: i.sprintCue === 'move_up' ? 'push' : 'calm', isUrgent: false, isBunchSprint: true };
   }
@@ -379,9 +389,9 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
     case 'between':
       return i.spot.isBridgeOn
         ? { text: 'BRIDGE', detail: metres(i.spot.toBreakM), tone: 'push', isUrgent: true }
-        : { text: 'SIT UP', detail: `bunch ${sec(i.spot.bunchSec)} back`, tone: 'calm', isUrgent: false };
+        : { text: 'SIT UP', detail: i.isGapShown ? '' : `bunch ${sec(i.spot.bunchSec)} back`, tone: 'calm', isUrgent: false };
     case 'clear':
-      return ridePace(i, `bunch ${sec(i.spot.bunchSec)} back`);
+      return ridePace(i, i.isGapShown ? null : `bunch ${sec(i.spot.bunchSec)} back`);
     case 'dropped': {
       const next = i.groupAheadSec === null ? null : `${riders(i.groupAheadSize)} ${sec(i.groupAheadSec)} ahead`;
       if (i.canCallHelp && i.leftM > 1500) return { text: 'PRESS Q FOR HELP', detail: next ?? '', tone: 'warn', isUrgent: false };

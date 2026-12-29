@@ -1,7 +1,7 @@
 import { spokenSprintCue, spokenWheel } from '../../engine/coachVoice';
 import { CourseSpline } from '../../engine/CourseSpline';
 import { ContactHold } from '../../engine/cueHold';
-import { PlayerGroups, readGroups } from '../../engine/groups';
+import { PlayerGroups, raceGapSec, readBunchBehind, readGroups } from '../../engine/groups';
 import { PelotonStepMetrics } from '../../engine/pelotonAI';
 import { MOVE_ATTACK, RaceDirector } from '../../engine/raceDirector';
 import { RaceStoryRecorder } from '../../engine/raceTracker';
@@ -24,6 +24,10 @@ import { formatSurname } from '../../utils/format';
 import { RaceRadio } from './raceRadio';
 import { RaceSession } from './raceSession';
 
+/** A first rider of the bunch this far up the road is not somebody to move up to. */
+const FRONT_GONE_M = 60;
+/** On the last metres there is no road left to pass a whole line of riders either. */
+const LATE_MOVE_UP_M = 800;
 /** Own lead-out man this close ahead: the player is in the train. */
 const TRAIN_WHEEL_M = 9;
 /** Seconds between two spoken words about wheels before a sprint. */
@@ -70,7 +74,8 @@ export function createSprintCueReader({ session, radio, audio, scene, story, spl
   const isMovingRider = (i: number) => director?.move[i] === MOVE_ATTACK;
 
   return (player: LiveRiderSimState, nextLine: StageDefinition['lines'][number] | undefined, hasWheelAhead: boolean): SprintCue | null => {
-    readGroups(activeRiders, groups);
+    readGroups(activeRiders, groups, raceGapSec);
+    if (director) readBunchBehind(activeRiders, player, director.bunchFrontM, groups);
     const isDropped = contact.update(player.groupLabel === 'Dropped' && groups.headM < stepMetrics.pelotonDist, session.elapsedSec);
     session.isPlayerDropped = isDropped;
     let company = 0;
@@ -100,6 +105,7 @@ export function createSprintCueReader({ session, radio, audio, scene, story, spl
     coachInput.groupPlace = ahead + 1;
     coachInput.hasWheelAhead = hasWheelAhead;
     coachInput.isDropped = isDropped;
+    coachInput.isFrontGone = !!director && director.bunchFrontM - player.distanceM > FRONT_GONE_M && (groups.groupNumber > 1 || coachInput.finishM < LATE_MOVE_UP_M);
     coachInput.isInTrain = isBehindMate && getOrder() === 'leadout';
     const sprintCue = updateSprintCoach(sprintCoach, coachInput);
     // From the GO on, and with the player's own train in front, there is no wheel to look for
@@ -107,7 +113,7 @@ export function createSprintCueReader({ session, radio, audio, scene, story, spl
       !!director?.isFlat &&
       coachInput.finishM <= WHEEL_FROM_M &&
       coachInput.finishM > sprintGoDistanceM(player.speedMs, player.gradePct) &&
-      sprintCue !== 'go' && sprintCue !== 'keep_pushing' && sprintCue !== 'to_the_line' &&
+      sprintCue !== 'wind_up' && sprintCue !== 'go' && sprintCue !== 'keep_pushing' && sprintCue !== 'to_the_line' &&
       getOrder() !== 'leadout' &&
       !isDropped && !director.playerInBreak && !director.playerInMove && !stepMetrics.isPlayerInGutter &&
       groups.finishedCount === 0;

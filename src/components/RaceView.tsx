@@ -52,6 +52,7 @@ import { createRaceTv, TvShot } from './race/raceTv';
 import { createStartBoxStep } from './race/startBoxStep';
 import { createTrainerControl, TrainerHold } from './race/trainerControl';
 import { createRaceSession } from './race/raceSession';
+import { readGroupLabel, readSituation } from './race/roadSituation';
 import { useRaceShell } from './race/useRaceShell';
 import { RaceCenter } from './race/RaceCenter';
 import { RaceDock } from './race/RaceDock';
@@ -76,16 +77,9 @@ import { isRoadRaceReservedKey, resolveTeamOrderKey } from './race/raceKeys';
 import { createPlayerGroups } from '../engine/groups';
 import { MessageQueue, RaceMessage } from '../engine/messageQueue';
 import { planCoursePacing } from '../engine/pacing';
-import {
-  describeClimb,
-  describeDropped,
-  describeFinale,
-  FINALE_GROUPS_M,
-  pickNextAction,
-  Situation,
-} from '../engine/raceHud';
+import { pickNextAction, Situation } from '../engine/raceHud';
 import { AdvicePlace, PLACE_WINDOW_M } from '../engine/orderAdvice';
-import { ChaserHold, CueHold } from '../engine/cueHold';
+import { ChaserHold, CueHold, SituationHold } from '../engine/cueHold';
 import {
   createPowerTestMoment,
   POWER_TEST_SEC,
@@ -400,6 +394,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const testMoment = createPowerTestMoment();
     const cueHold = new CueHold();
     const chaserHold = new ChaserHold();
+    const situationHold = new SituationHold();
     const meters = new RideMeters();
     let wasAudioFaded = false;
     const audioSampleScratch = spline.sampleAtDistance(0);
@@ -1283,7 +1278,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
           const rivalId = career.rival?.riderId ?? null;
           const nearbyRiders = readNearbyRiders(activeRiders, player, rivalId, power3sW);
-          const chaserSummary = isRoadRace ? readChasers(activeRiders, player, stepMetrics) : undefined;
+          const chaserSummary = isRoadRace ? readChasers(groups) : undefined;
           const rivalWatch = isRoadRace ? readRivalWatch(activeRiders, player, rivalId, session.lastAttackerId) : null;
           const teammates = isRoadRace ? readTeammates(activeRiders, teamOrderRef.current, director?.escort) : [];
 
@@ -1331,7 +1326,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
           const calInfo = mode === 'calibration' ? readPowerTestInfo(powerTest, career.calibration, session.elapsedSec) : undefined;
 
-          const markerDots = readMarkerDots(activeRiders, rivalId);
+          const markerDots = readMarkerDots(activeRiders, rivalId, stepMetrics.pelotonDist);
 
           const playerToBreakM = stepMetrics.playerToBreakM ?? null;
           if (playerToBreakM === null) bridgeTrend.reset();
@@ -1358,9 +1353,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               story.company(player.distanceM, isDropped, leadM > 0 ? leadM : null);
             }
             const leftM = spline.totalLengthM - player.distanceM;
-            if (leftM < FINALE_GROUPS_M) situation = describeFinale(groups);
-            else if (pace && !stepMetrics.isPlayerInBreak && player.gradePct >= 4) situation = describeClimb(groups);
-            else if (isDropped) situation = describeDropped(groups);
+            situation = situationHold.update(readSituation(player, groups, stepMetrics, leftM, pace !== null, isDropped), session.elapsedSec);
           } else if (duel) {
             if (pace) story.target(pace.state === 'ON PACE', hudDt);
             const sector = duel.takeSector();
@@ -1381,7 +1374,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           }
           let action: HudState['action'] = null;
           if (director && actionReader && readQuietRadio && readMoments) {
-            const { isLoose, isBridgingOver } = actionReader.update(player, power3sW, pace, sprintCue);
+            const { isLoose, isBridgingOver } = actionReader.update(player, power3sW, pace, sprintCue, situation !== null);
 
             const nextAction = pickNextAction(actionReader.actionInput);
             const windCue = readQuietRadio(player, { power3sW, pace, nextAction, isLoose, isBridgingOver, isDropped, shownMessage, hudDt });
@@ -1405,7 +1398,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           setHud({
             elapsedSec: session.elapsedSec,
             distanceTotalM: spline.totalLengthM,
-            player: { ...player },
+            player: isRoadRace ? { ...player, groupLabel: readGroupLabel(player, isDropped) } : { ...player },
             isWaiting: holdRef.current !== null,
             signature: signature?.isActive ? `${typeDef(signature.type).name.toUpperCase()} +${Math.round(signature.bonus * 100)}%` : null,
             power3sW,
@@ -1421,7 +1414,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             markerDots,
             objectives: session.objectives.map((o) => ({ ...o })),
             breakawayCount: stepMetrics.breakawayCount,
-            gapToBreakSec: stepMetrics.breakawayGapSec,
+            // In the break the gap that counts is the player's own, the one the list and the advice give
+            gapToBreakSec: stepMetrics.isPlayerInBreak && groups.bunchBackM !== null ? groups.bunchBackSec : stepMetrics.breakawayGapSec,
             breakTrend: breakTrend.label(session.elapsedSec),
             bridgeTrend: bridgeTrend.label(session.elapsedSec),
             playerToBreakM,

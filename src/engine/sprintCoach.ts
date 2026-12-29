@@ -4,12 +4,13 @@
  */
 import type { LiveRiderSimState } from '../types/game';
 
-export type SprintCue = 'move_up' | 'find_wheel' | 'hold_wheel' | 'go' | 'keep_pushing' | 'to_the_line';
+export type SprintCue = 'move_up' | 'find_wheel' | 'hold_wheel' | 'wind_up' | 'go' | 'keep_pushing' | 'to_the_line';
 
 export const SPRINT_CUE_TEXT: Record<SprintCue, string> = {
   move_up: 'MOVE UP · BE TOP 8',
   find_wheel: 'FIND A WHEEL',
   hold_wheel: 'HOLD THE WHEEL',
+  wind_up: 'BUILD TO THE LINE',
   go: 'GO!',
   keep_pushing: 'KEEP PUSHING',
   to_the_line: 'STRONG TO THE LINE',
@@ -26,6 +27,8 @@ export const TYPICAL_RUN_IN_MS = 12.5;
 const MAX_EFFORT_SEC = 14;
 /** Average speed gained over the effort on a flat road; a gradient eats most of it. */
 const FLAT_GAIN_MS = 3.2;
+/** Uphill the all-out effort starts late, but from here on nobody gains by waiting: a wheel gives little at that speed. */
+const WIND_UP_M = 200;
 const GO_MIN_M = 60;
 const GO_MAX_M = 240;
 const BUNCH_MIN_COMPANY = 5;
@@ -57,6 +60,8 @@ export interface SprintCoachInput {
   /** Place among the riders around the player, not counting a breakaway up the road. */
   groupPlace: number;
   hasWheelAhead: boolean;
+  /** The front of the race for the bunch is out of reach, so the places in this group are all there is. */
+  isFrontGone?: boolean;
   /** Lost the bunch: there is no sprint to move up for, only a line to reach. */
   isDropped?: boolean;
   /** Behind his own lead-out man, who does the moving up. */
@@ -91,7 +96,7 @@ export function updateSprintCoach(state: SprintCoachState, input: SprintCoachInp
 
   const next = pickCue(state.cue, target === 'finish' ? input.finishM : input.intermediateM, target, input);
   if (next !== state.cue) {
-    const urgent = input.isDropped || next === 'go' || next === 'keep_pushing' || next === 'to_the_line';
+    const urgent = input.isDropped || next === 'wind_up' || next === 'go' || next === 'keep_pushing' || next === 'to_the_line';
     if (urgent || state.cue === null || input.elapsedSec - state.cueSinceSec >= MIN_CUE_SEC) {
       state.cue = next;
       state.cueSinceSec = input.elapsedSec;
@@ -117,9 +122,10 @@ function pickCue(
   }
   if (lineM <= goM) return 'go';
   if (sprinting && lineM <= goM * EARLY_JUMP_FACTOR) return 'keep_pushing';
+  if (target === 'finish' && lineM <= WIND_UP_M) return 'wind_up';
   if (input.isInTrain) return 'hold_wheel';
   if (input.companyCount < BUNCH_MIN_COMPANY) return input.hasWheelAhead ? 'hold_wheel' : null;
-  if (input.groupPlace > (current === 'move_up' ? MOVE_UP_DONE_PLACE : MOVE_UP_ABOVE_PLACE)) return 'move_up';
+  if (!input.isFrontGone && input.groupPlace > (current === 'move_up' ? MOVE_UP_DONE_PLACE : MOVE_UP_ABOVE_PLACE)) return 'move_up';
   return input.hasWheelAhead ? 'hold_wheel' : 'find_wheel';
 }
 
@@ -138,9 +144,9 @@ export function isBunchSprintStage(
 
 /** The wheel to follow on a flat run-in: from here until the GO. */
 export const WHEEL_FROM_M = 2000;
-const TRAIN_REACH_M = 25;
+const TRAIN_REACH_M = 18;
 const SPRINTER_REACH_M = 15;
-const WHEEL_LOST_M = 30;
+const WHEEL_LOST_M = 24;
 /** Drawn level with him counts as passed only from here. */
 const WHEEL_PASSED_M = -3;
 const ON_WHEEL_M = 3.5;
