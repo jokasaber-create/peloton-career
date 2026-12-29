@@ -129,7 +129,7 @@ const rankIn = (table: TeamTableRow[], teamId: string) => table.findIndex((r) =>
 
 /** A strong team stays strong, with better and worse years: how much of last season's lead lasts, and how many points are luck. */
 const TEAM_LASTS = 0.95;
-const TEAM_LUCK = 45;
+const TEAM_LUCK = 35;
 /** The lowest place worth aiming for. */
 const TEAM_AIM = 5;
 

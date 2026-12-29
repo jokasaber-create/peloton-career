@@ -47,11 +47,11 @@ describe('the two-season aim at the table', () => {
     expect(seen.size).toBeGreaterThan(4);
   });
 
-  it('finds three for a rider with nothing but results, at every level of racing', () => {
-    for (const [tier, team] of [['continental', 'coloquick'], ['proteam', 'tudor'], ['worldtour', 'ineos']] as const)
+  it('finds three for a rider with nothing but results and a rival, at every level of racing', () => {
+    for (const [tier, team, rivalTeam] of [['continental', 'coloquick', 'visma-dev'], ['proteam', 'tudor', 'cofidis'], ['worldtour', 'ineos', 'uae']] as const)
       for (const places of [[], [25, 30, 28, 22, 31], DECENT, [3, 5, 2, 8, 4]])
         for (const role of ['free_role', 'domestique'] as const)
-          expect(projectChoices(veteran(places, { seasonTier: tier, specialty: null, protege: null }), team, role).length, `${tier} ${places}`).toBe(3);
+          expect(projectChoices(veteran(places, { seasonTier: tier, specialty: null, protege: null, rival: { ...veteran([]).rival!, teamId: rivalTeam } }), team, role).length, `${tier} ${places}`).toBe(3);
   });
 
   it('asks more of a better rider', () => {

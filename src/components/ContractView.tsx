@@ -501,8 +501,8 @@ const Offers: React.FC<{
       </div>
 
       {isPicking && (
-        <Modal onClose={() => setIsPicking(false)} title="Pick an aim for two seasons" subtitle={team.shortName} ariaLabel="Pick a two-season aim" maxWidth="md">
-          <p>The manager looks further than one season with you. What do you want to go for together? Your pick signs the contract.</p>
+        <Modal onClose={() => setIsPicking(false)} title="Pick your aim" subtitle={team.shortName} ariaLabel="Pick a two-season aim" maxWidth="md">
+          <p>The manager looks two seasons ahead with you. What do you want to go for together? Your pick signs the contract.</p>
           <ul className="space-y-2.5">
             {aims.map((p) => (
               <li key={p.id}><ProjectChoice project={p} onPick={() => onSignContract(offer, p.id)} /></li>
