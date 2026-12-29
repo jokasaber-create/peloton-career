@@ -50,7 +50,7 @@ export interface RiderForm {
 
 /** The rider's places as a bell curve over the logarithm, read from his last races. */
 export function riderForm(history: Pick<RaceResultRecord, 'position' | 'tier'>[], tier: TeamTier): RiderForm {
-  const places = history.slice(0, FORM_RACES).map((h) => Math.log(h.position) + (TIERS.indexOf(tier) - TIERS.indexOf(h.tier)) * LEVEL_UP);
+  const places = history.slice(0, FORM_RACES).map((h) => Math.log(h.position) + (TIERS.indexOf(tier) - TIERS.indexOf(h.tier ?? 'continental')) * LEVEL_UP);
   const n = places.length + GUESS.weight;
   const mean = (places.reduce((a, b) => a + b, 0) + GUESS.weight * GUESS.place) / n;
   const spread = Math.sqrt((places.reduce((a, b) => a + (b - mean) ** 2, 0) + GUESS.weight * GUESS.spread ** 2) / n);
@@ -410,7 +410,20 @@ export function closeProject(career: CareerState): CareerState {
 export const projectFee = (career: Pick<CareerState, 'project' | 'seasonNumber'>, teamId: string): number =>
   career.project?.state === 'done' && career.project.teamId === teamId && (career.project.endSeason ?? 0) >= career.seasonNumber - 1 ? PROJECT_FEE : 1;
 
+const STATES: readonly unknown[] = ['open', 'done', 'missed', 'left'] satisfies Project['state'][];
+
+/** An aim from a save, or null when it is too damaged to be told or judged. */
 export function readProject(v: unknown): Project | null {
-  const p = v as Project | undefined;
-  return p && p.id in DRAFTS && typeof p.fromSeason === 'number' && Array.isArray(p.hits) && Number.isFinite(p.place) && Number.isFinite(p.count) ? p : null;
+  const p = v as Project | null | undefined;
+  if (!p || !Object.hasOwn(DRAFTS, p.id) || !STATES.includes(p.state) || !Array.isArray(p.hits)) return null;
+  const team = getTeamById(p.teamId);
+  if (team.id !== p.teamId || !Number.isInteger(p.fromSeason) || !(p.place >= 1) || !(p.count >= 1)) return null;
+  if ((p.id === 'rival' || p.id === 'young_rider') && !(p.who?.id && p.who.name)) return null;
+  if (p.id === 'team_rise' && !p.fromRank) return null;
+  const isHit = (h: unknown) => typeof h === 'string' && (p.id !== 'courses' || Object.hasOwn(LANDS, h));
+  return { ...p, tier: TIERS.includes(p.tier) ? p.tier : team.tier, hits: p.hits.filter(isHit) };
+}
+
+export function readTeamTable(v: unknown): TeamTableRow[] | undefined {
+  return Array.isArray(v) ? v.filter((r) => typeof r?.teamCode === 'string' && Number.isFinite(r.points) && Number.isFinite(r.own)) : undefined;
 }

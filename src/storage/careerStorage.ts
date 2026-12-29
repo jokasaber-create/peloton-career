@@ -9,7 +9,7 @@ import { BUDGET_FEE, hasPerk } from '../engine/teamPerks';
 import { migrateCareerDepth } from '../engine/careerDepth';
 import { readSpecialty } from '../engine/riderType';
 import { readClub } from '../engine/club';
-import { readProject } from '../engine/project';
+import { readProject, readTeamTable } from '../engine/project';
 import { renameRecords } from '../engine/raceMemory';
 import { restoreSeason } from '../engine/seasonRaces';
 import { readCrew } from '../engine/crew';
@@ -130,7 +130,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     savingFor: readSavingFor(partial),
     seasonEvent: readSeasonEvent(partial.seasonEvent),
     project: readProject(partial.project),
-    teamTable: Array.isArray(partial.teamTable) ? partial.teamTable : undefined,
+    teamTable: readTeamTable(partial.teamTable),
     pastEvents: Array.isArray(partial.pastEvents) ? partial.pastEvents : [],
     bigRaceId: typeof partial.bigRaceId === 'string' ? partial.bigRaceId : null,
     demandLevel: typeof partial.demandLevel === 'number' ? Math.max(0, Math.min(3, partial.demandLevel)) : 0,

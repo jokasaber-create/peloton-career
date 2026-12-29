@@ -561,8 +561,13 @@ function rosterAfter(riders: ProRider[], t: RiderTransfer): ProRider[] {
 
 /** He takes the place of the last man who rides for others, so the team keeps its stars and its size. */
 function withFollower(riders: ProRider[], f: FollowerMove): ProRider[] {
-  const seat = riders.filter((r) => r.teamId === f.teamId).slice(0, FOLLOWER_PLACES).filter((r) => !r.isStar).pop();
-  return seat ? rosterAfter(riders, { ...f, replacesId: seat.id }) : riders;
+  const starters = riders.filter((r) => r.teamId === f.teamId).slice(0, FOLLOWER_PLACES);
+  const seat = starters.filter((r) => !r.isStar).pop();
+  const mover = riders.find((r) => r.id === f.riderId);
+  if (!seat || !mover || starters.includes(mover)) return riders;
+  if (mover.teamId !== f.teamId) return rosterAfter(riders, { ...f, replacesId: seat.id });
+  // Back in the team he came from, where he was too far down the list to start: the two change places in it
+  return riders.map((r) => (r === seat ? mover : r === mover ? seat : r));
 }
 
 let roster = RIDERS_2026;

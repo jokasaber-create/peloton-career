@@ -1,7 +1,7 @@
 import { CareerState, ClubState, TeamTier } from '../types/game';
 import { TRAINING_ROUTES } from '../data/trainingRoutes';
 import { formatOrdinal, formatSurname } from '../utils/format';
-import { releaseMate } from './crew';
+import { makeRoomForYoung, releaseMate } from './crew';
 import { addNews } from './news';
 import { firstName, MAX_PROTEGE, PROTEGE_STEPS, talentOf, YOUTH_TALENT } from './protege';
 
@@ -151,7 +151,7 @@ export function turnProBlock(career: Pick<CareerState, 'club' | 'protege' | 'min
 /** The young rider takes the place next to the player. The one before him is ready to lead a team of his own. */
 export function turnPro(before: CareerState): CareerState {
   if (turnProBlock(before) !== null) return before;
-  const career = before.protege ? releaseMate(before, before.protege.id) : before;
+  const career = before.protege ? releaseMate(before, before.protege.id) : makeRoomForYoung(before);
   const { youth } = career.club;
   const name = youth.rider!;
   const level = turnsProAt(career.club);
