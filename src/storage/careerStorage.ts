@@ -1,6 +1,7 @@
 import { CareerState } from '../types/game';
 import { readLook } from '../data/riderLook';
 import { EDITION_COUNT, migrateCalendarVariant } from '../data/seasonCalendar';
+import { raceNameToday } from '../data/retiredRaces';
 import { normalizeDistanceScale } from '../data/stages';
 import { FAN_GEAR, readStyle } from '../data/style';
 import { createInitialCareer, normalizeSeasonContract, withScouting } from '../engine/career';
@@ -8,6 +9,8 @@ import { BUDGET_FEE, hasPerk } from '../engine/teamPerks';
 import { migrateCareerDepth } from '../engine/careerDepth';
 import { readSpecialty } from '../engine/riderType';
 import { readClub } from '../engine/club';
+import { renameRecords } from '../engine/raceMemory';
+import { restoreSeason } from '../engine/seasonRaces';
 import { readProtege } from '../engine/protege';
 import { readSeasonEvent } from '../engine/seasonEvents';
 import { readSavingFor } from '../engine/upgrades';
@@ -93,7 +96,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
   const base = createInitialCareer(partial.riderName, partial.nationality);
   // Older saves carry a value that no longer exists
   delete (partial as Record<string, unknown>).freshness;
-  const merged = normalizeSeasonContract({
+  const merged = restoreSeason(normalizeSeasonContract({
     ...base,
     ...partial,
     seasonTier: partial.seasonTier ?? 'continental',
@@ -115,7 +118,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     fitness: typeof partial.fitness === 'number' ? Math.max(0, Math.min(100, partial.fitness)) : 62,
     calendarVariant: readCalendarVariant(partial),
     calendarEditions: EDITION_COUNT,
-    raceRecords: partial.raceRecords && typeof partial.raceRecords === 'object' ? partial.raceRecords : {},
+    raceRecords: partial.raceRecords && typeof partial.raceRecords === 'object' ? renameRecords(partial.raceRecords) : {},
     tourRecord: partial.tourRecord && typeof partial.tourRecord.best === 'number' ? partial.tourRecord : null,
     protege: readProtege(partial.protege),
     club: readClub(partial.club),
@@ -151,9 +154,9 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
     aeroPreset: { ...base.aeroPreset, ...(partial.aeroPreset ?? {}) },
     climbingPreset: { ...base.climbingPreset, ...(partial.climbingPreset ?? {}) },
     ownedEquipment: Array.isArray(partial.ownedEquipment) ? partial.ownedEquipment : base.ownedEquipment,
-    history: Array.isArray(partial.history) ? partial.history : [],
+    history: Array.isArray(partial.history) ? partial.history.map((h) => ({ ...h, stageName: raceNameToday(h.stageName) })) : [],
     workoutLogs: Array.isArray(partial.workoutLogs) ? partial.workoutLogs : [],
-  });
+  }));
   // Contracts signed before teams gave anything extra get what the team page now promises
   if (partial.contract && merged.contract && !merged.contract.hasBudgetFee && hasPerk(merged, 'budget')) {
     const { contract } = merged;

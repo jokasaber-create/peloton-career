@@ -6,8 +6,7 @@ import { FreeRideSegmentCompletion } from '../engine/freeRideSegments';
 import { RiddenBlock } from '../engine/blockLog';
 import { skillCap, trainedSkill } from '../engine/riderType';
 import { xpForNextLevel } from '../engine/upgrades';
-import { getSeasonCalendar } from '../data/seasonCalendar';
-import { formatTime } from '../utils/format';
+import { formatSegmentTime, formatTime } from '../utils/format';
 import { CHALLENGES } from '../engine/challenges';
 import { uiSound } from '../renderer/uiSound';
 import { ChallengeStone } from './ChallengeStone';
@@ -16,6 +15,7 @@ import { RideTelemetryPanel } from './RideTelemetryPanel';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
 import { AFTER_RIDE_GUARD_MS, BikeButtonHint } from './bikeButtons';
 import { Change, cx, DoneMark, formatEuro, Page, Panel, ProgressLine, useEnterKey } from './ui';
+import { careerCalendar } from '../engine/seasonRaces';
 
 export interface WorkoutResult {
   workout: WorkoutDefinition;
@@ -51,7 +51,7 @@ export const WorkoutResultView: React.FC<{
   const xp = career.skillXp[key];
   const need = xpForNextLevel(level);
   const isDone = isFreeRide || rewards.completedPct >= 99;
-  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+  const calendar = careerCalendar(career);
   const event = calendar[Math.min(calendar.length - 1, career.calendarIndex)];
   const steps = CHALLENGES.map((d) => ({ id: d.id, level: career.challenges[d.id] ?? 0 })).filter((s) => s.level > (before.challenges[s.id] ?? 0));
   const isRaceNext = career.trainingDaysLeft <= 0;
@@ -129,7 +129,7 @@ export const WorkoutResultView: React.FC<{
                     )}
                   </div>
                   <div className="flex items-baseline gap-3 font-mono text-[14.5px] shrink-0">
-                    <span className="font-bold text-hi">{seg.timeSec.toFixed(1)}s</span>
+                    <span className="font-bold text-hi">{formatSegmentTime(seg.timeSec)}</span>
                     <span className="text-mid">{seg.avgWatts} W</span>
                     {delta !== null && !seg.isNewPr && (
                       <span className="text-warn">

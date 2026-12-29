@@ -31,7 +31,7 @@ function opening(e: SeasonHistoryEntry, races: RaceResultRecord[], last: SeasonH
   const wins = races.filter((r) => r.position === 1);
   const names = [...new Set(wins.map((r) => r.stageName))];
   if (last && last.wins > 0 && e.wins > last.wins) return turn(n, [`More wins than the year before: ${list(names)}.`, `You won ${e.wins} races this time, against ${last.wins} last year.`]);
-  if (e.wins >= 2) return turn(n, [`You won ${list(names)}.`, `${e.wins} times you were first across the line: ${list(names)}.`, `It was a year of wins, in ${list(names)}.`]);
+  if (e.wins >= 2) return turn(n, [`You won ${list(names)}.`, `${e.wins === 2 ? 'Twice' : `${e.wins} times`} you were first across the line: ${list(names)}.`, `It was a year of wins, in ${list(names)}.`]);
   if (e.wins === 1) {
     const land = terrainOf(names[0]);
     return turn(n, [`The day to remember is ${names[0]}, which you won.`, `One win, ${land ? `${LAND_TEXT[land]}: ` : ''}${names[0]}.`, `You kept ${names[0]} for yourself.`]);

@@ -1,7 +1,8 @@
 import { CareerState, CoachObjective, LiveRiderSimState, RiderRole, StageDefinition, TeamTier } from '../types/game';
 import { getStageHazards } from '../data/stages';
-import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { buildStageFromCalendarEvent } from '../data/seasonCalendar';
 import { suitsRole } from './roles';
+import { careerCalendar } from './seasonRaces';
 
 export type TaskRival = Pick<LiveRiderSimState, 'id' | 'name' | 'teamId' | 'teamCode' | 'isPlayer' | 'isTeammate' | 'isStar' | 'ratings'>;
 
@@ -10,7 +11,7 @@ export type TaskKey =
   | 'finish' | 'gap' | 'sprint' | 'kom' | 'rival' | 'best_mate' | 'stay' | 'pull' | 'chase' | 'away' | 'join' | 'team' | 'place' | 'save';
 
 export type TaskCareer = Pick<CareerState, 'role' | 'teamId'> &
-  Partial<Pick<CareerState, 'distanceScale' | 'seasonNumber' | 'calibration' | 'abilities' | 'totals' | 'calendarVariant'>>;
+  Partial<Pick<CareerState, 'distanceScale' | 'seasonNumber' | 'calibration' | 'abilities' | 'totals' | 'calendarVariant' | 'seasonRaces'>>;
 
 type Weights = Partial<Record<TaskKey, number>>;
 type Ground = 'summit' | 'hills' | 'flat' | 'tt';
@@ -242,7 +243,7 @@ function pickTasks(stage: StageDefinition, career: TaskCareer, seed: string, rec
 function keysFor(stage: StageDefinition, career: TaskCareer): [TaskKey, TaskKey] {
   const seedOf = (id: string) => `${career.seasonNumber}|${career.role}|${career.teamId}|${id}`;
   const recent: TaskKey[][] = [];
-  const calendar = getSeasonCalendar(stage.tier, career.calendarVariant);
+  const calendar = careerCalendar({ ...career, seasonTier: stage.tier });
   const isFirst = (id: string) => career.seasonNumber === 1 && id === calendar[0].id;
   for (const ev of calendar) {
     if (ev.id === stage.id) break;

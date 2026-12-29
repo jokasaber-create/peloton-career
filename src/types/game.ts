@@ -1,4 +1,5 @@
 import type { PunchState } from '../engine/playerPunch';
+import type { SeasonRaces } from '../engine/seasonRaces';
 import type { RiderLook } from '../data/riderLook';
 import type { FanGearId, RiderStyle } from '../data/style';
 
@@ -646,6 +647,7 @@ export interface CareerState {
   cash: number;           // €
   fitness: number;        // 0..100, shown as Form
   calendarVariant: number; // decides which edition of the calendar this season uses; goes up by one every season
+  seasonRaces?: SeasonRaces; // this season's calendar, fixed when the contract is signed
   calendarEditions: number; // how many editions there were when calendarVariant was last read; older saves have none
   raceRecords: Record<string, RaceRecord>; // by race name
   tourRecord: TourRecord | null; // null before the first finished Tour, and never guessed for old saves

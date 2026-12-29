@@ -16,12 +16,12 @@ export const TRAINERS_GAIN = 1.5;
 export const BUDGET_FEE = 1.35;
 
 export const PERK_TEXT: Record<PerkId, { short: string; text: string }> = {
-  drilled: { short: 'Drilled', text: 'Drilled team. Every race starts as if you had a team day.' },
-  scouts: { short: 'Scouts', text: 'Scouts. You always know what kind of race to expect.' },
-  workshop: { short: 'Workshop', text: 'Own workshop. Parts cost 20% less.' },
-  trainers: { short: 'Trainers', text: 'Good trainers. On Free Rides you learn 50% more towards a skill and earn skill points 50% faster.' },
-  time: { short: 'Extra day', text: 'A quieter calendar. One more day to prepare for every road race.' },
-  budget: { short: 'Budget', text: 'Big budget. Race fees are 35% higher.' },
+  drilled: { short: 'A team day before every race', text: 'Drilled team. Every race starts as if you had a team day.' },
+  scouts: { short: 'Course recon before every race', text: 'Scouts. You always know what kind of race to expect.' },
+  workshop: { short: 'Parts 20% cheaper', text: 'Own workshop. Parts cost 20% less.' },
+  trainers: { short: 'Skills 50% faster on Free Rides', text: 'Good trainers. On Free Rides you learn 50% more towards a skill and earn skill points 50% faster.' },
+  time: { short: 'One more day to prepare', text: 'A quieter calendar. One more day to prepare for every road race.' },
+  budget: { short: 'Fees 35% higher, included', text: 'Big budget. Race fees are 35% higher.' },
 };
 
 export const perkOf = (teamId: string | null | undefined): PerkId | null => (teamId ? PERK_OF[teamId] ?? null : null);

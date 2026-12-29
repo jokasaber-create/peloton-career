@@ -29,24 +29,24 @@ describe('Iteration 109 — Climb camera look & segment start lifecycle', () => 
     const tracker = new FreeRideSegmentTracker('nordic-coastal-classic', 10000);
     expect(tracker.getActiveSegmentId()).toBeNull();
 
-    // First segment starts at 2400 m, ends at 3800 m
+    // First segment starts at 2793 m, ends at 3143 m
     tracker.step(2000, 220, 1);
     expect(tracker.getActiveSegmentId()).toBeNull();
 
-    tracker.step(2450, 320, 1);
-    expect(tracker.getActiveSegmentId()).toBe('coastal-town-sprint');
+    tracker.step(2800, 320, 1);
+    expect(tracker.getActiveSegmentId()).toBe('coastal-town-line');
 
     tracker.step(3000, 340, 1);
-    expect(tracker.getActiveSegmentId()).toBe('coastal-town-sprint');
+    expect(tracker.getActiveSegmentId()).toBe('coastal-town-line');
 
-    const done = tracker.step(3850, 350, 1);
-    expect(done?.segmentId).toBe('coastal-town-sprint');
+    const done = tracker.step(3200, 350, 1);
+    expect(done?.segmentId).toBe('coastal-town-line');
     expect(tracker.getActiveSegmentId()).toBeNull();
 
     // Re-enter and wrap resets active segment id
-    tracker.step(6100, 220, 1);
-    tracker.step(6250, 330, 1);
-    expect(tracker.getActiveSegmentId()).toBe('coastal-dunes-flyer');
+    tracker.step(5400, 220, 1);
+    tracker.step(5500, 330, 1);
+    expect(tracker.getActiveSegmentId()).toBe('coastal-harbor-line');
     tracker.onWrap();
     expect(tracker.getActiveSegmentId()).toBeNull();
   });

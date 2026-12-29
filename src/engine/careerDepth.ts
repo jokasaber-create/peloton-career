@@ -19,12 +19,12 @@ import { SEASON_CLOSED } from './newsText';
 import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
 import { duelPay, isDuelRace, rivalForSeason, updateRival } from './rival';
 import { rideTogether } from './protege';
-import { EDITIONS } from './raceCatalog';
 import { LEGACY_GOALS, payLegacy, readLegacy, winWaysOf, wayOfWinning } from './legacy';
 import { fileTour, newTrophies, trophyPaints } from './trophies';
 import { fileRace, recordsFromHistory } from './raceMemory';
 import { rankLevel, RANKS } from './standing';
 import { generateSeasonGoals, getSeasonRank, isGoalMet, MAX_DEMAND } from './seasonGoals';
+import { raceOf } from './seasonRaces';
 
 export function withAchievements(career: CareerState): { career: CareerState; ids: string[]; steps: ChallengeStep[]; legacy: string[]; rank?: number } {
   const paid = payChallenges(career);
@@ -243,8 +243,8 @@ export function migrateCareerDepth(career: CareerState, saved: Partial<CareerSta
   const terrain = new Set<string>();
   for (const h of history) {
     if (h.position > 10) continue;
-    const editions = Array.from({ length: EDITIONS }, (_, v) => v).flatMap((v) => getSeasonCalendar(h.tier ?? 'continental', v) ?? []).filter((e) => e.id === h.stageId);
-    const ev = editions.find((e) => e.name === h.stageName) ?? editions[0];
+    const tier = h.tier ?? 'continental';
+    const ev = raceOf(tier, h) ?? getSeasonCalendar(tier, 0).find((e) => e.id === h.stageId);
     terrain.add(courseKind(ev ? { format: ev.format, biome: getStageById(ev.baseStageId).biome } : getStageById(h.stageId)));
   }
 

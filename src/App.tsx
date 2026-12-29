@@ -18,7 +18,7 @@ import { OFF_DAY_TITLE, offDayDoneText } from './engine/condition';
 import { peakPowers } from './engine/rideAnalytics';
 import { uiSound } from './renderer/uiSound';
 import { STAGES, getStageById } from './data/stages';
-import { buildStageFromCalendarEvent, getSeasonCalendar } from './data/seasonCalendar';
+import { buildStageFromCalendarEvent } from './data/seasonCalendar';
 import {
   applyCalibration,
   answerLeaderOffer,
@@ -84,6 +84,7 @@ import { WelcomeView } from './components/WelcomeView';
 import { QuickRaceView } from './components/QuickRaceView';
 import { WorkoutResult, WorkoutResultView } from './components/WorkoutResultView';
 import type { StageWeather } from './data/weather';
+import { careerCalendar } from './engine/seasonRaces';
 
 /** The screens of the game plus the career pages that only the menus know about. */
 export type AppView = ScreenView | 'welcome' | 'quickrace' | 'skills' | 'rider' | 'look' | 'seasonreview' | 'workoutresult' | 'calibrationresult';
@@ -305,7 +306,7 @@ export function App() {
     if (workout.freeRide) {
       setSelectedStage(getStageById(workout.route?.id ?? (workout.id === 'free-ride-hill-hunter' ? 'ardennes-vejle-hills' : 'nordic-coastal-classic')));
     } else {
-      const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+      const calendar = careerCalendar(career);
       const nextStage = buildStageFromCalendarEvent(calendar[Math.min(calendar.length - 1, career.calendarIndex)]);
       setSelectedStage(workout.rehearsalStageId === nextStage.id ? nextStage : getStageById(stageByCategory[workout.category] ?? 'ardennes-vejle-hills'));
     }
@@ -315,7 +316,7 @@ export function App() {
   };
 
   const openNextBriefing = () => {
-    const cal = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+    const cal = careerCalendar(career);
     setSelectedStage(buildStageFromCalendarEvent(cal[Math.min(cal.length - 1, career.calendarIndex)]));
     setView('briefing');
   };
@@ -754,7 +755,7 @@ export function App() {
             onPickBigRace={(id) => {
               const next = pickBigRace(career, id);
               updateCareer(next);
-              notify(`${getSeasonCalendar(next.seasonTier, next.calendarVariant).find((e) => e.id === id)?.name} is your big race.`);
+              notify(`${careerCalendar(next).find((e) => e.id === id)?.name} is your big race.`);
             }}
             onOpenGarage={(target) => {
               if (target?.kind === 'club') {

@@ -36,28 +36,28 @@ describe('Iteration 102 — Finish margin, and Free Ride PRs', () => {
 
   it('records session completions and computes distance-proportional ghost PR delta', () => {
     const tracker = new FreeRideSegmentTracker('nordic-coastal-classic', 10000, {
-      'coastal-town-sprint': 100,
+      'coastal-town-line': 100,
     });
-    tracker.step(2350, 200, 1);
-    // 50 / 1400 ~= 3.6% (< 8%) -> null
-    tracker.step(2450, 350, 2);
+    tracker.step(2790, 200, 1);
+    // 17 / 350 ~= 5% (< 8%) -> null
+    tracker.step(2810, 350, 2);
     expect(tracker.getHudSnapshot()?.deltaSec).toBeNull();
 
-    // 700 / 1400 = 50%, expected 50s, elapsed 44s -> -6.0s ahead
-    tracker.step(3100, 420, 42);
+    // 175 / 350 = 50%, expected 50s, elapsed 44s -> -6.0s ahead
+    tracker.step(2968, 420, 42);
     expect(tracker.getHudSnapshot()?.deltaSec).toBe(-6);
 
-    // 1050 / 1400 = 75%, expected 75s, elapsed 79s -> +4.0s behind
-    tracker.step(3450, 310, 35);
+    // 262.5 / 350 = 75%, expected 75s, elapsed 79s -> +4.0s behind
+    tracker.step(3055.5, 310, 35);
     expect(tracker.getHudSnapshot()?.deltaSec).toBe(4);
 
-    const done = tracker.step(3810, 400, 16);
+    const done = tracker.step(3150, 400, 16);
     expect(done?.isNewPr).toBe(true);
     expect(done?.bonusCash).toBe(SEGMENT_BONUS_CASH + SEGMENT_PR_BONUS_CASH);
 
     const all = tracker.getSessionCompletions();
     expect(all).toHaveLength(1);
-    expect(all[0].segmentId).toBe('coastal-town-sprint');
+    expect(all[0].segmentId).toBe('coastal-town-line');
     expect(all[0].timeSec).toBe(95);
     expect(all[0].prSec).toBe(100);
   });

@@ -2,11 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview } from '../engine/careerDepth';
-import { FREE_RIDE_SEGMENTS } from '../engine/freeRideSegments';
+import { segmentBests } from '../engine/freeRideSegments';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { listActivities, RecordedActivity, subscribeActivities } from '../storage/activityStorage';
 import { stravaClient } from '../integrations/strava';
-import { formatOrdinal, formatTierLabel, formatTime } from '../utils/format';
+import { formatOrdinal, formatSegmentTime, formatTierLabel, formatTime } from '../utils/format';
 import { ActivityList } from './ActivityList';
 import { ChallengeDef, challengePay, CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
 import { isClubOpen } from '../engine/club';
@@ -83,7 +83,7 @@ export const PalmaresView: React.FC<{
   const title = [rankOf(career)?.name, titleOf(career)].filter(Boolean).join(', ');
   const races = Object.entries(career.raceRecords).sort(([, a], [, b]) => a.best - b.best || b.starts - a.starts);
 
-  const riddenSegments = FREE_RIDE_SEGMENTS.filter((seg) => typeof career.freeRideSegmentPrs?.[seg.id] === 'number');
+  const riddenSegments = segmentBests(career.freeRideSegmentPrs);
 
   return (
     <Page>
@@ -141,11 +141,11 @@ export const PalmaresView: React.FC<{
                   <table className="w-full text-left">
                     <thead className="text-meta text-mid">
                       <tr>
-                        <th className="py-2 pr-3 font-semibold">Year</th>
-                        <th className="py-2 pr-3 font-semibold">Team</th>
-                        <th className="py-2 pr-3 font-semibold text-right">Rank</th>
-                        <th className="py-2 pr-3 font-semibold text-right">Wins</th>
-                        <th className="py-2 pr-3 font-semibold text-right">Top 10</th>
+                        <th className="py-2 pr-2 sm:pr-3 font-semibold">Year</th>
+                        <th className="py-2 pr-2 sm:pr-3 font-semibold">Team</th>
+                        <th className="py-2 pr-2 sm:pr-3 font-semibold text-right">Rank</th>
+                        <th className="py-2 pr-2 sm:pr-3 font-semibold text-right">Wins</th>
+                        <th className="py-2 pr-2 sm:pr-3 font-semibold text-right">Top 10</th>
                         <th className="py-2 font-semibold text-right">Goals</th>
                       </tr>
                     </thead>
@@ -154,19 +154,19 @@ export const PalmaresView: React.FC<{
                         const t = getTeamById(s.teamId);
                         return (
                           <tr key={s.seasonNumber} className="border-t border-raised">
-                            <td className="py-2.5 pr-3 font-display text-lead font-bold">{s.year}</td>
-                            <td className="py-2.5 pr-3">
+                            <td className="py-2.5 pr-2 sm:pr-3 font-display text-lead font-bold">{s.year}</td>
+                            <td className="py-2.5 pr-2 sm:pr-3">
                               <span className="flex items-center gap-3">
-                                <TeamBadge team={t} />
+                                <span className="hidden sm:block"><TeamBadge team={t} /></span>
                                 <span>
                                   {t.shortName}
                                   <span className="block text-meta text-mid">{formatTierLabel(s.tier)}{s === current && !career.seasonCompleted ? ', under way' : ''}</span>
                                 </span>
                               </span>
                             </td>
-                            <td className="py-2.5 pr-3 text-right">{s.rank ? formatOrdinal(s.rank) : 'None'}</td>
-                            <td className="py-2.5 pr-3 text-right tabular-nums">{s.wins}</td>
-                            <td className="py-2.5 pr-3 text-right tabular-nums">{s.top10s}</td>
+                            <td className="py-2.5 pr-2 sm:pr-3 text-right">{s.rank ? formatOrdinal(s.rank) : 'None'}</td>
+                            <td className="py-2.5 pr-2 sm:pr-3 text-right tabular-nums">{s.wins}</td>
+                            <td className="py-2.5 pr-2 sm:pr-3 text-right tabular-nums">{s.top10s}</td>
                             <td className="py-2.5 text-right tabular-nums">{s.goalsTotal > 0 ? `${s.goalsMet} of ${s.goalsTotal}` : 'None set'}</td>
                           </tr>
                         );
@@ -201,14 +201,14 @@ export const PalmaresView: React.FC<{
               </p>
               {riddenSegments.length > 0 && (
                 <div className="mt-4 pt-3.5 border-t border-raised">
-                  <h3 className="font-semibold mb-1">Best times on Free Ride segments</h3>
+                  <h3 className="font-semibold mb-1">Best times on timed sprints and climbs</h3>
                   <ul className="divide-y divide-raised/70 tabular-nums">
-                    {riddenSegments.map((seg) => (
-                      <li key={seg.id} className="py-1.5 flex items-center justify-between gap-3 text-meta">
+                    {riddenSegments.map(({ key, seg, length, timeSec }) => (
+                      <li key={key} className="py-1.5 flex items-center justify-between gap-3 text-meta">
                         <span className="min-w-0 truncate">
-                          {seg.name} <span className="text-mid">{seg.kind === 'kom' ? 'climb' : 'sprint'}</span>
+                          {seg.name} <span className="text-mid">{seg.kind === 'sprint' ? 'sprint' : 'climb'}{length !== 'full' && `, ${length} route`}</span>
                         </span>
-                        <span className="font-mono font-bold shrink-0">{career.freeRideSegmentPrs![seg.id].toFixed(1)} s</span>
+                        <span className="font-mono font-bold shrink-0">{formatSegmentTime(timeSec)}</span>
                       </li>
                     ))}
                   </ul>

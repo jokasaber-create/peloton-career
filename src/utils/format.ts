@@ -7,6 +7,9 @@ export function formatTime(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
+/** A sprint is counted in tenths, a climb in minutes: 24.3 s, 06:44. */
+export const formatSegmentTime = (sec: number): string => (sec < 59.95 ? `${sec.toFixed(1)} s` : formatTime(sec));
+
 export function formatGap(sec: number): string {
   const s = Math.max(0, Math.round(sec));
   if (s === 0) return 'S.T.';

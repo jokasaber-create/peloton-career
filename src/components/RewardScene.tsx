@@ -381,10 +381,9 @@ export const RewardScene: React.FC<{
               </>
             ) : (
               <div className="flex items-center justify-between gap-4">
-                <p className="text-mid">Tap, or press Space / Enter / Esc to skip</p>
                 <BikeButtonHint front="goes on" />
                 <button type="button" onClick={triggerSkip} className="btn btn-secondary btn-sm">
-                  Skip animation
+                  Skip
                 </button>
               </div>
             )}
