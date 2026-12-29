@@ -4,6 +4,7 @@ import {
   CareerState,
   CoachObjective,
   ContractOffer,
+  ProjectId,
   DistanceScale,
   RaceResultEntry,
   RaceResultRecord,
@@ -244,8 +245,8 @@ export function App() {
     }
   };
 
-  const handleSignContract = (offer: ContractOffer) => {
-    updateCareer(applyContract(career, offer));
+  const handleSignContract = (offer: ContractOffer, projectId?: ProjectId) => {
+    updateCareer(applyContract(career, offer, projectId));
     uiSound.unlock();
     notify(`Signed with ${getTeamById(offer.teamId).shortName}.`);
     setView('hub');

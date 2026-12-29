@@ -36,7 +36,7 @@ const CLASSICS = ['wt-1-classic', 'wt-2-liege'];
 // --- How likely something is
 
 /** Places that can be asked for, the best first. */
-const PLACES = [1, 3, 5, 10, 15];
+const PLACES = [1, 3, 5, 10, 15, 20];
 const TIERS: TeamTier[] = ['continental', 'proteam', 'worldtour'];
 /** What a level up does to a place, and how much a first guess weighs against the results there are. */
 const LEVEL_UP = Math.log(1.4);
@@ -89,7 +89,7 @@ interface Fair {
 }
 const FAIR: Fair = { from: 0.36, to: 0.64 };
 /** For a rider with few fair aims in reach. */
-const NEARLY_FAIR: Fair = { from: 0.24, to: 0.76 };
+const NEARLY_FAIR: Fair = { from: 0.2, to: 0.8 };
 interface Ask {
   place: number;
   count: number;
@@ -127,9 +127,11 @@ export function teamTable(career: Pick<CareerState, 'seasonStandings'>): TeamTab
 
 const rankIn = (table: TeamTableRow[], teamId: string) => table.findIndex((r) => r.teamCode === getTeamById(teamId).code) + 1;
 
-/** Teams have good and bad years: only a part of last season's lead lasts, and the rest is luck. */
-const TEAM_LASTS = 0.85;
-const TEAM_LUCK = 60;
+/** A strong team stays strong, with better and worse years: how much of last season's lead lasts, and how many points are luck. */
+const TEAM_LASTS = 0.95;
+const TEAM_LUCK = 45;
+/** The lowest place worth aiming for. */
+const TEAM_AIM = 5;
 
 /** The chance of each place in the team standings two years on, with the player's points on top. */
 function teamChances(table: TeamTableRow[], teamId: string, form: RiderForm): number[] {
@@ -172,16 +174,16 @@ const share = (hits: number, n: number, guess: { share: number; weight: number }
 
 const DRAFTS: Record<ProjectId, (s: Scene) => Draft | null> = {
   classic: ({ team, form, fair }) => (team.tier === 'worldtour' ? fairAsk(fair, ({ place, count }) => chanceOfCount(CLASSICS.length * PROJECT_SEASONS, chanceOfPlace(form, place), count), [1, 2, 3]) : null),
-  tour_stage: ({ team, form, fair }) => (team.tier === 'worldtour' ? fairAsk(fair, ({ place, count }) => chanceOfCount(6, chanceOfPlace(form, place), count), [1, 2, 3, 4]) : null),
+  tour_stage: ({ team, form, fair }) => (team.tier === 'worldtour' ? fairAsk(fair, ({ place, count }) => chanceOfCount(6, chanceOfPlace(form, place), count), [1, 2, 3, 4, 5]) : null),
   courses: ({ form, lands, fair }) => {
     const races = (Object.keys(LANDS) as Land[]).map((l) => lands.filter((x) => x === l).length).filter((n) => n > 0);
     return races.length < 3 ? null : fairAsk(fair, ({ place, count }) => chanceOfLands(races, chanceOfPlace(form, place), count), races.length > 3 ? [3, 4] : [3]);
   },
-  home_roads: ({ career, form, lands, fair }) => {
-    if (!career.specialty) return null;
-    const isFlat = isFlatRider(career);
+  home_roads: ({ career, role, form, lands, fair }) => {
+    if (!career.specialty && fair === FAIR) return null;
+    const isFlat = career.specialty ? isFlatRider(career) : role !== 'climber';
     const n = lands.filter((l) => HOME[isFlat ? 'flat' : 'hilly'].includes(l)).length;
-    const ask = n < 3 ? null : fairAsk(fair, ({ place, count }) => chanceOfCount(n, chanceOfPlace(form, place), count), [2, 3, 4]);
+    const ask = n < 3 ? null : fairAsk(fair, ({ place, count }) => chanceOfCount(n, chanceOfPlace(form, place), count), upTo(6).slice(fair === FAIR ? 1 : 0));
     return ask && { ...ask, isFlat };
   },
   rival: ({ career, team, form, fair }) => {
@@ -216,9 +218,15 @@ const DRAFTS: Record<ProjectId, (s: Scene) => Draft | null> = {
     const fromRank = rankIn(table, team.id);
     if (fromRank <= table.length / 2) return null;
     const chances = teamChances(table, team.id, form);
-    const place = upTo(fromRank - 1).sort((a, b) => Math.abs(chances[a - 1] - 0.5) - Math.abs(chances[b - 1] - 0.5))[0];
+    const place = upTo(Math.min(TEAM_AIM, fromRank - 1)).sort((a, b) => Math.abs(chances[a - 1] - 0.5) - Math.abs(chances[b - 1] - 0.5))[0];
     return chances[place - 1] >= fair.from && chances[place - 1] <= fair.to ? { place, count: 1, fromRank } : null;
   },
+};
+
+/** The aim is part of this season: still open, or reached in the course of it. */
+export const seasonProject = (career: Pick<CareerState, 'project' | 'teamId' | 'seasonNumber'>): Project | null => {
+  const { project: p } = career;
+  return p && p.teamId === career.teamId && (p.state === 'open' || (p.state !== 'left' && p.endSeason === career.seasonNumber)) ? p : null;
 };
 
 export const isProjectOpen = (career: Pick<CareerState, 'project'>, teamId = career.project?.teamId): boolean => career.project?.state === 'open' && career.project.teamId === teamId;

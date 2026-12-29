@@ -11,6 +11,7 @@ import { formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayT
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT, raceSummary } from '../engine/courseInsight';
 import { computeEquipmentStats } from '../engine/physiology';
 import { editionMemory } from '../engine/champion';
+import { projectLastYear, projectStatus, projectTitle, seasonProject } from '../engine/project';
 import { selectStartListEntries } from '../engine/startList';
 import { planStageObjectives } from '../engine/objectives';
 import { partPrice } from '../engine/teamPerks';
@@ -111,6 +112,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const playerRankIdx = sortedStandings.findIndex((s) => s.isPlayer);
   const lead = career.seasonCompleted ? null : leadGap(career);
   const goalsMetCount = career.seasonGoals.filter((g) => isGoalMet(g, career)).length;
+  const project = seasonProject(career);
   const hasSpendAction = Boolean(hint) || skillReady || partReady;
   const topNews = career.news[0] ?? null;
 
@@ -440,6 +442,20 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         </button>
       </section>
 
+      {project && (
+        <button
+          type="button"
+          onClick={() => setSeasonModalOpen(true)}
+          className="w-full text-left rounded-xl bg-card border border-rule/60 hover:border-maillot/75 hover:bg-card-hover px-4 py-3 transition-colors cursor-pointer flex flex-wrap items-baseline justify-between gap-x-4"
+        >
+          <span>
+            <span className="text-mid">Aim for {projectLastYear(project) - 1} and {projectLastYear(project)}: </span>
+            <span className="font-semibold text-hi">{projectTitle(project)}</span>
+          </span>
+          <span className={cx('tabular-nums', project.state === 'done' ? 'text-good font-semibold' : 'text-mid')}>{projectStatus(career, project)}</span>
+        </button>
+      )}
+
       {/* Interactive Season Road */}
       <section>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
@@ -598,7 +614,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         >
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
             <Panel title={`What ${team.shortName} expects`} aside="Judged after the last race">
-              {career.seasonGoals.length > 0 ? <GoalList career={career} /> : <Empty>No goals were set for this season.</Empty>}
+              {career.seasonGoals.length > 0 || project ? <GoalList career={career} /> : <Empty>No goals were set for this season.</Empty>}
               <div className="mt-5 pt-4 border-t-2 border-raised space-y-4">
                 <ConditionBar
                   label="Manager’s trust"

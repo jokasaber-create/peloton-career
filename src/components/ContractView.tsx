@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CareerState, ContractOffer, ProRider, Protege, RiderRole } from '../types/game';
+import { CareerState, ContractOffer, ProjectId, ProRider, Protege, RiderRole } from '../types/game';
 import { generateContractOffers, getSeasonYear, negotiatePayWithRisk, trustAtTable } from '../engine/career';
 import { rankOf } from '../engine/standing';
 import { goalReputation } from '../engine/careerDepth';
@@ -12,9 +12,10 @@ import { formatRole, formatTierLabel } from '../utils/format';
 import { asRider } from '../engine/protege';
 import { loyaltyText, perkOf, PERK_TEXT } from '../engine/teamPerks';
 import { ProtegeActions, ProtegeCard } from './ProtegeCard';
-import { GoalList, goalRewardText } from './GoalList';
+import { besideProject, isProjectOpen, projectChoices, projectFee, projectStatus, projectTitle } from '../engine/project';
+import { GoalList, goalRewardText, ProjectChoice, ProjectWorth } from './GoalList';
 import { SetupSteps } from './SetupSteps';
-import { cx, formatEuro, letteringOn, Page, Panel, TeamBadge } from './ui';
+import { cx, formatEuro, letteringOn, Modal, Page, Panel, TeamBadge } from './ui';
 
 type OfferTab = 'terms' | 'roles' | 'goals';
 
@@ -48,7 +49,7 @@ interface ContractViewProps {
   career: CareerState;
   /** An offer that was changed at the table, to be kept until one is signed. */
   onNegotiated: (offer: ContractOffer) => void;
-  onSignContract: (offer: ContractOffer) => void;
+  onSignContract: (offer: ContractOffer, projectId?: ProjectId) => void;
 }
 
 export const ContractView: React.FC<ContractViewProps> = ({ career, onNegotiated, onSignContract, protegeActions }) =>
@@ -233,7 +234,7 @@ const RoleTalks: React.FC<{
 const Offers: React.FC<{
   career: CareerState;
   onNegotiated: (offer: ContractOffer) => void;
-  onSignContract: (offer: ContractOffer) => void;
+  onSignContract: (offer: ContractOffer, projectId?: ProjectId) => void;
 }> = ({ career, onNegotiated, onSignContract }) => {
   const offers = useMemo(() => generateContractOffers(career), [career]);
   const termsRef = useRef<HTMLElement>(null);
@@ -250,7 +251,12 @@ const Offers: React.FC<{
   const year = getSeasonYear(career.seasonNumber);
   const outlook = goalReputation(career);
   const rank = rankOf(career);
-  const goals = generateSeasonGoals(career, team, offer.role);
+  const aims = useMemo(() => projectChoices(career, team.id, offer.role), [career, team.id, offer.role]);
+  const running = isProjectOpen(career) ? career.project! : null;
+  const goesOn = running?.teamId === team.id;
+  const yearly = generateSeasonGoals(career, team, offer.role);
+  const goals = aims.length > 0 || goesOn ? besideProject(yearly) : yearly;
+  const [isPicking, setIsPicking] = useState(false);
   const demand = demandFor(career, team.tier);
   const last = career.seasonHistory[0];
   const hasDelivered = Boolean(last && last.goalsTotal > 0 && last.goalsMet === last.goalsTotal);
@@ -393,6 +399,14 @@ const Offers: React.FC<{
                     Your rank, {rank.name}, adds {Math.round((rank.fee - 1) * 100)}% to every offer. Here that is about {formatEuro(offer.salaryPerRace - offer.salaryPerRace / rank.fee)} a race.
                   </p>
                 )}
+                {projectFee(career, team.id) > 1 && (
+                  <p className="text-good font-semibold">You reached the two-season aim here, so the fee is {Math.round((projectFee(career, team.id) - 1) * 100)}% higher.</p>
+                )}
+                {running && (
+                  <p className="text-mid">
+                    {goesOn ? 'Your two-season aim goes on here' : `Your two-season aim with ${getTeamById(running.teamId).shortName} ends if you leave, and nothing is held against you`}: {projectTitle(running)} ({projectStatus(career, running)}).
+                  </p>
+                )}
                 {career.seasonNumber > 1 && offer.teamId !== career.teamId && (
                   <p className="text-mid">A new manager has to get to know you, so trust starts again.</p>
                 )}
@@ -450,6 +464,12 @@ const Offers: React.FC<{
                     </p>
                   )}
                   <ul className="space-y-2">
+                    {(aims.length > 0 || goesOn) && (
+                      <li className="rounded-lg bg-well border border-rule/50 px-3.5 py-2.5">
+                        <span className="font-semibold text-hi">{goesOn ? projectTitle(running!) : 'An aim for two seasons'}</span>
+                        <span className="block text-meta text-mid">{goesOn ? `Two-season aim, ${projectStatus(career, running!)}` : 'You pick one of three when you sign.'}</span>
+                      </li>
+                    )}
                     {goals.map((g) => (
                       <li key={g.id} className="rounded-lg bg-well border border-rule/50 px-3.5 py-2.5">
                         <span className="font-semibold text-hi">{g.title}</span>
@@ -472,13 +492,25 @@ const Offers: React.FC<{
               type="button"
               disabled={Boolean(offer.withdrawn)}
               className="btn btn-primary w-full disabled:opacity-45 disabled:cursor-not-allowed"
-              onClick={() => onSignContract(offer)}
+              onClick={() => (aims.length > 0 ? setIsPicking(true) : onSignContract(offer))}
             >
               {offer.withdrawn ? 'Offer withdrawn. Choose another team' : `Sign with ${team.shortName} ${asRole(offer.role)}`}
             </button>
           </div>
         </section>
       </div>
+
+      {isPicking && (
+        <Modal onClose={() => setIsPicking(false)} title="Pick an aim for two seasons" subtitle={team.shortName} ariaLabel="Pick a two-season aim" maxWidth="md">
+          <p>The manager looks further than one season with you. What do you want to go for together? Your pick signs the contract.</p>
+          <ul className="space-y-2.5">
+            {aims.map((p) => (
+              <li key={p.id}><ProjectChoice project={p} onPick={() => onSignContract(offer, p.id)} /></li>
+            ))}
+          </ul>
+          <ProjectWorth project={aims[0]} />
+        </Modal>
+      )}
     </Page>
   );
 };

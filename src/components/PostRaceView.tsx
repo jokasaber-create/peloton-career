@@ -273,6 +273,15 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
         </section>
       )}
 
+      {record.project && (
+        <section aria-label="The two-season aim" className={cx('rounded-xl px-5 py-4 bg-card border border-rule/60 border-l-4', record.project.isDone ? 'border-l-good' : 'border-l-maillot')}>
+          <p className="text-meta text-mid font-semibold">Two-season aim: {record.project.title}</p>
+          <p className="font-display text-title font-bold">{record.project.isDone ? 'Reached' : 'It counts'}</p>
+          <p className="text-mid">{record.project.text}</p>
+          {record.project.isDone && <p className="text-good font-semibold">{formatEuro(record.project.cash)}, {record.project.sp} skill points, {record.project.rep} reputation</p>}
+        </section>
+      )}
+
       {highlights && (
         <section aria-label="Highlights" className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(17rem,1fr))]">
           {record.jerseyEarned && (
@@ -445,13 +454,14 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
                       ] as const
                     ).map(earnedRow)}
                   </dl>
-                  {(record.duel?.isWon || turnGains.length > 0 || steps.length > 0 || legacy.length > 0) && (
+                  {(record.duel?.isWon || record.project?.isDone || turnGains.length > 0 || steps.length > 0 || legacy.length > 0) && (
                     <>
                       <h4 className="font-semibold mt-4 mb-1">Part of that came from</h4>
                       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
                         {[
                         ...(record.duel?.isWon ? [['Duel won', `${record.duel.rep} reputation, ${record.duel.sp} skill points`] as const] : []),
                         ...(turnGains.length > 0 ? [['The turning point', turnGains.join(', ')] as const] : []),
+                        ...(record.project?.isDone ? [['Two-season aim', `${formatEuro(record.project.cash)}, ${record.project.sp} skill points, ${record.project.rep} reputation`] as const] : []),
                         ...(steps.length > 0 ? [[steps.length === 1 ? 'Challenge level reached' : 'Challenge levels reached', steps.map((s) => getChallenge(s.id).title).join(', ')] as const] : []),
                         ...legacy.map((g) => ['Legacy goal reached', `${g.title}, ${legacyRewardText(g)}`] as const),
                         ].map(earnedRow)}
@@ -464,7 +474,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
 
             {!isExhibition && (
               <Panel title="Your season goals" className="md:col-span-2 xl:col-span-1">
-                {career.seasonGoals.length > 0 ? (
+                {career.seasonGoals.length > 0 || career.project ? (
                   <GoalList career={career} eventId={stage.id} />
                 ) : (
                   <p className="text-mid">No goals were set for this season.</p>
