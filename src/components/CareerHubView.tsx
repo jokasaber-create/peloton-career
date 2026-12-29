@@ -374,7 +374,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           <div className="font-display text-title font-extrabold text-hi leading-tight">
             {playerRankIdx >= 0 ? `${formatOrdinal(playerRankIdx + 1)} overall` : sortedStandings.length > 0 ? 'No points yet' : 'Season opens next race'}
           </div>
-          <p className="text-[14px] text-mid leading-snug truncate">
+          <p className="text-[14px] text-mid leading-snug">
             {career.rival
               ? `vs ${career.rival.name}${lead ? ` · ${lead.isLeading ? 'Leading' : `${lead.points} pts back`}` : ''}`
               : lead
@@ -400,7 +400,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           <div className="mt-0.5">
             <ProgressLine pct={career.managerTrust} done={career.managerTrust >= LEADER_TRUST} label={`Manager trust ${career.managerTrust} of 100`} />
           </div>
-          <p className="text-[14px] text-mid truncate">
+          <p className="text-[14px] text-mid leading-snug">
             {progress.nextTier
               ? career.reputation >= progress.nextReq
                 ? `${formatTierTeam(progress.nextTier)} contracts are open to you next season`
@@ -436,7 +436,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                     ? topNews.headline
                     : 'All quiet in the team car'}
           </div>
-          <p className="text-[14px] text-mid leading-snug truncate">
+          <p className="text-[14px] text-mid leading-snug">
             {hint?.kind === 'buy'
               ? `Open ${hint.target.kind === 'club' ? 'Your Name' : hint.target.kind === 'teammate' ? 'Team Bus' : 'Bike Garage'} · ${formatEuro(career.cash)} on hand`
               : skillReady
@@ -512,7 +512,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                   </span>
                   {badge && <span className="w-2 h-2 rounded-full bg-good shrink-0" title={badge} aria-label={badge} />}
                 </span>
-                <span className="block text-[13.5px] font-mono text-mid tabular-nums truncate mt-0.5">{stat}</span>
+                <span className="block text-[13.5px] font-mono text-mid tabular-nums leading-snug mt-0.5">{stat}</span>
               </span>
             </button>
           ))}
@@ -789,7 +789,7 @@ const Standings: React.FC<{ career: CareerState }> = ({ career }) => {
                 )}
               >
                 <span className="w-7 text-right font-display text-lead font-bold">{idx + 1}</span>
-                <span className="flex-1 min-w-0 truncate">
+                <span className="flex-1 min-w-0">
                   {s.name}
                   {s.riderId === rival?.riderId && <span className="text-meta text-mid"> your rival</span>}
                 </span>
