@@ -177,7 +177,7 @@ export const WorkoutResultView: React.FC<{
             <p className="text-meta text-mid mt-2">
               {formatTime(durationSec)}. You averaged {Math.round(result.avgWatts)} W.
             </p>
-            {workout.freeRideChallenge && (
+            {workout.freeRideChallenge && !workout.route && (
               <p className={`text-meta font-semibold mt-2 ${freeRide!.challengeHit ? 'text-good' : 'text-mid'}`}>
                 {freeRide!.challengeHit ? `Challenge hit: ${workout.freeRideChallenge.label}` : `Challenge target: ${workout.freeRideChallenge.label} (${freeRide!.completedPct}%)`}
               </p>

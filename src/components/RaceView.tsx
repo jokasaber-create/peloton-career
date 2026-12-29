@@ -206,7 +206,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
   const [loading, setLoading] = useState(true);
   const [loadPct, setLoadPct] = useState(0);
-  const [loadLabel, setLoadLabel] = useState('Initializing 3D world...');
   const [paused, setPaused] = useState(false);
   const [finishPlace, setFinishPlace] = useState<number | null>(null);
   const [finishStats, setFinishStats] = useState<{
@@ -843,10 +842,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
       try {
         if (isTimeTrial) updateStaggeredField(activeRiders, drawnRiders, spline.totalLengthM);
         sceneCtrl.setQuality(getGraphicsQuality());
-        await sceneCtrl.loadStage(stage, spline, drawnRiders, (pct, lbl) => {
-          if (!alive) return;
-          setLoadPct(pct);
-          setLoadLabel(lbl);
+        await sceneCtrl.loadStage(stage, spline, drawnRiders, (pct) => {
+          if (alive) setLoadPct(pct);
         }, { seasonNumber: career.seasonNumber, look: career.look, style: career.style, cuffs: hasGoldCuffs(career), fan: fanSupport(career), weatherOverride, isFreeRide: isFreeRide && !route });
       } catch (err) {
         console.warn('Stage asset load warning:', err);
@@ -1311,6 +1308,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
             freeRide = {
               ...live,
+              challenge: route ? null : live.challenge, // the top bar shows how far it is to the finish
               elapsedSec: session.elapsedSec,
               ...readFreeRideCue(workout, workoutCursorSec),
               segment: freeRideTracker?.getHudSnapshot() ?? null,
@@ -1596,7 +1594,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       )}
 
       {loading && (
-        <LoadingCard mode={mode} stage={stage} career={career} workout={workout} weatherOverride={weatherOverride} pct={loadPct} label={loadLabel} />
+        <LoadingCard mode={mode} stage={stage} career={career} workout={workout} weatherOverride={weatherOverride} pct={loadPct} />
       )}
 
       {/* Race HUD, scaled as one piece so it can be read from the bike */}

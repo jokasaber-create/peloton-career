@@ -77,10 +77,7 @@ export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT, 
       )}
 
       {isRoute && !isRace && (
-        <div className="mt-1 flex items-center justify-between gap-2 text-[13.5px] font-mono text-slate-300 whitespace-nowrap">
-          <span className="truncate font-sans font-semibold text-emerald-300">{title}</span>
-          <span className="shrink-0 text-slate-300">{Math.round(progressPct)}% complete</span>
-        </div>
+        <div className="mt-1 text-[13.5px] font-semibold text-emerald-300 truncate">{title}</div>
       )}
 
       {isRace && (
