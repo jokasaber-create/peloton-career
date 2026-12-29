@@ -27,6 +27,8 @@ export interface BodyUniforms {
   uPanel: { value: THREE.Color };
   uSleeve: { value: THREE.Color };
   uSleeveAmt: { value: number };
+  /** How far the zip is down, 0 to 1. */
+  uZip: { value: number };
 }
 
 export function createBodyUniforms(jersey: THREE.Texture, shorts: string, trim: string, look: RiderLook): BodyUniforms {
@@ -50,6 +52,7 @@ export function createBodyUniforms(jersey: THREE.Texture, shorts: string, trim: 
     uPanel: { value: color(shorts) },
     uSleeve: { value: new THREE.Color() },
     uSleeveAmt: { value: 0 },
+    uZip: { value: 0 },
   };
   applyLook(u, look);
   return u;
@@ -116,7 +119,7 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
         `#include <common>
         uniform sampler2D uJersey;
         uniform vec3 uPanel, uSleeve; uniform float uSleeveAmt; uniform vec3 uSkin, uShorts, uTrim, uSock, uShoe, uGlove, uHair, uEyes;
-        uniform float uSockTop, uGloves, uScalp, uNoHead, uSockArt; uniform vec2 uBeard;
+        uniform float uSockTop, uGloves, uScalp, uNoHead, uSockArt, uZip; uniform vec2 uBeard;
         varying vec3 vRest; varying vec3 vLimb; varying float vOpen; varying float vKind;
         ${NOISE}
         float rEdge(float d) { float w = max(fwidth(d), 1e-5) * 0.8; return smoothstep(-w, w, d); }`
@@ -144,6 +147,10 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
           float sleeve = 0.56 - vLimb.x;
           float jersey = rEdge(min(min(hem, collar), sleeve * 0.29));
           float shorts = rEdge(min(0.7 - vLimb.y, collar)) * step(vLimb.x, 0.05);
+          // The jersey hangs open from the collar, over a bare chest
+          float zip = uZip * 0.05 * clamp((along - 0.2) / 0.2, 0.0, 1.0) - abs(q.x) - step(0.0, back) * 9.0;
+          jersey *= 1.0 - rEdge(zip);
+          shorts *= 1.0 - rEdge(zip);
           // Front and back of the print meet under the chest: take the derivatives from whichever side is continuous
           float ang = atan(q.x, back - 0.015) / 6.2831853;
           vec2 uvA = vec2(fract(ang + 0.5), along / 0.5);
@@ -152,7 +159,7 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
           if (vLimb.x > 0.07) { uvA = vec2(0.42 + (vRest.z - ${f(shoulder[2])}) * 0.7, 0.86 - vLimb.x * 0.32); d = fwidth(uvA); }
           vec3 print = textureGrad(uJersey, vec2(uvA.x, min(uvA.y, 0.985)), vec2(d.x * 0.6, 0.0), vec2(0.0, d.y * 0.6)).rgb;
           print = mix(print, uSleeve, uSleeveAmt * rEdge(vLimb.x - 0.11));
-          print = mix(print, uTrim, max(rEdge(vLimb.x - 0.5), rEdge(0.016 - collar)));
+          print = mix(print, uTrim, max(rEdge(vLimb.x - 0.5), max(rEdge(0.016 - collar), rEdge(zip + 0.006) * step(0.02, uZip))));
           vec3 lycra = uShorts;
           // A broad band of the second colour above the knee, with a slim edge that rises towards the outside
           float band = vLimb.y - 0.47 + (abs(vRest.x) - ${f(hip[0])}) * 0.9;

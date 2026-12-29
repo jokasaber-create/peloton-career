@@ -19,6 +19,50 @@ export function isUpOnClimb(seed: number, sec: number): boolean {
   return (sec + frac(seed * 0.569841) * cycleSec) % cycleSec < standSec;
 }
 
+/** What makes one rider ride unlike the next. The same rider has the same habits in every race. */
+export interface RiderHabits {
+  /** Turns of the pedals against what the race asks for: some spin, some push. */
+  cadence: number;
+  /** Lower or more upright than the rest, in radians of the back. */
+  leanRad: number;
+  /** Rides fast stretches with his hands in the drops. */
+  likesDrops: boolean;
+  opensJersey: boolean;
+  /** Which hand takes the bottle. */
+  drinksWith: 1 | -1;
+}
+
+export function habitsOf(seed: number): RiderHabits {
+  return {
+    cadence: 0.94 + frac(seed * 0.7548777) * 0.13,
+    leanRad: (frac(seed * 0.4142136) - 0.5) * 0.17,
+    likesDrops: frac(seed * 0.3819661) < 0.22,
+    opensJersey: frac(seed * 0.2360679) < 0.55,
+    drinksWith: frac(seed * 0.6457513) < 0.7 ? -1 : 1,
+  };
+}
+
+const DRINK_SEC = 5;
+
+/** A drink every two to four minutes, each rider at his own times. */
+export function isDrinkTime(seed: number, sec: number): boolean {
+  const everySec = 120 + frac(seed * 0.8541019) * 120;
+  return (sec + frac(seed * 0.1803398) * everySec) % everySec < DRINK_SEC;
+}
+
+const FAST_MS = 11.5;
+
+/** The back lies flatter at speed and comes up on a climb. */
+export function seatedLeanRad(habits: RiderHabits, speedMs: number, gradePct: number): number {
+  const fast = Math.max(0, Math.min(1, (speedMs - 8) / 6)) * Math.max(0, 1 - Math.abs(gradePct) / 6);
+  const climb = Math.max(0, Math.min(1, (gradePct - 3) / 5));
+  return habits.leanRad + 0.06 * fast - 0.13 * climb;
+}
+
+export function isInDrops(habits: RiderHabits, speedMs: number, gradePct: number): boolean {
+  return habits.likesDrops && speedMs > FAST_MS && gradePct < 2;
+}
+
 /** For the riders the game moves. The player's own pose comes from his cadence and watts alone. */
 export function chooseEffort(effort: Effort, isAttacking: boolean, attackSec: number, gradePct: number, seed: number, sec: number): Effort {
   if (effort === 'tuck' || effort === 'sprint') return effort;

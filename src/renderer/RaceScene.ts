@@ -660,7 +660,7 @@ export class RaceSceneController {
       const prevC = r.prevCrankAngleRad ?? r.crankAngleRad;
       let deltaC = (r.crankAngleRad - prevC + Math.PI * 2) % (Math.PI * 2);
       if (deltaC > Math.PI) deltaC -= Math.PI * 2;
-      const rCrank = replaySec !== null ? this.onTape(i, 2, replaySec) : prevC + deltaC * a;
+      const rCrank = replaySec !== null ? this.onTape(i, 2, replaySec) : rig.ownCrankRad(prevC + deltaC * a);
       if (isTaping) this.writeTape(i, rDist, rLat, rCrank, r.speedMs);
 
       const s = this.spline.sampleAtDistanceInto(rDist, this.sampleScratch);
