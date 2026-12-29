@@ -33,7 +33,7 @@ export interface ClimbHud {
 
 /** How far from the top of a climb its KOM line may lie: a line halfway up is not the name of the whole mountain. */
 const TOP_SLACK_M = 120;
-const TOP_SHARE = 0.15;
+const TOP_SHARE = 0.3;
 
 /** The name of a climb, when a KOM line waits at the top of it. */
 export function matchClimbName(
