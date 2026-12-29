@@ -149,6 +149,13 @@ describe('quality ladder', () => {
     expect(l.step).toBe(0);
   });
 
+  it('does not take a machine that crawls for a window held back, however even its pace', () => {
+    const l = new QualityLadder();
+    run(l, 60, () => 320 * 0.97 ** l.step);
+    expect(l.step).toBe(QUALITY_STEPS.length - 1);
+    expect(l.memory!.step).toBe(QUALITY_STEPS.length - 1);
+  });
+
   it('starts afresh from a memory it cannot read', () => {
     for (const bad of [null, 3, {}, { step: 99, failures: 0 }, { step: 2.5, failures: 0 }, { step: 1, failures: -1 }]) expect(readLadderMemory(bad)).toBeNull();
     expect(readLadderMemory({ step: 4, failures: 2 })).toEqual({ step: 4, failures: 2, calmMs: 0 });

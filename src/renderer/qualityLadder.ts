@@ -74,6 +74,8 @@ export class QualityLadder {
   private slowWindows = 0;
   private msBeforeStep = 0;
   private uselessSteps = 0;
+  /** Time per picture before the first of the useless steps. */
+  private streakMs = 0;
   /** Smooth time on this step. */
   private calmMs = 0;
   private failures = 0;
@@ -176,8 +178,10 @@ export class QualityLadder {
 
     // Cheaper pictures at the very same even pace: something else holds the frames back, so give the quality back
     this.uselessSteps = this.msBeforeStep > 0 && isSteady && avg > this.msBeforeStep * 0.96 ? this.uselessSteps + 1 : 0;
+    if (this.uselessSteps <= 1) this.streakMs = this.msBeforeStep;
     this.msBeforeStep = avg;
-    if (this.uselessSteps >= USELESS_STEPS) {
+    // Slower than any screen it takes more to believe that the machine is not to blame: no gain at all over the whole way down
+    if (this.uselessSteps >= USELESS_STEPS && (avg < SLOWEST_SCREEN_MS || avg > this.streakMs * 0.97)) {
       if (avg < SLOWEST_SCREEN_MS) this.screenMs = avg;
       else this.heldMs = avg;
       this.step = Math.max(0, this.step - USELESS_STEPS);
