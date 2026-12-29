@@ -26,7 +26,7 @@ type DebriefTab = 'story' | 'power' | 'results';
 const DEBRIEF_TABS: ReadonlyArray<{ id: DebriefTab; label: string }> = [
   { id: 'story', label: 'Story & Goals' },
   { id: 'power', label: 'Power & Telemetry' },
-  { id: 'results', label: 'Results & GC' },
+  { id: 'results', label: 'Results' },
 ];
 
 interface PostRaceViewProps {

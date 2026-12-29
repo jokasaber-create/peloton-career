@@ -482,7 +482,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
                   : 'text-sky-300'
               }
             >
-              {hud.rivalWatch.status}
+              {hud.rivalWatch.status === 'IN BREAK' ? 'BREAK' : hud.rivalWatch.status}
             </span>
             {/* Next to him there is no gap, and his name needs the room */}
             {Math.abs(hud.rivalWatch.gapSec) >= 0.5 && <span className="text-slate-300">

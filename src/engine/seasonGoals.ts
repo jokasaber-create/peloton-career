@@ -1,4 +1,5 @@
 import { CareerState, RiderRole, SeasonGoal, SeasonGoalKind, Team, TeamTier } from '../types/game';
+import { formatOrdinal } from '../utils/format';
 
 const TIER_REWARD: Record<TeamTier, number> = { continental: 1, proteam: 1.6, worldtour: 2.4 };
 
@@ -178,8 +179,12 @@ export function goalProgressPct(goal: SeasonGoal, career: GoalState): number {
   return Math.min(100, Math.round((value / goal.target) * 100));
 }
 
+/** Fewer races are left than results are missing. */
+export const isGoalOutOfReach = (goal: SeasonGoal, career: GoalState, racesLeft: number): boolean =>
+  (goal.kind === 'wins' || goal.kind === 'podiums' || goal.kind === 'top10s') && goal.target - goalValue(goal, career) > racesLeft;
+
 export function goalStatusText(goal: SeasonGoal, career: GoalState): string {
   const value = goalValue(goal, career);
-  if (goal.kind === 'season_rank') return value === 0 ? 'No points yet' : `Now ${value}`;
+  if (goal.kind === 'season_rank') return value === 0 ? 'No points yet' : `Now ${formatOrdinal(value)}`;
   return value > goal.target ? `${value}, needed ${goal.target}` : `${value} of ${goal.target}`;
 }

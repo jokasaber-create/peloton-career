@@ -372,7 +372,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             )}
           </div>
           <div className="font-display text-title font-extrabold text-hi leading-tight">
-            {playerRankIdx >= 0 ? `${formatOrdinal(playerRankIdx + 1)} overall` : 'Season opens next race'}
+            {playerRankIdx >= 0 ? `${formatOrdinal(playerRankIdx + 1)} overall` : sortedStandings.length > 0 ? 'No points yet' : 'Season opens next race'}
           </div>
           <p className="text-[14px] text-mid leading-snug truncate">
             {career.rival

@@ -6,6 +6,7 @@ import { CareerState, Project, RaceResultEntry, RiderRole } from '../../types/ga
 import * as Career from '../career';
 import { closeSeason } from '../careerDepth';
 import { chanceOfCount, chanceOfPlace, projectChance, projectChoices, projectNote, projectPay, projectTitle, riderForm, teamTable } from '../project';
+import { goalStatusText, isGoalOutOfReach } from '../seasonGoals';
 import { careerCalendar } from '../seasonRaces';
 import { CourseSpline } from '../CourseSpline';
 import { buildStartList, selectStartListEntries } from '../startList';
@@ -191,5 +192,23 @@ describe('before a race', () => {
       const places = buildStartList({ stage, career: c, spline: new CourseSpline(stage, 1), seed }).map((r) => r.position);
       expect(new Set(places).size).toBe(places.length);
     }
+  });
+});
+
+describe('goals on the list', () => {
+  const result = (position: number) => ({ eventId: 'x', position, completedAt: '', objectivesCompleted: [] });
+  const goal = (kind: 'top10s' | 'season_rank', target: number) => ({ id: 'g', kind, target, title: 'x', description: 'x', rewardSp: 0, rewardCash: 0, rewardRep: 0 });
+
+  it('says so when more results are missing than there are races left', () => {
+    const c = veteran(DECENT, { calendarResults: { a: result(12), b: result(4) } });
+    expect(isGoalOutOfReach(goal('top10s', 4), c, 3)).toBe(false);
+    expect(isGoalOutOfReach(goal('top10s', 5), c, 3)).toBe(true);
+    expect(isGoalOutOfReach(goal('season_rank', 3), c, 1)).toBe(false);
+  });
+
+  it('writes a place as a place', () => {
+    const c = veteran(DECENT);
+    const row = (riderId: string, points: number, isPlayer = false) => ({ riderId, name: riderId, teamCode: 'X', points, wins: 0, podiums: 0, isPlayer });
+    expect(goalStatusText(goal('season_rank', 3), { ...c, seasonStandings: { a: row('a', 9), player: row('player', 5, true) } as never })).toBe('Now 2nd');
   });
 });
