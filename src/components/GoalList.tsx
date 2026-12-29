@@ -1,7 +1,7 @@
 import React from 'react';
 import { CareerState, Project, SeasonGoal } from '../types/game';
 import { goalProgressPct, goalStatusText, isGoalMet, isGoalSecure } from '../engine/seasonGoals';
-import { PROJECT_TRUST, projectDetail, projectLastYear, projectNote, projectPay, projectPct, projectStatus, projectTitle, seasonProject } from '../engine/project';
+import { PROJECT_TRUST, projectDetail, projectLastYear, projectNote, projectPay, projectPct, projectRule, projectStatus, projectTitle, seasonProject } from '../engine/project';
 import { DoneMark, formatEuro, ProgressLine } from './ui';
 
 export const goalRewardText = (g: SeasonGoal) =>
@@ -26,7 +26,7 @@ export const ProjectItem: React.FC<{ career: CareerState; project: Project; show
       </div>
       <p className="text-meta text-mid">
         <b>Two-season aim, to the end of {projectLastYear(p)}.</b> {projectNote(career, p)}
-        {showRewards && p.state === 'open' && ` ${projectDetail(p)} Worth ${projectRewardText(p)}.`}
+        {showRewards && p.state === 'open' && ` ${projectRule(p)} Worth ${projectRewardText(p)}.`}
       </p>
     </div>
   </li>

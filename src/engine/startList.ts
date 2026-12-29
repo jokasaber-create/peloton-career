@@ -319,12 +319,13 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
       }
     }
 
+    const ranked = [...riders].sort(compareByDistDesc);
+    // The board already shows the places while the bunch waits for the flag
+    ranked.forEach((r, i) => (r.position = i + 1));
     if (openingBreak && breakSelected.length > 0) {
-      const ranked = [...riders].sort(compareByDistDesc);
       const leadDist = ranked[0]?.distanceM ?? 0;
       const leadSpeed = Math.max(5, ranked[0]?.speedMs ?? startSpeed);
       for (let i = 0; i < ranked.length; i++) {
-        ranked[i].position = i + 1;
         ranked[i].gapToLeaderSec =
           i === 0
             ? 0

@@ -5,12 +5,12 @@ import { getDistanceScaleFactor, getStageHazards } from '../data/stages';
 import { getEquipmentById } from '../data/equipmentAndSkills';
 import { getRiderById, getTeamById } from '../data/teamsAndRiders';
 import { getTourJerseyForRider, selectStartListEntries } from '../engine/startList';
-import { formatFormEffect, formEffectPct } from '../engine/condition';
 import { compareSetups, estimateMinutes, getCourse, getRaceKind, planRider, RACE_KIND_TEXT, racePlan, raceSummary } from '../engine/courseInsight';
 import { objectiveReward, racePrep } from '../engine/career';
 import { bigFiveLine } from '../engine/trophies';
 import { defendingChampion, editionMemory } from '../engine/champion';
 import { RECON_TEXT } from '../engine/racePlot';
+import { projectChance } from '../engine/project';
 import { planStageObjectives } from '../engine/objectives';
 import { seasonLeaderId } from '../engine/seasonGoals';
 import { eventInRace } from '../engine/seasonEvents';
@@ -99,14 +99,16 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
   const wrongSetup = setups.faster !== 'same' && setups.faster !== career.activePreset;
   const est = estimateMinutes(stage, career.distanceScale, career);
 
+  const aim = projectChance(career, stage);
+
   const intelChips: { text: string; accent?: boolean }[] = [
+    ...(aim ? [{ text: aim, accent: true }] : []),
     ...(stakes ? [{ text: stakes, accent: true }] : []),
     ...(duel ? [{ text: duel, accent: true }] : []),
     ...(atStake ? [{ text: `${atStake.label}: ${atStake.task}`, accent: true }] : []),
     ...(inJersey ? [{ text: inJersey, accent: true }] : []),
-    ...(bigFive ? [{ text: bigFive }] : []),
-    ...(memory ? [{ text: memory }] : []),
-    ...(champion?.riderId === 'player' ? [{ text: 'Your rivals will watch your attacks more closely than usual.' }] : []),
+    ...(bigFive && champion?.riderId !== 'player' ? [{ text: bigFive }] : []),
+    ...(memory ? [{ text: champion?.riderId === 'player' ? `${memory} They will watch your attacks more closely.` : memory }] : []),
     ...(reconText ? [{ text: `Course recon: ${reconText}` }] : []),
   ];
 
@@ -151,7 +153,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
             <div className="rounded-lg border border-print/20 bg-paper-2/75 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2 text-[14px]">
                 <span className="font-bold text-print">Bike setup</span>
-                <span className="text-print-mid tabular-nums">Form {Math.round(career.fitness)} ({formatFormEffect(formEffectPct(career.fitness))})</span>
+                <span className="text-print-mid tabular-nums">Form {Math.round(career.fitness)}</span>
               </div>
               {wrongSetup && (
                 <div className="flex items-start gap-2 rounded-md border-2 border-warn bg-warn/30 px-2.5 py-1.5 text-[14px] font-semibold text-print" role="status">
@@ -303,7 +305,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
                     </span>
                     <span className="block text-[14px] text-mid truncate">
                       {r.id === champion?.riderId && <b className="text-hi">{champion.of === 'tour' ? 'Tour champion' : 'Defending champion'}, number 1 · </b>}
-                      {rivalStarts?.riderId === r.id ? `Your rival (${rivalStarts.wins}–${rivalStarts.losses})` : `${t.shortName} · ${r.role === 'tt_specialist' ? 'TT specialist' : formatRole(r.role)}`}
+                      {rivalStarts?.riderId === r.id ? `Your rival (${rivalStarts.wins}–${rivalStarts.losses})` : `${t.shortName} · ${formatRole(r.role)}`}
                     </span>
                   </span>
                   <span className="flex items-center gap-1.5 shrink-0">

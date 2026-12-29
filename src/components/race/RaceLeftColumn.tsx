@@ -484,11 +484,10 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
             >
               {hud.rivalWatch.status}
             </span>
-            <span className="text-slate-300">
-              {Math.abs(hud.rivalWatch.gapSec) < 0.5
-                ? '0s'
-                : `${hud.rivalWatch.gapSec > 0 ? '+' : '-'}${Math.abs(hud.rivalWatch.gapSec) < 10 ? Math.abs(hud.rivalWatch.gapSec).toFixed(1) : Math.round(Math.abs(hud.rivalWatch.gapSec))}s`}
-            </span>
+            {/* Next to him there is no gap, and his name needs the room */}
+            {Math.abs(hud.rivalWatch.gapSec) >= 0.5 && <span className="text-slate-300">
+              {`${hud.rivalWatch.gapSec > 0 ? '+' : '-'}${Math.abs(hud.rivalWatch.gapSec) < 10 ? Math.abs(hud.rivalWatch.gapSec).toFixed(1) : Math.round(Math.abs(hud.rivalWatch.gapSec))}s`}
+            </span>}
           </div>
         </div>
       )}
