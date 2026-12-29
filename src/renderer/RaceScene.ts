@@ -33,7 +33,7 @@ import { releaseRenderer } from './releaseRenderer';
 import { formatSurname } from '../utils/format';
 import { isUnderHud } from '../utils/hudLayout';
 import { computeStartBoxCameraPose } from '../engine/startBox';
-import { computeFinishCameraOrbit } from '../engine/finishCamera';
+import { computeFinishCameraOrbit, finishCameraOffset } from '../engine/finishCamera';
 export { computeFinishCameraOrbit };
 
 export type GraphicsQuality = 'auto' | 'high' | 'balanced' | 'performance';
@@ -1049,11 +1049,12 @@ export class RaceSceneController {
         f.confetti.update(f.t);
       }
       const orbit = computeFinishCameraOrbit(f.t, f.celebrate);
+      const offset = finishCameraOffset(orbit, player?.lateralOffsetM ?? 0);
       const at = playerRig.root.position;
       this.camera.position
         .copy(at)
-        .addScaledVector(this.smoothTangent, Math.cos(orbit.angRad) * orbit.radM)
-        .addScaledVector(this.smoothRight, Math.sin(orbit.angRad) * orbit.radM);
+        .addScaledVector(this.smoothTangent, offset.forwardM)
+        .addScaledVector(this.smoothRight, offset.rightM);
       this.camera.position.y += orbit.upM;
       this.camLook.copy(at);
       this.camLook.y += f.won && !f.celebrate ? 1.35 : orbit.lookUpM;

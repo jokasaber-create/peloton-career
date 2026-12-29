@@ -216,8 +216,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const route = isFreeRide ? workout?.route : undefined;
   const displayScale = mode === 'race' || Boolean(route) ? getDistanceScaleFactor(career.distanceScale) : 1.0;
   const freeRideSegments = React.useMemo(
-    () => (isFreeRide && !route ? resolveCourseSegments(stage.id, stage.baseDistanceKm * 1000 * displayScale) : undefined),
-    [isFreeRide, route, stage.id, stage.baseDistanceKm, displayScale]
+    () => (isFreeRide ? resolveCourseSegments(stage.id, stage.baseDistanceKm * 1000 * displayScale) : undefined),
+    [isFreeRide, stage.id, stage.baseDistanceKm, displayScale]
   );
   const [muted, setMuted] = useState(isSoundMuted);
   const [coachVoice, setCoachVoice] = useState(isCoachVoiceOn);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readRivalWatch } from '../../components/race/hudSnapshot';
-import { computeFinishCameraOrbit } from '../finishCamera';
+import { computeFinishCameraOrbit, finishCameraOffset } from '../finishCamera';
 import { LiveRiderSimState } from '../../types/game';
 
 function makeRider(overrides: Partial<LiveRiderSimState>): LiveRiderSimState {
@@ -63,6 +63,16 @@ describe('Iteration 81 — Rival Watch & Finish Celebration Camera', () => {
     const wBehind = readRivalWatch([player, behind], player, 'riv', null);
     expect(wBehind?.status).toBe('BEHIND');
     expect(wBehind?.gapSec).toBeCloseTo(-3, 1);
+  });
+
+  it('stays on the road side of the barriers, at the same distance from the rider', () => {
+    for (const celebrate of [true, false]) for (const lateral of [-3.2, -1, 0, 2, 3.2]) for (let t = 0; t <= 4.5; t += 0.5) {
+      const orbit = computeFinishCameraOrbit(t, celebrate);
+      const { forwardM, rightM } = finishCameraOffset(orbit, lateral);
+      expect(Math.abs(lateral + rightM)).toBeLessThanOrEqual(4.21);
+      expect(Math.hypot(forwardM, rightM)).toBeCloseTo(orbit.radM, 5);
+      expect(forwardM).toBeGreaterThan(1);
+    }
   });
 
   it('frames purchased celebrations closer from the front 3/4 sweep than standard finishes', () => {

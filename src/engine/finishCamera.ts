@@ -24,3 +24,13 @@ export function computeFinishCameraOrbit(
     lookUpM: 1.15,
   };
 }
+
+/** The barriers stand 5 m from the middle of the road, with the crowd right behind them. */
+const CAMERA_SIDE_MAX_M = 4.2;
+
+/** Where the camera stands, seen from the rider: on the road also when he finishes close to the barriers, and at the same distance from him. */
+export function finishCameraOffset(orbit: { angRad: number; radM: number }, riderLateralM: number): { forwardM: number; rightM: number } {
+  const wanted = Math.sin(orbit.angRad) * orbit.radM;
+  const rightM = Math.max(-CAMERA_SIDE_MAX_M - riderLateralM, Math.min(CAMERA_SIDE_MAX_M - riderLateralM, wanted));
+  return { forwardM: Math.sqrt(Math.max(1, orbit.radM ** 2 - rightM ** 2)), rightM };
+}
