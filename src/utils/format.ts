@@ -24,6 +24,25 @@ export function wholeGapSec(timeSec: number, aheadTimeSec: number): number {
   return Math.round(timeSec) - Math.round(aheadTimeSec);
 }
 
+/** On a real finish line this is where the camera decides. */
+const PHOTO_FINISH_SEC = 0.05;
+
+/**
+ * The gap under the place on the line, to the winner or, for the winner, to the second. In whole seconds it is
+ * the same number as in the results; only a win by less than a second gets a decimal.
+ */
+export function formatFinishMargin(position: number, playerSec: number, otherSec: number | undefined): string | null {
+  if (otherSec === undefined) return null;
+  if (position > 1) {
+    const gap = wholeGapSec(playerSec, otherSec);
+    return gap > 0 ? formatGap(gap) : 'Same time as the winner';
+  }
+  const raw = Math.max(0, otherSec - playerSec);
+  if (raw < PHOTO_FINISH_SEC) return 'Photo finish';
+  if (raw < 0.95) return `Won by ${raw.toFixed(1)} s`;
+  return `Won by ${formatSeconds(Math.max(1, wholeGapSec(otherSec, playerSec)))}`;
+}
+
 /** A time gap in words: "22 seconds", "1 min 05 s". */
 export function formatSeconds(sec: number): string {
   const s = Math.round(sec);

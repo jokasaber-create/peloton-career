@@ -108,7 +108,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
       <div>
         <h1 className="font-display text-hero font-extrabold">{isNew ? 'How strong are you on the bike?' : 'Your power profile'}</h1>
         <p className="text-lead text-mid mt-1.5 max-w-[70ch]">
-          The race field scales to your FTP so every climb and finish stays competitive. {isNew ? 'You can adjust it anytime — and the game will suggest tweaks after races.' : 'Update it whenever your fitness changes.'}
+          The race field scales to your FTP so every climb and finish stays competitive. {isNew ? 'You can change it at any time, and the game suggests a new value after races.' : 'Update it whenever your fitness changes.'}
         </p>
       </div>
 
@@ -181,7 +181,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
           </Panel>
           <Panel title="Don't know your FTP?">
             <p className="text-mid">
-              Ride a gentle 11-minute calibration: 3 minutes easy warm-up, then 8 minutes comfortably hard (7/10 RPE — not all-out). We estimate your FTP conservatively so your first race feels great.
+              Ride a gentle 11-minute calibration: 3 minutes easy warm-up, then 8 minutes comfortably hard (7 out of 10, not all out). We estimate your FTP conservatively so your first race feels great.
             </p>
             <button type="button" className="btn btn-secondary w-full mt-3" onClick={onStartGuidedTest}>
               Take 11-min calibration ride

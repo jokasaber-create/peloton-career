@@ -28,13 +28,13 @@ export const FreeRideCard: React.FC<{ ride: NonNullable<HudState['freeRide']>; o
         <span>{ride.elevationM} m up</span>
         <span className="text-emerald-400">{formatEuro(ride.cash)}</span>
       </div>
-      <div className="flex items-baseline justify-between gap-2 text-xs text-slate-300">
+      <div className="flex items-baseline justify-between gap-2 text-[13px] text-slate-300">
         <span className="font-semibold">{ride.skillPoints === 1 ? '1 skill point' : `${ride.skillPoints} skill points`}</span>
         <span className="font-mono">{ride.finishPoints > 0 ? `+${ride.finishPoints} at the finish` : ride.kmToNextPoint === null ? 'max reached' : `next in ${ride.kmToNextPoint.toFixed(1)} km`}</span>
       </div>
       {challenge && (
         <div>
-          <div className={`text-xs truncate ${challenge.isHit ? 'text-emerald-300 font-semibold' : 'text-slate-300'}`} title={challenge.label}>
+          <div className={`text-[13px] truncate ${challenge.isHit ? 'text-emerald-300 font-semibold' : 'text-slate-300'}`} title={challenge.label}>
             {challenge.isHit ? 'Challenge done' : challenge.progressText}
           </div>
           <div
@@ -49,7 +49,7 @@ export const FreeRideCard: React.FC<{ ride: NonNullable<HudState['freeRide']>; o
           </div>
         </div>
       )}
-      {next && <div className="text-xs font-semibold text-amber-300 truncate">{next}</div>}
+      {next && <div className="text-[13px] font-semibold text-amber-300 truncate">{next}</div>}
       <button
         type="button"
         onClick={() => {
@@ -57,7 +57,7 @@ export const FreeRideCard: React.FC<{ ride: NonNullable<HudState['freeRide']>; o
           setConfirmFinish(false);
           onFinish();
         }}
-        className={`w-full py-1 rounded-md font-bold text-xs cursor-pointer ${
+        className={`w-full py-1 rounded-md font-bold text-[13px] cursor-pointer ${
           confirmFinish ? 'bg-yellow-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
         }`}
       >

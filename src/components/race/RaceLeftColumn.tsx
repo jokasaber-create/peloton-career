@@ -12,6 +12,9 @@ import { HudState, TeammateRow } from './hudState';
 /** In here only the sprint counts, so everything about the day as a whole steps aside. */
 const SPRINT_FOCUS_M = 500;
 
+/** The best of the sprint is only news once the legs have fallen off it. */
+const PEAK_ABOVE_W = 15;
+
 const ENERGY_BAR_CLS: Record<EnergyState, string> = {
   FRESH: 'bg-emerald-400',
   OK: 'bg-lime-300',
@@ -117,17 +120,17 @@ const PowerBox: React.FC<{
           <div className="flex flex-col items-end gap-1 shrink-0 pt-0.5">
             {!hud.isWaiting && rideBadge && (
               <div className="flex items-center gap-1">
-                <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold tracking-wider leading-none ${rideBadge.cls}`}>
+                <span className={`px-1.5 py-0.5 rounded border text-[12px] font-bold leading-none ${rideBadge.cls}`}>
                   {rideBadge.label}
                 </span>
-                {hud.player.effortState === 'sprint' && hud.sprintPeakW && hud.sprintPeakW > 0 && (
-                  <span className="px-1.5 py-0.5 rounded border border-yellow-400/60 bg-yellow-400/15 text-yellow-300 font-mono text-[10px] font-bold leading-none whitespace-nowrap">
-                    PEAK {hud.sprintPeakW}W
+                {hud.player.effortState === 'sprint' && hud.sprintPeakW && hud.sprintPeakW > hud.power3sW + PEAK_ABOVE_W && (
+                  <span className="px-1.5 py-0.5 rounded border border-yellow-400/60 bg-yellow-400/15 text-yellow-300 text-[13px] font-bold leading-none whitespace-nowrap">
+                    Peak {hud.sprintPeakW} W
                   </span>
                 )}
               </div>
             )}
-            <span className="text-[11px] font-mono font-bold text-slate-300 leading-none">
+            <span className="text-[13px] font-mono font-bold text-slate-300 leading-none">
               {hud.isWaiting ? '–' : `${Math.round(ratio * 100)}% FTP`}
             </span>
           </div>
@@ -153,19 +156,19 @@ const PowerBox: React.FC<{
             <span className="font-mono text-lg font-bold leading-none text-white">
               {hud.isWaiting ? '–' : Math.round(hud.player.cadenceRpm)}
             </span>
-            <span className="text-[10px] font-bold uppercase text-slate-400">RPM</span>
+            <span className="text-[11.5px] font-bold uppercase text-slate-300">RPM</span>
           </div>
           <div className="flex items-baseline justify-between gap-1">
             <span className="font-mono text-lg font-bold leading-none text-rose-400">
               {formatHrDisplay(hud.player.hrBpm, hud.isWaiting)}
             </span>
-            <span className="text-[10px] font-bold uppercase text-slate-400">BPM</span>
+            <span className="text-[11.5px] font-bold uppercase text-slate-300">BPM</span>
           </div>
           <div className="flex items-baseline justify-between gap-1" title={hud.liveNpW !== null ? `NP ${hud.liveNpW} W` : undefined}>
             <span className="font-mono text-base font-bold leading-none text-slate-200">
               {hud.isWaiting && hud.avgPowerW === 0 ? '–' : hud.avgPowerW}
             </span>
-            <span className="text-[10px] font-bold uppercase text-slate-400">
+            <span className="text-[11.5px] font-bold uppercase text-slate-300">
               {isFull && hud.liveNpW !== null ? `AVG/${hud.liveNpW}` : 'AVG W'}
             </span>
           </div>
@@ -173,7 +176,7 @@ const PowerBox: React.FC<{
             <span className="font-mono text-base font-bold leading-none text-sky-300">
               {hud.isWaiting ? '–' : (hud.power3sW / Math.max(1, weightKg)).toFixed(1)}
             </span>
-            <span className="text-[10px] font-bold uppercase text-slate-400">W/KG</span>
+            <span className="text-[11.5px] font-bold uppercase text-slate-300">W/KG</span>
           </div>
         </div>
 
@@ -253,7 +256,7 @@ const MainObjective: React.FC<{ objectives: CoachObjective[]; elapsedSec: number
             <span>{o.title}</span>
           </div>
           {!o.completed && o.currentDisplay && (
-            <div className="pl-5.5 text-xs text-slate-300 tabular-nums">{o.currentDisplay}</div>
+            <div className="pl-5.5 text-[13px] text-slate-300 tabular-nums">{o.currentDisplay}</div>
           )}
         </div>
       ))}
@@ -309,7 +312,7 @@ const TeamPanel: React.FC<{
             type="button"
             title={`${ord === 'leadout' && isMoveUp ? 'Move up' : label} (${i + 1} or ${altKey})`}
             onClick={() => onOrder(ord)}
-            className={`min-h-7 px-2 py-0.5 rounded-md text-[12px] font-bold whitespace-nowrap flex items-center gap-1 cursor-pointer ${
+            className={`min-h-7 px-2 py-0.5 rounded-md text-[13px] font-bold whitespace-nowrap flex items-center gap-1 cursor-pointer ${
               order === ord ? activeCls : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
             } ${pendingOrder === ord ? 'outline-2 outline-white animate-pulse' : ''}`}
           >
@@ -321,8 +324,8 @@ const TeamPanel: React.FC<{
         ))}
       </div>
       {rows.map((m) => (
-        <div key={m.id} className={`flex items-center gap-1.5 whitespace-nowrap text-xs leading-tight px-0.5 ${ACTIVE_JOBS.has(m.job) ? '' : 'opacity-65'}`}>
-          <span className="w-[74px] truncate font-semibold text-sky-200">{m.lastName}</span>
+        <div key={m.id} className={`flex items-center gap-1.5 whitespace-nowrap text-[13px] leading-tight px-0.5 ${ACTIVE_JOBS.has(m.job) ? '' : 'opacity-65'}`}>
+          <span className="w-[80px] truncate font-semibold text-sky-200">{m.lastName}</span>
           <span className="flex-1 min-w-[44px] space-y-[2px]" title={`Engine ${m.enginePct}%, punch ${m.punchPct}%`}>
             <span className="block h-[5px] rounded-full bg-slate-800 overflow-hidden">
               <span className={`block h-full rounded-full ${ENERGY_BAR_CLS[m.state]}`} style={{ width: `${m.enginePct}%` }} />
@@ -331,14 +334,14 @@ const TeamPanel: React.FC<{
               <span className={`block h-full rounded-full ${m.punchPct < 25 ? 'bg-rose-400' : 'bg-violet-400'}`} style={{ width: `${m.punchPct}%` }} />
             </span>
           </span>
-          <span className={`text-right text-[10px] font-bold ${ACTIVE_JOBS.has(m.job) ? 'text-white' : 'text-slate-400'}`}>
+          <span className={`text-right text-[11.5px] font-bold ${ACTIVE_JOBS.has(m.job) ? 'text-white' : 'text-slate-400'}`}>
             {jobText(m)}
           </span>
         </div>
       ))}
       {idle.length > 0 && (
-        <div className="flex items-center gap-1 text-[10px] text-slate-400 px-0.5">
-          <span>Rest</span>
+        <div className="flex items-center gap-1 text-[12px] text-slate-300 px-0.5">
+          <span>Team</span>
           {idle.map((m) => (
             <span key={m.id} className="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden">
               <span className={`block h-full ${ENERGY_BAR_CLS[m.state]}`} style={{ width: `${m.energyPct}%` }} />
@@ -412,7 +415,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
             const barPct = isTuck ? 100 : Math.min(100, Math.round((hud.player.draftFactor / 0.49) * 100));
             return (
               <div
-                className={`relative overflow-hidden flex-1 min-w-0 text-center px-2 py-1 pb-1.5 rounded-md border text-[11px] font-mono font-extrabold tracking-wide shadow-md truncate tabular-nums ${
+                className={`relative overflow-hidden flex-1 min-w-0 text-center px-2 py-1 pb-1.5 rounded-md border text-[13px] font-mono font-extrabold shadow-md truncate tabular-nums ${
                   isTuck
                     ? 'bg-indigo-500/92 border-indigo-200 text-white'
                     : isFullDraft
@@ -454,7 +457,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
 
       {isRace && !hud.startBox && !isSprintFocus && hud.rivalWatch && (
         <div
-          className={`rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums shadow-md bg-slate-950/92 ${
+          className={`rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 text-[13px] font-mono tabular-nums shadow-md bg-slate-950/92 ${
             hud.rivalWatch.status === 'ATTACKING'
               ? 'border-rose-400/70 text-rose-200'
               : hud.rivalWatch.status === 'IN BREAK'

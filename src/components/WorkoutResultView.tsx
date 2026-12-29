@@ -106,7 +106,7 @@ export const WorkoutResultView: React.FC<{
       </section>
 
       {isFreeRide && segmentCompletions && segmentCompletions.length > 0 && (
-        <Panel title="Timed segments & PRs" aside={`${segmentCompletions.length} completed`}>
+        <Panel title="Timed segments" aside={`${segmentCompletions.length} completed`}>
           <ul className="divide-y divide-raised -mt-2 tabular-nums">
             {segmentCompletions.map((seg, i) => {
               const delta = seg.prSec !== null ? seg.timeSec - seg.prSec : null;
@@ -177,7 +177,7 @@ export const WorkoutResultView: React.FC<{
             <p className="text-meta text-mid mt-2">
               {formatTime(durationSec)}. You averaged {Math.round(result.avgWatts)} W.
             </p>
-            {workout.freeRideChallenge && (
+            {workout.freeRideChallenge && !workout.route && (
               <p className={`text-meta font-semibold mt-2 ${freeRide!.challengeHit ? 'text-good' : 'text-mid'}`}>
                 {freeRide!.challengeHit ? `Challenge hit: ${workout.freeRideChallenge.label}` : `Challenge target: ${workout.freeRideChallenge.label} (${freeRide!.completedPct}%)`}
               </p>

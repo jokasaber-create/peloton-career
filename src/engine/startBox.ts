@@ -146,18 +146,18 @@ export function buildStartBoxBriefing(
   let courseCue: string;
   if (isWindy) {
     tactic = `Watch the wind today, ${windKmh} kilometres an hour. Stay sheltered near the front before any open stretch.`;
-    courseCue = `Wind ${windKmh} km/h — hold top-15 shelter on exposed sections`;
+    courseCue = `Wind ${windKmh} km/h. Stay in the first 15, out of the wind, on open roads`;
   } else if (hasCobbles) {
     tactic = stage.roughWord
       ? `Keep your position near the front before the ${rough} and let your legs stay smooth over it.`
       : 'Keep your position near the front before the cobbles and let your legs stay smooth over the stones.';
-    courseCue = `${stage.roughWord ? sentenceCase(stage.roughWord) : 'Cobbled'} sectors — move forward early and ride smoothly`;
+    courseCue = `${stage.roughWord ? sentenceCase(stage.roughWord) : 'Cobbled'} sectors. Move forward early and ride smoothly`;
   } else if (isClimbStage) {
     tactic = 'Save matches on the flat roll-in. Ride a steady tempo on the climb and respond only when it counts.';
-    courseCue = 'Climber test — conserve early, pace the slopes';
+    courseCue = 'A climb decides it. Save your legs early and ride the slopes at an even effort';
   } else if (role === 'leader' || resultFocused) {
     tactic = 'Keep it easy in the draft during the opening kilometres and let the team control the pace for you.';
-    courseCue = 'Protected rider — surf wheels early, save legs for the finale';
+    courseCue = 'Stay on a wheel and save your legs for the finish';
   } else if (role === 'breakaway') {
     tactic = 'Be alert straight from the flag drop. If a group snaps off the front, jump across cleanly.';
     courseCue = 'Watch early attacks once the flag drops';

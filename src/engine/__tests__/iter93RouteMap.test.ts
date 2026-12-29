@@ -26,6 +26,11 @@ describe('Iteration 93 — route map', () => {
     }
   });
 
+  it('keeps every pin clear of the others, so each can be seen and pressed', () => {
+    const at = TRAINING_ROUTES.map((r) => ({ id: r.id, ...toMap(r.lat, r.lon) }));
+    for (const a of at) for (const b of at) if (a.id < b.id) expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.id} and ${b.id}`).toBeGreaterThan(22);
+  });
+
   it('counts as ridden before the road ends, from the usual place on the start line', () => {
     for (const scale of ['short', 'long'] as const)
       for (const r of TRAINING_ROUTES) {

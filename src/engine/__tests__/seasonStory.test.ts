@@ -35,7 +35,7 @@ describe('news and season review', () => {
       const ids = Texts.usedThisSeason(c);
       expect(ids.length).toBeGreaterThanOrEqual(10);
       expect(new Set(ids).size).toBe(ids.length);
-      for (const n of c.news) expect(`${n.headline} ${n.body ?? ''}`.replaceAll('Tour of Denmark — Stage 1', '')).not.toMatch(/undefined|NaN|null|—|["“”]/);
+      for (const n of c.news) expect(`${n.headline} ${n.body ?? ''}`).not.toMatch(/undefined|NaN|null|—|["“”]/);
     });
   });
 
@@ -45,7 +45,7 @@ describe('news and season review', () => {
       const { entry } = buildSeasonReview(c);
       const story = seasonStory(c, entry);
       expect(story.length).toBeGreaterThanOrEqual(2);
-      expect(story.join(' ').replaceAll('Tour of Denmark — Stage 1', '')).not.toMatch(/undefined|NaN|null|—/);
+      expect(story.join(' ')).not.toMatch(/undefined|NaN|null|—/);
       expect(story.filter((l) => last.includes(l))).toEqual([]);
       const head = seasonHeadline(entry, c.seasonHistory[0]);
       expect(last).not.toContain(head);

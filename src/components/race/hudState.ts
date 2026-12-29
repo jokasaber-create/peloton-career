@@ -3,7 +3,6 @@ import { FreeRideLive } from '../../engine/career';
 import { FreeRideSegmentHud } from '../../engine/freeRideSegments';
 import { GapTrendLabel } from '../../engine/gapTrend';
 import { PaceState } from '../../engine/pacing';
-import { ClimbHud } from '../../engine/climbProfile';
 import { NextAction, Situation } from '../../engine/raceHud';
 import { EnergyState, TeammateJob } from '../../engine/teamEnergy';
 
@@ -47,7 +46,6 @@ export interface PaceHud {
   state: PaceState;
   /** Where the current power sits, 0-1 across a scale with the target band in the middle. */
   needle: number;
-  climb?: ClimbHud;
 }
 
 /** Everything the race screen shows, pushed about six times a second from the game loop. */
@@ -93,7 +91,6 @@ export interface HudState {
   nextLineLabel: string | null;
   nextLineType: 'sprint' | 'kom' | 'split' | 'flamme' | null;
   nextLineDistM: number;
-  climbAheadPct: number | null;
   /** Time trial: seconds behind (+) or ahead (-) of the best rival at this point of the road. */
   gapToBestSec: number | null;
   situation: Situation | null;
@@ -157,7 +154,6 @@ export interface HudState {
     leftSec: number;
     totalSec: number;
     stageName: string;
-    roleLabel: string;
     bullets: string[];
     radioLine: string;
     countdown: number | null;

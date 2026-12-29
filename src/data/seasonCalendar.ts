@@ -99,7 +99,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       id: 'pro-1-nordic',
       dateLabel: 'May 18',
       categoryLabel: 'UCI 2.Pro',
-      name: 'Tour of Denmark — Stage 1',
+      name: 'Tour of Denmark, Stage 1',
       region: 'Denmark',
       tier: 'proteam',
       baseStageId: 'polder-crosswind',

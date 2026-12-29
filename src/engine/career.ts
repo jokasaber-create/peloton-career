@@ -476,7 +476,7 @@ export function negotiatePayWithRisk(
       },
       accepted: false,
       withdrawn: true,
-      message: `${team.shortName} pulled their offer off the table — you pushed too hard. Look at another squad.`,
+      message: `${team.shortName} withdrew their offer. You asked for too much. Look at another squad.`,
     };
   }
   return {
@@ -1132,7 +1132,7 @@ export const SEASON_POINTS_TABLE = [50, 38, 30, 24, 20, 16, 14, 12, 10, 8, 6, 5,
 export function startMiniTour(career: CareerState, stageIds: string[] = TDF_MINI_TOUR_STAGES): CareerState {
   const miniTour: MiniTourState = {
     active: true,
-    name: 'Tour de France — Mini Edition',
+    name: 'Tour de France, Mini Edition',
     stageIds: [...stageIds],
     currentStageIdx: 0,
     standings: {},

@@ -13,8 +13,6 @@ import { HudState, NearbyRider, RivalWatchHud } from './hudState';
 
 /** From this target up, a block of a Free Ride is an optional sprint. */
 export const FREE_SPRINT_FROM_PCT = 1.2;
-const CLIMB_LOOK_AHEAD_M = [120, 240, 350];
-const CLIMB_FROM_PCT = 3.5;
 const LEADERBOARD_ROWS = 10;
 const MAX_MARKER_DOTS = 6;
 /** A rival this close in time is always listed. */
@@ -35,25 +33,17 @@ export function readNearestAhead(riders: Riders, player: LiveRiderSimState): num
   return nearestM;
 }
 
-/** The wind as the rider feels it, and the climb that is about to start. */
-export function readRoadAhead(
+/** The wind as the rider feels it. */
+export function readWind(
   spline: CourseSpline,
   stage: Pick<StageDefinition, 'windDirectionDeg' | 'windSpeedMs'>,
   player: LiveRiderSimState
-): Pick<HudState, 'climbAheadPct' | 'windArrowDeg' | 'windMs' | 'windRelLabel'> {
+): Pick<HudState, 'windArrowDeg' | 'windMs' | 'windRelLabel'> {
   const here = spline.sampleAtDistance(player.distanceM);
   const relRad = (stage.windDirectionDeg * Math.PI) / 180 - here.headingRad;
   const cosRel = Math.cos(relRad);
 
-  let climbAheadPct: number | null = null;
-  if (spline.totalLengthM - player.distanceM > 50 && player.gradePct < 3) {
-    const lastM = Math.max(0, spline.totalLengthM - 10);
-    const steepest = Math.max(...CLIMB_LOOK_AHEAD_M.map((m) => spline.sampleAtDistance(Math.min(lastM, player.distanceM + m)).gradePct));
-    if (steepest >= CLIMB_FROM_PCT) climbAheadPct = Math.round(steepest * 10) / 10;
-  }
-
   return {
-    climbAheadPct,
     // 180 deg points straight down toward the rider (headwind), 0 deg straight up (tailwind)
     windArrowDeg: Math.round(180 + (relRad * 180) / Math.PI),
     windMs: stage.windSpeedMs,

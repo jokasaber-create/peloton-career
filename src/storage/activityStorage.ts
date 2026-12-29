@@ -1,5 +1,5 @@
-import { ActivityChartPoint, ActivityLap } from '../engine/activityRecorder';
 import { PeakPowerSummary } from '../engine/rideAnalytics';
+import { ActivityChartPoint, ActivityLap } from '../engine/activityRecorder';
 
 export type ActivityKind = 'race' | 'workout' | 'calibration';
 export type StravaSyncStatus = 'unsynced' | 'uploading' | 'synced' | 'failed';
@@ -31,7 +31,8 @@ export interface RecordedActivity {
   zoneSeconds?: [number, number, number, number, number, number];
   laps?: ActivityLap[];
   chartSeries?: ActivityChartPoint[];
-  peaks?: PeakPowerSummary; // from the full recording; older rides have only the chart
+  /** Best efforts from the full recording. Older rides do not have them. */
+  peaks?: PeakPowerSummary;
   source: 'ble' | 'virtual';
   trainerName?: string;
   fitBytes: Uint8Array;

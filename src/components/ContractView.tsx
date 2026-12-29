@@ -420,7 +420,7 @@ const Offers: React.FC<{
                           ? payAnswer.message
                           : canWithdraw
                           ? 'One pay ask per team. Pushing hard risks losing this offer entirely.'
-                          : 'This is your last open offer — a bold ask risks a 5% pay cut instead of withdrawal.'}
+                          : 'This is your last open offer. A bold ask risks a 5% pay cut, but the offer stays.'}
                       </p>
                     </div>
                   );
@@ -469,7 +469,7 @@ const Offers: React.FC<{
               className="btn btn-primary w-full disabled:opacity-45 disabled:cursor-not-allowed"
               onClick={() => onSignContract(offer)}
             >
-              {offer.withdrawn ? 'Offer withdrawn — choose another team' : `Sign with ${team.shortName} ${asRole(offer.role)}`}
+              {offer.withdrawn ? 'Offer withdrawn. Choose another team' : `Sign with ${team.shortName} ${asRole(offer.role)}`}
             </button>
           </div>
         </section>

@@ -42,11 +42,11 @@ export const ActivityList: React.FC<ActivityListProps> = ({
   }
 
   return (
-    <ul className={`divide-y divide-raised -mt-2 overflow-y-auto ${maxHeightClass}`}>
+    <ul className={`divide-y divide-raised -mt-2 overflow-y-auto ${expandedId ? '' : maxHeightClass}`}>
       {activities.map((a) => {
         const isUp = uploadingId === a.id || a.stravaStatus === 'uploading';
         const isConfirming = confirmDeleteId === a.id;
-        const canInspect = (a.chartSeries?.length ?? 0) >= 2 || Boolean(a.zoneSeconds);
+        const canInspect = (a.chartSeries?.length ?? 0) >= 2;
         const isExpanded = expandedId === a.id;
         const stravaUrl = a.stravaActivityId
           ? `https://www.strava.com/activities/${a.stravaActivityId}`
@@ -54,7 +54,7 @@ export const ActivityList: React.FC<ActivityListProps> = ({
         return (
           <li key={a.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <div className="font-semibold truncate">{a.title}</div>
+              <div className="font-semibold truncate">{a.title.replace(/^Peloton Career — /, '')}</div>
               <div className="text-meta text-mid flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums">
                 <span>
                   {new Date(a.startedAtMs).toLocaleDateString('en-GB', {
@@ -65,10 +65,7 @@ export const ActivityList: React.FC<ActivityListProps> = ({
                 </span>
                 <span>· {(a.distanceM / 1000).toFixed(1)} km</span>
                 <span>· {formatTime(a.movingSec)}</span>
-                <span>· {a.avgWatts} W raw</span>
-                {a.normalizedPowerW ? <span>· NP {a.normalizedPowerW} W</span> : null}
-                {a.intensityFactor !== undefined ? <span>· IF {a.intensityFactor.toFixed(2)}</span> : null}
-                {a.trainingStressScore !== undefined ? <span>· TSS {Math.round(a.trainingStressScore)}</span> : null}
+                <span>· {a.avgWatts} W average</span>
                 {a.source === 'virtual' ? <span className="text-mid">· Simulator</span> : null}
               </div>
               {a.stravaStatus === 'failed' && a.stravaError && (
@@ -82,10 +79,10 @@ export const ActivityList: React.FC<ActivityListProps> = ({
                   aria-expanded={isExpanded}
                   onClick={() => setExpandedId(isExpanded ? null : a.id)}
                   className="btn btn-secondary !px-3"
-                  title={isExpanded ? 'Hide ride telemetry' : 'Inspect ride power & zones'}
+                  title={isExpanded ? 'Hide the graph' : 'Power graph and zones'}
                 >
                   {isExpanded ? <ChevronUp className="w-4 h-4" aria-hidden /> : <Activity className="w-4 h-4" aria-hidden />}
-                  {isExpanded ? 'Close' : 'Inspect'}
+                  {isExpanded ? 'Close' : 'Details'}
                 </button>
               )}
               <button

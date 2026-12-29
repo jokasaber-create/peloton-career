@@ -174,7 +174,7 @@ export const StravaModal: React.FC<StravaModalProps> = ({ open, onClose }) => {
           {proxyStatus && proxyStatus.ok && (
             <p className={`text-meta mt-2 ${proxyStatus.configured ? 'text-good font-semibold' : 'text-warn'}`}>
               {proxyStatus.configured
-                ? 'Ready — Strava app configured.'
+                ? 'Ready. Strava app configured.'
                 : 'Server reached, but STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET are not set yet. See workers/strava-proxy/README.md.'}
             </p>
           )}

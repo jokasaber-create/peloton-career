@@ -134,6 +134,6 @@ describe('Iteration 73: FTP-only setup, 11-min RPE 7 test, FTP advisor & Zwift H
     ];
     const items = buildLeaderboardItems(riders, 10);
     expect(items).toHaveLength(5); // 4 riders + 1 split divider
-    expect(items[2]).toMatchObject({ kind: 'split', label: 'PELOTON' });
+    expect(items[2]).toMatchObject({ kind: 'split', label: 'Peloton' });
   });
 });

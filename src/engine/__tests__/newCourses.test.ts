@@ -4,7 +4,7 @@ import { buildStageFromCalendarEvent, EDITION_COUNT, getSeasonCalendar } from '.
 import { getDistanceScaleFactor, getStageById, STAGES } from '../../data/stages';
 import { TRAINING_ROUTES } from '../../data/trainingRoutes';
 import { TeamTier } from '../../types/game';
-import { formatFinishMargin, matchClimbName } from '../climbProfile';
+import { formatFinishMargin } from '../../utils/format';
 import { getCourse, getRaceKind } from '../courseInsight';
 import { CourseSpline } from '../CourseSpline';
 import { FREE_RIDE_SEGMENTS, resolveCourseSegments } from '../freeRideSegments';
@@ -12,7 +12,7 @@ import { findClimbs } from '../pacing';
 import { createInitialCareer } from '../career';
 import { planStageObjectives } from '../objectives';
 import { terrainOf } from '../raceCatalog';
-import { computePeakPowers, peakPowersOf } from '../rideAnalytics';
+import { peakPowers } from '../rideAnalytics';
 
 const COURSES = ['provence-lavender', 'ventoux-giant', 'dolomites-pass', 'highland-lochs', 'flanders-bergs', 'pyrenees-tourmalet'];
 const TIERS: TeamTier[] = ['continental', 'proteam', 'worldtour'];
@@ -124,26 +124,15 @@ describe('timed segments', () => {
 });
 
 describe('numbers after and during the ride', () => {
-  it('reads the 5 second peak from the whole recording, where a chart of a long ride only has the highest second', () => {
+  it('reads the 5 second peak from the whole recording, second by second', () => {
     const powerW = Uint16Array.from({ length: 1800 }, (_, t) => (t === 900 ? 1200 : t >= 900 && t < 905 ? 800 : 200));
-    expect(peakPowersOf(powerW).peak5sW).toBe(880);
-    expect(peakPowersOf(powerW).peak5mW).toBe(211);
-    const chart = Array.from({ length: 180 }, (_, i) => ({ tSec: i * 10 + 9, distM: i * 100, watts: 200, altM: 0 }));
-    expect(computePeakPowers(chart, 1200).peak5sW).toBe(1200);
-    expect(peakPowersOf([])).toEqual({ peak5sW: null, peak1mW: null, peak5mW: null });
+    expect(peakPowers(powerW).peak5sW).toBe(880);
+    expect(peakPowers(powerW).peak5mW).toBe(211);
+    expect(peakPowers([])).toEqual({ peak5sW: null, peak1mW: null, peak5mW: null });
   });
 
   it('never counts sixty seconds in a minute that has passed', () => {
-    expect(formatFinishMargin(4, 59.7)).toBe('+1:00');
-    expect(formatFinishMargin(4, 119.6)).toBe('+2:00');
-  });
-
-  it('names a climb after the line at its top, not after one halfway up', () => {
-    const stage = getStageById('ventoux-giant');
-    const spline = new CourseSpline(stage, 0.56);
-    const climbs = findClimbs(spline);
-    expect(matchClimbName(stage, climbs[climbs.length - 1], 0.56)).toBeNull();
-    const bergs = getStageById('flanders-bergs');
-    expect(findClimbs(new CourseSpline(bergs, 0.56)).map((c) => matchClimbName(bergs, c, 0.56))).toEqual(['Oude Kwaremont', 'Paterberg', null]);
+    expect(formatFinishMargin(4, 659.7, 600)).toBe('+1:00');
+    expect(formatFinishMargin(4, 719.6, 600)).toBe('+2:00');
   });
 });

@@ -15,11 +15,10 @@ interface LoadingCardProps {
   workout?: WorkoutDefinition;
   weatherOverride?: StageWeather;
   pct: number;
-  label: string;
 }
 
 /** What is about to be ridden, shown while the road is being built. */
-export const LoadingCard: React.FC<LoadingCardProps> = ({ mode, stage, career, workout, weatherOverride, pct, label }) => {
+export const LoadingCard: React.FC<LoadingCardProps> = ({ mode, stage, career, workout, weatherOverride, pct }) => {
   const isFreeRide = mode === 'workout' && Boolean(workout?.freeRide);
   const scaleFactor = mode === 'race' || workout?.route ? getDistanceScaleFactor(career.distanceScale) : 1;
   const course = useMemo(
@@ -31,18 +30,19 @@ export const LoadingCard: React.FC<LoadingCardProps> = ({ mode, stage, career, w
     [mode, stage, career.role, career.teamId, career.distanceScale]
   );
   const tip = useMemo(() => {
-    if (isFreeRide) return 'Tip: There is no clock and no target. Ride as long as you like, then finish to bank your euros.';
-    if (mode === 'workout') return 'Tip: Press [ and ] to tweak ERG bias ±5%, or E to switch between ERG and Slope mode.';
+    if (workout?.route) return 'Tip: Ride to the finish for the skill points. The clock does not matter.';
+    if (isFreeRide) return 'Tip: There is no clock and no target. Ride as long as you like, then finish to collect your money.';
+    if (mode === 'workout') return 'Tip: Press [ and ] to make the targets 5% easier or harder. E switches between fixed power and the slope of the road.';
     if (mode === 'calibration') return 'Tip: Keep the 8-minute block even and comfortably hard. You should have something left at the end.';
-    if (stage.format === 'tt') return 'Tip: Aero tuck on fast descents and stay close to your target watts on every rise.';
+    if (stage.format === 'tt') return 'Tip: Stay low on fast descents, and stay close to your target watts on every rise.';
     const tips = [
       'Tip: Sit inside the draft to save 30–40% of your power on flat roads.',
       'Tip: Use team radio 1/Q Sit In, 2/W Chase, 3/E Move up / Leadout, and 4/R Attack.',
-      'Tip: Press C to cycle cameras (Chase, Peloton, Heli, Moto, First-Person).',
-      'Tip: On crosswind sectors, move into the front 15 before the echelons split.',
+      'Tip: Press C for another camera.',
+      'Tip: On crosswind sectors, move into the front 15 before the bunch splits.',
     ];
     return tips[stage.name.length % tips.length];
-  }, [mode, isFreeRide, stage.format, stage.name]);
+  }, [mode, isFreeRide, workout?.route, stage.format, stage.name]);
 
   return (
     <div className="menus absolute inset-0 z-50 flex items-center justify-center bg-road px-5 py-6">
@@ -111,7 +111,7 @@ export const LoadingCard: React.FC<LoadingCardProps> = ({ mode, stage, career, w
           )}
           {mode === 'calibration' && (
             <p className="text-lead text-print-mid mt-2">
-              3-minute easy warm-up followed by 8 minutes comfortably hard (7/10 RPE) — leaves legs fresh to race.
+              3-minute easy warm-up followed by 8 minutes comfortably hard (7 out of 10).
             </p>
           )}
         </div>
@@ -124,7 +124,7 @@ export const LoadingCard: React.FC<LoadingCardProps> = ({ mode, stage, career, w
             />
           </div>
           <div className="flex items-center justify-between gap-4 text-meta font-mono tabular-nums text-mid">
-            <span>{label}</span>
+            <span>Getting the road ready</span>
             <span className="font-bold text-hi">{pct}%</span>
           </div>
           <p className="text-meta text-mid text-center pt-1">{tip}</p>
