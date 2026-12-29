@@ -27,7 +27,7 @@ export class CueHold {
       this.shown = next;
       return next;
     }
-    const isVoid = cur !== null && ((isPaced && cur.hasWatts) || (isDropped && cur.isBunchSprint));
+    const isVoid = cur !== null && ((isPaced && cur.hasWatts) || (isDropped && cur.isBunchCue));
     const isInstant = next !== null && (next.isUrgent || next.isInstant);
     const holdSec = cur?.isUrgent && next !== null ? URGENT_HOLD_SEC : CUE_HOLD_SEC;
     if (cur && !isVoid && !isInstant && nowSec - this.sinceSec < holdSec) return cur;

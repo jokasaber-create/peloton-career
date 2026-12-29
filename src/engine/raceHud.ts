@@ -209,8 +209,8 @@ export interface NextAction {
   isInstant?: boolean;
   /** Names a power of its own. */
   hasWatts?: boolean;
-  /** Only makes sense in the bunch on its way to a sprint. */
-  isBunchSprint?: boolean;
+  /** Only makes sense in the bunch, so it goes at once when the player loses it. */
+  isBunchCue?: boolean;
 }
 
 /** A mate further ahead than this is waiting, his wheel cannot be taken yet. */
@@ -304,12 +304,12 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
   if (i.wheel && i.sprintCue !== 'wind_up') {
     const whose = `${possessive(i.wheel.name).toUpperCase()} WHEEL`;
     return i.wheel.isOn
-      ? { text: `ON ${whose}`, detail: '', tone: 'calm', isUrgent: false, isBunchSprint: true }
-      : { text: `TAKE ${whose}`, detail: wheelDetail(i.wheel.aheadM, i.wheel.sideM), tone: 'push', isUrgent: false, isBunchSprint: true };
+      ? { text: `ON ${whose}`, detail: '', tone: 'calm', isUrgent: false, isBunchCue: true }
+      : { text: `TAKE ${whose}`, detail: wheelDetail(i.wheel.aheadM, i.wheel.sideM), tone: 'push', isUrgent: false, isBunchCue: true };
   }
   if (i.sprintCue === 'wind_up') return { text: SPRINT_CUE_TEXT.wind_up, detail: '', tone: 'push', isUrgent: true };
   if (i.sprintCue) {
-    return { text: SPRINT_CUE_TEXT[i.sprintCue], detail: '', tone: i.sprintCue === 'move_up' ? 'push' : 'calm', isUrgent: false, isBunchSprint: true };
+    return { text: SPRINT_CUE_TEXT[i.sprintCue], detail: '', tone: i.sprintCue === 'move_up' ? 'push' : 'calm', isUrgent: false, isBunchCue: true };
   }
   const turnSec = Math.max(1, Math.round(i.breakTurnSec));
   switch (i.breakCue) {
@@ -361,6 +361,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
       tone: isSafe ? 'calm' : 'push',
       isUrgent: false,
       isInstant: true,
+      isBunchCue: true,
     };
   }
   if (i.spot.kind === 'bunch' && i.isOnCobbles && i.gapAheadM > COBBLES_GAP_FROM_M && i.gapAheadM < COBBLES_GAP_TO_M) {
@@ -374,6 +375,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
       tone: isSafe ? 'calm' : 'push',
       isUrgent: false,
       isInstant: true,
+      isBunchCue: true,
     };
   }
   if (i.secondEchelonSec !== null) return { text: 'SHARE THE WORK', detail: `second echelon, ${sec(i.secondEchelonSec)} back`, tone: 'work', isUrgent: false };

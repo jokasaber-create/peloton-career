@@ -146,10 +146,10 @@ describe('choosing a wheel', () => {
     const s = createWheelState();
     expect(updateWheel(s, r, r[0], isTrain, never, true, 0)).toBe(true);
     expect(r[s.target].name).toBe('Test Andersen');
-    r[1].distanceM = 128; // out of reach for a first choice, still kept
+    r[1].distanceM = 123; // out of reach for a first choice, still kept
     expect(updateWheel(s, r, r[0], isTrain, never, true, 1)).toBe(false);
     expect(s.target).toBe(1);
-    r[1].distanceM = 131;
+    r[1].distanceM = 125;
     updateWheel(s, r, r[0], isTrain, never, true, 2);
     expect(s.target).toBe(-1);
     updateWheel(s, r, r[0], isTrain, never, true, 9);
