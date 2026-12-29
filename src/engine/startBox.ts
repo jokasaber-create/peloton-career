@@ -123,7 +123,9 @@ export function buildStartBoxBriefing(
   objectives: CoachObjective[],
   firstName: string,
   role?: RiderRole,
-  roll = 0
+  roll = 0,
+  /** What the player won here last time, when he is back as champion */
+  defends: 'race' | 'tour' | null = null
 ): StartBoxBriefing {
   // The coach goes straight to the job; how to ride the course stands on the card
   const intro = spokenBriefing(objectives, firstName, roll, role);
@@ -151,6 +153,7 @@ export function buildStartBoxBriefing(
 
   // The job of the day is in the coach's line, and ten seconds are too short to read it twice
   const bullets: string[] = [`Role: ${role ? formatRole(role) : 'Free role'}`, courseCue];
+  if (defends) bullets.push(`Number 1: you won ${defends === 'tour' ? 'the last Tour' : 'the last edition'}, so they will watch your attacks`);
 
   return { intro, bullets };
 }

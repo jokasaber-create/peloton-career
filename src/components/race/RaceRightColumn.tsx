@@ -315,6 +315,8 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
                       : nr.jersey === 'leader'
                       ? { label: 'LDR', cls: 'bg-violet-700 text-white' }
                       : null;
+                  // A long name needs the room of a second badge, and the red row says rival too
+                  const isTight = nr.lastName.length > 10 && (jerseyTag !== null || nr.isPulling || nr.isLeadout || nr.isBreakaway);
                   return (
                     <div
                       key={nr.id}
@@ -335,8 +337,8 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
                         <span className={`text-[11.5px] font-bold shrink-0 ${nr.isPlayer ? 'text-slate-900/80' : 'text-slate-400'}`}>
                           {nr.teamCode}
                         </span>
-                        <span className="truncate">{nr.isPlayer ? 'YOU' : nr.lastName}</span>
-                        {nr.isRival && !nr.isPlayer && (
+                        <span className="truncate font-menu text-[14.5px]">{nr.isPlayer ? 'YOU' : nr.lastName}</span>
+                        {nr.isRival && !nr.isPlayer && !isTight && (
                           <span className="shrink-0 px-1 rounded bg-rose-500 text-white text-[11px] font-extrabold leading-tight">
                             RVL
                           </span>

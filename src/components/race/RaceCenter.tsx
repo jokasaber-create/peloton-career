@@ -308,7 +308,7 @@ const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb 
           <div className="text-[12px] font-bold uppercase tracking-widest text-yellow-400">
             Start box · Rolling neutral
           </div>
-          <div className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight sm:truncate mt-0.5">
+          <div className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight mt-0.5">
             {sb.stageName}
           </div>
         </div>

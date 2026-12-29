@@ -74,6 +74,8 @@ describe('Iteration 72: rolling start box briefing & buyable 3D finish celebrati
     expect(brief.intro.toLowerCase()).not.toContain('pull on the front');
     expect(brief.bullets.length).toBeGreaterThanOrEqual(2);
     expect(brief.bullets[0]).toContain('Role: Leader');
+    expect(brief.bullets.join()).not.toContain('Number 1');
+    expect(buildStartBoxBriefing(stage, objs, 'Jonas', 'leader', 0.1, 'tour').bullets).toContain('Number 1: you won the last Tour, so they will watch your attacks');
   });
 
   it('exposes 8 distinct victory celebrations and enforces ownership in readStyle', () => {

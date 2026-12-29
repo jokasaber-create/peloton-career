@@ -104,6 +104,7 @@ import { getHudLayout } from '../utils/hudLayout';
 import { getRaceDirector, stageNow } from '../engine/raceDirector';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
+import { defendingChampion } from '../engine/champion';
 import { buildStartBoxBriefing, createStartBox, START_BOX_COUNTDOWN_SEC } from '../engine/startBox';
 import { formatFinishMargin, formatSurname, formatOrdinal, formatSegmentTime, formatTime, sentenceCase } from '../utils/format';
 
@@ -417,12 +418,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const teamNames = new Map(TEAMS_2026.map((t) => [t.code, t.shortName]));
     const climbCalls = mode === 'race' && stage.format === 'road' ? findClimbs(spline).map((c) => ({ ...c, isCalled: false })) : [];
     const startBox = createStartBox(mode === 'race' && stage.format === 'road');
+    const champion = defendingChampion(career, stage);
     const startBoxBrief = buildStartBoxBriefing(
       stage,
       session.objectives,
       career.riderName.split(' ')[0],
       career.role,
-      Math.random()
+      Math.random(),
+      champion?.riderId === 'player' ? champion.of : null
     );
     session.startBoxRadioLine = startBoxBrief.intro;
     // Nobody lines up a train for a wall

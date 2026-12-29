@@ -325,7 +325,7 @@ const TeamPanel: React.FC<{
       </div>
       {rows.map((m) => (
         <div key={m.id} className={`flex items-center gap-1.5 whitespace-nowrap text-[13px] leading-tight px-0.5 ${ACTIVE_JOBS.has(m.job) ? '' : 'opacity-65'}`}>
-          <span className="w-[80px] truncate font-semibold text-sky-200">{m.lastName}</span>
+          <span className="w-[94px] truncate font-menu text-[13.5px] font-semibold text-sky-200">{m.lastName}</span>
           <span className="flex-1 min-w-[44px] space-y-[2px]" title={`Engine ${m.enginePct}%, punch ${m.punchPct}%`}>
             <span className="block h-[5px] rounded-full bg-slate-800 overflow-hidden">
               <span className={`block h-full rounded-full ${ENERGY_BAR_CLS[m.state]}`} style={{ width: `${m.enginePct}%` }} />
@@ -469,7 +469,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
             <span className="shrink-0 px-1 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold text-[10px] leading-none">
               RIVAL
             </span>
-            <span className="font-bold text-white truncate">{hud.rivalWatch.name}</span>
+            <span className="font-menu text-[14px] font-bold text-white truncate">{hud.rivalWatch.name}</span>
             <span className="text-slate-400 shrink-0">P{hud.rivalWatch.position}</span>
           </div>
           <div className="shrink-0 flex items-center gap-1.5 font-bold">
