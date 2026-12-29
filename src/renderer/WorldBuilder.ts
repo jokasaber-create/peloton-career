@@ -24,20 +24,14 @@ import { createGravelMaterial } from './gravel';
 import { addLakes, createSeaMaterial, isOnLake, Lake, planLakes, sinkLakes, namedLakes } from './lakes';
 import {
   addBarriers,
-  addBendChevrons,
-  addClimbMarkers,
   crowdInZones,
   addFarmLife,
-  addFeedZone,
   addFinishVillage,
   addHorizon,
-  addRaceBunting,
   addRoadFurniture,
-  addSectorSigns,
   addSkyBirds,
   addVerge,
   createGantry,
-  createLampAsset,
   createTerrainMaterial,
   CrowdZone,
   DetailContext,
@@ -45,6 +39,7 @@ import {
   NOISE_GLSL,
   showSmall,
 } from './worldDetails';
+import { addBendChevrons, addClimbMarkers, addFeedZone, addRaceBunting, addSectorSigns, createLampAsset } from './roadSigns';
 
 export interface BuiltWorld {
   root: THREE.Group;

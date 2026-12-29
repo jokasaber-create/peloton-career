@@ -2,7 +2,8 @@ import { dressOf } from '../../renderer/raceDress';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { getStageById } from '../../data/stages';
-import { addRaceBunting, DetailContext, DisposeTrack, planBendChevrons } from '../../renderer/worldDetails';
+import { addRaceBunting, planBendChevrons } from '../../renderer/roadSigns';
+import { DetailContext, DisposeTrack } from '../../renderer/worldDetails';
 import { CourseSpline } from '../CourseSpline';
 
 function makeTrack(): DisposeTrack {
