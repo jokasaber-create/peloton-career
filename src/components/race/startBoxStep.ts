@@ -79,11 +79,6 @@ export function createStartBoxStep({ session, startBox, brief, radio, audio, tra
       say(brief.intro, 4, true);
       audio.playRadio('info');
     }
-    if (sb.triggerTactic) {
-      session.startBoxRadioLine = brief.tactic;
-      say(brief.tactic, 3, true);
-      audio.playRadio('info');
-    }
     if (sb.countdownBeep !== null) audio.playCountdownTick(false);
     if (sb.flagDropped) {
       session.hasBriefed = true;

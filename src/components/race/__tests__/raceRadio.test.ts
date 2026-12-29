@@ -56,18 +56,18 @@ describe('race radio', () => {
     const stepContext = { gapClock: old } as PelotonStepContext;
     const startBox = createStartBox(true);
     const step = createStartBoxStep({
-      session, startBox, brief: { intro: 'Intro', tactic: 'Tactic', bullets: [] }, radio,
+      session, startBox, brief: { intro: 'Intro', bullets: [] }, radio,
       audio: { playRadio: () => {}, playCountdownTick: () => {}, playBeep: () => {} },
       trainer: { powerW: 0, cadenceRpm: 0, steerInput: 0, sendSimGrade: () => {} }, virtual: new VirtualTrainerState(),
       useVirtualRef: { current: false }, controlsDisabledRef: { current: false },
       calibration: { ftp: 250, power6s: 700 } as CareerState['calibration'], spline, activeRiders: [player], stepContext,
     });
-    for (let i = 0; i < 26 * 60 && startBox.active; i++) step(player, 1 / 60);
+    for (let i = 0; i < 11 * 60 && startBox.active; i++) step(player, 1 / 60);
     expect(startBox.active).toBe(false);
     expect(session.gapClock).not.toBe(old);
     expect(stepContext.gapClock).toBe(session.gapClock);
-    expect(session.startBoxRadioLine).toBe('Tactic');
-    expect(player.distanceM).toBeGreaterThan(80);
+    expect(session.startBoxRadioLine).toBe('Intro');
+    expect(player.distanceM).toBeGreaterThan(55);
     expect(shown).toContain('THE RACE IS ON');
   });
 });

@@ -42,8 +42,8 @@ describe('new courses', () => {
   it('never calls a white road cobbles', () => {
     const stage = getStageById('white-roads');
     const plan = racePlan(stage, getCourse(stage, 0.56), planRider(Career.createInitialCareer()), null);
-    const { tactic, bullets } = buildStartBoxBriefing(stage, [], 'Alex');
-    const text = JSON.stringify([plan, tactic, bullets, stage]).replace(/"surface":"cobbles"/g, '');
+    const { bullets } = buildStartBoxBriefing(stage, [], 'Alex');
+    const text = JSON.stringify([plan, bullets, stage]).replace(/"surface":"cobbles"/g, '');
     expect(text).toContain('white road');
     expect(text).not.toMatch(/cobble|stones|pavé/i);
   });

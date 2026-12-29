@@ -102,7 +102,7 @@ import { getHudLayout } from '../utils/hudLayout';
 import { getRaceDirector, stageNow } from '../engine/raceDirector';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
-import { buildStartBoxBriefing, createStartBox } from '../engine/startBox';
+import { buildStartBoxBriefing, createStartBox, START_BOX_COUNTDOWN_SEC } from '../engine/startBox';
 import { formatFinishMargin, formatSurname, formatOrdinal, formatSegmentTime, formatTime, sentenceCase } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
@@ -854,7 +854,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
         }
       }
 
-      if (mode === 'race') speaker.announce(welcomeLine(stage.name, activeRiders.length));
+      // The rolling start is short, and there the coach needs the time for the job of the day
+      if (mode === 'race' && !startBox.active) speaker.announce(welcomeLine(stage.name, activeRiders.length));
 
       let lastTime = performance.now();
       let accumulator = 0;
@@ -1447,7 +1448,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   stageName: stage.name,
                   bullets: startBoxBrief.bullets,
                   radioLine: session.startBoxRadioLine,
-                  countdown: startBox.leftSec > 0 && startBox.leftSec <= 5 ? Math.ceil(startBox.leftSec) : null,
+                  countdown: startBox.leftSec > 0 && startBox.leftSec <= START_BOX_COUNTDOWN_SEC ? Math.ceil(startBox.leftSec) : null,
                   warmUpWatts: Math.round(session.lastRawWatts),
                   warmUpRpm: Math.round(player.cadenceRpm),
                 }

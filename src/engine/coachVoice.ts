@@ -110,17 +110,21 @@ const BRIEF: Partial<Record<CoachObjective['type'], (o: CoachObjective) => strin
   save_legs: () => 'keep the power low in the first part',
 };
 
+/** About nine seconds of speech: the coach has to be done when the flag drops. */
+const SPOKEN_START_CHARS = 145;
+
 /** The last words before the flag drops. */
 export function spokenBriefing(objectives: CoachObjective[], firstName: string, roll = 0, role?: RiderRole): string {
   const resultFocused = isResultFocusedRace(objectives, role);
   const filtered = resultFocused ? objectives.filter((o) => o.type !== 'pull_front') : objectives;
   const parts = filtered.map((o) => BRIEF[o.type]?.(o)).filter((x) => x !== undefined) as string[];
   const hello = at([`Okay ${firstName}, radio check.`, `Good luck today, ${firstName}.`, `Right ${firstName}, here we go.`], roll);
-  const leadIntro = role === 'leader' ? ' You are our leader today. Stay sheltered, let the boys work, and ' : ' ';
-  if (parts.length === 0) return role === 'leader' ? `${hello} You are our leader today. Stay sheltered and save your legs for the finish.` : `${hello} Ride your own race.`;
+  const leadIntro = role === 'leader' ? ' You are our leader. ' : ' ';
+  if (parts.length === 0) return role === 'leader' ? `${hello} You are our leader. Save your legs for the finish.` : `${hello} Ride your own race.`;
   const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
-  const firstPart = role === 'leader' ? parts[0]! : cap(parts[0]!);
-  return `${hello}${leadIntro}${firstPart}.${parts[1] ? ` And if you can, ${parts[1]}.` : ''}`;
+  const job = `${hello}${leadIntro}${cap(parts[0]!)}.`;
+  const extra = parts[1] ? ` And if you can, ${parts[1]}.` : '';
+  return job.length + extra.length <= SPOKEN_START_CHARS ? job + extra : job;
 }
 
 /** News meant for the player himself, which has to be heard whatever was said just before. */
