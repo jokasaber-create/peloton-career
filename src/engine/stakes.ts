@@ -1,10 +1,10 @@
 import { CareerState, SeasonGoal, StageDefinition } from '../types/game';
-import { getSeasonCalendar } from '../data/seasonCalendar';
 import { formatTierTeam } from '../utils/format';
 import { bigRaceMult, getNextTierProgress, LEADER_TRUST, placeReputation, SEASON_POINTS_TABLE, trustForRace } from './career';
 import { hasOwnJob } from './roles';
 import { eventInRace } from './seasonEvents';
 import { getSeasonRank, goalValue, isGoalMet, leadGap, sortStandings } from './seasonGoals';
+import { careerCalendar } from './seasonRaces';
 
 const PLACE_GOALS: Partial<Record<SeasonGoal['kind'], string>> = {
   wins: 'A win',
@@ -17,7 +17,7 @@ const PLACE_GOALS: Partial<Record<SeasonGoal['kind'], string>> = {
  * Everything here follows from the rules of the career, assuming the result it names.
  */
 export function raceStakes(career: CareerState, stage: Pick<StageDefinition, 'id' | 'tier'>): string | null {
-  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+  const calendar = careerCalendar(career);
   if (career.seasonCompleted || calendar[career.calendarIndex]?.id !== stage.id) return null;
   const racesLeft = calendar.length - career.calendarIndex;
 

@@ -1,7 +1,8 @@
 import { CareerState, ContractOffer, RaceResultEntry, RivalMeeting, RivalState } from '../types/game';
-import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { buildStageFromCalendarEvent } from '../data/seasonCalendar';
 import { getRiderById, getRiderOverall, getRidersByTeam, getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
 import { selectStartListEntries } from './startList';
+import { careerCalendar } from './seasonRaces';
 
 /** Races of the season to wait for, so one lucky or bad day does not choose the rival. */
 const RACES_BEFORE_PICK = 2;
@@ -36,7 +37,7 @@ function chance(text: string): number {
  */
 export function rivalAfterSigning(
   before: Pick<CareerState, 'rival' | 'reputation'>,
-  signed: Pick<CareerState, 'rival' | 'teamId' | 'seasonTier' | 'seasonNumber' | 'calendarIndex' | 'calendarVariant' | 'seasonCompleted'>,
+  signed: Pick<CareerState, 'rival' | 'teamId' | 'seasonTier' | 'seasonNumber' | 'calendarIndex' | 'calendarVariant' | 'seasonRaces' | 'seasonCompleted'>,
   offers: ContractOffer[]
 ): RivalState | null {
   const { rival } = before;
@@ -61,9 +62,9 @@ export function rivalAfterSigning(
 }
 
 /** Marks the race of the season that the two of them settle it in, if there is one left. */
-function withDuel(rival: RivalState, career: Pick<CareerState, 'seasonNumber' | 'seasonTier' | 'calendarVariant' | 'calendarIndex' | 'seasonCompleted'>): RivalState {
+function withDuel(rival: RivalState, career: Pick<CareerState, 'seasonNumber' | 'seasonTier' | 'calendarVariant' | 'seasonRaces' | 'calendarIndex' | 'seasonCompleted'>): RivalState {
   if (rival.duel?.seasonNumber === career.seasonNumber) return rival;
-  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+  const calendar = careerCalendar(career);
   const event = career.seasonCompleted ? undefined : calendar[Math.max(career.calendarIndex, DUEL_FROM_RACE - 1)];
   return { ...rival, duel: event && { seasonNumber: career.seasonNumber, eventId: event.id } };
 }
@@ -108,7 +109,7 @@ export function pickRival(career: CareerState, results: RaceResultEntry[], notRi
   const player = results.find((r) => r.isPlayer);
   if (!player || Object.keys(career.calendarResults).length < RACES_BEFORE_PICK) return null;
   const starts = new Map<string, number>();
-  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+  const calendar = careerCalendar(career);
   for (const ev of calendar) {
     for (const { rider } of selectStartListEntries(buildStageFromCalendarEvent(ev), career.teamId)) {
       starts.set(rider.id, (starts.get(rider.id) ?? 0) + 1);

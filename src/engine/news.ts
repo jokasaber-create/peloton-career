@@ -6,7 +6,7 @@ import {
   StageDefinition,
   TeamTier,
 } from '../types/game';
-import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { buildStageFromCalendarEvent } from '../data/seasonCalendar';
 import { getRiderById, getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
 import { formatOrdinal, formatSeconds, formatSurname, wholeGapSec } from '../utils/format';
 import { selectStartListEntries } from './startList';
@@ -14,6 +14,7 @@ import { generateContractOffers } from './career';
 import { DUEL_WON, MATE_BEST, MATE_WINS, MOVES_UP, NewsDraft, OTHER_WINS, PREVIEW, raceScene, RIVAL_AHEAD, RIVAL_BEHIND, TAKES_LEAD, tell, usedThisSeason, YOU_WIN } from './newsText';
 import { terrainOf } from './raceCatalog';
 import { getSeasonRank } from './seasonGoals';
+import { careerCalendar } from './seasonRaces';
 
 const MAX_NEWS = 30;
 
@@ -152,7 +153,7 @@ export function raceNews(
 
 /** Published when the preparation is over and only the race is left. */
 export function previewNews(career: CareerState): NewsDraft[] {
-  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+  const calendar = careerCalendar(career);
   const ev = calendar[career.calendarIndex];
   if (!ev || career.seasonCompleted) return [];
   const starters = selectStartListEntries(buildStageFromCalendarEvent(ev), career.teamId);

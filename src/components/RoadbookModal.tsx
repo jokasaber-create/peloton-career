@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, ChevronLeft, ChevronRight, Flag, MapPin, Mountain, Target } from 'lucide-react';
 import { CareerState, StageDefinition } from '../types/game';
-import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { buildStageFromCalendarEvent } from '../data/seasonCalendar';
 import { getDistanceScaleFactor } from '../data/stages';
 import { getStageWeather, WEATHER_LABEL } from '../data/weather';
 import { bigRaceChoices, getSeasonYear } from '../engine/career';
@@ -11,6 +11,7 @@ import { getRiderById } from '../data/teamsAndRiders';
 import { formatOrdinal } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
 import { cx, Modal } from './ui';
+import { careerCalendar } from '../engine/seasonRaces';
 
 interface RoadbookModalProps {
   career: CareerState;
@@ -33,7 +34,7 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
   onPickBigRace,
   onOpenBriefing,
 }) => {
-  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+  const calendar = careerCalendar(career);
   const [idx, setIdx] = useState(Math.max(0, Math.min(calendar.length - 1, initialIndex)));
 
   useEffect(() => {

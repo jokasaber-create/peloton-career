@@ -3,6 +3,7 @@ import { getSeasonCalendar } from '../data/seasonCalendar';
 import { rankTourGc } from './career';
 import { EDITIONS } from './raceCatalog';
 import { BIG_FIVE_PAINT, LEGEND_PAINT } from '../data/equipmentAndSkills';
+import { careerCalendar } from './seasonRaces';
 
 export interface TrophyDef {
   id: TrophyId;
@@ -35,15 +36,15 @@ export interface TrophyView {
   nextYear: number | null;
 }
 
-type Shelf = Pick<CareerState, 'raceRecords' | 'tourRecord' | 'seasonTier' | 'calendarVariant' | 'calendarIndex' | 'seasonCompleted' | 'seasonNumber'>;
+type Shelf = Pick<CareerState, 'raceRecords' | 'tourRecord' | 'seasonTier' | 'calendarVariant' | 'seasonRaces' | 'calendarIndex' | 'seasonCompleted' | 'seasonNumber'>;
 
 function nextChance(c: Shelf, def: TrophyDef): number | null {
   if (c.seasonTier !== 'worldtour') return null;
-  const at = getSeasonCalendar('worldtour', c.calendarVariant).findIndex((e) => e.id === def.event);
+  const at = careerCalendar(c).findIndex((e) => e.id === def.event);
   // The Tour has three stages and is only over after the last
   const last = def.id === 'tour' ? at + 2 : at;
   const isOver = c.seasonCompleted || last < c.calendarIndex;
-  const isOn = (ahead: number) => def.id === 'tour' || getSeasonCalendar('worldtour', c.calendarVariant + ahead).some((e) => e.id === def.event && e.name === def.name);
+  const isOn = (ahead: number) => def.id === 'tour' || (ahead === 0 ? careerCalendar(c) : getSeasonCalendar('worldtour', c.calendarVariant + ahead)).some((e) => e.id === def.event && e.name === def.name);
   for (let ahead = isOver ? 1 : 0; ahead <= EDITIONS; ahead++) if (isOn(ahead)) return 2025 + c.seasonNumber + ahead;
   return null;
 }

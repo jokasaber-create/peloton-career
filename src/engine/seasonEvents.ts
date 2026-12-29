@@ -1,6 +1,6 @@
 import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, RiderRole, SeasonEventId, SeasonEventState, StageDefinition, Team, TeamTier } from '../types/game';
 import { getDistanceScaleFactor } from '../data/stages';
-import { buildStageFromCalendarEvent, CalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { buildStageFromCalendarEvent, CalendarEvent } from '../data/seasonCalendar';
 import { getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
 import { formatOrdinal, formatSurname } from '../utils/format';
 import { MAX_LESSONS } from './club';
@@ -9,6 +9,7 @@ import { firstName, MAX_PROTEGE, talentOf } from './protege';
 import { isOneSided } from './rival';
 import { rankLevel } from './standing';
 import { getSeasonRank } from './seasonGoals';
+import { careerCalendar } from './seasonRaces';
 
 /** The turning point of a season comes when this many races are done, with races left to feel the choice in. */
 export const EVENT_AFTER_RACES = 3;
@@ -298,7 +299,7 @@ function roll(text: string): number {
 }
 
 function sceneOf(career: CareerState): Scene | null {
-  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+  const calendar = careerCalendar(career);
   const next = calendar[career.calendarIndex];
   if (!next) return null;
   const tier = career.seasonTier;

@@ -1,3 +1,4 @@
+import { raceNameToday } from '../data/retiredRaces';
 import { CareerState, RaceRecord, RaceResultRecord } from '../types/game';
 import { formatOrdinal } from '../utils/format';
 
@@ -23,6 +24,25 @@ export function fileRace(records: Records, name: string, position: number, year:
 /** Race records for a save from before they were kept. `history` is newest first. */
 export function recordsFromHistory(history: RaceResultRecord[]): Records {
   return [...history].reverse().reduce<Records>((all, h) => fileRace(all, h.stageName, h.position, 2025 + (h.seasonNumber ?? 1), null), {});
+}
+
+/** Brings the records of a race that was respelled together under its name of today. */
+export function renameRecords(records: Records): Records {
+  const out: Records = {};
+  for (const [oldName, r] of Object.entries(records)) {
+    const name = raceNameToday(oldName);
+    const other = out[name];
+    if (!other) {
+      out[name] = r;
+      continue;
+    }
+    const best = r.best < other.best || (r.best === other.best && r.bestYear > other.bestYear) ? r : other;
+    const last = r.lastYear > other.lastYear ? r : other;
+    out[name] = {
+      starts: r.starts + other.starts, wins: r.wins + other.wins, best: best.best, bestYear: best.bestYear, lastWinner: last.lastWinner, lastYear: last.lastYear,
+    };
+  }
+  return out;
 }
 
 /** What the player did here before, in one line, or null the first time. */

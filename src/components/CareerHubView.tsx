@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Award, BarChart3, Bike, Compass, MapPin, Sparkles, Trophy, User, Users } from 'lucide-react';
 import { CampKind, CareerState, OffDayKind, SavingTarget, StageDefinition, WorkoutDefinition } from '../types/game';
-import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { buildStageFromCalendarEvent } from '../data/seasonCalendar';
 import { getDistanceScaleFactor } from '../data/stages';
 import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
@@ -33,6 +33,7 @@ import { SeasonRoad } from './SeasonRoad';
 import { SetupSteps } from './SetupSteps';
 import { BikeButtonHint } from './bikeButtons';
 import { ConditionBar, cx, Empty, formatEuro, Modal, Page, Panel, ProgressLine, Stakes, useEnterKey } from './ui';
+import { careerCalendar } from '../engine/seasonRaces';
 
 interface CareerHubViewProps {
   career: CareerState;
@@ -67,7 +68,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   onCamp,
   onAnswerEvent,
 }) => {
-  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+  const calendar = careerCalendar(career);
   const event = calendar[Math.min(calendar.length - 1, career.calendarIndex)];
   const stage = useMemo(() => buildStageFromCalendarEvent(event), [event]);
   const course = useMemo(() => getCourse(stage, getDistanceScaleFactor(career.distanceScale)), [stage, career.distanceScale]);

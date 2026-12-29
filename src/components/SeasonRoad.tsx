@@ -1,15 +1,16 @@
 import React from 'react';
 import { CareerState } from '../types/game';
-import { buildStageFromCalendarEvent, getSeasonCalendar } from '../data/seasonCalendar';
+import { buildStageFromCalendarEvent } from '../data/seasonCalendar';
 import { prepDaysFor } from '../engine/career';
 import { isDuelRace } from '../engine/rival';
 import { getCourse, getRaceKind, RACE_KIND_TEXT } from '../engine/courseInsight';
 import { formatOrdinal } from '../utils/format';
 import { cx } from './ui';
+import { careerCalendar } from '../engine/seasonRaces';
 
 /** The season as one road: a milestone stone per race, with the preparation days before the next one. */
 export const SeasonRoad: React.FC<{ career: CareerState; onInspectRace?: (idx: number) => void }> = ({ career, onInspectRace }) => {
-  const calendar = getSeasonCalendar(career.seasonTier, career.calendarVariant);
+  const calendar = careerCalendar(career);
   return (
     <>
     <ol className="sm:hidden space-y-1.5">
