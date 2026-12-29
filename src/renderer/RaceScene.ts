@@ -476,6 +476,7 @@ export class RaceSceneController {
       const rig = new CyclistRig({
         kit: team.kit,
         bibNumber: r.bibNumber,
+        raceNumber: r.raceNumber,
         jersey: r.jerseyOverride,
         bikeColor: r.bikeColor,
         rimDepthMm: r.rimDepthMm,

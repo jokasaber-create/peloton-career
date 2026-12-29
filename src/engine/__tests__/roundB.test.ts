@@ -5,7 +5,7 @@ import { careerStorage } from '../../storage/careerStorage';
 import { CareerState, CoachObjective, RaceResultEntry, TeamTier } from '../../types/game';
 import * as Career from '../career';
 import { planStageObjectives } from '../objectives';
-import { raceMemory } from '../raceMemory';
+import { editionMemory } from '../champion';
 import { earnings } from '../rewardLines';
 import { selectStartListEntries } from '../startList';
 
@@ -70,25 +70,27 @@ describe('calendar that changes', () => {
   });
 });
 
+const memory = (c: CareerState) => editionMemory(c, { id: 'conti-1-skagen', name: 'Skagen Coastal GP' });
+
 describe('races that remember', () => {
   it('tells what happened last time and marks a better place', () => {
     let c = sign();
-    expect(raceMemory(c, 'Skagen Coastal GP')).toBeNull();
+    expect(memory(c)).toBeNull();
     const first = race(c, 8);
     expect(first.record.previousBest).toBeUndefined();
     c = first.career;
     const winner = first.results[0].name;
-    expect(raceMemory(c, 'Skagen Coastal GP')).toBe(`Your best here: 8th in 2026. ${winner} won last time.`);
+    expect(memory({ ...c, seasonNumber: 3, calendarIndex: 0, calendarResults: {} })).toMatch(new RegExp(`^${winner} won this race in 2026.*, and you were 8th\\. .* is back with number 1\\.$`));
     const saved = careerStorage.importJson(careerStorage.exportJson(c));
     expect(saved.raceRecords).toEqual(c.raceRecords);
     const again = { ...c, seasonNumber: 3, calendarIndex: 0, calendarResults: {} };
     const won = race(again, 1);
     expect(won.record.previousBest).toBe(8);
     expect(won.career.raceRecords['Skagen Coastal GP']).toMatchObject({ starts: 2, wins: 1, best: 1, bestYear: 2028 });
-    expect(raceMemory(won.career, 'Skagen Coastal GP')).toBe('You won this race in 2028. Defend it.');
+    expect(memory({ ...won.career, seasonNumber: 5 })).toMatch(/^You won this race in 2028.* ahead of .*\. You start with number 1\.$/);
     const lost = race({ ...again, seasonNumber: 5, raceRecords: won.career.raceRecords }, 6);
     expect(lost.record.previousBest).toBeUndefined();
-    expect(raceMemory(lost.career, 'Skagen Coastal GP')).toBe(`You won this race in 2028. ${lost.results[0].name} won last time.`);
+    expect(memory({ ...lost.career, seasonNumber: 7 })).toMatch(new RegExp(`^${lost.results[0].name} won this race in 2030`));
   });
 });
 

@@ -9,7 +9,7 @@ import { formatFormEffect, formEffectPct } from '../engine/condition';
 import { compareSetups, estimateMinutes, getCourse, getRaceKind, planRider, RACE_KIND_TEXT, racePlan, raceSummary } from '../engine/courseInsight';
 import { objectiveReward, racePrep } from '../engine/career';
 import { bigFiveLine } from '../engine/trophies';
-import { raceMemory } from '../engine/raceMemory';
+import { defendingChampion, editionMemory } from '../engine/champion';
 import { RECON_TEXT } from '../engine/racePlot';
 import { planStageObjectives } from '../engine/objectives';
 import { seasonLeaderId } from '../engine/seasonGoals';
@@ -87,7 +87,8 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
       : starters.some((s) => s.rider.id === leaderId) ? `${formatSurname(starters.find((s) => s.rider.id === leaderId)!.rider.name)} wears the leader’s jersey`
       : null;
   const bigFive = bigFiveLine(career, stage);
-  const memory = raceMemory(career, stage.name);
+  const memory = editionMemory(career, stage, new Set(starters.map((s) => s.rider.id)));
+  const champion = defendingChampion(career, stage);
   const plot = racePrep(career, stage.id).plot;
   const reconText = plot && RECON_TEXT[plot];
   const kindText = RACE_KIND_TEXT[kind];
@@ -101,6 +102,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     ...(inJersey ? [{ text: inJersey, accent: true }] : []),
     ...(bigFive ? [{ text: bigFive }] : []),
     ...(memory ? [{ text: memory }] : []),
+    ...(champion?.riderId === 'player' ? [{ text: 'Your rivals will watch your attacks more closely than usual.' }] : []),
     ...(reconText ? [{ text: `Course recon: ${reconText}` }] : []),
   ];
 
@@ -276,7 +278,9 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
         <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-3">
           {(() => {
             const rivalRider = rivalStarts ? getRiderById(rivalStarts.riderId) : undefined;
+            const championRider = champion && starters.find((s) => s.rider.id === champion.riderId)?.rider;
             const watchList = [
+              ...(championRider && championRider.id !== rivalRider?.id && !favourites.some((f) => f.id === championRider.id) ? [championRider] : []),
               ...(rivalRider && !favourites.some((f) => f.id === rivalRider.id) ? [rivalRider] : []),
               ...favourites,
             ];
@@ -292,6 +296,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
                       {r.isStar && <span className="text-maillot text-[14px] leading-none shrink-0" title="Key rider">★</span>}
                     </span>
                     <span className="block text-[14px] text-mid truncate">
+                      {r.id === champion?.riderId && <b className="text-hi">{champion.of === 'tour' ? 'Tour champion' : 'Defending champion'}, number 1 · </b>}
                       {rivalStarts?.riderId === r.id ? `Your rival (${rivalStarts.wins}–${rivalStarts.losses})` : `${t.shortName} · ${r.role === 'tt_specialist' ? 'TT specialist' : formatRole(r.role)}`}
                     </span>
                   </span>

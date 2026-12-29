@@ -1,6 +1,6 @@
 import { CareerState, RaceResultRecord, SeasonHistoryEntry } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
-import { formatOrdinal, formatSurname } from '../utils/format';
+import { formatOrdinal, formatSurname, listNames as list } from '../utils/format';
 import { talentOf } from './protege';
 import { terrainOf } from './raceCatalog';
 import { yearsWith } from './teamPerks';
@@ -13,7 +13,6 @@ const LAND_TEXT = { coastal: 'by the sea', hills: 'in the hills', boulevard: 'on
 const turn = <T,>(season: number, texts: T[]): T => texts[season % texts.length];
 
 const ofSeason = (career: CareerState) => career.history.filter((h) => h.seasonNumber === career.seasonNumber);
-const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]);
 
 export function seasonHeadline(entry: SeasonHistoryEntry, last: SeasonHistoryEntry | undefined): string {
   const n = entry.seasonNumber;

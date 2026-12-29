@@ -387,6 +387,7 @@ export interface RaceResultRecord {
   winWay?: WinWay;
   rivalMeeting?: RivalMeeting;
   duel?: { isWon: boolean; rep: number; sp: number };
+  defence?: 'race' | 'tour'; // the title the player defended with this result
   seasonLead?: 'taken' | 'kept' | 'lost'; // the leader's jersey, when the player had it or has it now
 }
 
@@ -561,6 +562,18 @@ export interface RaceRecord {
   bestYear: number; // the latest year with that place
   lastWinner: string | null; // null when it is not known
   lastYear: number;
+  /** The last edition in more detail. Missing in records from before it was kept. */
+  last?: LastEdition;
+  /** Years in which the player won it as defending champion. */
+  defended?: number[];
+}
+
+export interface LastEdition {
+  winnerId: string;
+  runnerUp: string | null;
+  gapSec: number;
+  way?: WinWay;
+  place: number; // of the player
 }
 
 /** What kind of day a race turns into. */
@@ -587,6 +600,9 @@ export interface TourRecord {
   starts: number;
   best: number;
   bestYear: number;
+  /** Who won the last one. He starts the next with number 1. */
+  champion?: { riderId: string; name: string; year: number };
+  defended?: number[];
 }
 
 export type CampKind = 'form' | 'skills' | 'team';
@@ -764,6 +780,8 @@ export interface LiveRiderSimState {
   isTeammate: boolean;
   isStar: boolean;
   bibNumber: number;
+  /** The number on his back, when it is not `bibNumber`: 1 belongs to the defending champion. */
+  raceNumber?: number;
   jerseyOverride: 'none' | 'yellow' | 'green' | 'polka' | 'leader';
   role: RiderRole;
   ratings: RiderRatings;

@@ -1,11 +1,10 @@
 import { raceNameToday } from '../data/retiredRaces';
-import { CareerState, RaceRecord, RaceResultRecord } from '../types/game';
-import { formatOrdinal } from '../utils/format';
+import { CareerState, LastEdition, RaceRecord, RaceResultRecord } from '../types/game';
 
 type Records = CareerState['raceRecords'];
 
 /** Files one finished race. The winner is null when it is not known, as in results from older saves. */
-export function fileRace(records: Records, name: string, position: number, year: number, winner: string | null): Records {
+export function fileRace(records: Records, name: string, position: number, year: number, winner: string | null, last?: LastEdition, isDefended = false): Records {
   const old: RaceRecord | undefined = records[name];
   const isBest = !old || position <= old.best;
   return {
@@ -17,6 +16,8 @@ export function fileRace(records: Records, name: string, position: number, year:
       bestYear: isBest ? year : old.bestYear,
       lastWinner: winner,
       lastYear: year,
+      ...(last && { last }),
+      ...((old?.defended || isDefended) && { defended: [...(old?.defended ?? []), ...(isDefended ? [year] : [])] }),
     },
   };
 }
@@ -40,16 +41,9 @@ export function renameRecords(records: Records): Records {
     const last = r.lastYear > other.lastYear ? r : other;
     out[name] = {
       starts: r.starts + other.starts, wins: r.wins + other.wins, best: best.best, bestYear: best.bestYear, lastWinner: last.lastWinner, lastYear: last.lastYear,
+      ...(last.last && { last: last.last }),
+      ...((r.defended || other.defended) && { defended: [...(other.defended ?? []), ...(r.defended ?? [])].sort() }),
     };
   }
   return out;
-}
-
-/** What the player did here before, in one line, or null the first time. */
-export function raceMemory(career: Pick<CareerState, 'raceRecords'>, name: string): string | null {
-  const r = career.raceRecords[name];
-  if (!r) return null;
-  if (r.best === 1 && r.bestYear === r.lastYear) return `You won this race in ${r.bestYear}. Defend it.`;
-  const before = r.best === 1 ? `You won this race in ${r.bestYear}.` : `Your best here: ${formatOrdinal(r.best)} in ${r.bestYear}.`;
-  return r.lastWinner ? `${before} ${r.lastWinner} won last time.` : before;
 }

@@ -10,7 +10,8 @@ import { freeRideSpCap, getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRac
 import { formatFormEffect, formEffectPct, OFF_DAY_TITLE, offDayDoneText, offDayText, teamGivesText } from '../engine/condition';
 import { estimateMinutes, getCourse, getRaceKind, RACE_KIND_TEXT, raceSummary } from '../engine/courseInsight';
 import { computeEquipmentStats } from '../engine/physiology';
-import { raceMemory } from '../engine/raceMemory';
+import { editionMemory } from '../engine/champion';
+import { selectStartListEntries } from '../engine/startList';
 import { planStageObjectives } from '../engine/objectives';
 import { partPrice } from '../engine/teamPerks';
 import { canRaiseSkill, spendHint } from '../engine/upgrades';
@@ -100,7 +101,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const progress = getNextTierProgress(career);
   const rank = rankProgress(career);
   const stakes = raceStakes(career, stage);
-  const memory = raceMemory(career, stage.name);
+  const memory = useMemo(() => editionMemory(career, stage, new Set(selectStartListEntries(stage, career.teamId, career.protege).map((e) => e.rider.id))), [career, stage]);
   const firstRace = career.totals.races === 0;
   const eqStats = useMemo(() => computeEquipmentStats(career.equipped), [career.equipped]);
   const totalLevels = ABILITY_META.reduce((s, a) => s + career.abilities[a.key], 0);

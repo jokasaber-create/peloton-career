@@ -163,7 +163,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
     ? [turn.cash > 0 && formatEuro(turn.cash), turn.sp > 0 && `${turn.sp} skill points`, turn.rep > 0 && `${turn.rep} reputation`, turn.trust > 0 && `${turn.trust} trust`].filter((g): g is string => Boolean(g))
     : [];
   const isLeader = record.seasonLead === 'taken' || record.seasonLead === 'kept';
-  const highlights = !isExhibition && (Boolean(openedTier) || Boolean(record.newRank) || legacy.length > 0 || Boolean(record.previousBest) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.leaderOffered) || Boolean(record.jerseyEarned) || isLeader);
+  const highlights = !isExhibition && (Boolean(openedTier) || Boolean(record.newRank) || legacy.length > 0 || Boolean(record.previousBest) || Boolean(record.defence) || bests.length > 0 || unlocked.length > 0 || Boolean(record.promotedToLeader) || Boolean(record.leaderOffered) || Boolean(record.jerseyEarned) || isLeader);
 
   const facts: [string, string][] = [
     ['Time', formatTime(player.timeSec)],
@@ -314,6 +314,9 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
           {legacy.map((g) => (
             <TitleCard key={g.id} title={`Legacy goal reached: ${g.title}`} text={`They call you ${g.name} now. You got ${legacyRewardText(g)}.`} />
           ))}
+          {record.defence && (
+            <TitleCard title={record.defence === 'tour' ? 'You defended your Tour title' : 'Title defended'} text={`You keep number 1 in ${record.defence === 'tour' ? 'the Tour de France' : stage.name}.`} />
+          )}
           {record.previousBest && (
             <div className="rounded-xl px-5 py-4 bg-card border border-rule/60 border-l-4 border-l-good text-hi">
               <div className="font-display text-title font-bold text-good">Your best result in this race</div>

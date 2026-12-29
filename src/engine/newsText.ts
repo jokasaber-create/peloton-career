@@ -69,6 +69,7 @@ export function raceScene(before: CareerState, after: CareerState, stage: StageD
 const rankName = (s: RaceScene) => rankOf(s.after)!.name;
 
 export const YOU_WIN: Text<RaceScene>[] = [
+  { id: 'title', when: (s) => s.record.defence === 'race', text: (s) => `Defending champion ${s.you} wins ${s.race} again` },
   { id: 'first', when: (s) => s.before.wins === 0, text: (s) => `${s.you} wins ${s.race}` },
   { id: 'again', when: (s) => (s.before.raceRecords[s.race]?.wins ?? 0) > 0, text: (s) => `${s.race} belongs to ${s.you} again` },
   { id: 'big', when: (s) => Boolean(s.record.isBigRace), text: (s) => `${s.you} picked ${s.race}, and wins it` },

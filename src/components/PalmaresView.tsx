@@ -6,7 +6,7 @@ import { segmentBests } from '../engine/freeRideSegments';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { listActivities, RecordedActivity, subscribeActivities } from '../storage/activityStorage';
 import { stravaClient } from '../integrations/strava';
-import { formatOrdinal, formatSegmentTime, formatTierLabel, formatTime } from '../utils/format';
+import { listNames, formatOrdinal, formatSegmentTime, formatTierLabel, formatTime } from '../utils/format';
 import { ActivityList } from './ActivityList';
 import { ChallengeDef, challengePay, CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
 import { isClubOpen } from '../engine/club';
@@ -239,6 +239,7 @@ export const PalmaresView: React.FC<{
             </Panel>
             <div className="space-y-5">
               <Panel title="Your races">
+                {career.tourRecord?.defended && <p className="mb-3 font-semibold">Tour de France title defended in {listNames(career.tourRecord.defended.map(String))}.</p>}
                 {races.length === 0 ? (
                   <Empty>Every race you finish is listed here with your best place.</Empty>
                 ) : (
@@ -247,7 +248,7 @@ export const PalmaresView: React.FC<{
                       <li key={name} className="py-2.5 flex items-center justify-between gap-4">
                         <span>
                           <span className="font-semibold">{name}</span>
-                          <span className="block text-meta text-mid">{r.starts} {r.starts === 1 ? 'start' : 'starts'}</span>
+                          <span className="block text-meta text-mid">{r.starts} {r.starts === 1 ? 'start' : 'starts'}{r.defended ? `, title defended in ${listNames(r.defended.map(String))}` : ''}</span>
                         </span>
                         <span className="font-display text-title font-bold">{formatOrdinal(r.best)}</span>
                       </li>
