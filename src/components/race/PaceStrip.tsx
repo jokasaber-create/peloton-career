@@ -10,8 +10,8 @@ const STATE: Record<PaceState, { label: string; cls: string }> = {
 
 /** Target power for the climb or time trial, with a needle for where the legs are now. */
 export const PaceStrip: React.FC<{ pace: PaceHud }> = ({ pace }) => (
-  <div className="w-full max-w-2xl rounded-xl bg-slate-950/92 border border-slate-700 px-3 py-1.5 flex items-center gap-3 tabular-nums whitespace-nowrap">
-    <span className="text-[13px] font-semibold text-slate-300">{pace.title}</span>
+  <div className="w-full max-w-2xl rounded-xl bg-slate-950/92 border border-slate-700 px-3 py-1.5 flex max-sm:flex-wrap items-center gap-x-3 gap-y-1 tabular-nums whitespace-nowrap">
+    <span className="max-sm:basis-full text-[14px] font-semibold text-slate-200">{pace.title}</span>
     <span className="font-mono text-2xl font-extrabold text-white leading-none">
       {pace.lowW}–{pace.highW}
       <span className="text-sm text-slate-400 ml-0.5">W</span>

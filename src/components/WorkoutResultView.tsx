@@ -106,7 +106,7 @@ export const WorkoutResultView: React.FC<{
       </section>
 
       {isFreeRide && segmentCompletions && segmentCompletions.length > 0 && (
-        <Panel title="Timed segments & PRs" aside={`${segmentCompletions.length} completed`}>
+        <Panel title="Timed segments" aside={`${segmentCompletions.length} completed`}>
           <ul className="divide-y divide-raised -mt-2 tabular-nums">
             {segmentCompletions.map((seg, i) => {
               const delta = seg.prSec !== null ? seg.timeSec - seg.prSec : null;

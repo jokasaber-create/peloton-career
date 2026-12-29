@@ -60,10 +60,11 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
   const vi = np && activity.avgWatts > 0 ? np / activity.avgWatts : undefined;
 
   const metrics: Array<[string, string]> = [
-    ['Normalized Power', np ? `${np} W` : '–'],
-    ['Intensity Factor', ifVal !== undefined ? ifVal.toFixed(2) : '–'],
-    ['TSS', tssVal !== undefined ? `${Math.round(tssVal)}` : '–'],
-    ['Variability (VI)', vi !== undefined ? vi.toFixed(2) : '–'],
+    // A very short ride, or one without watts, has none of these
+    ...(np ? ([['Normalized Power', `${np} W`]] as Array<[string, string]>) : []),
+    ...(ifVal !== undefined ? ([['Intensity Factor', ifVal.toFixed(2)]] as Array<[string, string]>) : []),
+    ...(tssVal !== undefined ? ([['TSS', `${Math.round(tssVal)}`]] as Array<[string, string]>) : []),
+    ...(vi !== undefined ? ([['Variability (VI)', vi.toFixed(2)]] as Array<[string, string]>) : []),
     // A race report lists the work with its other totals
     ...(!hidesWork ? ([['Work', `${Math.round(activity.workKj)} kJ`]] as Array<[string, string]>) : []),
     ...(activity.avgHrBpm
@@ -254,7 +255,7 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
               const sec = zones[i];
               const pct = (sec / zoneTotal) * 100;
               return (
-                <div key={z.label} className="grid grid-cols-[7.5rem_1fr_7rem] gap-3 items-center text-meta">
+                <div key={z.label} className="grid grid-cols-[7.5rem_1fr_8.5rem] gap-3 items-center text-meta">
                   <span className="font-semibold whitespace-nowrap">
                     <span className="inline-block w-6" style={{ color: z.color }}>
                       {z.label}
