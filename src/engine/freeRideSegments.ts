@@ -112,7 +112,7 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     stageId: 'tdf-boulevard-sprint',
     name: 'Grand Arch Sprint',
     kind: 'sprint',
-    endFrac: 20.8 / 26,
+    endFrac: 21.6 / 26,
   },
   {
     id: 'mur-cherave-kom',
