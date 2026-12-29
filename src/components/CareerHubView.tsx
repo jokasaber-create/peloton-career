@@ -530,7 +530,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         >
           <section className="space-y-3" aria-label="Free Ride and challenges">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-meta text-mid">Ride any wattage you like · no ERG locks · never uses a prep day</p>
+              <p className="text-meta text-mid">Ride at any power. It never costs a prep day.</p>
               <span className="px-2.5 py-1 rounded-full bg-raised border border-rule/60 text-[13.5px] font-mono font-semibold text-maillot tabular-nums">
                 {freeRideSpLeft} / {freeRideSp} bonus SP left before next race
               </span>

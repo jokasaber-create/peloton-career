@@ -93,7 +93,7 @@ export function createStartBoxStep({ session, startBox, brief, radio, audio, tra
       audio.playCountdownTick(true);
       audio.playBeep(980, 0.35, 0.28);
       say('Flag is down! Racing!', 5, true);
-      showToast('FLAG DROPPED — RACING!', 'good', 2);
+      showToast('THE RACE IS ON', 'good', 2);
     }
   };
 }

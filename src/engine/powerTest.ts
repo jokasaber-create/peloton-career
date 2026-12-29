@@ -22,7 +22,7 @@ export const POWER_TEST_PHASES: readonly PowerTestPhase[] = [
     kind: 'steady',
     durationSec: 480,
     targetPct: 0.88,
-    cue: 'Comfortably hard (7/10 RPE) — steady breathing, short sentences only. Do not go all-out.',
+    cue: 'Comfortably hard, 7 out of 10. You can still speak in short sentences.',
   },
 ];
 

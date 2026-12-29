@@ -99,7 +99,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       id: 'pro-1-nordic',
       dateLabel: 'May 18',
       categoryLabel: 'UCI 2.Pro',
-      name: 'Tour of Denmark — Stage 1',
+      name: 'Tour of Denmark, Stage 1',
       region: 'Denmark',
       tier: 'proteam',
       baseStageId: 'polder-crosswind',
@@ -160,7 +160,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       baseStageId: 'ardennes-vejle-hills',
       format: 'road',
       dailyObjectiveTheme: 'mountain_gc',
-      description: 'Steep rolling forest climbs and a tough summit kick. Strong points here unlock WorldTour contracts — and the real Alpe d’Huez.',
+      description: 'Steep rolling forest climbs and a tough summit kick. Strong points here unlock WorldTour contracts, and the real Alpe d’Huez.',
       featuredRivals: ['q36-1', 'tud-3', 'cof-2', 'ten-2', 'tud-2', 'tfb-2'],
     },
   ],
@@ -316,7 +316,7 @@ const SECOND: Edition = {
   },
   'pro-2-fleche': {
     name: 'Flanders Bergs Pro Classic', region: 'Flemish Ardennes, Belgium', baseStageId: 'flanders-bergs',
-    description: 'Cobbled bergs in the Flemish Ardennes — Oude Kwaremont, Paterberg, and the brutal finish up to the Kapelmuur chapel.',
+    description: 'Cobbled bergs in the Flemish Ardennes: Oude Kwaremont, Paterberg and the hard finish up to the Kapelmuur chapel.',
   },
   'pro-4-tours': {
     name: 'Canal Classic Pro', region: 'Scheldt Valley', baseStageId: 'canal-cobbles',

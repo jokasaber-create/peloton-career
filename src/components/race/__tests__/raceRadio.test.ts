@@ -68,6 +68,6 @@ describe('race radio', () => {
     expect(stepContext.gapClock).toBe(session.gapClock);
     expect(session.startBoxRadioLine).toBe('Tactic');
     expect(player.distanceM).toBeGreaterThan(80);
-    expect(shown).toContain('FLAG DROPPED — RACING!');
+    expect(shown).toContain('THE RACE IS ON');
   });
 });

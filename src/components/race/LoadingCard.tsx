@@ -111,7 +111,7 @@ export const LoadingCard: React.FC<LoadingCardProps> = ({ mode, stage, career, w
           )}
           {mode === 'calibration' && (
             <p className="text-lead text-print-mid mt-2">
-              3-minute easy warm-up followed by 8 minutes comfortably hard (7/10 RPE) — leaves legs fresh to race.
+              3-minute easy warm-up followed by 8 minutes comfortably hard (7 out of 10).
             </p>
           )}
         </div>
