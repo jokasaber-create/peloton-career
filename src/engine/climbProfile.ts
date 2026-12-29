@@ -31,7 +31,11 @@ export interface ClimbHud {
   bins: ReadonlyArray<ClimbProfileBin>;
 }
 
-/** Matches a paced climb to the closest KOM line label on the stage, if any. */
+/** How far from the top of a climb its KOM line may lie: a line halfway up is not the name of the whole mountain. */
+const TOP_SLACK_M = 120;
+const TOP_SHARE = 0.15;
+
+/** The name of a climb, when a KOM line waits at the top of it. */
 export function matchClimbName(
   stage: Pick<StageDefinition, 'lines'>,
   climb: Pick<Climb, 'startM' | 'endM'>,
@@ -41,7 +45,7 @@ export function matchClimbName(
     const ln = stage.lines[i];
     if (ln.type !== 'kom') continue;
     const atM = ln.distKm * 1000 * scaleFactor;
-    if (atM >= climb.startM - 120 && atM <= climb.endM + 120) {
+    if (atM > climb.startM && Math.abs(atM - climb.endM) <= Math.max(TOP_SLACK_M, (climb.endM - climb.startM) * TOP_SHARE)) {
       return ln.label;
     }
   }
@@ -131,9 +135,10 @@ export function formatFinishMargin(position: number, gapSec: number): string {
     return `Won by ${absGap < 10 ? absGap.toFixed(1) : Math.round(absGap)}s`;
   }
   if (absGap < 0.35) return 'Same time';
-  if (absGap >= 60) {
-    const mins = Math.floor(absGap / 60);
-    const secs = Math.round(absGap % 60);
+  const whole = Math.round(absGap);
+  if (whole >= 60) {
+    const mins = Math.floor(whole / 60);
+    const secs = whole % 60;
     return `+${mins}:${String(secs).padStart(2, '0')}`;
   }
   return `+${absGap < 10 ? absGap.toFixed(1) : Math.round(absGap)}s`;

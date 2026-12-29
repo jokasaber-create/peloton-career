@@ -45,7 +45,7 @@ describe('Iteration 122 — Flanders cobble bergs world & Kapelmuur chapel', () 
     chapel.dispose();
 
     const segs = getSegmentsForCourse('flanders-bergs');
-    expect(segs.map((s) => s.id)).toContain('flanders-kapelmuur-kom');
+    expect(segs.map((s) => s.id)).toContain('flanders-paterberg-kom');
     expect(resolveCourseSegments('flanders-bergs', spline.totalLengthM)[0].lengthM).toBeGreaterThan(100);
     expect(houseOfRoute('flanders-bergs')).toBeDefined();
   });

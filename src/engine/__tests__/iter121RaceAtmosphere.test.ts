@@ -9,7 +9,7 @@ describe('Iteration 121 — sector signs and mid-race feed zone planners', () =>
     const signs = planSectorSigns(spline, false);
     expect(signs.length).toBeGreaterThanOrEqual(3);
     for (let i = 0; i < signs.length; i++) {
-      expect(signs[i].number).toBe(i + 1);
+      expect(signs[i].number).toBe(signs.length - i); // counted down, like "Sector 5: Mill Lane" on the course
       expect(signs[i].title).toBe('PAVÉ SECTOR');
       expect(signs[i].isGravel).toBe(false);
       expect(signs[i].stars).toBeGreaterThanOrEqual(1);

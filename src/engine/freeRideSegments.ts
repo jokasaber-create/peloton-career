@@ -43,6 +43,11 @@ export interface FreeRideSegmentCompletion {
   bonusCash: number;
 }
 
+/**
+ * As shares of the full course: a Free Ride is always ridden at full length, so one best time per segment is enough.
+ * A segment that moves to another piece of road gets a new id, because the old best time means nothing there.
+ * The ride goes round 250 m before the end and comes back in at 350 m, so every segment has to lie between the two.
+ */
 export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
   {
     id: 'coastal-town-sprint',
@@ -61,28 +66,28 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     endFrac: 0.76,
   },
   {
-    id: 'vejle-forest-kom',
+    id: 'vejle-wall-kom',
     stageId: 'ardennes-vejle-hills',
     name: 'Forest Wall KOM',
     kind: 'kom',
-    startFrac: 0.26,
-    endFrac: 0.44,
+    startFrac: 0.45,
+    endFrac: 0.59,
   },
   {
-    id: 'vejle-town-sprint',
+    id: 'vejle-valley-sprint',
     stageId: 'ardennes-vejle-hills',
     name: 'Vejle Town-Sign Sprint',
     kind: 'sprint',
-    startFrac: 0.64,
-    endFrac: 0.78,
+    startFrac: 0.76,
+    endFrac: 0.84,
   },
   {
-    id: 'alpe-hairpin-kom',
+    id: 'alpe-dutch-corner-kom',
     stageId: 'tdf-alpe-dhuez',
     name: 'Dutch Corner KOM',
     kind: 'kom',
     startFrac: 0.25,
-    endFrac: 0.50,
+    endFrac: 0.53,
   },
   {
     id: 'alpe-summit-kom',
@@ -109,12 +114,12 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     endFrac: 0.80,
   },
   {
-    id: 'mur-huy-kom',
+    id: 'mur-cherave-kom',
     stageId: 'mur-classic',
-    name: 'Mur de Huy KOM',
+    name: 'Côte de Cherave KOM',
     kind: 'kom',
-    startFrac: 0.72,
-    endFrac: 0.94,
+    startFrac: 0.7,
+    endFrac: 0.77,
   },
   {
     id: 'pave-arenberg-sprint',
@@ -125,20 +130,20 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     endFrac: 0.72,
   },
   {
-    id: 'siena-gravel-kom',
+    id: 'siena-chapel-kom',
     stageId: 'white-roads',
-    name: 'White Road Wall KOM',
+    name: 'Chapel Ridge KOM',
     kind: 'kom',
-    startFrac: 0.64,
-    endFrac: 0.84,
+    startFrac: 0.485,
+    endFrac: 0.54,
   },
   {
-    id: 'como-lake-kom',
+    id: 'como-chapel-kom',
     stageId: 'autumn-lakes',
     name: 'Lake Como KOM',
     kind: 'kom',
-    startFrac: 0.54,
-    endFrac: 0.74,
+    startFrac: 0.6,
+    endFrac: 0.72,
   },
   {
     id: 'sierra-ridge-kom',
@@ -159,42 +164,42 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
   {
     id: 'provence-viaduct-sprint',
     stageId: 'provence-lavender',
-    name: 'Roman Viaduct Sprint',
+    name: 'Viaduct Sprint',
     kind: 'sprint',
     startFrac: 0.40,
     endFrac: 0.56,
   },
   {
-    id: 'ventoux-chalet-kom',
+    id: 'ventoux-scree-kom',
     stageId: 'ventoux-giant',
-    name: 'Lunar Ridge KOM',
+    name: 'White Scree KOM',
     kind: 'kom',
-    startFrac: 0.62,
-    endFrac: 0.92,
+    startFrac: 0.67,
+    endFrac: 0.95,
   },
   {
-    id: 'dolomites-spires-kom',
+    id: 'dolomites-upper-kom',
     stageId: 'dolomites-pass',
     name: 'Dolomite Spires KOM',
     kind: 'kom',
-    startFrac: 0.56,
+    startFrac: 0.52,
     endFrac: 0.88,
   },
   {
-    id: 'highland-glen-kom',
+    id: 'highland-etive-kom',
     stageId: 'highland-lochs',
-    name: 'Highland Glen KOM',
+    name: 'Glen Etive KOM',
     kind: 'kom',
-    startFrac: 0.44,
-    endFrac: 0.66,
+    startFrac: 0.215,
+    endFrac: 0.33,
   },
   {
-    id: 'flanders-kapelmuur-kom',
+    id: 'flanders-paterberg-kom',
     stageId: 'flanders-bergs',
-    name: 'Kapelmuur Cobble KOM',
+    name: 'Paterberg KOM',
     kind: 'kom',
-    startFrac: 0.78,
-    endFrac: 0.96,
+    startFrac: 0.505,
+    endFrac: 0.557,
   },
   {
     id: 'pyrenees-tourmalet-kom',
