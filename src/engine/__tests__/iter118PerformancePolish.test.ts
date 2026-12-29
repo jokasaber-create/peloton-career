@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import {
-  CINEMATIC_GRADE_SHADER,
+  COMPOSITE_FRAG,
   formatGpuRendererLabel,
   getPostProcessConfig,
 } from '../../renderer/postProcess';
@@ -31,14 +31,13 @@ describe('Iteration 118 — lean post-process, GPU label, and distance-culled vi
     expect(formatGpuRendererLabel('   ')).toBe('');
   });
 
-  it('keeps PostProcessConfig and CINEMATIC_GRADE_SHADER intact after removing EffectComposer', () => {
+  it('keeps PostProcessConfig and the composite shader intact after removing EffectComposer', () => {
     const sunny = getPostProcessConfig('sunny');
     const golden = getPostProcessConfig('golden');
     expect(Number.isFinite(sunny.bloomStrength)).toBe(true);
     expect(golden.bloomStrength).toBeGreaterThan(sunny.bloomStrength);
-    expect(CINEMATIC_GRADE_SHADER.uniforms).toHaveProperty('tDiffuse');
-    expect(CINEMATIC_GRADE_SHADER.uniforms).toHaveProperty('uVignette');
-    expect(CINEMATIC_GRADE_SHADER.fragmentShader).toContain('gl_FragColor');
+    expect(COMPOSITE_FRAG).toContain('uVignette');
+    expect(COMPOSITE_FRAG).toContain('gl_FragColor');
   });
 
   it('distance-culls shadow casting strictly on front-row houses and churches within 185m', () => {

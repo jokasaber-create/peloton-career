@@ -18,12 +18,12 @@ describe('Iteration 120 — broadcast corner camera roll, road vibration & pulsi
     expect(leftFpv).toBeGreaterThan(chase);
     expect(chase).toBeGreaterThan(moto);
 
-    // Hard clamp at +-0.055 rad
-    expect(computeCameraBankRad(30, 0.05, 'fpv')).toBe(0.055);
-    expect(computeCameraBankRad(30, -0.05, 'fpv')).toBe(-0.055);
+    // Hard clamp at +-0.035 rad
+    expect(computeCameraBankRad(30, 0.05, 'fpv')).toBe(0.035);
+    expect(computeCameraBankRad(30, -0.05, 'fpv')).toBe(-0.035);
   });
 
-  it('produces crisp vibration on cobbles, softer buzz on gravel, and subtle fast-descent hum', () => {
+  it('produces crisp vibration on cobbles, softer buzz on gravel, and none on asphalt at any speed', () => {
     expect(computeRoadVibrationM(3, 'cobbles', false, 1.2)).toBe(0);
     expect(computeRoadVibrationM(10, 'asphalt', false, 1.2)).toBe(0);
 
@@ -37,9 +37,8 @@ describe('Iteration 120 — broadcast corner camera roll, road vibration & pulsi
       maxFastAsphalt = Math.max(maxFastAsphalt, Math.abs(computeRoadVibrationM(24, 'asphalt', false, t)));
     }
     expect(maxCobble).toBeGreaterThan(maxGravel);
-    expect(maxGravel).toBeGreaterThan(maxFastAsphalt);
-    expect(maxFastAsphalt).toBeGreaterThan(0);
-    expect(maxFastAsphalt).toBeLessThanOrEqual(0.012);
+    expect(maxGravel).toBeGreaterThan(0);
+    expect(maxFastAsphalt).toBe(0);
   });
 
   it('accepts a shared time uniform on createVehicleMaterial for pulsing beacons', () => {

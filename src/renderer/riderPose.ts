@@ -57,15 +57,15 @@ const MODE_BANK_SCALE: Record<CameraMode, number> = {
   heli: 0,
 };
 
-/** Subtle broadcast camera roll (rad) proportional to lateral G in bends, clamped to +-0.055 rad (~3.1 deg). */
+/** Subtle broadcast camera roll (rad) proportional to lateral G in bends, clamped to +-0.035 rad (2 deg). */
 export function computeCameraBankRad(speedMs: number, curvature: number, mode: CameraMode): number {
   const scale = MODE_BANK_SCALE[mode];
   if (scale === 0 || speedMs <= 0) return 0;
   const latG = (speedMs * speedMs * curvature) / 9.81;
-  return Math.max(-0.055, Math.min(0.055, latG * scale));
+  return Math.max(-0.035, Math.min(0.035, latG * scale));
 }
 
-/** Subtle vertical camera chatter (m) for cobbles, white gravel, and fast asphalt descents. */
+/** Subtle vertical camera chatter (m) for cobbles and white gravel; ordinary asphalt is still. */
 export function computeRoadVibrationM(
   speedMs: number,
   surface: 'asphalt' | 'cobbles',
@@ -79,9 +79,6 @@ export function computeRoadVibrationM(
       return (Math.sin(elapsedSec * 52) * 0.024 + Math.sin(elapsedSec * 83) * 0.008) * speedScale;
     }
     return (Math.sin(elapsedSec * 42) * 0.042 + Math.sin(elapsedSec * 67) * 0.015) * speedScale;
-  }
-  if (speedMs > 15) {
-    return Math.sin(elapsedSec * 29) * Math.min(0.012, (speedMs - 15) * 0.0014);
   }
   return 0;
 }

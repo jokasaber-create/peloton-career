@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CINEMATIC_GRADE_SHADER, getPostProcessConfig } from '../../renderer/postProcess';
+import { COMPOSITE_FRAG, getPostProcessConfig } from '../../renderer/postProcess';
 import type { StageWeather } from '../../data/weather';
 
 const WEATHERS: StageWeather[] = ['sunny', 'golden', 'overcast', 'rain', 'mist'];
@@ -43,15 +43,18 @@ describe('Iteration 115 — broadcast post-processing pipeline', () => {
     expect(b.bloomStrength).not.toBe(999);
   });
 
-  it('exposes CINEMATIC_GRADE_SHADER with required uniforms and GLSL stages', () => {
-    expect(CINEMATIC_GRADE_SHADER.uniforms).toHaveProperty('tDiffuse');
-    expect(CINEMATIC_GRADE_SHADER.uniforms).toHaveProperty('uContrast');
-    expect(CINEMATIC_GRADE_SHADER.uniforms).toHaveProperty('uSaturation');
-    expect(CINEMATIC_GRADE_SHADER.uniforms).toHaveProperty('uVignette');
-    expect(CINEMATIC_GRADE_SHADER.uniforms).toHaveProperty('uWarmth');
-    expect(CINEMATIC_GRADE_SHADER.vertexShader).toContain('vUv = uv');
-    expect(CINEMATIC_GRADE_SHADER.fragmentShader).toContain('uContrast');
-    expect(CINEMATIC_GRADE_SHADER.fragmentShader).toContain('uVignette');
-    expect(CINEMATIC_GRADE_SHADER.fragmentShader).toContain('gl_FragColor');
+  it('stays close to the plain picture, so dropping the pass on a slow machine is not seen', () => {
+    for (const w of WEATHERS) {
+      const cfg = getPostProcessConfig(w);
+      expect(cfg.contrast).toBeLessThanOrEqual(1.02);
+      expect(Math.abs(cfg.saturation - 1)).toBeLessThanOrEqual(0.03);
+      expect(cfg.vignette).toBeLessThanOrEqual(0.08);
+      expect(Math.abs(cfg.warmth)).toBeLessThanOrEqual(0.02);
+    }
+  });
+
+  it('grades the finished picture without a second tone mapping', () => {
+    for (const u of ['uContrast', 'uSaturation', 'uVignette', 'uWarmth', 'gl_FragColor']) expect(COMPOSITE_FRAG).toContain(u);
+    expect(COMPOSITE_FRAG).not.toMatch(/aces|exposure/i);
   });
 });
