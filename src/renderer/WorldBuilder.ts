@@ -1102,9 +1102,9 @@ export async function buildRaceWorld(
     boardGroup.rotation.y = ms.headingRad;
 
     const pL = new THREE.Mesh(kmPostGeo, kmPostMat);
-    pL.position.set(-0.56, 1.15, 0);
+    pL.position.set(-0.56, 1.15, -0.09);
     const pR = new THREE.Mesh(kmPostGeo, kmPostMat);
-    pR.position.set(0.56, 1.15, 0);
+    pR.position.set(0.56, 1.15, -0.09);
     const kmTex = createKmBoardTexture(board.label, board.bgHex, board.fgHex, board.headerHex, board.sub);
     const kmFaceMat = new THREE.MeshStandardMaterial({ map: kmTex, roughness: 0.45, metalness: 0.05 });
     const sign = new THREE.Mesh(kmSignGeo, kmFaceMat);
@@ -1191,9 +1191,9 @@ export async function buildRaceWorld(
           grp.position.y = ms.position.y + terrY - 0.1;
           grp.rotation.y = ms.headingRad;
           const pL = new THREE.Mesh(segPostGeo, segPostMat);
-          pL.position.set(-0.78, 1.25, 0);
+          pL.position.set(-0.78, 1.25, -0.09);
           const pR = new THREE.Mesh(segPostGeo, segPostMat);
-          pR.position.set(0.78, 1.25, 0);
+          pR.position.set(0.78, 1.25, -0.09);
           const tex = createKmBoardTexture(m.label, m.bg, m.fg, m.hdr, m.sub);
           const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.08 });
           const board = new THREE.Mesh(segSignGeo, mat);

@@ -332,7 +332,7 @@ export const LAND_LOOKS: Record<StageLandscape, LandLook> = {
       rows: 18,
       climbShare: 0.45,
       layers: [
-        { r: 880, base: -80, amp: 70, min: 84, rough: 0.42, low: '#7d8c62', high: '#fffdf6', rock: '#cfc9b6', snow: 0.5, massif: { offRad: 0.24, heightM: 190, widthRad: 0.42 } },
+        { r: 880, base: -80, amp: 70, min: 84, rough: 0.42, low: '#7d8c62', high: '#fffdf6', rock: '#b0aa90', snow: 0.5, massif: { offRad: 0.24, heightM: 190, widthRad: 0.42 } },
         { r: 690, base: -80, amp: 56, min: 78, rough: 0.35, low: '#74854f', high: '#d9d2bc', rock: '#a9a680', snow: 0.9 },
       ],
     },

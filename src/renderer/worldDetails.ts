@@ -118,6 +118,12 @@ export function placeChunked(ctx: DetailContext, geo: THREE.BufferGeometry, mat:
   return made;
 }
 
+/** Like `placeChunked`, for things nobody can see from afar. */
+function placeSmall(...args: Parameters<typeof placeChunked>) {
+  const made = placeChunked(...args);
+  args[0].small?.push(...made);
+}
+
 /** Where the ground mesh has its corners across the road; it runs straight from one to the next. */
 export const groundColumns = (roadHalfWidth: number) => [
     -180, -135, -100, -72, -50, -34, -22, -13.5, -6.4, -roadHalfWidth + 0.4,
@@ -829,7 +835,7 @@ export function addSkyBirds(ctx: DetailContext) {
       items.push({ distM: dd, matrix: standAt(ctx, dd, lat, rand(k) * 6.283, sc, lift) });
     }
   }
-  ctx.small?.push(...placeChunked(ctx, geo, birdMat, items, true));
+  placeSmall(ctx, geo, birdMat, items, true);
 }
 
 export interface BendChevron {
@@ -948,9 +954,9 @@ export function addBendChevrons(ctx: DetailContext) {
     allPosts.push({ distM: spot.distM, matrix: mat });
     (spot.turnSign > 0 ? leftSigns : rightSigns).push({ distM: spot.distM, matrix: mat });
   }
-  ctx.small?.push(...placeChunked(ctx, postGeo, postMat, allPosts));
-  if (leftSigns.length > 0) ctx.small?.push(...placeChunked(ctx, faceGeo, leftMat, leftSigns));
-  if (rightSigns.length > 0) ctx.small?.push(...placeChunked(ctx, faceGeo, rightMat, rightSigns));
+  placeSmall(ctx, postGeo, postMat, allPosts);
+  if (leftSigns.length > 0) placeSmall(ctx, faceGeo, leftMat, leftSigns);
+  if (rightSigns.length > 0) placeSmall(ctx, faceGeo, rightMat, rightSigns);
 }
 
 /** Roadside pennant flagpoles fluttering near the finish and KOM approaches (never spanning the road). */
@@ -1005,8 +1011,8 @@ export function addRaceBunting(ctx: DetailContext, komDists: number[]) {
       idx++;
     }
   }
-  ctx.small?.push(...placeChunked(ctx, poleGeo, poleMat, poles, true));
-  ctx.small?.push(...placeChunked(ctx, flagGeo, flagMat, flags, true));
+  placeSmall(ctx, poleGeo, poleMat, poles, true);
+  placeSmall(ctx, flagGeo, flagMat, flags, true);
 }
 
 /** Slim street lamp; the arm points along -Z. */
@@ -1074,9 +1080,9 @@ export function addSectorSigns(ctx: DetailContext, signs: SectorSignSpec[]) {
     grp.rotation.y = ms.headingRad;
 
     const pL = new THREE.Mesh(postGeo, postMat);
-    pL.position.set(-0.52, 1.1, 0);
+    pL.position.set(-0.52, 1.1, -0.09);
     const pR = new THREE.Mesh(postGeo, postMat);
-    pR.position.set(0.52, 1.1, 0);
+    pR.position.set(0.52, 1.1, -0.09);
     const tex = createSectorSignTexture(s);
     const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.06 });
     const board = new THREE.Mesh(boardGeo, faceMat);
@@ -1135,9 +1141,9 @@ export function addFeedZone(ctx: DetailContext, feed: FeedZoneSpec | null) {
     grp.position.y = ms.position.y + ctx.offsetY(signLat, feed.distM, ms.position.y) - 0.08;
     grp.rotation.y = ms.headingRad;
     const pL = new THREE.Mesh(postGeo, postMat);
-    pL.position.set(-0.52, 1.15, 0);
+    pL.position.set(-0.52, 1.15, -0.09);
     const pR = new THREE.Mesh(postGeo, postMat);
-    pR.position.set(0.52, 1.15, 0);
+    pR.position.set(0.52, 1.15, -0.09);
     const board = new THREE.Mesh(boardGeo, faceMat);
     board.position.set(0, 2.2, 0);
     grp.add(pL, pR, board);
@@ -1272,9 +1278,9 @@ export function addClimbMarkers(ctx: DetailContext, markers: ClimbMarkerSpec[]) 
     } else {
       usedSummit = true;
       const pL = new THREE.Mesh(summitPostGeo, postMat);
-      pL.position.set(-0.6, 1.15, 0);
+      pL.position.set(-0.6, 1.15, -0.09);
       const pR = new THREE.Mesh(summitPostGeo, postMat);
-      pR.position.set(0.6, 1.15, 0);
+      pR.position.set(0.6, 1.15, -0.09);
       const tex = createSummitBoardTexture(m);
       const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.44, metalness: 0.05 });
       const board = new THREE.Mesh(summitBoardGeo, faceMat);
