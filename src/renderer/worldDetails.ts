@@ -5,7 +5,7 @@ import { CourseSpline } from '../engine/CourseSpline';
 import { LoadedModelAsset } from './AssetManager';
 import type { Spectator } from './crowd';
 import { Stretch, stretchAt } from '../engine/landscape';
-import type { FeedZoneSpec, SectorSignSpec } from '../engine/routeMarkers';
+import type { ClimbMarkerSpec, FeedZoneSpec, SectorSignSpec } from '../engine/routeMarkers';
 import type { GroundLook, LandLook, Relief } from './landscapeLooks';
 
 export interface DisposeTrack {
@@ -1180,5 +1180,131 @@ export function addFeedZone(ctx: DetailContext, feed: FeedZoneSpec | null) {
   else {
     tableGeo.dispose();
     tableMat.dispose();
+  }
+}
+
+function createClimbKmPostTexture(m: ClimbMarkerSpec): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 192;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#f8fafc';
+  g.fillRect(0, 0, 192, 256);
+  // Classic yellow Grand Tour cap
+  g.fillStyle = '#facc15';
+  g.fillRect(0, 0, 192, 68);
+  g.strokeStyle = '#0f172a';
+  g.lineWidth = 8;
+  g.strokeRect(4, 4, 184, 248);
+  g.fillStyle = '#0f172a';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '900 44px "Barlow Condensed", Arial, sans-serif';
+  g.fillText(`${m.kmToSummit ?? 1} KM`, 96, 36);
+  // Steepness bar color scales with upcoming average grade
+  const barColor = m.gradePct >= 8 ? '#b91c1c' : m.gradePct >= 6 ? '#ea580c' : '#d97706';
+  g.fillStyle = barColor;
+  g.fillRect(20, 88, 152, 16);
+  g.fillStyle = '#0f172a';
+  g.font = '900 58px "Barlow Condensed", Arial, sans-serif';
+  g.fillText(`${m.gradePct.toFixed(1)}%`, 96, 156);
+  g.fillStyle = '#475569';
+  g.font = 'bold 22px "Barlow Condensed", Arial, sans-serif';
+  g.fillText('TO SUMMIT', 96, 206);
+  g.fillStyle = '#64748b';
+  g.font = 'bold 18px Arial, sans-serif';
+  g.fillText(`${m.elevM.toLocaleString('en-US')} M`, 96, 232);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSummitBoardTexture(m: ClimbMarkerSpec): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 320;
+  c.height = 160;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#f8fafc';
+  g.fillRect(0, 0, 320, 160);
+  g.fillStyle = '#facc15';
+  g.fillRect(0, 0, 320, 44);
+  g.strokeStyle = '#0f172a';
+  g.lineWidth = 8;
+  g.strokeRect(4, 4, 312, 152);
+  g.fillStyle = '#0f172a';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '900 24px "Barlow Condensed", Arial, sans-serif';
+  g.fillText(`SUMMIT · ${m.gradePct.toFixed(1)}%`, 160, 23);
+  const title = m.title.length > 22 ? `${m.title.slice(0, 21).trimEnd()}…` : m.title;
+  g.font = '900 32px "Barlow Condensed", Arial, sans-serif';
+  g.fillText(title.toUpperCase(), 160, 78, 286);
+  g.fillStyle = '#b91c1c';
+  g.font = '900 42px "Barlow Condensed", Arial, sans-serif';
+  g.fillText(`${m.elevM.toLocaleString('en-US')} M`, 160, 126);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Grand Tour yellow-topped climb km-to-summit gradient posts and summit altitude boards on the opposite verge from finish markers. */
+export function addClimbMarkers(ctx: DetailContext, markers: ClimbMarkerSpec[]) {
+  if (markers.length === 0) return;
+  const side = ctx.biome === 'coastal' ? 1 : -1;
+  const lat = side * (ctx.roadHalfWidth + 1.65);
+
+  const kmBollardGeo = new THREE.BoxGeometry(0.78, 1.12, 0.14);
+  const summitPostGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.35, 6);
+  const summitBoardGeo = new THREE.BoxGeometry(1.75, 0.92, 0.08);
+  const postMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.55 });
+
+  let usedKm = false;
+  let usedSummit = false;
+
+  for (const m of markers) {
+    if (Math.abs(lat) > ctx.reach(m.distM, side) - 0.5) continue;
+    const ms = ctx.spline.sampleAtDistance(m.distM);
+    const terrY = ctx.offsetY(lat, m.distM, ms.position.y);
+    const grp = new THREE.Group();
+    grp.position.copy(ms.position).addScaledVector(ms.right, lat);
+    grp.position.y = ms.position.y + terrY - 0.06;
+    grp.rotation.y = ms.headingRad;
+
+    if (m.kind === 'km_post') {
+      usedKm = true;
+      const tex = createClimbKmPostTexture(m);
+      const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.48, metalness: 0.05 });
+      const post = new THREE.Mesh(kmBollardGeo, faceMat);
+      post.position.set(0, 0.56, 0);
+      grp.add(post);
+      ctx.track.texs.add(tex);
+      ctx.track.mats.add(faceMat);
+    } else {
+      usedSummit = true;
+      const pL = new THREE.Mesh(summitPostGeo, postMat);
+      pL.position.set(-0.6, 1.15, 0);
+      const pR = new THREE.Mesh(summitPostGeo, postMat);
+      pR.position.set(0.6, 1.15, 0);
+      const tex = createSummitBoardTexture(m);
+      const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.44, metalness: 0.05 });
+      const board = new THREE.Mesh(summitBoardGeo, faceMat);
+      board.position.set(0, 2.22, 0);
+      grp.add(pL, pR, board);
+      ctx.track.texs.add(tex);
+      ctx.track.mats.add(faceMat);
+    }
+    ctx.root.add(grp);
+  }
+
+  if (usedKm) ctx.track.geos.add(kmBollardGeo);
+  else kmBollardGeo.dispose();
+
+  if (usedSummit) {
+    ctx.track.geos.add(summitPostGeo).add(summitBoardGeo);
+    ctx.track.mats.add(postMat);
+  } else {
+    summitPostGeo.dispose();
+    summitBoardGeo.dispose();
+    postMat.dispose();
   }
 }

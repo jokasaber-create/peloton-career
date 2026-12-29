@@ -65,6 +65,22 @@ export function getPostProcessConfig(weather: StageWeather): PostProcessConfig {
   return { ...c };
 }
 
+/** Smooth broadcast lens-glare strength when looking toward a sunny or golden-hour sun. */
+export function computeSunGlareFactor(sunDot: number, weather: StageWeather): number {
+  if ((weather !== 'sunny' && weather !== 'golden') || !Number.isFinite(sunDot) || sunDot <= 0.35) return 0;
+  const t = Math.max(0, Math.min(1, (sunDot - 0.35) / 0.61));
+  const smooth = t * t * (3 - 2 * t);
+  return smooth * (weather === 'golden' ? 0.36 : 0.22);
+}
+
+/** Peripheral speed focus intensity for fast descents, leadouts, and all-out sprints. */
+export function computeSpeedFocus(speedMs: number, isSprinting: boolean, suppress: boolean): number {
+  if (suppress || !Number.isFinite(speedMs)) return 0;
+  const speedT = Math.max(0, Math.min(1, (speedMs - 14.5) / 8.0));
+  const speedSmooth = speedT * speedT * (3 - 2 * speedT);
+  return Math.min(1, speedSmooth * 0.78 + (isSprinting ? 0.52 : 0));
+}
+
 /**
  * Extracts a concise, human-readable GPU name (<= 32 chars) from WebGL
  * UNMASKED_RENDERER_WEBGL strings so Optimus/hybrid laptops can verify
@@ -203,6 +219,9 @@ const COMPOSITE_FRAG = /* glsl */ `
   uniform float uSaturation;
   uniform float uVignette;
   uniform float uWarmth;
+  uniform vec2 uSunUv;
+  uniform float uSunGlare;
+  uniform float uSpeedFocus;
   varying vec2 vUv;
 
   vec3 RRTAndODTFit(vec3 v) {
@@ -238,10 +257,35 @@ const COMPOSITE_FRAG = /* glsl */ `
   }
 
   void main() {
+    vec2 centered = (vUv - 0.5) * vec2(1.15, 1.0);
+    float dist = length(centered) * 1.4142;
+
     vec4 sceneTex = texture2D(tScene, vUv);
     vec3 col = sceneTex.rgb;
+
+    // Guarded peripheral speed blur (0 extra texture fetches when slow or inside central 65% of screen)
+    if (uSpeedFocus > 0.05 && dist > 0.65) {
+      float edge = smoothstep(0.65, 1.18, dist) * uSpeedFocus;
+      vec2 radial = (vUv - 0.5) * (0.011 * edge);
+      vec3 blurCol = (texture2D(tScene, vUv - radial).rgb + texture2D(tScene, vUv - radial * 2.0).rgb) * 0.5;
+      col = mix(col, blurCol, edge * 0.45);
+    }
+
     if (uBloomStrength > 0.001) {
       col += texture2D(tBloom, vUv).rgb * uBloomStrength;
+    }
+
+    // Guarded broadcast sun glare (0 extra ALU when sun is off-angle or weather is closed)
+    if (uSunGlare > 0.001) {
+      vec2 dv = vUv - uSunUv;
+      vec2 dvAspect = vec2(dv.x * 1.6, dv.y);
+      float sunD = length(dvAspect);
+      float veil = exp(-sunD * 3.8) * 0.24;
+      float anamorphic = exp(-abs(dv.y) * 42.0) * exp(-abs(dv.x) * 2.8) * 0.16;
+      vec2 ghostUv = vec2(1.0) - uSunUv;
+      float ghost = exp(-length((vUv - ghostUv) * vec2(1.6, 1.0)) * 12.0) * 0.08;
+      vec3 glareTint = mix(vec3(1.0, 0.94, 0.80), vec3(1.0, 0.78, 0.48), clamp(uWarmth * 12.0, 0.0, 1.0));
+      col += glareTint * (veil + anamorphic + ghost) * uSunGlare;
     }
 
     // Tone-map linear HDR -> sRGB in the same pass as the broadcast grade
@@ -263,10 +307,8 @@ const COMPOSITE_FRAG = /* glsl */ `
     c.b -= uWarmth * (hiMask * 0.45 - loMask * 0.35);
     c = clamp(c, 0.0, 1.0);
 
-    // Soft radial broadcast lens vignette
-    vec2 centered = (vUv - 0.5) * vec2(1.15, 1.0);
-    float dist = length(centered) * 1.4142;
-    float vig = 1.0 - smoothstep(0.42, 1.18, dist) * uVignette;
+    // Soft radial broadcast lens vignette (tightens subtly on fast descents & sprints)
+    float vig = 1.0 - smoothstep(0.42, 1.18, dist) * (uVignette + uSpeedFocus * 0.13);
     c *= vig;
 
     gl_FragColor = vec4(c, 1.0);
@@ -398,6 +440,9 @@ export class PostProcessPipeline {
         uSaturation: { value: 1.07 },
         uVignette: { value: 0.13 },
         uWarmth: { value: 0.02 },
+        uSunUv: { value: new THREE.Vector2(0.5, 0.8) },
+        uSunGlare: { value: 0 },
+        uSpeedFocus: { value: 0 },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: COMPOSITE_FRAG,
@@ -431,6 +476,12 @@ export class PostProcessPipeline {
     this.compositeMat.uniforms.uVignette.value = cfg.vignette;
     this.compositeMat.uniforms.uWarmth.value = cfg.warmth;
     this.updateBlurSteps(this.bloomRT1.width, this.bloomRT1.height);
+  }
+
+  setOptics(sunU: number, sunV: number, sunGlare: number, speedFocus: number): void {
+    this.compositeMat.uniforms.uSunUv.value.set(sunU, sunV);
+    this.compositeMat.uniforms.uSunGlare.value = sunGlare;
+    this.compositeMat.uniforms.uSpeedFocus.value = speedFocus;
   }
 
   setBloomEnabled(enabled: boolean): void {

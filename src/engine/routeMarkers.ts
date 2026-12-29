@@ -1,5 +1,5 @@
 import type { CourseSpline } from './CourseSpline';
-import { SprintOrKomLine } from '../types/game';
+import { SprintOrKomLine, StageDefinition } from '../types/game';
 
 export interface DistanceBoardSpec {
   label: string;
@@ -30,6 +30,15 @@ export interface SectorSignSpec {
 export interface FeedZoneSpec {
   distM: number;
   lengthM: number;
+}
+
+export interface ClimbMarkerSpec {
+  kind: 'km_post' | 'summit';
+  distM: number;
+  title: string;
+  elevM: number;
+  gradePct: number;
+  kmToSummit?: number;
 }
 
 /**
@@ -177,4 +186,78 @@ export function planSectorSigns(spline: CourseSpline, isGravel: boolean): Sector
 export function planFeedZone(totalLengthM: number, isRoadRace: boolean, isFreeRide: boolean): FeedZoneSpec | null {
   if (!isRoadRace || isFreeRide || !Number.isFinite(totalLengthM) || totalLengthM < 2200) return null;
   return { distM: Math.round(totalLengthM * 0.46), lengthM: 48 };
+}
+
+/**
+ * Plans Grand Tour yellow-topped climb km-to-summit gradient posts (3/2/1 km)
+ * and summit altitude boards for KOM crests and sustained uphill finishes.
+ */
+export function planClimbMarkers(stage: StageDefinition, spline: CourseSpline): ClimbMarkerSpec[] {
+  const total = spline.totalLengthM;
+  if (!Number.isFinite(total) || total < 600) return [];
+  const scale = Math.max(0.01, spline.scaleFactor);
+
+  const avgGradePct = (fromM: number, toM: number): number => {
+    const d0 = Math.max(0, Math.min(total, fromM));
+    const d1 = Math.max(0, Math.min(total, toM));
+    if (d1 - d0 < 1) return 0;
+    const y0 = spline.sampleAtDistance(d0).position.y;
+    const y1 = spline.sampleAtDistance(d1).position.y;
+    return ((y1 - y0) / (d1 - d0)) * 100;
+  };
+  const realElevM = (distM: number): number => {
+    const d = Math.max(0, Math.min(total, distM));
+    return Math.round(spline.sampleAtDistance(d).position.y / scale);
+  };
+
+  const crests: Array<{ distM: number; title: string }> = [];
+  for (const line of stage.lines) {
+    if (line.type !== 'kom') continue;
+    const crestM = line.distKm * 1000 * scale;
+    if (crestM >= 180 && crestM <= total - 80) {
+      crests.push({ distM: crestM, title: line.label });
+    }
+  }
+  const finishM = total - 20;
+  const finishNearKom = crests.some((c) => Math.abs(c.distM - total) <= 350);
+  const finishLastKm = avgGradePct(Math.max(0, total - 1000), total);
+  if (!finishNearKom && (stage.biome === 'alpine' || finishLastKm >= 3.2)) {
+    crests.push({ distM: finishM, title: stage.name });
+  }
+  crests.sort((a, b) => a.distM - b.distM);
+
+  const out: ClimbMarkerSpec[] = [];
+  const isClear = (distM: number): boolean => out.every((m) => Math.abs(m.distM - distM) >= 240);
+
+  for (const crest of crests) {
+    const summitDistM = Math.max(120, Math.round(crest.distM - 18));
+    const crestGrade = Math.max(
+      avgGradePct(Math.max(0, crest.distM - 500), crest.distM),
+      avgGradePct(Math.max(0, crest.distM - 2000), crest.distM)
+    );
+    out.push({
+      kind: 'summit',
+      distM: summitDistM,
+      title: crest.title,
+      elevM: realElevM(crest.distM),
+      gradePct: Math.max(0, Number(crestGrade.toFixed(1))),
+    });
+    for (const km of [3, 2, 1]) {
+      const postDistM = Math.round(crest.distM - km * 1000);
+      if (postDistM < 140 || postDistM > total - 160) continue;
+      const segGrade = avgGradePct(postDistM, Math.min(crest.distM, postDistM + 1000));
+      if (segGrade < 3.5 || !isClear(postDistM)) continue;
+      out.push({
+        kind: 'km_post',
+        distM: postDistM,
+        title: crest.title,
+        elevM: realElevM(postDistM),
+        gradePct: Number(segGrade.toFixed(1)),
+        kmToSummit: km,
+      });
+    }
+  }
+
+  out.sort((a, b) => a.distM - b.distM);
+  return out;
 }

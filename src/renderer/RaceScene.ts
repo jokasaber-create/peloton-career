@@ -20,7 +20,7 @@ import { RaceVehicles } from './raceVehicles';
 import { surroundings } from './ambience';
 import { LAND_LOOKS } from './landscapeLooks';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
-import { formatGpuRendererLabel, PostProcessPipeline } from './postProcess';
+import { computeSpeedFocus, computeSunGlareFactor, formatGpuRendererLabel, PostProcessPipeline } from './postProcess';
 import { releaseRenderer } from './releaseRenderer';
 import { formatSurname } from '../utils/format';
 import { isUnderHud } from '../utils/hudLayout';
@@ -179,6 +179,11 @@ export class RaceSceneController {
   private camBankRad = 0;
   private isGravelStage = false;
   private readonly camUpScratch = new THREE.Vector3(0, 1, 0);
+  private currentWeather: StageWeather = 'sunny';
+  private readonly sunDirScratch = new THREE.Vector3();
+  private readonly camFwdScratch = new THREE.Vector3();
+  private smoothSunGlare = 0;
+  private smoothSpeedFocus = 0;
 
   get motoAheadM(): number | null {
     return this.vehicles?.motoAheadM ?? null;
@@ -445,6 +450,9 @@ export class RaceSceneController {
     }
     this.spline = spline;
     const weather = opts.weatherOverride ?? getStageWeather(stage, opts.seasonNumber);
+    this.currentWeather = weather;
+    this.smoothSunGlare = 0;
+    this.smoothSpeedFocus = 0;
     this.sunOffset.copy(getSunOffset(weather));
     this.postProcess?.setWeather(weather);
     this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan, Boolean(opts.isFreeRide));
@@ -1021,6 +1029,20 @@ export class RaceSceneController {
     }
     this.world?.updateWeather(this.camera, this.elapsed, (this.pPos.y - this.lowestM) / this.climbedM);
     if (this.postProcessEnabled && this.postProcess) {
+      this.camera.updateMatrixWorld();
+      this.sunDirScratch.copy(this.sunOffset).normalize();
+      this.camera.getWorldDirection(this.camFwdScratch);
+      const sunDot = this.camFwdScratch.dot(this.sunDirScratch);
+      this.projScratch.copy(this.camera.position).addScaledVector(this.sunDirScratch, 500).project(this.camera);
+      const sunU = this.projScratch.x * 0.5 + 0.5;
+      const sunV = this.projScratch.y * 0.5 + 0.5;
+      const rawGlare = this.projScratch.z <= 1 ? computeSunGlareFactor(sunDot, this.currentWeather) : 0;
+      const suppressSpeed = Boolean(this.finish) || this.startBoxProgress !== null || replaySec !== null || this.cameraMode === 'heli';
+      const rawSpeed = player ? computeSpeedFocus(player.speedMs, player.effortState === 'sprint', suppressSpeed) : 0;
+      const optS = 1 - Math.exp(-5.0 * realDt);
+      this.smoothSunGlare += (rawGlare - this.smoothSunGlare) * optS;
+      this.smoothSpeedFocus += (rawSpeed - this.smoothSpeedFocus) * optS;
+      this.postProcess.setOptics(sunU, sunV, this.smoothSunGlare, this.smoothSpeedFocus);
       this.postProcess.render();
     } else {
       this.renderer.render(this.scene, this.camera);
