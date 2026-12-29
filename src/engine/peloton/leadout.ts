@@ -1,6 +1,5 @@
 import { LiveRiderSimState } from '../../types/game';
 import { MOVE_NONE, RaceDirector } from '../raceDirector';
-import { firstChoice } from './mateJobs';
 import { scratch } from './scratch';
 import { SPRINT_WINDUP_M } from './sprint';
 import { Tick } from './tick';
@@ -61,8 +60,7 @@ export function lineUpTrain(t: Tick): void {
     for (let i = 0; i < riders.length; i++) {
       if (isTrainMan(riders[i], director, i) && Math.abs(riders[i].distanceM - playerRef.distanceM) < LEADOUT_SERVE_REACH_M) scratch.train.push(i);
     }
-    // The lead-out man lets the others go first
-    scratch.train.sort((a, b) => firstChoice(riders[a], 'leadout') - firstChoice(riders[b], 'leadout') || riders[b].distanceM - riders[a].distanceM);
+    scratch.train.sort((a, b) => riders[b].distanceM - riders[a].distanceM);
     if (scratch.train.length > 0 && director) {
       // He keeps the front until he swings off, whoever may be level with him for a moment
       const k = scratch.train.indexOf(director.trainLead);

@@ -32,7 +32,7 @@ export const POINTS_BACK = 0.5;
 const SQUAD = 5;
 
 export const JOBS: { id: HelperJob; name: string; as: string; what: string }[] = [
-  { id: 'leadout', name: 'Leadout man', as: 'leadout man', what: 'The last wheel in front of you in the sprint. Kept out of a chase, and pulls longer before he swings off.' },
+  { id: 'leadout', name: 'Leadout man', as: 'leadout man', what: 'Pulls for you in the finale, and lasts longer before he swings off. In a chase he is spared while others can pull.' },
   { id: 'climbs', name: 'Climbing helper', as: 'climbing helper', what: 'Drops back when you lose the bunch uphill, and can pace you for longer.' },
   { id: 'flat', name: 'Engine on the flat', as: 'engine on the flat', what: 'First to pull when you call a chase, and brings you back to the bunch on flat roads.' },
   { id: 'captain', name: 'Road captain', as: 'road captain', what: 'Takes you to the front when you call Move up. He is quicker about it, comes from further away and does not give up as soon.' },
@@ -213,7 +213,7 @@ export function readCrew(v: unknown): CrewState {
 export function racePlanFor(career: Pick<CareerState, 'teamId' | 'protege' | 'crew'>, course: { hasClimbs: boolean; isUphillFinish: boolean }): { mate: CrewMate; text: string }[] {
   const starts = new Set(squadOf(career).map((r) => r.id));
   const plan: Record<HelperJob, string> = {
-    leadout: course.isUphillFinish ? 'The finish goes uphill, so there is little to lead out. He helps where he can.' : 'Call Leadout (E) near the finish. He is the last wheel in front of you.',
+    leadout: course.isUphillFinish ? 'The finish goes uphill, so there is little to lead out. He helps where he can.' : 'Call Leadout (E) near the finish. He is spared until then, and lasts longer in front of you.',
     climbs: course.hasClimbs ? 'If you lose the bunch uphill, stay on Sit In (Q) and he drops back for you.' : 'No real climb today, so he rides in the bunch and helps where he can.',
     flat: 'First to pull when you call Chase (W). On flat roads he also brings you back if you lose the bunch.',
     captain: 'Call Move up (E) before the finale and he takes you to the front.',

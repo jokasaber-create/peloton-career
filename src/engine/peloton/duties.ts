@@ -1,7 +1,7 @@
 import { RiderRole } from '../../types/game';
 import { MOVE_NONE, RaceDirector } from '../raceDirector';
 import { riderEnergyPct } from '../teamEnergy';
-import { chaseChoice, chaseTurnChoice, firstChoice } from './mateJobs';
+import { chaseChoice, chaseTurnChoice } from './mateJobs';
 import { scratch } from './scratch';
 import { Tick } from './tick';
 
@@ -60,15 +60,6 @@ export function giveDuties(t: Tick): void {
       breakSlots[i] = breakSlotCount++;
     } else {
       breakSlots[i] = -1;
-    }
-  }
-  if (t.teamOrder === 'leadout') {
-    // The first place is the last wheel before the sprint, and that is the job of the lead-out man
-    const lastMan = riders.findIndex((r, i) => leadoutSlots[i] > 0 && firstChoice(r, 'leadout') > 0);
-    const first = lastMan < 0 ? -1 : leadoutSlots.indexOf(0);
-    if (first >= 0) {
-      leadoutSlots[first] = leadoutSlots[lastMan];
-      leadoutSlots[lastMan] = 0;
     }
   }
   const chaseCount = nextLeadoutSlot;

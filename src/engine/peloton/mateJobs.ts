@@ -5,12 +5,16 @@ import { HelperJob, LiveRiderSimState, MateLive, TeamOrder } from '../../types/g
  * longer, and he is the first one asked. His energy still decides when it is over.
  */
 
-/** Share of the cost he saves at his own job, by level. */
-export const MATE_SAVES = [0, 0.15, 0.28, 0.4];
+const STEADY_WORK = [0, 0.12, 0.22, 0.32];
+/**
+ * Share of the cost he saves at his own job, by level. The lead-out decides so much of a sprint that a little is
+ * plenty: with 0.4 there, or always the last wheel, a strong rider won 12 to 20 in 100 flat races more.
+ */
+export const MATE_SAVES: Record<HelperJob, number[]> = { leadout: [0, 0.04, 0.07, 0.1], climbs: STEADY_WORK, flat: STEADY_WORK, captain: STEADY_WORK };
 /** The order in which they are listed everywhere. */
 export const JOB_ORDER: readonly HelperJob[] = ['leadout', 'climbs', 'flat', 'captain'];
 /** The lead-out man is kept out of a chase, unless the others have this many energy points less. */
-const SPARED = 25;
+const SPARED = 15;
 /** Among those with even legs the engine takes the turn, worth one step of 8 energy points. */
 const CHASE_STEP = 10;
 /** Energy points by which he goes before others in the choice for his job. */
@@ -38,7 +42,7 @@ export const firstChoice = (r: Rider, job: HelperJob): number => (levelAt(r, job
 /** Who is sent when the player calls a chase, in energy points. */
 export const chaseChoice = (r: Rider): number => firstChoice(r, 'flat') - (levelAt(r, 'leadout') > 0 ? SPARED : 0);
 /** The same for the turns on the front, on the scale of `giveDuties`. */
-export const chaseTurnChoice = (r: Rider): number => (levelAt(r, 'flat') > 0 ? CHASE_STEP : levelAt(r, 'leadout') > 0 ? -3 * CHASE_STEP : 0);
+export const chaseTurnChoice = (r: Rider): number => (levelAt(r, 'flat') > 0 ? CHASE_STEP : levelAt(r, 'leadout') > 0 ? -CHASE_STEP : 0);
 export const givesMorePct = (r: Rider, job: HelperJob): number => levelAt(r, job) * GIVES_MORE_PCT;
 export const captainExtraSec = (r: Rider): number => levelAt(r, 'captain') * CAPTAIN_SEC;
 export const captainExtraGainMs = (r: Rider): number => levelAt(r, 'captain') * CAPTAIN_GAIN_MS;
@@ -52,5 +56,5 @@ export function savesNow(r: LiveRiderSimState, order: TeamOrder, isEscort: boole
     : r.isChasePulling ? 'flat'
     : order === 'leadout' && r.leadoutPeelSide === undefined ? 'leadout'
     : null;
-  return work === null ? 0 : MATE_SAVES[levelAt(r, work)];
+  return work === null ? 0 : MATE_SAVES[work][levelAt(r, work)];
 }

@@ -17,7 +17,7 @@ const Level: React.FC<{ level: number }> = ({ level }) => (
   </span>
 );
 
-const percent = (level: number) => `${Math.round(MATE_SAVES[level] * 100)}%`;
+const percent = (job: HelperJob, level: number) => `${Math.round(MATE_SAVES[job][level] * 100)}%`;
 
 const together = (m: CrewMate) => (m.races === 0 ? 'No races together yet.' : `${m.races} ${m.races === 1 ? 'race' : 'races'} together${m.wins > 0 ? `, ${m.wins} won` : ''}.`);
 
@@ -47,7 +47,7 @@ const Job: React.FC<Props & { job: HelperJob }> = ({ career, onChange, job }) =>
         </div>
         {mate && <p className="font-semibold">{mate.name} <span className="text-meta text-mid font-normal">{together(mate)}</span></p>}
         <p className="text-meta text-mid">{def.what}</p>
-        {mate && <p className="text-meta">This work costs him {percent(mate.level)} less{step ? `, and ${percent(mate.level + 1)} less at level ${mate.level + 1}` : ''}.</p>}
+        {mate && <p className="text-meta">This work costs him {percent(job, mate.level)} less{step ? `, and ${percent(job, mate.level + 1)} less at level ${mate.level + 1}` : ''}.</p>}
       </div>
       <div className="mt-auto">
         {mate ? (
