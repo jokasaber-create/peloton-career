@@ -17,7 +17,7 @@ import { addLandmarks, takenBy } from './landmarks';
 import { addLandscapeExtras, SEA_Y } from './landscapeExtras';
 import { landLookOf } from './landscapeLooks';
 import { createGravelMaterial } from './gravel';
-import { addLakes, createSeaMaterial, isOnLake, planLakes, sinkLakes, namedLakes } from './lakes';
+import { addLakes, createSeaMaterial, isOnLake, Lake, planLakes, sinkLakes, namedLakes } from './lakes';
 import {
   addBarriers,
   addBendChevrons,
@@ -604,7 +604,12 @@ export async function buildRaceWorld(
   const places = placesOf(stage.scenery, spline.scaleFactor, spline.totalLengthM);
   const plan = withPlaces(planLandscape(stage.biome, spline.totalLengthM, stage.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0), stage.landscape, land?.crop), places.stretches);
   const lakes = namedLakes(spline, places.lakes, reach, stage.biome === 'coastal' ? SEA_Y : undefined);
-  if (land?.hasLakes) lakes.push(...planLakes(spline, plan, reach).filter((l) => !lakes.some((n) => l.fromM < n.toM + 200 && l.toM > n.fromM - 200)));
+  if (land?.hasLakes) {
+    const isTaken = takenBy(places.landmarks);
+    // No lake where a named place stands: it would end up on the bed
+    const isFree = (l: Lake) => ![0, 0.25, 0.5, 0.75, 1].some((k) => isTaken?.(l.fromM + (l.toM - l.fromM) * k, l.side * 20));
+    lakes.push(...planLakes(spline, plan, reach).filter((l) => isFree(l) && !lakes.some((n) => l.fromM < n.toM + 200 && l.toM > n.fromM - 200)));
+  }
   const groundY = (lat: number, distM: number, elev: number) => {
     const y = computeTerrainOffsetY(stage.biome, lat, distM, elev);
     return lakes.length > 0 ? sinkLakes(lakes, y, lat, distM, elev) : y;

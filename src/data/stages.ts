@@ -1424,8 +1424,8 @@ export const STAGES: StageDefinition[] = [
       { kind: 'waterfall', fromKm: 9.2, side: -1 },
       { kind: 'rockGallery', fromKm: 12.6 },
       { kind: 'open', fromKm: 14.0, toKm: 21.5 },
-      { kind: 'passMonument', fromKm: 21.0, side: -1 },
-      { kind: 'hut', fromKm: 21.1, side: 1 },
+      { kind: 'hut', fromKm: 19.4, side: -1 },
+      { kind: 'passMonument', fromKm: 21.1, side: 1 },
     ],
     lines: [
       { id: 'kom-1', type: 'kom', label: 'La Mongie Ramp', distKm: 14.8, points: [15, 10, 7, 5, 3, 1] },

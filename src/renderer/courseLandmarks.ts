@@ -513,17 +513,16 @@ export function addRockGallery(ctx: DetailContext, atM: number, side: number, ma
   const beam = '#6b675f';
   // Built in local space where X runs along the road (rotated by yaw = Math.PI/2) and +Z points away from road toward mountain
   const parts: THREE.BufferGeometry[] = [
-    // Heavy mountain-side retaining wall
-    box(bayLen + 0.2, 8.6, 1.6, 0, 2.5, 4.4, stone),
-    // Roadside concrete pillar (positioned outside road half-width)
-    box(0.82, 5.6, 0.82, -bayLen * 0.44, 2.6, 0.85, concrete),
-    box(0.82, 5.6, 0.82, bayLen * 0.44, 2.6, 0.85, concrete),
-    // Edge curb beam
-    box(bayLen + 0.2, 0.72, 1.15, 0, 5.35, 0.9, beam),
-    // Slanted avalanche roof slab leaning down toward the road edge
-    tinted(new THREE.BoxGeometry(bayLen + 0.2, 0.65, 5.6).rotateX(-0.22).translate(0, 6.2, 3.0), concrete),
-    // Timber/concrete roof ribs
-    box(0.45, 0.42, 5.2, 0, 5.85, 2.9, beam),
+    // Retaining wall of rough stone against the mountain, on a plinth
+    box(bayLen + 0.1, 7.6, 1.2, 0, 1.6, 4.6, stone),
+    box(bayLen + 0.1, 0.7, 1.5, 0, 0.1, 4.4, beam),
+    // One slim pillar to each bay, outside the road, with a head under the beam
+    box(0.62, 6.6, 0.62, 0, 1.4, 0.85, concrete),
+    box(0.62, 0.4, 1.3, 0, 4.4, 1.1, concrete),
+    box(bayLen + 0.1, 0.5, 0.8, 0, 4.75, 0.9, beam),
+    // The roof leans against the slope; earth and grass on it let the snow slide over
+    tinted(new THREE.BoxGeometry(bayLen + 0.1, 0.4, 5.6).rotateX(-0.2).translate(0, 5.45, 3.0), concrete),
+    tinted(new THREE.BoxGeometry(bayLen + 0.1, 0.35, 5.0).rotateX(-0.2).translate(0, 5.86, 3.35), '#6d7f4c'),
   ];
   const bay = merge(parts);
   const bays: Placed[] = [];

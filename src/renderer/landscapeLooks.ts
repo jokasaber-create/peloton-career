@@ -1,3 +1,4 @@
+import type { Massif } from './horizonShapes';
 import { cropOf, StageCrop } from '../engine/landscape';
 import type { StageDefinition, StageLandscape } from '../types/game';
 import type { HouseLook } from './houses';
@@ -16,6 +17,9 @@ export interface ReliefLayer {
   rock?: string;
   /** Share of the height from which the top colour lies in patches; above 1 the colours blend instead. */
   snow: number;
+  /** Upright towers of this height on top of the ridge. */
+  spiresM?: number;
+  massif?: Massif;
 }
 
 /** The ring of distant country round the rider. */
@@ -28,6 +32,8 @@ export interface Relief {
   hasFarShore?: boolean;
   /** Bare cliffs up to this height above the sea, and a headland running out into it. */
   cliffsM?: number;
+  /** Share of the rider's own climbing that the ring follows; below 1 the far country sinks as the road goes up. */
+  climbShare?: number;
 }
 
 /** How the ground is coloured, in linear light where it goes straight into the shader. */
@@ -312,7 +318,7 @@ export const LAND_LOOKS: Record<StageLandscape, LandLook> = {
     ground: {
       grass: '#b9aa68',
       shore: '#dfd3b5',
-      crops: [[0.46, 0.34, 0.56], [0.58, 0.47, 0.24], [0.32, 0.36, 0.17], [0.52, 0.44, 0.3], [0.39, 0.28, 0.5]],
+      crops: [[0.5, 0.45, 0.24], [0.58, 0.47, 0.24], [0.32, 0.36, 0.17], [0.52, 0.44, 0.3], [0.36, 0.35, 0.2]],
       soil: [0.64, 0.58, 0.46],
       soilShare: 0.58,
       shoulder: [0.56, 0.52, 0.44],
@@ -320,12 +326,14 @@ export const LAND_LOOKS: Record<StageLandscape, LandLook> = {
       top: { fromShare: 0.66, color: [1.28, 1.26, 1.22] },
     },
     relief: {
-      isCraggy: true,
-      segments: 340,
-      rows: 16,
+      // Low limestone hills, and Mont Ventoux alone above them
+      isCraggy: false,
+      segments: 420,
+      rows: 18,
+      climbShare: 0.45,
       layers: [
-        { r: 880, base: -120, amp: 360, min: 190, rough: 0.72, low: '#8d9276', high: '#ece9e0', rock: '#d9d4c8', snow: 0.62 },
-        { r: 680, base: -90, amp: 140, min: 110, rough: 0.48, low: '#9c9868', high: '#dfd9cc', rock: '#c4bfb2', snow: 0.72 },
+        { r: 880, base: -80, amp: 70, min: 84, rough: 0.42, low: '#7d8c62', high: '#fffdf6', rock: '#cfc9b6', snow: 0.5, massif: { offRad: 0.24, heightM: 190, widthRad: 0.42 } },
+        { r: 690, base: -80, amp: 56, min: 78, rough: 0.35, low: '#74854f', high: '#d9d2bc', rock: '#a9a680', snow: 0.9 },
       ],
     },
     planting: {
@@ -360,11 +368,11 @@ export const LAND_LOOKS: Record<StageLandscape, LandLook> = {
     },
     relief: {
       isCraggy: true,
-      segments: 460,
-      rows: 26,
+      segments: 720,
+      rows: 24,
       layers: [
-        { r: 880, base: -150, amp: 480, min: 240, rough: 0.95, low: '#3c593c', high: '#f5ede7', rock: '#d4c2b6', snow: 0.46 },
-        { r: 670, base: -140, amp: 200, min: 150, rough: 0.65, low: '#345234', high: '#dfd0c5', rock: '#c0afa3', snow: 0.68 },
+        { r: 880, base: -150, amp: 90, min: 215, rough: 0.6, low: '#4a6a45', high: '#ffeadd', rock: '#d2b8a7', snow: 0.42, spiresM: 290 },
+        { r: 670, base: -140, amp: 95, min: 140, rough: 0.5, low: '#3a5a38', high: '#8a9a78', rock: '#4d6b45', snow: 0.95 },
       ],
     },
     planting: {

@@ -104,7 +104,6 @@ function buildWaterfall(): THREE.BufferGeometry {
     // One even light all the way down, or it would show its joints
     fall.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => [0, 0.6, 0.8][i % 3]), 3));
     parts.push(tinted(fall, (x) => new THREE.Color('#f4f9fb').multiplyScalar(0.86 + rand(Math.round(x * 3)) * 0.14)));
-    for (let i = 0; i < 5; i++) parts.push(tinted(new THREE.SphereGeometry(0.9 + rand(i + cx) * 0.9, 8, 6).scale(1.2, 0.8, 1).translate(cx + (i - 2) * w * 0.7, -0.4 + rand(i) * 0.8, front(cx, 0) + 0.8), '#eef5f7'));
   }
   return merge(parts);
 }

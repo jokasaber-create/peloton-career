@@ -6,6 +6,7 @@ import { LoadedModelAsset } from './AssetManager';
 import type { Spectator } from './crowd';
 import { Stretch, stretchAt } from '../engine/landscape';
 import type { ClimbMarkerSpec, FeedZoneSpec, SectorSignSpec } from '../engine/routeMarkers';
+import { massifHeight, spireShare } from './horizonShapes';
 import type { GroundLook, LandLook, Relief } from './landscapeLooks';
 
 export interface DisposeTrack {
@@ -343,7 +344,7 @@ function paintedRelief(track: DisposeTrack, low: THREE.Color, rock: THREE.Color,
 /** Ring of distant relief that travels with the rider, like a real horizon. Returns the per-frame follower. */
 export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
   const { biome } = ctx;
-  const { isCraggy, segments: SEG, rows, layers, hasFarShore, cliffsM } = ctx.land?.relief ?? usualRelief(biome);
+  const { isCraggy, segments: SEG, rows, layers, hasFarShore, cliffsM, climbShare = 1 } = ctx.land?.relief ?? usualRelief(biome);
   const group = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: isCraggy });
   ctx.track.mats.add(mat);
@@ -386,16 +387,21 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
       let sea = biome === 'coastal' && !hasFarShore ? THREE.MathUtils.smoothstep(Math.cos(a), -0.25, 0.12) : 0;
       // On the cliff coast a headland closes the bay, ahead and to seaward
       if (cliffsM && li === 1) sea *= 1 - 0.75 * Math.exp(-(((a - 5.05) / 0.17) ** 2)) - 0.42 * Math.exp(-(((a - 5.36) / 0.09) ** 2)) - 0.12 * ridge(a * 3, 8, 0.5);
-      const top = (L.min + ridge(a, 2.3 + li * 4.1, L.rough) * L.amp) * (1 - sea) - sea * 40;
+      const ridgeM = (L.min + ridge(a, 2.3 + li * 4.1, L.rough) * L.amp + (L.massif ? massifHeight(L.massif, a) : 0)) * (1 - sea) - sea * 40;
+      const spireM = L.spiresM ? spireShare(a, li + 1.3) * L.spiresM * (0.9 + rand(i * 2.9) * 0.2) : 0;
+      const top = ridgeM + spireM;
+      const fullM = L.min + L.amp + (L.massif?.heightM ?? 0) + (L.spiresM ?? 0);
       for (let r = 0; r < rows; r++) {
         const t = r / (rows - 1);
         const jag = isCraggy && r > 0 && r < rows - 1 ? crag(i / 5, r / 3.2, li) * 46 + (rand(i * 7.7 + r * 31.1 + li) - 0.5) * 6 : 0;
-        const rad = L.r - (1 - t) * 90 + jag;
-        const y = L.base + top * Math.pow(t, isCraggy ? 1.15 : 0.8) + jag * 0.4;
+        // Towers rise straight from the upper half of the slope
+        const [foot, wall] = L.spiresM ? [Math.min(1, t / 0.45), Math.max(0, (t - 0.45) / 0.55)] : [t, 0];
+        const rad = L.r - (1 - foot) * 90 + wall * 14 + jag * (wall > 0 ? 0.35 : 1);
+        const y = L.base + ridgeM * Math.pow(foot, isCraggy ? 1.15 : 0.8) + spireM * wall + jag * (wall > 0 ? 0.1 : 0.4);
         pos.push(Math.cos(a) * rad, y, Math.sin(a) * rad);
         c.copy(low).lerp(high, t);
         if (L.snow < 1) {
-          const share = t * (top / (L.min + L.amp));
+          const share = L.spiresM ? (y - L.base) / fullM : t * (top / fullM);
           face.push(a * L.r, y, share);
           const lvl = share + (rand(i * 3.3 + r * 5.9) - 0.5) * 0.3;
           c.copy(lvl > L.snow ? high : lvl > L.snow * 0.5 ? rock : low);
@@ -425,9 +431,11 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
   });
   ctx.root.add(group);
   const scratch = ctx.spline.sampleAtDistance(0);
+  const startY = scratch.position.y;
   return (playerDistM) => {
     ctx.spline.sampleAtDistanceInto(playerDistM, scratch);
-    group.position.set(scratch.position.x, biome === 'coastal' ? 0 : scratch.position.y, scratch.position.z);
+    const climbed = scratch.position.y - startY;
+    group.position.set(scratch.position.x, biome === 'coastal' ? 0 : startY + climbed * climbShare, scratch.position.z);
   };
 }
 
