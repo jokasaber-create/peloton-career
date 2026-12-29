@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getDistanceScaleFactor, getStageById, LANDSCAPE_LABEL } from '../../data/stages';
+import { getDistanceScaleFactor, getStageById } from '../../data/stages';
 import { houseOfRoute } from '../club';
 import { CourseSpline } from '../CourseSpline';
 import { getSegmentsForCourse, resolveCourseSegments } from '../freeRideSegments';
@@ -9,7 +9,6 @@ import { LAND_LOOKS } from '../../renderer/landscapeLooks';
 
 describe('Iteration 122 — Flanders cobble bergs world & Kapelmuur chapel', () => {
   it('registers the flanders landscape label, look, and flanders-bergs stage', () => {
-    expect(LANDSCAPE_LABEL.flanders).toBe('Flanders');
     expect(LAND_LOOKS.flanders.key).toBe('flanders');
     const stage = getStageById('flanders-bergs');
     expect(stage.landscape).toBe('flanders');

@@ -3,6 +3,7 @@ import { buildStageFromCalendarEvent } from '../data/seasonCalendar';
 import { getRiderById, getRiderOverall, getRidersByTeam, getTeamById, getTeamsByTier, isOnFirstTeam } from '../data/teamsAndRiders';
 import { selectStartListEntries } from './startList';
 import { careerCalendar } from './seasonRaces';
+import { textRoll } from '../utils/textRoll';
 
 /** Races of the season to wait for, so one lucky or bad day does not choose the rival. */
 const RACES_BEFORE_PICK = 2;
@@ -25,12 +26,6 @@ const TAKES_YOUR_PLACE = 0.5;
 /** The duel comes late enough for both to have something to settle. */
 const DUEL_FROM_RACE = 4;
 
-function chance(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return ((Math.imul(h ^ (h >>> 15), 2246822507) >>> 8) % 1000) / 1000;
-}
-
 /**
  * What the rival does over the winter, once the player has signed. He follows a level up as long as it is a contest,
  * and he likes the teams that wanted the player. On the same team they are no rivals any more.
@@ -47,11 +42,11 @@ export function rivalAfterSigning(
   const wanted = new Set(offers.filter((o) => o.teamId !== signed.teamId && before.reputation >= o.minReputation && !o.withdrawn).map((o) => o.teamId));
   const open = getTeamsByTier(signed.seasonTier).slice(0, ALWAYS_STARTING).filter((t) => t.id !== signed.teamId && t.id !== rival.teamId);
   const choices = open.filter((t) => wanted.has(t.id));
-  const roll = chance(`${rival.riderId}|${signed.seasonNumber}`);
+  const roll = textRoll(`${rival.riderId}|${signed.seasonNumber}`);
   // A second move at the same level would put a third rider on the road, so he stays where he is
   if (isSameLevel && (rival.transfer || choices.length === 0 || roll >= TAKES_YOUR_PLACE)) return withDuel(rival, signed);
   const from = choices.length > 0 ? choices : open;
-  const team = from[Math.floor(chance(`${rival.riderId}|${signed.seasonNumber}|team`) * from.length)];
+  const team = from[Math.floor(textRoll(`${rival.riderId}|${signed.seasonNumber}|team`) * from.length)];
   const role = getRiderById(rival.riderId)?.role;
   const [replaced] = getRidersByTeam(team.id)
     .slice(0, 5)

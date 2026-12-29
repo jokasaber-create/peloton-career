@@ -37,7 +37,7 @@ async function drawOnce(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camer
     if (o instanceof THREE.Light) o.layers.enable(WARM_LAYER);
     const mesh = o as THREE.Mesh;
     if (!mesh.material || Array.isArray(mesh.material)) return;
-const m = mesh.material as THREE.MeshStandardMaterial;
+    const m = mesh.material as THREE.MeshStandardMaterial;
     const inst = mesh as unknown as THREE.InstancedMesh;
     const key = [m.type, m.customProgramCacheKey(), Boolean(m.map), Boolean(m.normalMap), m.transparent, m.side, m.vertexColors, m.alphaTest > 0, inst.isInstancedMesh, Boolean(inst.instanceColor), Object.keys(mesh.geometry.attributes)].join();
     if (!one.has(key)) one.set(key, mesh);

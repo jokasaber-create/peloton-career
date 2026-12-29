@@ -82,41 +82,6 @@ export function buildCalibration(power20m: number, power6s: number, weightKg: nu
   };
 }
 
-export function classifyRiderArchetype(cal: RiderCalibration): {
-  label: string;
-  description: string;
-  color: string;
-} {
-  const wkg = cal.ftp / cal.weightKg;
-  const ratio = cal.power6s / Math.max(1, cal.power20m);
-  if (ratio >= 4.2) {
-    return {
-      label: 'Pure Sprinter',
-      description: 'Explosive 6-second kick built for boulevard leadouts and bunch finishes.',
-      color: '#10b981',
-    };
-  }
-  if (wkg >= 4.1 && ratio < 3.4) {
-    return {
-      label: 'Grand Tour Climber',
-      description: 'High W/kg engine made to dance up Alpe d’Huez and fight for the yellow jersey.',
-      color: '#ef4444',
-    };
-  }
-  if (ratio >= 3.55) {
-    return {
-      label: 'Puncheur / Classics',
-      description: 'Punchy acceleration over short steep walls and cobbled sectors.',
-      color: '#facc15',
-    };
-  }
-  return {
-    label: 'All-Rounder / Rouleur',
-    description: 'Balanced threshold power and durability across flats, TTs, and hills.',
-    color: '#38bdf8',
-  };
-}
-
 export function computeEquipmentStats(equipped: EquippedLoadout): DerivedEquipmentStats {
   const frame = getEquipmentById(equipped.frame);
   const wheels = getEquipmentById(equipped.wheels);

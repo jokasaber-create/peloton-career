@@ -3,6 +3,7 @@ import { getStageHazards } from '../data/stages';
 import { buildStageFromCalendarEvent } from '../data/seasonCalendar';
 import { suitsRole } from './roles';
 import { careerCalendar } from './seasonRaces';
+import { fineTextRoll } from '../utils/textRoll';
 
 export type TaskRival = Pick<LiveRiderSimState, 'id' | 'name' | 'teamId' | 'teamCode' | 'isPlayer' | 'isTeammate' | 'isStar' | 'ratings'>;
 
@@ -129,14 +130,6 @@ const CLASH: ReadonlyArray<readonly [TaskKey, TaskKey]> = [
 ];
 const clashes = (a: TaskKey, b: TaskKey) => a === b || CLASH.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 
-function hash(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  h = Math.imul(h ^ (h >>> 15), 2246822507);
-  h = Math.imul(h ^ (h >>> 13), 3266489909);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
 function kindOf(role: RiderRole): keyof typeof MAIN {
   if (role === 'domestique') return 'helper';
   if (role === 'sprinter' || role === 'climber' || role === 'breakaway' || role === 'leader') return role;
@@ -216,7 +209,7 @@ function pickTasks(stage: StageDefinition, career: TaskCareer, seed: string, rec
   const isSmallTeam = stage.tier === 'continental' || career.role === 'leader';
   if (ground === 'tt') {
     const jobs: TaskKey[] = stage.tier === 'continental' ? ['rival', 'gap', 'best_mate'] : ['rival', 'gap'];
-    return ['finish', jobs[((career.seasonNumber ?? 1) - 1 + Math.floor(hash(`${career.role}${stage.id}`) * jobs.length)) % jobs.length]];
+    return ['finish', jobs[((career.seasonNumber ?? 1) - 1 + Math.floor(fineTextRoll(`${career.role}${stage.id}`) * jobs.length)) % jobs.length]];
   }
   const kind = kindOf(career.role);
   const tire = (w: Weights, slot: 0 | 1) => {
@@ -234,9 +227,9 @@ function pickTasks(stage: StageDefinition, career: TaskCareer, seed: string, rec
     for (const k of Object.keys(mains) as TaskKey[]) if (!FIRST_MAIN.includes(k)) delete mains[k];
     for (const k of NOT_FIRST) delete extras[k];
   }
-  const main = draw(mains, hash(`${seed}main`)) ?? 'finish';
+  const main = draw(mains, fineTextRoll(`${seed}main`)) ?? 'finish';
   for (const k of Object.keys(extras) as TaskKey[]) if (clashes(main, k)) delete extras[k];
-  return [main, draw(extras, hash(`${seed}extra`)) ?? (extras.save === undefined ? 'finish' : 'save')];
+  return [main, draw(extras, fineTextRoll(`${seed}extra`)) ?? (extras.save === undefined ? 'finish' : 'save')];
 }
 
 /** The coach remembers what he asked for in the last races of the season, so he does not say the same thing every week. */
@@ -307,7 +300,7 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
       const others = starters.filter((r) => !r.isTeammate && !r.isPlayer).sort((a, b) => b.ratings[terrain] - a.ratings[terrain]);
       const featured = others.filter((r) => stage.featuredRivals.includes(r.id));
       // Against the clock the strongest name, on the road somebody he can really beat
-      const r = ground === 'tt' ? (featured[0] ?? others[0]) : others[Math.min(others.length - 1, (isLeader ? 1 : 5) + Math.floor(hash(`${seed}rival`) * (isLeader ? 4 : 8)))];
+      const r = ground === 'tt' ? (featured[0] ?? others[0]) : others[Math.min(others.length - 1, (isLeader ? 1 : 5) + Math.floor(fineTextRoll(`${seed}rival`) * (isLeader ? 4 : 8)))];
       return {
         type: 'beat_rival', title: `Beat ${r.name}`, targetValue: 1, rivalId: r.id, rivalName: r.name, currentDisplay: 'Upcoming',
         description: ground === 'tt' ? `Set a better time than ${r.name} (${r.teamCode}).` : `Keep an eye on ${r.name} (${r.teamCode}) all day and cross the line in front.`,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EDITION_COUNT, getSeasonCalendar } from '../../data/seasonCalendar';
-import { getDistanceScaleFactor, getStageById, LANDSCAPE_LABEL } from '../../data/stages';
+import { getDistanceScaleFactor, getStageById } from '../../data/stages';
 import { houseOfRoute } from '../club';
 import { getCourse, getRaceKind } from '../courseInsight';
 import { CourseSpline } from '../CourseSpline';
@@ -10,7 +10,6 @@ import { LAND_LOOKS } from '../../renderer/landscapeLooks';
 
 describe('Iteration 123 — High Pyrenees world, Col du Tourmalet & calendar rotation', () => {
   it('registers the pyrenees landscape label, look, and summit stage', () => {
-    expect(LANDSCAPE_LABEL.pyrenees).toBe('Pyrenees');
     expect(LAND_LOOKS.pyrenees.key).toBe('pyrenees');
     const stage = getStageById('pyrenees-tourmalet');
     expect(stage.landscape).toBe('pyrenees');

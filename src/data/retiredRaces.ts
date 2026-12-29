@@ -39,4 +39,3 @@ const RENAMED: Record<string, string> = { 'Tour of Denmark — Stage 1': 'Tour o
 export const raceNameToday = (name: string): string => RENAMED[name] ?? name;
 
 export const findRetired = (tier: TeamTier, id: string): RetiredRace[] => RETIRED_RACES.filter((r) => r.tier === tier && r.id === id);
-

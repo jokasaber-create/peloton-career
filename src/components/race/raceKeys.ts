@@ -20,12 +20,6 @@ export function resolveTeamOrderKey(key: string): TeamOrder | null {
   }
 }
 
-/** True when a key steers the player laterally left/right on the road. */
-export function isSteerKey(key: string): boolean {
-  const k = key.toLowerCase();
-  return k === 'a' || k === 'd' || k === 'arrowleft' || k === 'arrowright';
-}
-
 /** True for keys reserved by team orders or disabled in road races so they don't change virtual watts. */
 export function isRoadRaceReservedKey(key: string): boolean {
   const k = key.toLowerCase();

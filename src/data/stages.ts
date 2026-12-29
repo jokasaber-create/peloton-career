@@ -1,18 +1,4 @@
-import { CourseWaypoint, DistanceScale, RoadSector, StageDefinition, StageLandscape, SurfaceType } from '../types/game';
-
-export const LANDSCAPE_LABEL: Record<StageLandscape, string> = {
-  tuscany: 'Tuscany',
-  riviera: 'Riviera',
-  fjord: 'Fjord',
-  sierra: 'Sierra',
-  autumn: 'Autumn',
-  basque: 'Basque',
-  provence: 'Provence',
-  dolomites: 'Dolomites',
-  highlands: 'Highlands',
-  flanders: 'Flanders',
-  pyrenees: 'Pyrenees',
-};
+import { CourseWaypoint, DistanceScale, RoadSector, StageDefinition, SurfaceType } from '../types/game';
 
 /** Generates a smooth winding horizontal route with exact elevation profile and surface segments. */
 function buildRoute(

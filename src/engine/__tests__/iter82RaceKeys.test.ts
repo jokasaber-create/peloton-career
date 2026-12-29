@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isRoadRaceReservedKey, isSteerKey, resolveTeamOrderKey } from '../../components/race/raceKeys';
+import { isRoadRaceReservedKey, resolveTeamOrderKey } from '../../components/race/raceKeys';
 
 describe('Iteration 82 — raceKeys', () => {
   it('maps 1/2/3/4 and Q/W/E/R case-insensitively to team orders', () => {
@@ -16,13 +16,7 @@ describe('Iteration 82 — raceKeys', () => {
     expect(resolveTeamOrderKey(' ')).toBeNull();
   });
 
-  it('recognizes steering keys and road-race reserved keys case-insensitively', () => {
-    expect(isSteerKey('a')).toBe(true);
-    expect(isSteerKey('D')).toBe(true);
-    expect(isSteerKey('ArrowLeft')).toBe(true);
-    expect(isSteerKey('arrowright')).toBe(true);
-    expect(isSteerKey('w')).toBe(false);
-
+  it('recognizes road-race reserved keys case-insensitively', () => {
     expect(isRoadRaceReservedKey('w')).toBe(true);
     expect(isRoadRaceReservedKey('S')).toBe(true);
     expect(isRoadRaceReservedKey('ArrowUp')).toBe(false);

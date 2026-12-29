@@ -142,10 +142,6 @@ export function formatWindKmh(windSpeedMs: number): string {
   return `${Math.round(Math.max(0, windSpeedMs) * 3.6)} km/h`;
 }
 
-export function apparentAirSpeedMs(groundSpeedMs: number, headwindMs: number): number {
-  return Math.max(0, groundSpeedMs + headwindMs);
-}
-
 export function formatHrDisplay(hrBpm: number, isWaiting: boolean): string {
   return isWaiting || !Number.isFinite(hrBpm) || hrBpm <= 0 ? '–' : String(Math.round(hrBpm));
 }
@@ -184,7 +180,6 @@ export function formatSurname(fullName: string): string {
   }
   return parts.slice(startIdx).join(' ');
 }
-
 
 export function formatOrdinal(n: number): string {
   const tens = n % 100;

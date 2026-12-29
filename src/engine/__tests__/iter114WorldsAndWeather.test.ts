@@ -1,25 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { EDITION_COUNT, getSeasonCalendar } from '../../data/seasonCalendar';
-import { getStageById, LANDSCAPE_LABEL } from '../../data/stages';
+import { getStageById } from '../../data/stages';
 import { getStageWeather } from '../../data/weather';
-import { StageLandscape } from '../../types/game';
 import { getCourse, getRaceKind } from '../courseInsight';
 
-const ALL_LANDSCAPES: StageLandscape[] = [
-  'tuscany',
-  'riviera',
-  'fjord',
-  'sierra',
-  'autumn',
-  'basque',
-  'provence',
-  'dolomites',
-  'highlands',
-  'flanders',
-  'pyrenees',
-];
-
-describe('Iteration 114 — Career calendar integration, weather tuning, and world labels', () => {
+describe('Iteration 114 — Career calendar integration, and weather tuning', () => {
   it('rotates all 4 new worlds through the 4 calendar editions with expected race kinds', () => {
     const used = new Set(
       (['continental', 'proteam', 'worldtour'] as const).flatMap((tier) =>
@@ -60,12 +45,5 @@ describe('Iteration 114 — Career calendar integration, weather tuning, and wor
     // Fallback when landscape is omitted
     const fallback = getStageWeather({ id: 'two-passes', biome: 'alpine' }, 2);
     expect(['sunny', 'golden', 'mist', 'rain']).toContain(fallback);
-  });
-
-  it('provides non-empty English labels for all 9 bespoke landscapes', () => {
-    expect(Object.keys(LANDSCAPE_LABEL).sort()).toEqual([...ALL_LANDSCAPES].sort());
-    for (const key of ALL_LANDSCAPES) {
-      expect(LANDSCAPE_LABEL[key].length).toBeGreaterThan(2);
-    }
   });
 });

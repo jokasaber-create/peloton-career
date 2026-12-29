@@ -10,6 +10,7 @@ import { PROJECT_DONE, PROJECT_HIT, PROJECT_LEFT, PROJECT_MISSED, PROJECT_SIGNED
 import { talentOf } from './protege';
 import { terrainOf } from './raceCatalog';
 import { goalPay } from './seasonGoals';
+import { textRoll } from '../utils/textRoll';
 
 /**
  * The two-season aim. From the third season on the manager offers three when a contract is signed, and the one that is
@@ -106,12 +107,6 @@ function fairAsk(fair: Fair, chance: (a: Ask) => number, counts: number[]): Ask 
 }
 
 const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
-
-function hash(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return (Math.imul(h ^ (h >>> 15), 2246822507) >>> 8) % 1000;
-}
 
 // --- The team standings
 
@@ -237,7 +232,7 @@ export function projectChoices(career: CareerState, teamId: string, role: RiderR
   const team = getTeamById(teamId);
   const lands = [0, 1].flatMap((ahead) => getSeasonCalendar(team.tier, career.calendarVariant + ahead).map((e) => getStageById(e.baseStageId).biome));
   const scene = { career, team, role, form: riderForm(career.history, team.tier), lands };
-  const roll = (id: string) => hash(`${career.riderName}|${career.seasonNumber}|${teamId}|${id}`) + (id === career.project?.id ? 1000 : 0);
+  const roll = (id: string) => textRoll(`${career.riderName}|${career.seasonNumber}|${teamId}|${id}`) + (id === career.project?.id ? 1 : 0);
   const aims = (fair: Fair) =>
     (Object.keys(DRAFTS) as ProjectId[])
       .flatMap((id): Project[] => {

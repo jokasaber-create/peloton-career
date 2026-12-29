@@ -10,6 +10,7 @@ import { isOneSided } from './rival';
 import { rankLevel } from './standing';
 import { getSeasonRank } from './seasonGoals';
 import { careerCalendar } from './seasonRaces';
+import { fineTextRoll } from '../utils/textRoll';
 
 /** The turning point of a season comes when this many races are done, with races left to feel the choice in. */
 export const EVENT_AFTER_RACES = 3;
@@ -290,14 +291,6 @@ const EVENTS: Record<SeasonEventId, { fits: (s: Scene) => number; make: (s: Scen
 /** A step above where he is now, so the bonus has to be ridden for. */
 const rankTarget = (career: CareerState) => Math.max(1, Math.ceil((getSeasonRank(career) ?? 15) * 0.7));
 
-function roll(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  h = Math.imul(h ^ (h >>> 15), 2246822507);
-  h = Math.imul(h ^ (h >>> 13), 3266489909);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
 function sceneOf(career: CareerState): Scene | null {
   const calendar = careerCalendar(career);
   const next = calendar[career.calendarIndex];
@@ -324,7 +317,7 @@ export function pendingSeasonEvent(career: CareerState): SeasonEventDef | null {
   // Something new for as long as there is something new
   const unmet = fitting.filter((e) => !career.pastEvents?.includes(e.id));
   const pool = unmet.length > 0 ? unmet : fitting;
-  let x = roll(`${career.seasonNumber}|${career.riderName}|${career.teamId}|${career.totals.races}`) * pool.reduce((s, e) => s + e.weight, 0);
+  let x = fineTextRoll(`${career.seasonNumber}|${career.riderName}|${career.teamId}|${career.totals.races}`) * pool.reduce((s, e) => s + e.weight, 0);
   const picked = pool.find((e) => (x -= e.weight) < 0) ?? pool[pool.length - 1];
   return picked ? makeEvent(picked.id, scene) : null;
 }

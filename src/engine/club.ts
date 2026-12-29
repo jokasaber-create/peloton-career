@@ -4,6 +4,7 @@ import { formatOrdinal, formatSurname } from '../utils/format';
 import { makeRoomForYoung, releaseMate } from './crew';
 import { addNews } from './news';
 import { firstName, MAX_PROTEGE, PROTEGE_STEPS, talentOf, YOUTH_TALENT } from './protege';
+import { textRoll } from '../utils/textRoll';
 
 /** Things with the rider's name on them, bought once. They change what surrounds him, and hardly how fast he is. */
 
@@ -181,16 +182,10 @@ export function holdFanDay(career: CareerState): CareerState {
   ]);
 }
 
-function roll(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return ((Math.imul(h ^ (h >>> 15), 2246822507) >>> 8) % 1000) / 1000;
-}
-
 /** How the youth team did in its big race of the year. Better with every step and every lesson, and never the same twice. */
 export function youthPlace(career: Pick<CareerState, 'club' | 'seasonNumber' | 'riderName'>): number {
   const { stage, lessons } = career.club.youth;
-  return Math.max(1, Math.round(23 - stage * 3 - lessons * 1.1 + (roll(`${career.riderName}|${career.seasonNumber}|youth`) - 0.5) * 9));
+  return Math.max(1, Math.round(23 - stage * 3 - lessons * 1.1 + (textRoll(`${career.riderName}|${career.seasonNumber}|youth`) - 0.5) * 9));
 }
 
 export function youthLine(club: ClubState, place: number): string {

@@ -3,6 +3,7 @@ import { getTeamById } from '../data/teamsAndRiders';
 import { formatOrdinal, formatSurname } from '../utils/format';
 import { terrainOf } from './raceCatalog';
 import { rankOf } from './standing';
+import { textRoll } from '../utils/textRoll';
 
 /** The words of the news. Facts of the game only: real riders and teams are never quoted or given opinions. */
 export interface NewsDraft {
@@ -20,12 +21,6 @@ export interface Text<C> {
   text: (c: C) => string;
 }
 
-function roll(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return ((Math.imul(h ^ (h >>> 15), 2246822507) >>> 8) % 1000) / 1000;
-}
-
 type Teller = Pick<CareerState, 'newsUsed' | 'seasonNumber' | 'riderName' | 'totals'>;
 
 export const usedThisSeason = (c: Pick<CareerState, 'newsUsed' | 'seasonNumber'>): string[] => (c.newsUsed?.seasonNumber === c.seasonNumber ? c.newsUsed.ids : []);
@@ -36,7 +31,7 @@ export function tell<C>(career: Teller, group: string, texts: Text<C>[], c: C): 
   const fresh = texts.filter((t) => (!t.when || t.when(c)) && !used.includes(`${group}:${t.id}`));
   const special = fresh.filter((t) => t.when);
   const from = special.length > 0 ? special : fresh.length > 0 ? fresh : texts.filter((t) => !t.when);
-  const picked = from[Math.floor(roll(`${career.riderName}|${career.seasonNumber}|${career.totals.races}|${group}`) * from.length)];
+  const picked = from[Math.floor(textRoll(`${career.riderName}|${career.seasonNumber}|${career.totals.races}|${group}`) * from.length)];
   return { headline: picked.text(c), tpl: `${group}:${picked.id}` };
 }
 

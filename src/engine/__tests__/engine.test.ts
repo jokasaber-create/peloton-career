@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import {
   applyEffectivePower,
   buildCalibration,
-  classifyRiderArchetype,
   computeAbilityMultipliers,
   computeEquipmentStats,
   stepStamina,
@@ -50,8 +49,6 @@ describe('physiology calibration (20m + 6s)', () => {
     expect(sprinter.ftp).toBe(247);
     expect(climber.ftp).toBe(285);
     expect(sprinter.wPrimeMax).toBeGreaterThan(climber.wPrimeMax);
-    expect(classifyRiderArchetype(sprinter).label).toBe('Pure Sprinter');
-    expect(classifyRiderArchetype(climber).label).toBe('Grand Tour Climber');
   });
 
   it('drains W prime above FTP and recovers below FTP', () => {

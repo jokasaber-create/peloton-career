@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  apparentAirSpeedMs,
   computeLiveNp,
   formatHrDisplay,
   formatWindKmh,
@@ -23,12 +22,6 @@ describe('iteration 28 immersion and telemetry helpers', () => {
     expect(formatWindKmh(2.2)).toBe('8 km/h');
     expect(formatWindKmh(8.5)).toBe('31 km/h');
     expect(formatWindKmh(-3)).toBe('0 km/h');
-  });
-
-  it('computes non-negative apparent airspeed from ground speed and headwind', () => {
-    expect(apparentAirSpeedMs(10, 5)).toBe(15);
-    expect(apparentAirSpeedMs(10, -4)).toBe(6);
-    expect(apparentAirSpeedMs(3, -8)).toBe(0);
   });
 
   it('guards heart rate display against zero and waiting states', () => {

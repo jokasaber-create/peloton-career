@@ -52,7 +52,6 @@ export class SituationHold {
   }
 }
 
-
 const CONTACT_SEC = 3;
 
 /** Whether the player has lost the bunch. A gap that opens and closes at the back of it does not count until it lasts. */
