@@ -1,9 +1,18 @@
 import { AmbienceMixer } from './ambience';
+import { takeLoop } from './soundShelf';
 import { cowbellLoop, crowdLoop, pinkLoop } from './soundSynth';
 
 export type SoundLevel = 'low' | 'normal' | 'loud';
 const LEVEL_GAIN: Record<SoundLevel, number> = { low: 0.85, normal: 1.9, loud: 2.8 };
 const LEVEL_KEY = 'peloton-race-sound';
+
+const LOOP_RATE = 24000;
+/** The loops every race needs. */
+export const RACE_LOOPS = {
+  noise: () => pinkLoop(LOOP_RATE, 5, 71),
+  crowd1: () => crowdLoop(LOOP_RATE, 6.7, 17),
+  crowd2: () => crowdLoop(LOOP_RATE, 7.4, 34),
+};
 
 export function getSoundLevel(): SoundLevel {
   try {
@@ -88,13 +97,12 @@ export class AudioEngine {
       this.masterGain = master;
 
       // White noise buffer for wind, road, and crowd
-      const loopRate = 24000;
       const toBuffer = (data: Float32Array) => {
-        const buf = ctx.createBuffer(1, data.length, loopRate);
+        const buf = ctx.createBuffer(1, data.length, LOOP_RATE);
         buf.getChannelData(0).set(data);
         return buf;
       };
-      const noiseBuf = toBuffer(pinkLoop(loopRate, 5, 71));
+      const noiseBuf = toBuffer(takeLoop('noise', RACE_LOOPS.noise));
       this.noise = noiseBuf;
 
       // Wind rush (bandpass noise)
@@ -139,9 +147,9 @@ export class AudioEngine {
       // The crowd on either side of the road, two different ones so it is wide and never in step
       const crowdGain = ctx.createGain();
       crowdGain.gain.value = 0;
-      const crowdSide = (seed: number, pan: number) => {
+      const crowdSide = (loop: 'crowd1' | 'crowd2', pan: number) => {
         const src = ctx.createBufferSource();
-        src.buffer = toBuffer(crowdLoop(loopRate, 6 + seed * 0.7, seed * 17));
+        src.buffer = toBuffer(takeLoop(loop, RACE_LOOPS[loop]));
         src.loop = true;
         const swell = ctx.createGain();
         swell.gain.value = 0.8;
@@ -151,11 +159,11 @@ export class AudioEngine {
         src.start();
         return swell;
       };
-      this.crowdLeft = crowdSide(1, -0.6);
-      this.crowdRight = crowdSide(2, 0.6);
+      this.crowdLeft = crowdSide('crowd1', -0.6);
+      this.crowdRight = crowdSide('crowd2', 0.6);
       if (this.hasCowbells) {
         const bells = ctx.createBufferSource();
-        bells.buffer = toBuffer(cowbellLoop(loopRate, 5.3, 23));
+        bells.buffer = toBuffer(cowbellLoop(LOOP_RATE, 5.3, 23));
         bells.loop = true;
         const bellGain = ctx.createGain();
         bellGain.gain.value = 0.5;

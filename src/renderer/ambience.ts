@@ -2,6 +2,7 @@ import type { CourseSpline } from '../engine/CourseSpline';
 import type { Places, Stretch } from '../engine/landscape';
 import type { SceneryLandmark, StageDefinition } from '../types/game';
 import { landLookOf } from './landscapeLooks';
+import { takeLoop } from './soundShelf';
 import { churchBellLoop, cicadaLoop, grazingLoop, gullLoop, gustLoop, sheepLoop, waveLoop } from './soundSynth';
 
 export type AmbientSound = 'waves' | 'gulls' | 'cicadas' | 'church' | 'sheep' | 'cows' | 'gusts';
@@ -83,9 +84,14 @@ export const VOICES: Record<AmbientSound, Voice> = {
   gusts: { make: (r) => gustLoop(r, 13, 53), gain: 0.07, pan: 0 },
 };
 const LOOP_RATE = 24000;
+const audible = (ambience: Ambience, isRaining: boolean) => ambience.sounds.filter((s) => !(isRaining && VOICES[s].isFairWeather));
 /** Seconds for a sound to come and go. */
 const EASE_SEC = 1.4;
 const LISTEN_EVERY_SEC = 0.25;
+
+/** The loops of a course, for `prepareLoops`. */
+export const ambientLoops = (ambience: Ambience, isRaining: boolean) =>
+  audible(ambience, isRaining).map((s): [string, () => Float32Array] => [s, () => VOICES[s].make(LOOP_RATE)]);
 
 /** Plays the sounds of the country round the rider into the race sound, whose level, mute and ducking they follow. */
 export class AmbienceMixer {
@@ -100,7 +106,7 @@ export class AmbienceMixer {
     if (ambience !== this.ambience) {
       this.dispose();
       this.ambience = ambience;
-      ambience?.sounds.filter((s) => !(this.isRaining && VOICES[s].isFairWeather)).forEach((s) => this.add(s));
+      if (ambience) audible(ambience, this.isRaining).forEach((s) => this.add(s));
     }
     const now = this.ctx.currentTime;
     if (!ambience || now - this.listenedSec < LISTEN_EVERY_SEC) return;
@@ -127,7 +133,7 @@ export class AmbienceMixer {
 
   private add(sound: AmbientSound) {
     const voice = VOICES[sound];
-    const data = voice.make(LOOP_RATE);
+    const data = takeLoop(sound, () => voice.make(LOOP_RATE));
     const buffer = this.ctx.createBuffer(1, data.length, LOOP_RATE);
     buffer.getChannelData(0).set(data);
     const src = this.ctx.createBufferSource();

@@ -17,7 +17,11 @@ import { RoadSpray } from './spray';
 import { Confetti } from './confetti';
 import { chooseEffort, climbCameraLookOffset, computeCameraBankRad, computeRoadVibrationM, shouldBikeThrow, TIRED_STAMINA_PCT } from './riderPose';
 import { RaceVehicles } from './raceVehicles';
-import { surroundings } from './ambience';
+import { RACE_LOOPS } from './AudioEngine';
+import { breather } from './breathe';
+import { ambientLoops, surroundings } from './ambience';
+import { prepareLoops } from './soundShelf';
+import { warmUp } from './warmUp';
 import { LAND_LOOKS } from './landscapeLooks';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { computeSpeedFocus, computeSunGlareFactor, formatGpuRendererLabel, PostProcessPipeline } from './postProcess';
@@ -198,6 +202,7 @@ export class RaceSceneController {
   private readonly ladder = new QualityLadder();
   private lastFrameAt = 0;
   private isLoaded = false;
+  private isDisposed = false;
   /** Rolling, shaking and speed effects are left out for riders who ask their system for less motion. */
   private readonly isCalm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private fullDetailRiders = 3;
@@ -217,6 +222,8 @@ export class RaceSceneController {
     // Start balanced at up to 1.25x DPR so HiDPI laptops stay silky smooth while 'high' allows 1.5x
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.25);
     this.renderer.setPixelRatio(this.pixelRatio);
+    // Asking after every shader makes the page wait for each of them
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -461,7 +468,10 @@ export class RaceSceneController {
     if (stage.format === 'road') this.vehicles = new RaceVehicles(this.scene, spline);
 
     await loadRiderAssets();
+    const pause = breather();
     for (const r of riders) {
+      await pause();
+      if (this.isDisposed) return;
       const team = getTeamById(r.teamId);
       const rig = new CyclistRig({
         kit: team.kit,
@@ -499,6 +509,9 @@ export class RaceSceneController {
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
     }
+    await prepareLoops([...Object.entries(RACE_LOOPS), ...ambientLoops(this.world.ambience, weather === 'rain')]);
+    if (this.isDisposed) return;
+    await warmUp(this.renderer, this.scene, this.camera, new Set([...this.rigs.values()].map((r) => r.jerseyTexture)), () => this.isDisposed);
   }
 
   /**
@@ -1059,6 +1072,7 @@ export class RaceSceneController {
 
   dispose() {
     this.isLoaded = true;
+    this.isDisposed = true;
     // Another scene may have taken over the road by now
     if (surroundings.ambience === this.world?.ambience) surroundings.ambience = null;
     this.vehicles?.dispose();

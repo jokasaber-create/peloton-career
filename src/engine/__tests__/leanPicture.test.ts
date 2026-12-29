@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { setLeanness } from '../../renderer/leanShading';
 import { skyHarmonics } from '../../renderer/skyLight';
+import { prepareLoops, takeLoop } from '../../renderer/soundShelf';
 import { TreeShadows } from '../../renderer/treeShadows';
 
 describe('lean materials', () => {
@@ -55,5 +56,16 @@ describe('tree shadows', () => {
     expect(mesh.count).toBe(1);
     shadows.update(300, new THREE.Vector3(0, 0, -300));
     expect(mesh.visible).toBe(false);
+  });
+});
+
+describe('loops made while the course loads', () => {
+  it('are handed over once and then made anew', async () => {
+    let made = 0;
+    const make = () => new Float32Array([++made]);
+    await prepareLoops([['crowd', make]]);
+    expect(made).toBe(1);
+    expect(takeLoop('crowd', make)[0]).toBe(1);
+    expect(takeLoop('crowd', make)[0]).toBe(2);
   });
 });

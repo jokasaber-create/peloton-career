@@ -600,6 +600,11 @@ export class CyclistRig {
     this.updatePose(0, 0, 'seated', 0.016);
   }
 
+  /** The print of his jersey, which three.js cannot find by itself. */
+  get jerseyTexture(): THREE.Texture {
+    return this.bodyUniforms.uJersey.value;
+  }
+
   setCastShadow(enabled: boolean) {
     if (this.isCastingShadow === enabled) return;
     this.isCastingShadow = enabled;

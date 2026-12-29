@@ -163,7 +163,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
  * Holds the finished picture, tone mapped just as on the canvas itself. So the sky keeps its colours, bright edges
  * stay smooth, every material needs one program only, and the pass can be dropped mid-race without a jump.
  */
-function createSceneTarget(w: number, h: number, samples: number): THREE.WebGLRenderTarget {
+export function createSceneTarget(w: number, h: number, samples: number): THREE.WebGLRenderTarget {
   const rt = new THREE.WebGLRenderTarget(w, h, {
     samples,
     depthBuffer: true,

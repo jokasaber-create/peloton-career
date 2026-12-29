@@ -1363,6 +1363,11 @@ export async function buildRaceWorld(
   let skyProbe: THREE.LightProbe | null = null;
 
   scene.add(root);
+  // A thousand groups of trees, houses and people never move: their place need not be worked out again every frame
+  root.updateMatrixWorld(true);
+  root.traverse((obj) => {
+    if ((obj as THREE.InstancedMesh).isInstancedMesh) obj.matrixAutoUpdate = false;
+  });
   onProgress?.(100, 'Course ready');
 
   return {
