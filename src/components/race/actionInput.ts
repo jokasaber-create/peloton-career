@@ -1,4 +1,5 @@
 import { escortUntilM, findEscort, PelotonStepMetrics } from '../../engine/pelotonAI';
+import { ContactHold } from '../../engine/cueHold';
 import { CourseSpline } from '../../engine/CourseSpline';
 import { PlayerGroups } from '../../engine/groups';
 import { planSolo } from '../../engine/pacing';
@@ -23,7 +24,9 @@ import { RaceSession } from './raceSession';
 /** So far past an intermediate sprint the rider still rolls out of it. */
 const SPRINT_COAST_M = 350;
 const COBBLES_WARN_M = 250;
+const SURGE_SEC = 2;
 const BUNCH_SPOT: RoadSpot = { kind: 'bunch' };
+const DROPPED_SPOT: RoadSpot = { kind: 'dropped' };
 const round5 = (w: number) => Math.round(w / 5) * 5;
 
 interface ActionInputDeps {
@@ -48,12 +51,15 @@ export function createActionReader({ session, director, activeRiders, spline, st
   const place = { isLoose: false, isBridgingOver: false };
   const isMovingRider = (i: number) => director.move[i] === MOVE_ATTACK;
   let wasInGutter = false;
+  // One hard turn of the pedals to keep a wheel is not a wish to go with an attack
+  const surge = new ContactHold(SURGE_SEC);
 
-  const update = (player: LiveRiderSimState, power3sW: number, pace: PaceHud | null, sprintCue: SprintCue | null) => {
+  const update = (player: LiveRiderSimState, power3sW: number, pace: PaceHud | null, sprintCue: SprintCue | null, isGapShown: boolean) => {
     const leftM = spline.totalLengthM - player.distanceM;
     // With riders home already there is no front to move up to
     actionInput.sprintCue = groups.finishedCount > 0 && sprintCue === 'move_up' ? null : sprintCue;
     actionInput.leftM = leftM;
+    actionInput.isGapShown = isGapShown;
     actionInput.breakCue = director.isPlayerBreakAnnounced ? director.playerCue : null;
     actionInput.isPaced = pace !== null;
     actionInput.breakTurnSec = director.playerTurnSec;
@@ -71,12 +77,17 @@ export function createActionReader({ session, director, activeRiders, spline, st
     actionInput.breakAttackerName = attacker ? formatSurname(attacker.name) : null;
     actionInput.breakAttackerM = attacker ? attacker.distanceM - player.distanceM : 0;
     // Holding the target on a climb is not an attack
-    const isSurging = power3sW > Math.max(ftp * 1.1, pace ? pace.highW * 1.05 : 0);
+    const isSurging = surge.update(power3sW > Math.max(ftp * 1.1, pace ? pace.highW * 1.05 : 0), session.elapsedSec);
     const isLoose = isLooseOnRoad(director, activeRiders, player);
     const isBridgingOver = isBridgingToBreak(director);
     actionInput.spot = isLoose
       ? spotPlayer(director, activeRiders, player, groups.headM, stepMetrics.pelotonDist, session.wasOnBridge)
       : BUNCH_SPOT;
+    // Whether he has lost the bunch is decided in one place, and the bunch behind has one gap
+    const spot = actionInput.spot;
+    if (spot.kind === 'bunch' && isLoose && session.isPlayerDropped) actionInput.spot = DROPPED_SPOT;
+    else if (spot.kind === 'dropped' && !session.isPlayerDropped) actionInput.spot = BUNCH_SPOT;
+    else if ((spot.kind === 'between' || spot.kind === 'clear') && groups.bunchBackM !== null) spot.bunchSec = groups.bunchBackSec;
     // A sprint for the intermediate line is not a wish to join the break
     if (actionInput.spot.kind === 'between' && !isSurging && !wantsAway() && isAtSprint(director, player.distanceM - SPRINT_COAST_M)) actionInput.spot.isBridgeOn = false;
     session.wasOnBridge = actionInput.spot.kind === 'between' && actionInput.spot.isBridgeOn;

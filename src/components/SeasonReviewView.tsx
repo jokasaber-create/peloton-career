@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { DISTANCE_SCALE_META } from '../data/stages';
+import { raceLengthText } from '../engine/courseInsight';
 import { CareerState, DistanceScale } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import { closeSeason, goalReputation } from '../engine/careerDepth';
@@ -32,6 +32,7 @@ export const SeasonReviewView: React.FC<{
   useEnterKey(onStartNextSeason);
   // Closed once ahead of time, to tell what the end of the season itself brings
   const { review, legacy, rank: newRank } = useMemo(() => closeSeason(career), [career]);
+  const lengths = useMemo(() => ({ short: raceLengthText('short', career), long: raceLengthText('long', career) }), [career]);
   const reached = LEGACY_GOALS.filter((g) => legacy.includes(g.id));
   const { entry } = review;
   const standings = sortStandings(career);
@@ -78,8 +79,8 @@ export const SeasonReviewView: React.FC<{
             <div className="mt-4 flex flex-wrap items-center gap-2 text-meta">
               <span className="font-semibold text-print-mid">Next season race length:</span>
               {([
-                ['short', `Short (${DISTANCE_SCALE_META.short.rangeLabel})`],
-                ['long', `Long (${DISTANCE_SCALE_META.long.rangeLabel})`],
+                ['short', `Short (${lengths.short})`],
+                ['long', `Long (${lengths.long})`],
               ] as const).map(([id, label]) => {
                 const active = career.distanceScale === id;
                 return (

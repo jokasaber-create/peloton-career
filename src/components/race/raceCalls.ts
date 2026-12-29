@@ -1,6 +1,6 @@
 import { CourseSpline } from '../../engine/CourseSpline';
 import { PelotonStepMetrics } from '../../engine/pelotonAI';
-import { MISSED_LINE, spokenBriefing, spokenClimb, spokenDistance, spokenReminder } from '../../engine/coachVoice';
+import { missedLine, raceRoll, spokenBriefing, spokenClimb, spokenDistance, spokenJobDone, spokenReminder } from '../../engine/coachVoice';
 import { attackText, MOVE_ATTACK, RaceDirector } from '../../engine/raceDirector';
 import { isAttackOutOfReach } from '../../engine/raceReader';
 import { overallNote } from '../../engine/tourPlay';
@@ -18,7 +18,7 @@ interface CallDeps {
   session: RaceSession;
   radio: RaceRadio;
   audio: Pick<AudioEngine, 'playBell' | 'playObjectiveChime'>;
-  career: Pick<CareerState, 'riderName' | 'role'>;
+  career: Pick<CareerState, 'riderName' | 'role' | 'seasonNumber' | 'calendarIndex'>;
   stage: StageDefinition;
   spline: CourseSpline;
   activeRiders: LiveRiderSimState[];
@@ -33,6 +33,7 @@ interface CallDeps {
 /** The lines that belong to a moment or a place in the race, each said once. Every method runs at the physics rate. */
 export function createRaceCalls({ session, radio, audio, career, stage, spline, activeRiders, stepMetrics, director, climbCalls, getOrder, resetOrder }: CallDeps) {
   const { say, showToast, sayRadio } = radio;
+  const race = career.seasonNumber * 5 + career.calendarIndex;
   const announcedObjectives = new Set<string>();
   const missedLines = new Set<string>();
   const announcedAttackers = new Set<string>();
@@ -63,7 +64,7 @@ export function createRaceCalls({ session, radio, audio, career, stage, spline, 
           announcedObjectives.add(o.id);
           audio.playObjectiveChime();
           showToast(`OBJECTIVE DONE: ${o.title}`, 'good', 2, 14);
-          say(['Perfect. That is your job done.', 'Exactly what I asked for. Well done.', 'Job done. Everything from here is a bonus.'][oi % 3], 3);
+          say(spokenJobDone(raceRoll(race, oi)), 3);
         }
       }
       if (isTenth && spline.totalLengthM - player.distanceM > 700) {
@@ -73,7 +74,7 @@ export function createRaceCalls({ session, radio, audio, career, stage, spline, 
           if ((lineType === 'sprint' ? session.sprintBestRank : session.komBestRank) === null) continue;
           if (stage.lines.some((l) => l.type === lineType && l.distKm * 1000 * spline.scaleFactor > player.distanceM)) continue;
           missedLines.add(o.id);
-          if (!session.isPlayerDropped) say(MISSED_LINE, 3);
+          if (!session.isPlayerDropped) say(missedLine(raceRoll(race)), 3);
         }
       }
     },
@@ -123,7 +124,7 @@ export function createRaceCalls({ session, radio, audio, career, stage, spline, 
       }
       if (!session.calledThreeKm && spline.totalLengthM > 4500 && toGoM <= 3000 && stage.format === 'road') {
         session.calledThreeKm = true;
-        say(spokenDistance(3, stage.biome !== 'alpine' && stage.biome !== 'hills', session.isPlayerDropped ? 'dropped' : stepMetrics.isPlayerInBreak ? 'front' : 'bunch'), 3);
+        say(spokenDistance(3, stage.biome !== 'alpine' && stage.biome !== 'hills', session.isPlayerDropped ? 'dropped' : stepMetrics.isPlayerInBreak ? 'front' : 'bunch', raceRoll(race)), 3);
       }
       if (!hasReminded && !session.isPlayerDropped && Math.abs(player.distanceM - stepMetrics.pelotonDist) < 40 && player.distanceM > spline.totalLengthM * 0.55 && player.distanceM < spline.totalLengthM * 0.8 && toGoM > 1200 && Math.abs(toGoM - 3000) > 300) {
         hasReminded = true;
@@ -141,13 +142,13 @@ export function createRaceCalls({ session, radio, audio, career, stage, spline, 
         const c = climbCalls[ci];
         if (c.isCalled || c.startM - player.distanceM > 350) continue;
         c.isCalled = true;
-        if (c.startM - player.distanceM > 60) say(spokenClimb(c.endM - c.startM, c.avgGradePct, announcedFlamme), 3);
+        if (c.startM - player.distanceM > 60) say(spokenClimb(c.endM - c.startM, c.avgGradePct, announcedFlamme, raceRoll(race, ci)), 3);
       }
       if (!announcedFlamme && spline.totalLengthM > 1000 && spline.totalLengthM - player.distanceM <= 1000) {
         announcedFlamme = true;
         showToast('LAST KILOMETRE', 'race', 4);
         audio.playBell();
-        say(spokenDistance(1, false), 4);
+        say(spokenDistance(1, false, 'bunch', raceRoll(race)), 4);
       }
     },
 

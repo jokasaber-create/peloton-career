@@ -8,12 +8,12 @@ import {
   readTeammates,
   readWorkoutInfo,
 } from '../../components/race/hudSnapshot';
+import { createPlayerGroups, readBunchBehind } from '../groups';
 import { buildLeaderboardItems } from '../../components/race/RaceRightColumn';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
 import { LiveRiderSimState, WorkoutDefinition } from '../../types/game';
 import { computeFreeRideRewards, createInitialCareer } from '../career';
 import { CourseSpline } from '../CourseSpline';
-import { PelotonStepMetrics } from '../pelotonAI';
 import { buildStartList } from '../startList';
 
 const stage = buildStageFromCalendarEvent(getSeasonCalendar('continental')[0]);
@@ -68,16 +68,22 @@ describe('race screen snapshot', () => {
 
   it('shows the bunch behind only when the player is clear of it', () => {
     const { riders, player } = field(1);
-    const metrics = (pelotonDist: number) => ({ pelotonDist, pelotonSpeedMs: 10 }) as PelotonStepMetrics;
-    expect(readChasers(riders, player, metrics(2995))).toBeUndefined();
-    expect(readChasers(riders, player, metrics(2900))).toMatchObject({ distM: 100, gapSec: 10, count: riders.length - 1 });
+    const behind = (headM: number) => {
+      const rest = riders.filter((r) => !r.isPlayer);
+      rest.forEach((r, i) => Object.assign(r, { distanceM: headM - i * 5, gapToLeaderSec: (player.distanceM - headM) / 10 + i * 0.5 }));
+      const g = createPlayerGroups();
+      readBunchBehind(riders, player, headM, g);
+      return g;
+    };
+    expect(readChasers(behind(2995))).toBeUndefined();
+    expect(readChasers(behind(2900))).toMatchObject({ distM: 100, gapSec: 10, count: riders.length - 1 });
   });
 
   it('puts the break first on the profile, each man once and never the player', () => {
     const { riders, player } = field(12);
     riders.filter((r) => r.position <= 2).forEach((r) => (r.groupLabel = 'Breakaway'));
-    const dots = readMarkerDots(riders, riders.find((r) => r.position === 1)!.id);
-    expect(dots.map((d) => d.isBreakaway)).toEqual([true, true]);
+    const dots = readMarkerDots(riders, riders.find((r) => r.position === 1)!.id, player.distanceM);
+    expect(dots.map((d) => d.isBreakaway)).toEqual([true, true, false]);
     expect(dots.some((d) => d.id === player.id)).toBe(false);
   });
 

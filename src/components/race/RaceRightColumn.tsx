@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Camera, Menu, Pause, Play, Radio, Sliders, Volume2, VolumeX, Wind, X } from 'lucide-react';
 import { CameraMode, StageDefinition } from '../../types/game';
 import { ResolvedFreeRideSegment } from '../../engine/freeRideSegments';
+import { GROUP_SPLIT_M } from '../../engine/groups';
 import { formatClockGap, formatWindKmh } from '../../utils/format';
 import { ElevationProfile } from '../ElevationProfile';
 import { HudState, NearbyRider } from './hudState';
@@ -71,9 +72,8 @@ export function buildLeaderboardItems(riders: NearbyRider[], maxRows = 10): Lead
     const curr = list[i];
     if (i > 0) {
       const prev = list[i - 1];
-      const dGap = curr.relGapSec - prev.relGapSec;
-      const dDist = curr.distDeltaM - prev.distDeltaM;
-      if (dGap >= 1.8 || dDist >= 18) {
+      // The same hole that makes two groups in the pill above the road
+      if (curr.distDeltaM - prev.distDeltaM > GROUP_SPLIT_M) {
         // Named once per group: on a climb the dropped riders are spread out one by one
         out.push({ kind: 'split', label: curr.groupLabel === prev.groupLabel ? null : SPLIT_LABEL[curr.groupLabel] ?? null });
       }

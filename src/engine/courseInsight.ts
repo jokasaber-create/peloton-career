@@ -1,5 +1,5 @@
 import { AbilityKey, CareerState, CoachObjective, EquippedLoadout, StageDefinition, SurfaceType } from '../types/game';
-import { getDistanceScaleFactor, getStageHazards } from '../data/stages';
+import { getDistanceScaleFactor, getStageHazards, STAGES } from '../data/stages';
 import { CourseSpline } from './CourseSpline';
 import { airDensityAtAltitude, DRIVETRAIN_EFFICIENCY, GRAVITY } from './physics';
 import { abilitySteps, AbilityMultipliers, applyEffectivePower, computeAbilityMultipliers, computeEquipmentStats } from './physiology';
@@ -212,6 +212,23 @@ export function estimateMinutes(
     }
   );
   return { low: Math.max(1, Math.round((sec * 0.93) / 60)), high: Math.ceil((sec * 1.1) / 60) };
+}
+
+/** What a race length means in minutes for this rider: ordinary road races, and the longest mountain day apart from them. */
+export function raceLengthText(scale: CareerState['distanceScale'], career: RiderState & Pick<CareerState, 'equipped'>): string {
+  let low = Infinity;
+  let high = 0;
+  let mountain = 0;
+  for (const stage of STAGES) {
+    if (stage.format === 'tt') continue;
+    const est = estimateMinutes(stage, scale, career);
+    if (stage.biome === 'alpine') mountain = Math.max(mountain, est.high);
+    else {
+      low = Math.min(low, est.low);
+      high = Math.max(high, est.high);
+    }
+  }
+  return `${low}–${high} min, mountains up to ${mountain}`;
 }
 
 /** Which saved setup is faster over this course at the same effort, and by how much. */

@@ -1,3 +1,4 @@
+import { LiveRiderSimState } from '../../types/game';
 import { describe, expect, it } from 'vitest';
 import { VirtualTrainerState } from '../../hardware/virtualTrainer';
 import {
@@ -5,6 +6,9 @@ import {
   isBunchSprintStage,
   SprintCoachInput,
   sprintGoDistanceM,
+  createWheelState,
+  followTrain,
+  updateWheel,
   updateSprintCoach,
 } from '../sprintCoach';
 
@@ -48,8 +52,8 @@ describe('sprint coach', () => {
     const coach = createSprintCoach();
     updateSprintCoach(coach, bunch);
     expect(updateSprintCoach(coach, { ...bunch, elapsedSec: 0.5, hasWheelAhead: false })).toBe('hold_wheel');
-    expect(updateSprintCoach(coach, { ...bunch, elapsedSec: 2.5, hasWheelAhead: false })).toBe('find_wheel');
-    expect(updateSprintCoach(coach, { ...bunch, elapsedSec: 2.7, finishM: 210 })).toBe('go');
+    expect(updateSprintCoach(coach, { ...bunch, elapsedSec: 5.5, hasWheelAhead: false })).toBe('find_wheel');
+    expect(updateSprintCoach(coach, { ...bunch, elapsedSec: 5.7, finishM: 210 })).toBe('go');
   });
 
   it('gives a rider alone on the road no bunch-sprint cues', () => {
@@ -98,5 +102,20 @@ describe('simulated sprint', () => {
     expect(rideTo(23)).toBeGreaterThan(0.98);
     vt.setWatts(180);
     expect(rideTo(25) * 960).toBeLessThan(185);
+  });
+});
+
+describe('the wheel of the own train', () => {
+  const man = (distanceM: number, o = {}) => ({ distanceM, lateralOffsetM: 0, ratings: { sprint: 70 }, ...o }) as unknown as LiveRiderSimState;
+  it('is that of its last man ahead, and falls away when the train is spent', () => {
+    const riders = [man(110), man(107.6), man(95), man(130), man(105, { isPlayer: true })];
+    const wheel = createWheelState();
+    const isTrain = (i: number) => i <= 2;
+    expect(followTrain(wheel, riders, riders[4], isTrain)).toBe(true);
+    expect(wheel).toMatchObject({ target: 1, isOn: true });
+    expect(followTrain(wheel, riders, riders[4], () => false)).toBe(false);
+    // Then the best wheel that is left will do
+    expect(updateWheel(wheel, riders, riders[4], () => false, () => false, true, 50)).toBe(false);
+    expect(wheel.target).toBe(1);
   });
 });

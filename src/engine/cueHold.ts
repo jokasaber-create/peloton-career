@@ -1,8 +1,8 @@
-import { NextAction } from './raceHud';
+import { NextAction, Situation } from './raceHud';
 
 /** Calm instructions stay at least this long, so there is time to read them and act. */
 export const CUE_HOLD_SEC = 4;
-/** An urgent one gives way to a calm one after this. */
+/** An urgent one gives way to another one after this. With nothing to follow it, it stays as long as the rest. */
 const URGENT_HOLD_SEC = 2;
 export const CHASER_HOLD_SEC = 20;
 
@@ -27,9 +27,9 @@ export class CueHold {
       this.shown = next;
       return next;
     }
-    const isVoid = cur !== null && ((isPaced && cur.hasWatts) || (isDropped && cur.isBunchSprint));
+    const isVoid = cur !== null && ((isPaced && cur.hasWatts) || (isDropped && cur.isBunchCue));
     const isInstant = next !== null && (next.isUrgent || next.isInstant);
-    const holdSec = cur?.isUrgent ? URGENT_HOLD_SEC : CUE_HOLD_SEC;
+    const holdSec = cur?.isUrgent && next !== null ? URGENT_HOLD_SEC : CUE_HOLD_SEC;
     if (cur && !isVoid && !isInstant && nowSec - this.sinceSec < holdSec) return cur;
     this.shown = next;
     this.sinceSec = nowSec;
@@ -37,20 +37,38 @@ export class CueHold {
   }
 }
 
+/** The pill at the top keeps its words this long, so that a group that opens and closes is not told twice. */
+export class SituationHold {
+  private shown: Situation | null = null;
+  private sinceSec = -Infinity;
+
+  update(next: Situation | null, nowSec: number): Situation | null {
+    const cur = this.shown;
+    const isSame = cur?.lead.replace(/\d+/g, '#') === next?.lead.replace(/\d+/g, '#');
+    if (cur && !isSame && nowSec - this.sinceSec < CUE_HOLD_SEC) return cur;
+    if (!isSame) this.sinceSec = nowSec;
+    this.shown = next;
+    return next;
+  }
+}
+
+
 const CONTACT_SEC = 3;
 
 /** Whether the player has lost the bunch. A gap that opens and closes at the back of it does not count until it lasts. */
 export class ContactHold {
-  private isLost = false;
+  private isOn = false;
   private sameSec = 0;
 
-  update(isLostNow: boolean, nowSec: number): boolean {
-    if (isLostNow === this.isLost) this.sameSec = nowSec;
-    else if (nowSec - this.sameSec >= CONTACT_SEC) {
-      this.isLost = isLostNow;
+  constructor(private readonly holdSec = CONTACT_SEC) {}
+
+  update(isOnNow: boolean, nowSec: number): boolean {
+    if (isOnNow === this.isOn) this.sameSec = nowSec;
+    else if (nowSec - this.sameSec >= this.holdSec) {
+      this.isOn = isOnNow;
       this.sameSec = nowSec;
     }
-    return this.isLost;
+    return this.isOn;
   }
 }
 
