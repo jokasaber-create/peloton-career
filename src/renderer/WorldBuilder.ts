@@ -39,6 +39,7 @@ import {
   DetailContext,
   groundColumns,
   NOISE_GLSL,
+  showSmall,
 } from './worldDetails';
 
 export interface BuiltWorld {
@@ -880,6 +881,7 @@ export async function buildRaceWorld(
     isTaken: takenBy(places.landmarks),
     cityFromM,
     sunDir: getSunOffset(weather).normalize(),
+    small: [],
   };
   const followHorizon = addHorizon(detail);
   spectatorAnimators.push((t, playerDistM) => {
@@ -1322,6 +1324,7 @@ export async function buildRaceWorld(
   const people = [...crowdInZones(detail, zones), ...addFinishVillage(detail)];
   const komDists = planKomSmokeSpots(stage.lines, spline.scaleFactor, L);
   addRaceBunting(detail, komDists);
+  spectatorAnimators.push((_t, playerDistM) => showSmall(detail.small!, playerDistM));
   const moveCrowd = buildCrowd(detail, await loadCrowdModel(), people, fan, komDists);
   spectatorAnimators.push((_t, playerDistM) => moveCrowd(playerDistM));
 
@@ -1348,11 +1351,15 @@ export async function buildRaceWorld(
     setLowDetail: () => {
       atmosphere.setLowDetail();
       root.traverse((obj) => {
-        if (obj.userData.decoration) obj.visible = false;
+        if (!obj.userData.decoration) return;
+        obj.visible = false;
+        obj.userData.isDropped = true;
       });
     },
     dispose: () => {
       atmosphere.dispose();
+      // With it goes the shadow map
+      sunLight.dispose();
       scene.remove(root);
       // Release every InstancedMesh GPU instance buffer
       root.traverse((obj) => {
