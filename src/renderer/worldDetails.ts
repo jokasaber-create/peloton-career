@@ -37,6 +37,8 @@ export interface DetailContext {
   /** Where the course enters town; Infinity when it never does. */
   cityFromM: number;
   /** Normalized world-space direction toward the sun, for foliage translucency and lighting cues. */
+  /** How much of the haze is gone at the tops of the far hills, 0 on a fair day. */
+  ridgeClearing?: number;
   sunDir?: THREE.Vector3;
   /** How far from the rider roadside trees keep all their leaves. */
   fullTreesM?: { value: number };
@@ -349,6 +351,37 @@ function usualRelief(biome: StageBiome): Relief {
 }
 
 /** Mountain faces painted per pixel: woods run up the gullies, then rock, then snow or bare stone in patches. Facets keep the edges crisp. */
+/**
+ * In wet weather the mist lies in the valleys: a ridge is lost at its foot and stands clear at its top, so one line of
+ * hills shows in front of the next. `clearing` is the share of the haze that is gone up there.
+ */
+function layMist(mat: THREE.MeshLambertMaterial, clearing: number, time: { value: number }) {
+  if (clearing <= 0) return;
+  const paint = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (shader, renderer) => {
+    paint.call(mat, shader, renderer);
+    shader.uniforms.wdClearing = { value: clearing };
+    shader.uniforms.wdMistTime = time;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 mist;\nvarying vec2 wdMist;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdMist = mist;');
+    if (!shader.fragmentShader.includes('float wdNoise(')) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE_GLSL}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 wdMist;\nuniform float wdClearing;\nuniform float wdMistTime;')
+      .replace(
+        '#include <fog_fragment>',
+        THREE.ShaderChunk.fog_fragment.replace(
+          'gl_FragColor.rgb = mix(',
+          `float wdBank = wdNoise(vec2(wdMist.x * 14.0 + wdMistTime * 0.02, wdMist.y * 5.0)) - 0.5;
+        fogFactor *= 1.0 - wdClearing * smoothstep(0.12, 0.72, wdMist.y + wdBank * 0.42);
+        gl_FragColor.rgb = mix(`
+        )
+      );
+  };
+  mat.customProgramCacheKey = () => `${key}-mist`;
+}
+
 function paintedRelief(track: DisposeTrack, low: THREE.Color, rock: THREE.Color, high: THREE.Color, highFrom: number, cliffsM = -100): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true });
   track.mats.add(mat);
@@ -385,6 +418,7 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
   const { isCraggy, segments: SEG, rows, layers, hasFarShore, cliffsM, climbShare = 1 } = ctx.land?.relief ?? usualRelief(biome);
   const group = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: isCraggy });
+  layMist(mat, ctx.ridgeClearing ?? 0, ctx.time);
   ctx.track.mats.add(mat);
   // Periodic ridged noise around the compass
   const ridge = (a: number, seed: number, rough: number) => {
@@ -414,6 +448,7 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
     const pos: number[] = [];
     const col: number[] = [];
     const face: number[] = [];
+    const mist: number[] = [];
     const idx: number[] = [];
     const low = new THREE.Color(L.low);
     const high = new THREE.Color(L.high);
@@ -437,6 +472,8 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
         const rad = L.r - (1 - foot) * 90 + wall * 14 + jag * (wall > 0 ? 0.35 : 1);
         const y = L.base + ridgeM * Math.pow(foot, isCraggy ? 1.15 : 0.8) + spireM * wall + jag * (wall > 0 ? 0.1 : 0.4);
         pos.push(Math.cos(a) * rad, y, Math.sin(a) * rad);
+        // The last column meets the first, and so must the banks of mist
+        mist.push(Math.sin(a * 1.5) + li * 3.7, Math.max(0, y / (L.min + L.amp + L.base)));
         c.copy(low).lerp(high, t);
         if (L.snow < 1) {
           const share = L.spiresM ? (y - L.base) / fullM : t * (top / fullM);
@@ -462,7 +499,10 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
     ctx.track.geos.add(g);
     const isPainted = ctx.land !== undefined && L.snow < 1;
     if (isPainted) g.setAttribute('face', new THREE.Float32BufferAttribute(face, 3));
-    const m = new THREE.Mesh(g, isPainted ? paintedRelief(ctx.track, low, rock, high, L.snow, cliffsM) : mat);
+    let own = mat;
+    if (isPainted) layMist((own = paintedRelief(ctx.track, low, rock, high, L.snow, cliffsM)), ctx.ridgeClearing ?? 0, ctx.time);
+    if (ctx.ridgeClearing) g.setAttribute('mist', new THREE.Float32BufferAttribute(mist, 2));
+    const m = new THREE.Mesh(g, own);
     m.frustumCulled = false;
     m.renderOrder = DRAW_ORDER.horizon;
     group.add(m);

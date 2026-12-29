@@ -12,11 +12,14 @@ export interface AtmosphereTargets {
 
 const LOOK: Record<StageWeather, { sun: string; sunI: number; hemiI: number; env: number; sky: number; fogMul: number; fogTint: string; fogMix: number }> = {
   sunny: { sun: '#fff6e0', sunI: 1.08, hemiI: 1, env: 1, sky: 1, fogMul: 1, fogTint: '#ffffff', fogMix: 0 },
-  golden: { sun: '#ffb566', sunI: 1.3, hemiI: 0.8, env: 0.78, sky: 0.86, fogMul: 1.25, fogTint: '#f7c795', fogMix: 0.7 },
+  golden: { sun: '#ffb566', sunI: 1.3, hemiI: 0.8, env: 0.78, sky: 0.86, fogMul: 1.25, fogTint: '#efc7a0', fogMix: 0.7 },
   overcast: { sun: '#e6edf5', sunI: 0.85, hemiI: 1.15, env: 1.5, sky: 1.1, fogMul: 1.7, fogTint: '#bcc7d1', fogMix: 0.75 },
-  rain: { sun: '#d5e0ec', sunI: 0.62, hemiI: 1.0, env: 1.7, sky: 1.05, fogMul: 2.6, fogTint: '#808c99', fogMix: 0.92 },
+  rain: { sun: '#dfe7f0', sunI: 0.6, hemiI: 1.6, env: 2.2, sky: 1.15, fogMul: 2.6, fogTint: '#97a5b2', fogMix: 0.92 },
   mist: { sun: '#e9eef3', sunI: 0.7, hemiI: 1.15, env: 1.45, sky: 1.12, fogMul: 1, fogTint: '#a3abb5', fogMix: 0.9 },
 };
+
+/** Share of the haze that thins out towards the tops of the far hills. On a fair day it lies evenly. */
+export const RIDGE_CLEARING: Record<StageWeather, number> = { sunny: 0, golden: 0.25, overcast: 0.45, rain: 0.42, mist: 0.5 };
 
 /** Normalized direction toward the sun for a given weather preset. */
 export function sunDirectionForWeather(weather: StageWeather): THREE.Vector3 {
@@ -115,9 +118,11 @@ function createCloudSky(kind: StageWeather, fair?: LandLook['sky']): THREE.Canva
     const cirrusFade = Math.max(0, Math.min(1, (up - 0.1) * 4.5));
     const seam = 1 - down * 0.16;
     const above = up > 0.01 ? 1 : 0;
-    const baseR = up > 0.45 ? zenith[0] + (mid[0] - zenith[0]) * ((1 - up) / 0.55) : mid[0] + (horizon[0] - mid[0]) * ((0.45 - up) / 0.45);
-    const baseG = up > 0.45 ? zenith[1] + (mid[1] - zenith[1]) * ((1 - up) / 0.55) : mid[1] + (horizon[1] - mid[1]) * ((0.45 - up) / 0.45);
-    const baseB = up > 0.45 ? zenith[2] + (mid[2] - zenith[2]) * ((1 - up) / 0.55) : mid[2] + (horizon[2] - mid[2]) * ((0.45 - up) / 0.45);
+    // In the evening the warm light lies low over the land, under a sky that is still blue
+    const low = isGolden ? Math.pow(Math.max(0, (0.45 - up) / 0.45), 1.9) : (0.45 - up) / 0.45;
+    const baseR = up > 0.45 ? zenith[0] + (mid[0] - zenith[0]) * ((1 - up) / 0.55) : mid[0] + (horizon[0] - mid[0]) * low;
+    const baseG = up > 0.45 ? zenith[1] + (mid[1] - zenith[1]) * ((1 - up) / 0.55) : mid[1] + (horizon[1] - mid[1]) * low;
+    const baseB = up > 0.45 ? zenith[2] + (mid[2] - zenith[2]) * ((1 - up) / 0.55) : mid[2] + (horizon[2] - mid[2]) * low;
     const sunYTerm = dirY * sunY;
 
     for (let x = 0; x < W; x++) {
@@ -132,15 +137,24 @@ function createCloudSky(kind: StageWeather, fair?: LandLook['sky']): THREE.Canva
       const i = (y * W + x) * 4;
       if (closed) {
         const diffGlow = Math.pow(Math.max(0, cosAngle), 4) * (dark ? 10 : 18) * Math.min(1, up * 4);
-        const lum = (dark ? 96 : 150) + (n - 0.5) * (dark ? 95 : 105) + horizonPow3 * (dark ? 44 : 50) + diffGlow;
-        data[i] = lum * 0.95 * seam;
-        data[i + 1] = lum * 0.99 * seam;
-        data[i + 2] = lum * 1.06 * seam;
+        const lum = (dark ? 96 : 150) + (n - 0.5) * (dark ? 95 : 105) + horizonPow3 * (dark ? 62 : 50) + diffGlow;
+        // The deck glows a little warmer where the sun stands behind it, and is cooler away from it
+        const warm = Math.pow(Math.max(0, cosAngle), 3) * 0.07;
+        data[i] = lum * (0.95 + warm) * seam;
+        data[i + 1] = lum * (0.99 + warm * 0.4) * seam;
+        data[i + 2] = lum * (1.06 - warm * 0.7) * seam;
       } else {
         // High-altitude wispy cirrus streaks above the main horizon haze
         let cR = baseR;
         let cG = baseG;
         let cB = baseB;
+        if (isGolden) {
+          // Rose and mauve on the side away from the sun
+          const away = Math.max(0, 0.55 - 0.8 * (cosPhiLut[x] * sunX + sinPhiLut[x] * sunZ)) * Math.max(0, low);
+          cR -= 18 * away;
+          cG -= 12 * away;
+          cB += 20 * away;
+        }
         if (cirrusFade > 0) {
           const streak = pNoise(u * 24 + v1 * 0.35, cv1, 24) * 0.65 + pNoise(u * 48 - v2 * 0.2, cv2, 48) * 0.35;
           const cirrus = Math.max(0, Math.min(1, (streak - 0.61) * 3.8)) * cirrusFade * 0.28;
@@ -236,10 +250,11 @@ export function applyWeather(weather: StageWeather, biome: StageBiome, t: Atmosp
 
   for (const m of t.roadMats) {
     // Wet asphalt: darker, and glossy enough to mirror the sky
-    m.color.multiplyScalar(0.55);
+    m.defines = { ...m.defines, WD_WET: '' };
+    m.color.multiplyScalar(0.62);
     m.roughness = 0.34;
     m.metalness = 0.12;
-    m.envMapIntensity = 1.3;
+    m.envMapIntensity = 1.5;
     m.normalScale.multiplyScalar(0.45);
   }
   const COUNT = 1700;

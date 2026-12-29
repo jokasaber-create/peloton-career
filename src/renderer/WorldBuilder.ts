@@ -6,7 +6,7 @@ import { CourseSpline } from '../engine/CourseSpline';
 import { assetManager, LoadedModelAsset } from './AssetManager';
 import { assetUrl } from '../utils/assetUrl';
 import { StageWeather } from '../data/weather';
-import { applyWeather, getSunOffset, Weather } from './atmosphere';
+import { applyWeather, getSunOffset, RIDGE_CLEARING, Weather } from './atmosphere';
 import { placesOf, planLandscape, stretchAt, withPlaces } from '../engine/landscape';
 import { planAsphaltPaints, planClimbMarkers, planDistanceBoards, planFeedZone, planKomSmokeSpots, planSectorSigns } from '../engine/routeMarkers';
 import { resolveCourseSegments } from '../engine/freeRideSegments';
@@ -754,7 +754,27 @@ export async function buildRaceWorld(
         if (roughnessFactor < 0.55) {
           float wdPuddle = wdNoise(vec2(wdUNormR * 5.0, vMapUv.y * 0.45));
           roughnessFactor *= mix(0.64, 1.0, smoothstep(0.32, 0.65, wdPuddle));
-        }`
+        }
+        #ifdef WD_WET
+        // Water stands in the worn tracks and in hollows, a film covers the rest
+        float wdPool = smoothstep(0.5, 0.72, wdNoise(vec2(wdUNormR * 6.0, vMapUv.y * 0.9)) * 0.75 + wdWearR * 0.22 + wdNoise(vec2(wdUNormR * 17.0, vMapUv.y * 3.1)) * 0.2);
+        roughnessFactor = mix(0.3, 0.07, wdPool);
+        #endif`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        #ifdef WD_WET
+        normal = normalize(mix(normal, nonPerturbedNormal, wdPool));
+        #endif`
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+        #ifdef WD_WET
+        material.diffuseColor *= 1.0 - wdPool * 0.45;
+        material.specularColor = vec3(mix(0.08, 0.2, wdPool));
+        #endif`
       );
   };
   roadMat.customProgramCacheKey = () => 'road-asphalt-v2';
@@ -905,6 +925,7 @@ export async function buildRaceWorld(
     isTaken: takenBy(places.landmarks),
     cityFromM,
     sunDir: getSunOffset(weather).normalize(),
+    ridgeClearing: RIDGE_CLEARING[weather],
     small: [],
     fullTreesM: { value: FULL_DETAIL_M },
   };
