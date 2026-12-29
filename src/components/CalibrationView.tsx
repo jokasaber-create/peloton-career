@@ -1,8 +1,7 @@
-import React, { useMemo, useState } from 'react';
-import { DISTANCE_SCALE_META } from '../data/stages';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { CareerState, DistanceScale, RiderCalibration } from '../types/game';
-import { referenceTimes } from '../engine/courseInsight';
+import { raceLengthText, referenceTimes } from '../engine/courseInsight';
 import { buildCalibrationFromFtp } from '../engine/physiology';
 import { SetupSteps } from './SetupSteps';
 import { cx, Page, Panel, useEnterKey } from './ui';
@@ -18,8 +17,8 @@ interface CalibrationViewProps {
 const NATIONS = ['DEN', 'NOR', 'SWE', 'BEL', 'NED', 'FRA', 'GBR', 'GER', 'ESP', 'ITA', 'SLO', 'USA'];
 
 const LENGTH_OPTIONS: ReadonlyArray<{ id: DistanceScale; title: string; detail: string }> = [
-  { id: 'short', title: `Short · ${DISTANCE_SCALE_META.short.rangeLabel}`, detail: 'Punchy, high-tempo stages ideal for busy evenings.' },
-  { id: 'long', title: `Long · ${DISTANCE_SCALE_META.long.rangeLabel}`, detail: 'Fuller race arcs with more room for breaks and tactics.' },
+  { id: 'short', title: 'Short', detail: 'Punchy, high-tempo stages ideal for busy evenings.' },
+  { id: 'long', title: 'Long', detail: 'Fuller race arcs with more room for breaks and tactics.' },
 ];
 
 const PowerInput: React.FC<{
@@ -84,6 +83,14 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
   const preview = useMemo(() => buildCalibrationFromFtp(ftp, weightKg, career.calibration), [ftp, weightKg, career.calibration]);
   const ref = useMemo(() => referenceTimes(preview, career.equipped, career.abilities), [preview, career.equipped, career.abilities]);
 
+  // Dragging the power is not held up by a tour of every course
+  const lengthsFor = useDeferredValue(preview);
+  const lengths = useMemo(() => {
+    if (!isNew) return null;
+    const rider = { ...career, calibration: lengthsFor };
+    return { short: raceLengthText('short', rider), long: raceLengthText('long', rider) };
+  }, [isNew, career, lengthsFor]);
+
   const save = () => onSaveCalibration(preview, riderName.trim() || 'Alex Mercer', nationality, distanceScale);
   useEnterKey(save);
 
@@ -131,7 +138,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
 
           <PowerInput id="ftp" label="FTP" help="Your sustainable 1-hour power. Sets the race field to your level." unit="W" value={ftp} min={75} max={550} onChange={setFtp} />
 
-          {isNew && (
+          {lengths && (
             <fieldset className="pt-2 border-t border-rule/50">
               <legend className="font-display text-lead font-bold mb-1">Career race length</legend>
               <p className="text-meta text-mid mb-2.5">Locked during each season so your roadbook stays true. You can change it between seasons.</p>
@@ -149,7 +156,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
                         active ? 'border-maillot bg-maillot/15 text-hi' : 'border-rule/60 bg-road/50 text-mid hover:border-rule hover:text-hi'
                       )}
                     >
-                      <div className="font-display text-body font-bold text-hi">{opt.title}</div>
+                      <div className="font-display text-body font-bold text-hi">{opt.title} · {lengths[opt.id]}</div>
                       <div className="text-[12px] text-mid mt-0.5">{opt.detail}</div>
                     </button>
                   );

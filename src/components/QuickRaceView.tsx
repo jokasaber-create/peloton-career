@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Play } from 'lucide-react';
 import { CareerState, DistanceScale, StageDefinition, TeamTier } from '../types/game';
 import { getEquipmentById } from '../data/equipmentAndSkills';
-import { DISTANCE_SCALE_META, getDistanceScaleFactor, STAGES } from '../data/stages';
+import { getDistanceScaleFactor, STAGES } from '../data/stages';
 import { getRiderById } from '../data/teamsAndRiders';
 import { StageWeather, WEATHER_LABEL } from '../data/weather';
 import { compareSetups, estimateMinutes, getCourse } from '../engine/courseInsight';
@@ -27,8 +27,8 @@ const TIERS: ReadonlyArray<{ id: TeamTier; label: string }> = [
 ];
 
 const SCALES: ReadonlyArray<{ id: DistanceScale; label: string }> = [
-  { id: 'short', label: `Short (${DISTANCE_SCALE_META.short.rangeLabel})` },
-  { id: 'long', label: `Long (${DISTANCE_SCALE_META.long.rangeLabel})` },
+  { id: 'short', label: 'Short' },
+  { id: 'long', label: 'Long' },
 ];
 
 const WEATHER_OPTIONS: ReadonlyArray<{ id: StageWeather | 'auto'; label: string }> = [
@@ -107,7 +107,12 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
   const configuredStage = useMemo<StageDefinition>(() => ({ ...selected, tier }), [selected, tier]);
   const factor = getDistanceScaleFactor(scale);
   const course = useMemo(() => getCourse(configuredStage, factor), [configuredStage, factor]);
-  const mins = useMemo(() => estimateMinutes(configuredStage, scale, career), [configuredStage, scale, career]);
+  // The time belongs to the course as much as to the distance: a mountain takes twice as long as the coast
+  const lengths = useMemo(
+    () => ({ short: estimateMinutes(configuredStage, 'short', career), long: estimateMinutes(configuredStage, 'long', career) }),
+    [configuredStage, career]
+  );
+  const mins = lengths[scale];
   const setups = useMemo(() => compareSetups(configuredStage, factor, career), [configuredStage, factor, career]);
   const wrongSetup = setups.faster !== 'same' && setups.faster !== career.activePreset;
   const rivals = useMemo(
@@ -318,7 +323,7 @@ export const QuickRaceView: React.FC<QuickRaceViewProps> = ({ career, onBack, on
                       scale === sc.id ? 'bg-hi text-print border-hi' : 'bg-well border-rule text-mid hover:text-hi hover:border-mid'
                     )}
                   >
-                    {sc.label}
+                    {sc.label} ({lengths[sc.id].low}–{lengths[sc.id].high} min)
                   </button>
                 ))}
               </div>
