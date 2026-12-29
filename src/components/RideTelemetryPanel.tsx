@@ -115,7 +115,7 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
   const hasLapHr = laps.some((l) => l.avgHrBpm > 0);
   const hasLapCad = laps.some((l) => l.avgCadenceRpm > 0);
 
-  const peaks = computePeakPowers(series, activity.maxWatts);
+  const peaks = activity.peaks ?? computePeakPowers(series, activity.maxWatts);
   const peakItems: Array<[string, number]> = [
     ...(peaks.peak5sW !== null ? ([['5s peak', peaks.peak5sW]] as Array<[string, number]>) : []),
     ...(peaks.peak1mW !== null ? ([['1 min peak', peaks.peak1mW]] as Array<[string, number]>) : []),

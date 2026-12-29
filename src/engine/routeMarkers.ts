@@ -154,7 +154,7 @@ export function planSectorSigns(spline: CourseSpline, isGravel: boolean): Sector
       if (lengthM >= 40 && startM >= 60 && startM <= total - 60) {
         const stars = Math.max(1, Math.min(5, Math.round(lengthM / 180) + (maxGradePct >= 5 ? 1 : 0)));
         out.push({
-          number: out.length + 1,
+          number: 0,
           title: isGravel ? 'WHITE ROAD' : 'PAVÉ SECTOR',
           distM: Math.max(40, startM - 25),
           lengthM: Math.round(lengthM),
@@ -170,7 +170,7 @@ export function planSectorSigns(spline: CourseSpline, isGravel: boolean): Sector
     if (lengthM >= 40 && startM >= 60 && startM <= total - 60) {
       const stars = Math.max(1, Math.min(5, Math.round(lengthM / 180) + (maxGradePct >= 5 ? 1 : 0)));
       out.push({
-        number: out.length + 1,
+        number: 0,
         title: isGravel ? 'WHITE ROAD' : 'PAVÉ SECTOR',
         distM: Math.max(40, startM - 25),
         lengthM: Math.round(lengthM),
@@ -179,6 +179,8 @@ export function planSectorSigns(spline: CourseSpline, isGravel: boolean): Sector
       });
     }
   }
+  // Counted down to the finish, like the sectors in the names of the road
+  out.forEach((s, i) => (s.number = out.length - i));
   return out;
 }
 

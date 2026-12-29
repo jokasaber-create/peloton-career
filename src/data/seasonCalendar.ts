@@ -160,7 +160,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       baseStageId: 'ardennes-vejle-hills',
       format: 'road',
       dailyObjectiveTheme: 'mountain_gc',
-      description: 'Steep rolling forest climbs and a tough summit kick. Strong points here unlock WorldTour contracts — and the real Alpe d’Huez.',
+      description: 'Steep rolling forest climbs and a tough summit kick. Strong points here unlock WorldTour contracts, and the real Alpe d’Huez.',
       featuredRivals: ['q36-1', 'tud-3', 'cof-2', 'ten-2', 'tud-2', 'tfb-2'],
     },
   ],
@@ -316,15 +316,12 @@ const SECOND: Edition = {
   },
   'pro-2-fleche': {
     name: 'Flanders Bergs Pro Classic', region: 'Flemish Ardennes, Belgium', baseStageId: 'flanders-bergs',
-    description: 'Cobbled bergs in the Flemish Ardennes — Oude Kwaremont, Paterberg, and the brutal finish up to the Kapelmuur chapel.',
+    description: 'Three cobbled climbs against Julian Alaphilippe, Marc Hirschi, and Tom Pidcock. The last one, the Kapelmuur, is the finish.',
   },
-  'pro-4-tours': {
-    name: 'Canal Classic Pro', region: 'Scheldt Valley', baseStageId: 'canal-cobbles',
-    description: 'Flat roads along the canals, then narrow cobbled sectors late in the race and a sprint for those who are left.',
-  },
+  // The third and fourth ProTeam races stay: next to two days on the stones the season needs its sprint and its breakaway day
   'pro-5-alpes-pro': {
     name: 'Col du Tourmalet Pro', region: 'Hautes-Pyrénées, France', baseStageId: 'pyrenees-tourmalet',
-    description: 'Hors-catégorie summit test up the mythic Col du Tourmalet. Strong points here unlock WorldTour contracts.',
+    description: 'The ProTeam season ends on the longest climb it has: twenty kilometres to the pass at 2,115 metres. Strong points here unlock WorldTour contracts.',
   },
   'wt-1-classic': {
     name: 'North Sea Dyke Race', region: 'Denmark / North Sea', baseStageId: 'polder-crosswind',
@@ -333,10 +330,6 @@ const SECOND: Edition = {
   'wt-2-liege': {
     name: 'Ardennes Wall Classic', region: 'Huy, Belgium', baseStageId: 'mur-classic',
     description: 'Valley roads, two climbs and a finish at the top of the wall. Against Tadej Pogačar, Remco Evenepoel, and Mattias Skjelmose.',
-  },
-  'pro-3-chrono': {
-    name: 'Vineyard Pro Race', region: 'Loire Valley, France', baseStageId: 'vineyard-rolling',
-    description: 'Small hills between the vines, made for a break. The sprinters need their teams to bring it back.',
   },
   'wt-3-tdf-1': {
     name: 'Stage 1: Harbour Sprint', region: 'North Jutland, Denmark', baseStageId: 'nordic-coastal-classic',
@@ -348,7 +341,7 @@ const SECOND: Edition = {
   },
   'wt-5-tdf-3': {
     name: 'Stage 3: Giant of Provence', region: 'Mont Ventoux, France', baseStageId: 'ventoux-giant',
-    description: 'From the shaded pine forest past Chalet Reynard onto the white lunar limestone of Mont Ventoux. Pogačar, Vingegaard, and Evenepoel settle the Tour beneath the summit observatory.',
+    description: 'Mont Ventoux from Sault: easy roads first, a long climb through the pines, and no shelter after Chalet Reynard. Pogačar, Vingegaard, and Evenepoel settle the Tour here.',
   },
 };
 
@@ -371,7 +364,7 @@ const THIRD: Edition = {
   },
   'conti-4-escaut': {
     name: 'Provence Lavender GP', region: 'Provence, France', baseStageId: 'provence-lavender',
-    description: 'Rolling Provençal plateaus lined with swaying lavender fields and a towering Roman viaduct. A punchy day where attacks fly on every limestone rise.',
+    description: 'Rolling roads between the lavender fields, and one longer climb late in the race. The young teams will try to get away before it.',
   },
   'conti-5-isere': {
     name: 'Autumn Lake GP', region: 'Lake Como, Italy', baseStageId: 'autumn-lakes',
@@ -455,11 +448,11 @@ const FOURTH: Edition = {
   },
   'wt-5-tdf-3': {
     name: 'Stage 3: Dolomite Spires Pass', region: 'South Tyrol, Italy', baseStageId: 'dolomites-pass',
-    description: 'Emerald mountain lakes, an alpine rock gallery, and towering pale limestone spires. The Tour reaches its climax above two thousand metres.',
+    description: 'Easy at first, and then ten kilometres of climbing to a pass above 2,000 metres. Pogačar, Vingegaard, and Evenepoel settle the Tour in the Dolomites.',
   },
   'pro-4-tours': {
     name: 'Highland Lochs Pro Classic', region: 'Scottish Highlands, UK', baseStageId: 'highland-lochs',
-    description: 'Misty lochs, purple heather moors, and a weathered Highland castle ruin along rolling Scottish glens. Be ready for attacks over Glen Etive Rise.',
+    description: 'Two long rises over the moor and a flat road home along the loch. Be ready for attacks over Glen Etive Rise, because the bunch does not always get them back.',
   },
 };
 

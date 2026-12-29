@@ -51,7 +51,7 @@ function buildRoute(
 
 // 1. Nordic Coastal Classic — Continental Flat/Wind/Cobbles
 const nordicWaypoints = buildRoute([
-  { distKm: 0, elevM: 8, turnRad: 0, landmark: 'Start — Skagen Coast' },
+  { distKm: 0, elevM: 8, turnRad: 0, landmark: 'Start: Skagen Coast' },
   { distKm: 1.5, elevM: 12, turnRad: 0.08 },
   { distKm: 3.0, elevM: 18, turnRad: -0.14 },
   { distKm: 4.5, elevM: 10, turnRad: 0.16, surface: 'cobbles', landmark: 'Dune Cobbles I' },
@@ -65,12 +65,12 @@ const nordicWaypoints = buildRoute([
   { distKm: 17.0, elevM: 19, turnRad: -0.12, surface: 'asphalt' },
   { distKm: 18.8, elevM: 10, turnRad: 0.14 },
   { distKm: 20.0, elevM: 9, turnRad: -0.06, landmark: 'Flamme Rouge' },
-  { distKm: 21.0, elevM: 10, turnRad: 0.0, landmark: 'Finish — Promenade' },
+  { distKm: 21.0, elevM: 10, turnRad: 0.0, landmark: 'Finish: Promenade' },
 ]);
 
 // 2. Ardennes & Vejle Hills Circuit — Wooded Puncher
 const hillsWaypoints = buildRoute([
-  { distKm: 0, elevM: 110, turnRad: 0, landmark: 'Start — Old Market' },
+  { distKm: 0, elevM: 110, turnRad: 0, landmark: 'Start: Old Market' },
   { distKm: 1.6, elevM: 118, turnRad: 0.16 },
   { distKm: 3.0, elevM: 162, turnRad: -0.28 },
   { distKm: 4.1, elevM: 235, turnRad: 0.34, landmark: 'Côte de Kiddesvej (9.2%)' },
@@ -84,7 +84,7 @@ const hillsWaypoints = buildRoute([
   { distKm: 16.2, elevM: 172, turnRad: 0.24 },
   { distKm: 17.5, elevM: 256, turnRad: -0.26 },
   { distKm: 18.2, elevM: 318, turnRad: 0.16, landmark: 'Flamme Rouge' },
-  { distKm: 19.0, elevM: 378, turnRad: -0.05, landmark: 'Finish — Summit Wall' },
+  { distKm: 19.0, elevM: 378, turnRad: -0.05, landmark: 'Finish: Summit Wall' },
 ]);
 
 // 3. Coastal Chrono TT — Individual Time Trial
@@ -92,18 +92,18 @@ const chronoWaypoints = buildRoute([
   { distKm: 0, elevM: 10, turnRad: 0, landmark: 'Start Ramp' },
   { distKm: 1.8, elevM: 16, turnRad: 0.1 },
   { distKm: 3.6, elevM: 26, turnRad: -0.12 },
-  { distKm: 4.8, elevM: 18, turnRad: 0.08, landmark: 'Split 1 — Lighthouse' },
+  { distKm: 4.8, elevM: 18, turnRad: 0.08, landmark: 'Split 1: Lighthouse' },
   { distKm: 6.5, elevM: 36, turnRad: 0.22 },
   { distKm: 8.0, elevM: 48, turnRad: -0.18 },
-  { distKm: 9.4, elevM: 22, turnRad: -0.1, landmark: 'Split 2 — Headland' },
+  { distKm: 9.4, elevM: 22, turnRad: -0.1, landmark: 'Split 2: Headland' },
   { distKm: 11.2, elevM: 14, turnRad: 0.14 },
   { distKm: 12.8, elevM: 12, turnRad: -0.08 },
-  { distKm: 14.0, elevM: 14, turnRad: 0.0, landmark: 'Finish — Timing Arch' },
+  { distKm: 14.0, elevM: 14, turnRad: 0.0, landmark: 'Finish: Timing Arch' },
 ]);
 
 // 4. Grand Boulevard Sprint Stage (TdF Stage 2)
 const boulevardWaypoints = buildRoute([
-  { distKm: 0, elevM: 82, turnRad: 0, landmark: 'Start — Versailles Road' },
+  { distKm: 0, elevM: 82, turnRad: 0, landmark: 'Start: Versailles Road' },
   { distKm: 2.5, elevM: 94, turnRad: 0.12 },
   { distKm: 5.0, elevM: 122, turnRad: -0.16 },
   { distKm: 7.4, elevM: 148, turnRad: 0.2 },
@@ -116,7 +116,7 @@ const boulevardWaypoints = buildRoute([
   { distKm: 22.8, elevM: 76, turnRad: -0.1, surface: 'cobbles', landmark: 'Boulevard Entry' },
   { distKm: 24.4, elevM: 74, turnRad: 0.06, surface: 'cobbles' },
   { distKm: 25.0, elevM: 75, turnRad: -0.02, surface: 'cobbles', landmark: 'Flamme Rouge' },
-  { distKm: 26.0, elevM: 76, turnRad: 0.0, surface: 'cobbles', landmark: 'Finish — Grand Boulevard' },
+  { distKm: 26.0, elevM: 76, turnRad: 0.0, surface: 'cobbles', landmark: 'Finish: Grand Boulevard' },
 ]);
 
 // 5. Tour de France Queen Stage: Alpe d'Huez (TdF Stage 3)
@@ -125,20 +125,20 @@ const alpeWaypoints = buildRoute([
   { distKm: 0, elevM: 720, turnRad: 0, landmark: 'Bourg d’Oisans Valley' },
   { distKm: 2.0, elevM: 736, turnRad: 0.1 },
   { distKm: 3.6, elevM: 768, turnRad: -0.14 },
-  { distKm: 4.8, elevM: 845, turnRad: 0.42, landmark: 'Turn 12 — Foot of Climb' },
-  { distKm: 5.9, elevM: 942, turnRad: -1.15, landmark: 'Turn 11 — La Garde' },
-  { distKm: 7.0, elevM: 1038, turnRad: 1.22, landmark: 'Turn 10 — 9.1%' },
-  { distKm: 8.1, elevM: 1136, turnRad: -1.18, landmark: 'Turn 9 — Ribot' },
-  { distKm: 9.2, elevM: 1228, turnRad: 1.15, landmark: 'Turn 8 — Alpine Switchback' },
-  { distKm: 10.3, elevM: 1320, turnRad: -1.2, landmark: 'Turn 7 — Dutch Corner' },
-  { distKm: 11.4, elevM: 1416, turnRad: 1.12, landmark: 'Turn 6 — Huez Village' },
-  { distKm: 12.6, elevM: 1514, turnRad: -1.1, landmark: 'Turn 5 — 8.8%' },
-  { distKm: 13.8, elevM: 1608, turnRad: 1.16, landmark: 'Turn 4 — High Pines' },
-  { distKm: 15.0, elevM: 1696, turnRad: -1.12, landmark: 'Turn 3 — Rock Wall' },
-  { distKm: 16.2, elevM: 1775, turnRad: 1.04, landmark: 'Turn 2 — Snowline' },
-  { distKm: 17.5, elevM: 1838, turnRad: -0.82, landmark: 'Turn 1 — Resort Gate' },
+  { distKm: 4.8, elevM: 845, turnRad: 0.42, landmark: 'Turn 12: Foot of Climb' },
+  { distKm: 5.9, elevM: 942, turnRad: -1.15, landmark: 'Turn 11: La Garde' },
+  { distKm: 7.0, elevM: 1038, turnRad: 1.22, landmark: 'Turn 10: 9.1%' },
+  { distKm: 8.1, elevM: 1136, turnRad: -1.18, landmark: 'Turn 9: Ribot' },
+  { distKm: 9.2, elevM: 1228, turnRad: 1.15, landmark: 'Turn 8: Alpine Switchback' },
+  { distKm: 10.3, elevM: 1320, turnRad: -1.2, landmark: 'Turn 7: Dutch Corner' },
+  { distKm: 11.4, elevM: 1416, turnRad: 1.12, landmark: 'Turn 6: Huez Village' },
+  { distKm: 12.6, elevM: 1514, turnRad: -1.1, landmark: 'Turn 5: 8.8%' },
+  { distKm: 13.8, elevM: 1608, turnRad: 1.16, landmark: 'Turn 4: High Pines' },
+  { distKm: 15.0, elevM: 1696, turnRad: -1.12, landmark: 'Turn 3: Rock Wall' },
+  { distKm: 16.2, elevM: 1775, turnRad: 1.04, landmark: 'Turn 2: Snowline' },
+  { distKm: 17.5, elevM: 1838, turnRad: -0.82, landmark: 'Turn 1: Resort Gate' },
   { distKm: 18.5, elevM: 1852, turnRad: 0.35, landmark: 'Flamme Rouge' },
-  { distKm: 19.5, elevM: 1860, turnRad: -0.1, landmark: 'Finish — Alpe d’Huez (1,860 m)' },
+  { distKm: 19.5, elevM: 1860, turnRad: -0.1, landmark: 'Finish: Alpe d’Huez (1,860 m)' },
 ]);
 
 // 6. Polder crosswind stage: long straight dyke roads with the wind from the side almost all day
@@ -445,37 +445,37 @@ const provenceLavenderWaypoints = buildRoute([
   { distKm: 24.0, elevM: 458, turnRad: 0, landmark: 'Finish: Lavender Market' },
 ]);
 
-// 22. Giant of Provence (Mont Ventoux): forest climb -> Chalet Reynard -> lunar white summit observatory
+// 22. Mont Ventoux from Sault: easy valley roads, then the forest, Chalet Reynard and the bare white top. No long false flat before the climb, where the bunch rides away from a rider who keeps to a steady pace. The same height gain as Alpe d'Huez
 const ventouxWaypoints = buildRoute([
-  { distKm: 0, elevM: 300, turnRad: 0, landmark: 'Start: Bédoin Village' },
-  { distKm: 1.8, elevM: 326, turnRad: 0.1 },
-  { distKm: 3.6, elevM: 392, turnRad: -0.18, landmark: 'Saint-Estève Bend' },
-  { distKm: 5.4, elevM: 498, turnRad: 0.28 },
-  { distKm: 7.2, elevM: 618, turnRad: -0.34, landmark: 'Lower Pine Forest' },
-  { distKm: 9.0, elevM: 742, turnRad: 0.36 },
-  { distKm: 10.8, elevM: 866, turnRad: -0.36 },
-  { distKm: 12.6, elevM: 982, turnRad: 0.34 },
-  { distKm: 14.4, elevM: 1084, turnRad: -0.3, landmark: 'Chalet Reynard (1,084 m)' },
-  { distKm: 16.2, elevM: 1170, turnRad: 0.28, landmark: 'Lunar Scree' },
-  { distKm: 18.0, elevM: 1252, turnRad: -0.3 },
-  { distKm: 19.8, elevM: 1326, turnRad: 0.24 },
-  { distKm: 21.5, elevM: 1380, turnRad: -0.08, landmark: 'Finish: Summit Observatory (1,380 m)' },
+  { distKm: 0, elevM: 760, turnRad: 0, landmark: 'Start: Sault' },
+  { distKm: 1.8, elevM: 764, turnRad: 0.1 },
+  { distKm: 3.6, elevM: 780, turnRad: -0.18, landmark: 'Valley Bend' },
+  { distKm: 5.4, elevM: 822, turnRad: 0.28 },
+  { distKm: 7.2, elevM: 926, turnRad: -0.34, landmark: 'Lower Pine Forest' },
+  { distKm: 9.0, elevM: 1042, turnRad: 0.36 },
+  { distKm: 10.8, elevM: 1166, turnRad: -0.36 },
+  { distKm: 12.6, elevM: 1291, turnRad: 0.34 },
+  { distKm: 14.4, elevM: 1417, turnRad: -0.3, landmark: 'Chalet Reynard (1,417 m)' },
+  { distKm: 16.2, elevM: 1543, turnRad: 0.28, landmark: 'White Scree' },
+  { distKm: 18.0, elevM: 1668, turnRad: -0.3 },
+  { distKm: 19.8, elevM: 1791, turnRad: 0.24 },
+  { distKm: 21.5, elevM: 1910, turnRad: -0.08, landmark: 'Finish: Mont Ventoux (1,910 m)' },
 ]);
 
-// 23. Dolomite Spires Pass: emerald lake approach, rock gallery, cable car, pale limestone towers
+// 23. Dolomite Spires Pass: a valley road first, then the steep half, so the climb decides it and not an early break
 const dolomitesWaypoints = buildRoute([
   { distKm: 0, elevM: 1180, turnRad: 0, landmark: 'Start: Lake Valley' },
-  { distKm: 2.0, elevM: 1202, turnRad: 0.1 },
-  { distKm: 4.0, elevM: 1278, turnRad: -0.18, landmark: 'Alpine Village' },
-  { distKm: 6.0, elevM: 1388, turnRad: 0.28 },
-  { distKm: 7.8, elevM: 1492, turnRad: -0.34, landmark: 'Larch Woods' },
-  { distKm: 9.6, elevM: 1602, turnRad: 0.36 },
-  { distKm: 11.4, elevM: 1712, turnRad: -0.32, landmark: 'Gallery Ramp (6.1%)' },
-  { distKm: 13.4, elevM: 1824, turnRad: 0.34 },
-  { distKm: 15.2, elevM: 1924, turnRad: -0.36, landmark: 'Cable Car Station' },
-  { distKm: 17.0, elevM: 2006, turnRad: 0.32 },
-  { distKm: 18.8, elevM: 2076, turnRad: -0.28 },
-  { distKm: 20.4, elevM: 2118, turnRad: 0.18 },
+  { distKm: 2.0, elevM: 1185, turnRad: 0.1 },
+  { distKm: 4.0, elevM: 1197, turnRad: -0.18, landmark: 'Alpine Village' },
+  { distKm: 6.0, elevM: 1222, turnRad: 0.28 },
+  { distKm: 7.8, elevM: 1304, turnRad: -0.34, landmark: 'Larch Woods' },
+  { distKm: 9.6, elevM: 1420, turnRad: 0.36 },
+  { distKm: 11.4, elevM: 1543, turnRad: -0.32, landmark: 'Gallery Ramp (6.8%)' },
+  { distKm: 13.4, elevM: 1680, turnRad: 0.34 },
+  { distKm: 15.2, elevM: 1801, turnRad: -0.36, landmark: 'Cable Car Station' },
+  { distKm: 17.0, elevM: 1912, turnRad: 0.32 },
+  { distKm: 18.8, elevM: 2008, turnRad: -0.28 },
+  { distKm: 20.4, elevM: 2080, turnRad: 0.18 },
   { distKm: 22.0, elevM: 2140, turnRad: -0.06, landmark: 'Finish: Dolomite Pass (2,140 m)' },
 ]);
 
@@ -496,33 +496,33 @@ const highlandsWaypoints = buildRoute([
   { distKm: 24.5, elevM: 58, turnRad: 0, landmark: 'Finish: Glen Loch Front' },
 ]);
 
-// 25. Flanders Bergs: rolling Flemish Ardennes cobbles — Oude Kwaremont, Paterberg, and the Kapelmuur chapel finish
+// 25. Flanders Bergs: the long Kwaremont, the short steep Paterberg, and the finish at the chapel on top of the Kapelmuur
 const flandersWaypoints = buildRoute([
-  { distKm: 0, elevM: 42, turnRad: 0, surface: 'asphalt', landmark: 'Start: Oudenaarde Square' },
-  { distKm: 2.2, elevM: 48, turnRad: 0.12, surface: 'asphalt' },
-  { distKm: 4.8, elevM: 46, turnRad: -0.14, surface: 'cobbles', landmark: 'Oude Kwaremont Cobbles' },
-  { distKm: 7.4, elevM: 112, turnRad: 0.18, surface: 'asphalt', landmark: 'Oude Kwaremont' },
-  { distKm: 9.6, elevM: 64, turnRad: -0.16, surface: 'asphalt' },
-  { distKm: 11.4, elevM: 50, turnRad: 0.14, surface: 'cobbles', landmark: 'Paterberg Base' },
-  { distKm: 12.8, elevM: 108, turnRad: -0.18, surface: 'asphalt', landmark: 'Paterberg' },
-  { distKm: 15.2, elevM: 62, turnRad: 0.16, surface: 'asphalt', landmark: 'Flemish Village' },
-  { distKm: 17.6, elevM: 76, turnRad: -0.14, surface: 'asphalt' },
-  { distKm: 19.6, elevM: 52, turnRad: 0.12, surface: 'asphalt', landmark: 'Geraardsbergen Approach' },
-  { distKm: 20.6, elevM: 60, turnRad: 0.14, surface: 'cobbles', landmark: 'Kapelmuur Cobbles' },
-  { distKm: 22.0, elevM: 108, turnRad: -0.12, surface: 'cobbles', landmark: 'Flamme Rouge' },
-  { distKm: 23.0, elevM: 138, turnRad: 0, surface: 'cobbles', landmark: 'Finish: Kapelmuur Chapel' },
+  { distKm: 0, elevM: 18, turnRad: 0, landmark: 'Start: Oudenaarde Square' },
+  { distKm: 2.2, elevM: 26, turnRad: 0.12 },
+  { distKm: 4.8, elevM: 22, turnRad: -0.14, surface: 'cobbles', landmark: 'Oude Kwaremont Cobbles' },
+  { distKm: 6.0, elevM: 68, turnRad: 0.08, surface: 'cobbles' },
+  { distKm: 7.4, elevM: 114, turnRad: 0.1, landmark: 'Oude Kwaremont' },
+  { distKm: 9.6, elevM: 50, turnRad: -0.16 },
+  { distKm: 11.6, elevM: 26, turnRad: 0.14, surface: 'cobbles', landmark: 'Paterberg Cobbles' },
+  { distKm: 12.8, elevM: 112, turnRad: -0.18, landmark: 'Paterberg' },
+  { distKm: 15.2, elevM: 50, turnRad: 0.16, landmark: 'Flemish Village' },
+  { distKm: 17.6, elevM: 64, turnRad: -0.14 },
+  { distKm: 19.6, elevM: 32, turnRad: 0.12, landmark: 'Geraardsbergen' },
+  { distKm: 21.4, elevM: 36, turnRad: 0.1, surface: 'cobbles', landmark: 'Kapelmuur Cobbles' },
+  { distKm: 23.0, elevM: 150, turnRad: -0.08, surface: 'cobbles', landmark: 'Finish: Kapelmuur Chapel' },
 ]);
 
-// 26. Col du Tourmalet: mythic Pyrenean hors-catégorie ascent from Luz-Saint-Sauveur past Barèges and avalanche gallery
+// 26. Col du Tourmalet from the west, at its real height gain: Luz-Saint-Sauveur, Barèges and the bridge at Gaubie
 const tourmaletWaypoints = buildRoute([
   { distKm: 0, elevM: 710, turnRad: 0, landmark: 'Start: Luz-Saint-Sauveur' },
   { distKm: 2.0, elevM: 760, turnRad: 0.1 },
-  { distKm: 4.0, elevM: 880, turnRad: -0.18, landmark: 'Barèges' },
+  { distKm: 4.0, elevM: 880, turnRad: -0.18, landmark: 'Betpouey' },
   { distKm: 6.2, elevM: 1030, turnRad: 0.24 },
-  { distKm: 8.4, elevM: 1190, turnRad: -0.26, landmark: 'Alpine Woods' },
+  { distKm: 8.4, elevM: 1190, turnRad: -0.26, landmark: 'Barèges' },
   { distKm: 10.6, elevM: 1355, turnRad: 0.26 },
   { distKm: 12.6, elevM: 1500, turnRad: -0.24, landmark: 'Avalanche Gallery' },
-  { distKm: 14.8, elevM: 1665, turnRad: 0.26, landmark: 'La Mongie Ramp' },
+  { distKm: 14.8, elevM: 1665, turnRad: 0.26, landmark: 'Gaubie Ramp' },
   { distKm: 17.0, elevM: 1825, turnRad: -0.26 },
   { distKm: 19.0, elevM: 1965, turnRad: 0.24 },
   { distKm: 20.5, elevM: 2055, turnRad: -0.14, landmark: 'Flamme Rouge' },
@@ -598,7 +598,7 @@ export const STAGES: StageDefinition[] = [
   {
     id: 'coastal-chrono-tt',
     name: 'Chrono de la Côte (TT)',
-    subtitle: 'Tour de France Stage 1 — Individual Time Trial',
+    subtitle: 'Tour de France Stage 1: Individual Time Trial',
     region: 'Atlantic Coast',
     biome: 'coastal',
     hdri: 'assets/hdri/coastal_sky_1k.hdr',
@@ -618,8 +618,8 @@ export const STAGES: StageDefinition[] = [
       { kind: 'harbour', fromKm: 12 },
     ],
     lines: [
-      { id: 'split-1', type: 'split', label: 'Check 1 — Lighthouse', distKm: 4.8, points: [] },
-      { id: 'split-2', type: 'split', label: 'Check 2 — Headland', distKm: 9.4, points: [] },
+      { id: 'split-1', type: 'split', label: 'Check 1: Lighthouse', distKm: 4.8, points: [] },
+      { id: 'split-2', type: 'split', label: 'Check 2: Headland', distKm: 9.4, points: [] },
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 13.0, points: [] },
     ],
     description:
@@ -632,7 +632,7 @@ export const STAGES: StageDefinition[] = [
   {
     id: 'tdf-boulevard-sprint',
     name: 'Grand Boulevard Sprint',
-    subtitle: 'Tour de France Stage 2 — High-Speed Finale',
+    subtitle: 'Tour de France Stage 2: High-Speed Finale',
     region: 'Île-de-France',
     biome: 'boulevard',
     hdri: 'assets/hdri/dusk_boulevard_1k.hdr',
@@ -667,7 +667,7 @@ export const STAGES: StageDefinition[] = [
   {
     id: 'tdf-alpe-dhuez',
     name: "Queen Stage: Alpe d'Huez",
-    subtitle: 'Tour de France Stage 3 — HC Summit Finish',
+    subtitle: 'Tour de France Stage 3: HC Summit Finish',
     region: 'French Alps',
     biome: 'alpine',
     hdri: 'assets/hdri/alps_field_1k.hdr',
@@ -689,7 +689,7 @@ export const STAGES: StageDefinition[] = [
       { kind: 'village', fromKm: 17.4, toKm: 18.2 },
     ],
     lines: [
-      { id: 'kom-1', type: 'kom', label: 'Turn 7 — Dutch Corner', distKm: 10.3, points: [15, 12, 9, 7, 5, 3] },
+      { id: 'kom-1', type: 'kom', label: 'Turn 7: Dutch Corner', distKm: 10.3, points: [15, 12, 9, 7, 5, 3] },
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 18.5, points: [] },
     ],
     description:
@@ -1220,12 +1220,12 @@ export const STAGES: StageDefinition[] = [
     description:
       'Two real mountains in one day. The first pass takes the sprinters away, the valley gives a moment to eat, and the second goes all the way to the finish at 1,506 metres.',
     featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
-    geo: { lat: 42.9100, lng: 0.1500, bearingDeg: 165 },
+    geo: { lat: 42.7500, lng: 1.4000, bearingDeg: 165 },
   },
   {
     id: 'provence-lavender',
     name: 'Provence Lavender Road',
-    subtitle: 'Purple Plateaus & Roman Stone',
+    subtitle: 'Lavender Fields & Rolling Roads',
     region: 'Provence, France',
     biome: 'hills',
     landscape: 'provence',
@@ -1254,14 +1254,14 @@ export const STAGES: StageDefinition[] = [
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 23.0, points: [] },
     ],
     description:
-      'Sun-baked plateaus lined with rows of purple lavender and a towering Roman aqueduct. The roads roll constantly, rewarding riders who surf the draft and strike over the top of Côte de Valensole.',
+      'Low rises between the lavender rows, then one real climb seven kilometres from the finish. Stay in the draft until Côte de Valensole, and attack over the top.',
     featuredRivals: ['tcq-1', 'gfc-1', 'vld-2', 'ldd-1', 'rnb-1', 'cop-2'],
-    geo: { lat: 43.8400, lng: 6.1200, bearingDeg: 65 },
+    geo: { lat: 43.8380, lng: 5.9840, bearingDeg: 65 },
   },
   {
     id: 'ventoux-giant',
     name: 'Giant of Provence',
-    subtitle: 'Forest, Chalet & Lunar Summit',
+    subtitle: 'Forest, Chalet & White Summit',
     region: 'Mont Ventoux, France',
     biome: 'alpine',
     landscape: 'provence',
@@ -1269,7 +1269,7 @@ export const STAGES: StageDefinition[] = [
     tier: 'worldtour',
     format: 'road',
     baseDistanceKm: 21.5,
-    elevationGainM: 1080,
+    elevationGainM: 1150,
     estMinutesStandard: '56–68 min',
     estMinutesExtended: '74–90 min',
     windSpeedMs: 2.2,
@@ -1287,14 +1287,14 @@ export const STAGES: StageDefinition[] = [
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 20.5, points: [] },
     ],
     description:
-      'Long shaded ramps through the pine forest rise to Chalet Reynard, where the trees vanish into blinding white limestone scree beneath the red-and-white summit tower.',
+      'Easy valley roads out of Sault, then fifteen kilometres of climbing. After Chalet Reynard there are no more trees, and the road stays at 7% to the top.',
     featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
-    geo: { lat: 44.1800, lng: 5.1800, bearingDeg: 40 },
+    geo: { lat: 44.0910, lng: 5.4090, bearingDeg: 310 },
   },
   {
     id: 'dolomites-pass',
     name: 'Dolomite Spires Pass',
-    subtitle: 'Emerald Lakes, Galleries & Pale Towers',
+    subtitle: 'Lake Valley, Larches & Pale Towers',
     region: 'South Tyrol, Italy',
     biome: 'alpine',
     landscape: 'dolomites',
@@ -1322,14 +1322,14 @@ export const STAGES: StageDefinition[] = [
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 21.0, points: [] },
     ],
     description:
-      'From an emerald alpine lake through golden larches and an avalanche rock gallery beneath jagged rose-white Dolomite spires. The road climbs steadily above two thousand metres.',
+      'An easy valley road past a lake, then a climb through the larches that is steepest halfway up. The last kilometres ease a little, above two thousand metres.',
     featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
     geo: { lat: 46.5000, lng: 12.0500, bearingDeg: 35 },
   },
   {
     id: 'highland-lochs',
     name: 'Highland Lochs Classic',
-    subtitle: 'Heather Moors, Misty Glens & Stone',
+    subtitle: 'Heather Moors & Lochside Roads',
     region: 'Scottish Highlands, UK',
     biome: 'hills',
     landscape: 'highlands',
@@ -1358,7 +1358,7 @@ export const STAGES: StageDefinition[] = [
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 23.5, points: [] },
     ],
     description:
-      'Misty lochs, purple heather moors, and a weathered stone castle ruin along rolling Scottish glens. Wind shifts through the valley while Glen Etive Rise breaks up the peloton.',
+      'Two long rises over the moor, a fast descent to the lochside sprint, and a flat finish along the water. A break that works together can stay away here.',
     featuredRivals: ['tud-1', 'tud-2', 'q36-1', 'cof-1', 'ten-1', 'urr-2'],
     geo: { lat: 56.6800, lng: -4.9800, bearingDeg: 115 },
   },
@@ -1373,7 +1373,7 @@ export const STAGES: StageDefinition[] = [
     tier: 'proteam',
     format: 'road',
     baseDistanceKm: 23.0,
-    elevationGainM: 238,
+    elevationGainM: 331,
     estMinutesStandard: '34–42 min',
     estMinutesExtended: '45–56 min',
     windSpeedMs: 2.2,
@@ -1396,14 +1396,14 @@ export const STAGES: StageDefinition[] = [
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 22.0, points: [] },
     ],
     description:
-      'Brutal Flemish Ardennes cobbles linking Oude Kwaremont, Paterberg, and the uphill stone finish beneath the red-brick pilgrimage chapel of the Kapelmuur.',
+      'Three cobbled climbs: the long Oude Kwaremont, the short and steep Paterberg, and the Kapelmuur. The finish is at the chapel on top.',
     featuredRivals: ['tud-1', 'tud-2', 'q36-1', 'cof-1', 'ten-1', 'urr-2'],
-    geo: { lat: 50.7700, lng: 3.8800, bearingDeg: 75 },
+    geo: { lat: 50.8450, lng: 3.6050, bearingDeg: 110 },
   },
   {
     id: 'pyrenees-tourmalet',
     name: 'Col du Tourmalet',
-    subtitle: 'High Pyrenees Hors-Catégorie Summit',
+    subtitle: 'The Long Climb from Luz',
     region: 'Hautes-Pyrénées, France',
     biome: 'alpine',
     landscape: 'pyrenees',
@@ -1428,13 +1428,13 @@ export const STAGES: StageDefinition[] = [
       { kind: 'passMonument', fromKm: 21.1, side: 1 },
     ],
     lines: [
-      { id: 'kom-1', type: 'kom', label: 'La Mongie Ramp', distKm: 14.8, points: [15, 10, 7, 5, 3, 1] },
+      { id: 'kom-1', type: 'kom', label: 'Gaubie Ramp', distKm: 14.8, points: [15, 10, 7, 5, 3, 1] },
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 20.5, points: [] },
     ],
     description:
-      'The mythic giant of the Pyrenees. Climb from Luz-Saint-Sauveur past Barèges and the slate rock gallery to the open sky above 2,100 metres beneath the granite pass monument.',
+      'One climb of 1,405 metres from Luz-Saint-Sauveur, through Barèges and out above the trees. It hardly ever drops under 6%, so find your own pace early.',
     featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
-    geo: { lat: 42.9080, lng: 0.1450, bearingDeg: 95 },
+    geo: { lat: 42.8720, lng: -0.0030, bearingDeg: 80 },
   },
 ];
 

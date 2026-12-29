@@ -9,7 +9,8 @@ const ambienceOf = (id: string, scale: number) => {
   const spline = new CourseSpline(stage, scale);
   const places = placesOf(stage.scenery, scale, spline.totalLengthM);
   const plan = withPlaces(planLandscape(stage.biome, spline.totalLengthM, 5, stage.landscape), places.stretches);
-  return { at: (km: number) => planAmbience(stage, spline, plan, places).at(km * 1000 * scale), sounds: planAmbience(stage, spline, plan, places).sounds };
+  const { at, sounds } = planAmbience(stage, spline, plan, places);
+  return { at: (km: number) => at(km * 1000 * scale), sounds };
 };
 
 describe('what the country sounds like', () => {
@@ -32,15 +33,21 @@ describe('what the country sounds like', () => {
     for (const s of STAGES) {
       const { at } = ambienceOf(s.id, 0.28);
       let last = at(0);
+      // The extremes of the whole course, checked once: hundreds of thousands of checks took longer than the sounds
+      let [low, high, jump] = [0, 0, 0];
       for (let km = 0; km <= s.baseDistanceKm; km += 0.05) {
         const now = at(km);
         for (const [k, v] of Object.entries(now)) {
-          expect(v).toBeGreaterThanOrEqual(0);
-          expect(v).toBeLessThanOrEqual(1);
-          expect(Math.abs(v - last[k as AmbientSound]!)).toBeLessThan(0.45);
+          low = Math.min(low, v);
+          high = Math.max(high, v);
+          jump = Math.max(jump, Math.abs(v - last[k as AmbientSound]!));
         }
         last = now;
       }
+      expect(low, s.id).toBeGreaterThanOrEqual(0);
+      expect(high, s.id).toBeLessThanOrEqual(1);
+      expect(high, s.id).toBeGreaterThan(0);
+      expect(jump, s.id).toBeLessThan(0.45);
     }
   });
 });

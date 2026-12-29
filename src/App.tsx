@@ -74,6 +74,7 @@ const RiderLookView = lazy(() => import('./components/RiderLookView').then((m) =
 const RaceView = lazy(() => import('./components/RaceView').then((m) => ({ default: m.RaceView })));
 import { PowerTestResult } from './engine/powerTest';
 import { RiddenBlock } from './engine/blockLog';
+import { peakPowersOf } from './engine/rideAnalytics';
 import { PowerTestResultView, PowerTestSummary } from './components/PowerTestResultView';
 import { SeasonReviewView } from './components/SeasonReviewView';
 import { formatEuro } from './components/ui';
@@ -395,6 +396,7 @@ export function App() {
       zoneSeconds: recorded.data.zoneSeconds,
       laps: recorded.data.laps,
       chartSeries: recorded.data.chartSeries,
+      peaks: peakPowersOf(recorded.data.powerW),
       source: recorded.source,
       trainerName: recorded.trainerName,
       fitBytes,

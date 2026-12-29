@@ -33,12 +33,6 @@ function rollingPeakWatts(
     if (lastIncluded > i && chartSeries[lastIncluded].tSec - chartSeries[i].tSec >= minSpanSec) {
       const avg = sum / (j - i);
       if (avg > best) best = avg;
-    } else if (
-      lastIncluded === i &&
-      j < chartSeries.length &&
-      chartSeries[j].tSec - chartSeries[i].tSec >= windowSec
-    ) {
-      // Series is coarser than windowSec; skip here and handle fallback for 5s below.
     }
     sum -= chartSeries[i].watts;
   }
@@ -46,7 +40,27 @@ function rollingPeakWatts(
   return best >= 0 ? Math.round(best) : null;
 }
 
-/** Computes best 5 s, 1 min, and 5 min rolling average power efforts from a recorded chart series. */
+/** Best average over a number of samples, one a second. */
+function bestAverage(powerW: ArrayLike<number>, samples: number): number | null {
+  if (powerW.length < samples) return null;
+  let sum = 0;
+  let best = 0;
+  for (let i = 0; i < powerW.length; i++) {
+    sum += powerW[i] - (i >= samples ? powerW[i - samples] : 0);
+    if (i >= samples - 1 && sum > best) best = sum;
+  }
+  return Math.round(best / samples);
+}
+
+/** Best 5 s, 1 min and 5 min average power of a whole recording, second by second. */
+export function peakPowersOf(powerW: ArrayLike<number>): PeakPowerSummary {
+  return { peak5sW: bestAverage(powerW, 5), peak1mW: bestAverage(powerW, 60), peak5mW: bestAverage(powerW, 300) };
+}
+
+/**
+ * The same from the chart, for rides stored without their peaks. A chart has 180 points at most, one for every 10 s of
+ * half an hour, so there the 5 s value is only the highest power seen.
+ */
 export function computePeakPowers(
   chartSeries: ReadonlyArray<ActivityChartPoint>,
   fallbackMaxWatts?: number
