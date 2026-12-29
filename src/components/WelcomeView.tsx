@@ -7,7 +7,7 @@ import { computeEquipmentStats } from '../engine/physiology';
 import { frameColor } from '../engine/upgrades';
 import { hasGoldCuffs } from '../engine/seasonGoals';
 import { CareerSlotId, CareerSlotSummary, slotLabel } from '../storage/careerStorage';
-import { RiderStudio, StudioOptions } from '../renderer/RiderStudio';
+import type { RiderStudio, StudioOptions } from '../renderer/RiderStudio';
 import { cx, TeamBadge } from './ui';
 
 interface WelcomeViewProps {
@@ -82,6 +82,8 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
     cuffs,
     view: 'all',
   };
+  const latestStudio = useRef({ key: studioKey, options: studioOptions });
+  latestStudio.current = { key: studioKey, options: studioOptions };
 
   useEffect(() => {
     setConfirmReset(false);
@@ -100,12 +102,21 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   }, [confirmDeleteSlot]);
 
   useEffect(() => {
-    if (!canvasRef.current) return;
-    const studio = new RiderStudio(canvasRef.current, studioOptions);
-    studioRef.current = studio;
-    lastStudioKeyRef.current = studioKey;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let isGone = false;
+    // The page itself does not wait for the 3D engine
+    void import('../renderer/RiderStudio')
+      .then(({ RiderStudio: Studio }) => {
+        if (isGone) return;
+        const { key, options } = latestStudio.current;
+        studioRef.current = new Studio(canvas, options);
+        lastStudioKeyRef.current = key;
+      })
+      .catch((err) => console.warn('Rider preview not loaded:', err));
     return () => {
-      studio.dispose();
+      isGone = true;
+      studioRef.current?.dispose();
       studioRef.current = null;
       lastStudioKeyRef.current = null;
     };

@@ -16,6 +16,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // The menus only need its vectors; drawing and model loading come with the first 3D picture
+          if (id.includes('node_modules/three/build/three.core')) return 'vendor-three-core';
           if (id.includes('node_modules/three')) return 'vendor-three';
           if (id.includes('node_modules/react') || id.includes('node_modules/lucide-react')) return 'vendor-ui';
         },
