@@ -793,9 +793,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let isChallengeHit = false;
     const getCompliancePct = () => (wattSamples > 0 ? Math.round((inZoneSamples / wattSamples) * 100) : 100);
 
-    // The timed sprints and climbs belong to the full-length road, so a route has none
-    const freeRideTracker = isFreeRide && !route
-      ? new FreeRideSegmentTracker(stage.id, spline.totalLengthM, career.freeRideSegmentPrs)
+    const freeRideTracker = isFreeRide
+      ? new FreeRideSegmentTracker(stage.id, spline.totalLengthM, career.freeRideSegmentPrs, route ? career.distanceScale : 'full')
       : null;
 
     const getFreeRideExtras = (): FreeRideExtras | undefined =>

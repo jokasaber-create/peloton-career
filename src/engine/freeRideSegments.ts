@@ -1,3 +1,5 @@
+import { DistanceScale } from '../types/game';
+
 export const SEGMENT_BONUS_CASH = 60;
 export const SEGMENT_PR_BONUS_CASH = 40;
 export const SEGMENT_SESSION_CASH_CAP = 300;
@@ -8,9 +10,13 @@ export interface FreeRideSegmentDef {
   stageId: string;
   name: string;
   kind: 'sprint' | 'kom';
-  startFrac: number;
+  /** Climbs only: a sprint starts SPRINT_M before its line, however long the course is ridden. */
+  startFrac?: number;
   endFrac: number;
 }
+
+/** About half a minute flat out. */
+export const SPRINT_M = 350;
 
 export interface ResolvedFreeRideSegment extends FreeRideSegmentDef {
   startM: number;
@@ -44,26 +50,24 @@ export interface FreeRideSegmentCompletion {
 }
 
 /**
- * As shares of the full course: a Free Ride is always ridden at full length, so one best time per segment is enough.
+ * As shares of the course, so they lie on the same piece of road at any length. Best times are kept per length, see `segmentPrKey`.
  * A segment that moves to another piece of road gets a new id, because the old best time means nothing there.
  * The ride goes round 250 m before the end and comes back in at 350 m, so every segment has to lie between the two.
  */
 export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
   {
-    id: 'coastal-town-sprint',
+    id: 'coastal-town-line',
     stageId: 'nordic-coastal-classic',
     name: 'Town-Sign Sprint',
     kind: 'sprint',
-    startFrac: 0.24,
-    endFrac: 0.38,
+    endFrac: 6.6 / 21,
   },
   {
-    id: 'coastal-dunes-flyer',
+    id: 'coastal-harbor-line',
     stageId: 'nordic-coastal-classic',
-    name: 'Dunes Road Sprint',
+    name: 'Harbor Sprint',
     kind: 'sprint',
-    startFrac: 0.62,
-    endFrac: 0.76,
+    endFrac: 12.2 / 21,
   },
   {
     id: 'vejle-wall-kom',
@@ -74,12 +78,11 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     endFrac: 0.59,
   },
   {
-    id: 'vejle-valley-sprint',
+    id: 'vejle-valley-line',
     stageId: 'ardennes-vejle-hills',
     name: 'Vejle Town-Sign Sprint',
     kind: 'sprint',
-    startFrac: 0.76,
-    endFrac: 0.84,
+    endFrac: 15.4 / 19,
   },
   {
     id: 'alpe-dutch-corner-kom',
@@ -98,20 +101,18 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     endFrac: 0.90,
   },
   {
-    id: 'boulevard-champions-sprint',
+    id: 'boulevard-versailles-line',
     stageId: 'tdf-boulevard-sprint',
-    name: 'Avenue Sprint',
+    name: 'Versailles Sprint',
     kind: 'sprint',
-    startFrac: 0.30,
-    endFrac: 0.44,
+    endFrac: 14.2 / 26,
   },
   {
-    id: 'boulevard-arch-sprint',
+    id: 'boulevard-arch-line',
     stageId: 'tdf-boulevard-sprint',
     name: 'Grand Arch Sprint',
     kind: 'sprint',
-    startFrac: 0.66,
-    endFrac: 0.80,
+    endFrac: 20.8 / 26,
   },
   {
     id: 'mur-cherave-kom',
@@ -122,12 +123,11 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     endFrac: 0.77,
   },
   {
-    id: 'pave-arenberg-sprint',
+    id: 'pave-trench-line',
     stageId: 'pave-classic',
-    name: 'Forest Cobbles Sprint',
+    name: 'Trench Sprint',
     kind: 'sprint',
-    startFrac: 0.56,
-    endFrac: 0.72,
+    endFrac: 14.2 / 23,
   },
   {
     id: 'siena-chapel-kom',
@@ -154,20 +154,18 @@ export const FREE_RIDE_SEGMENTS: FreeRideSegmentDef[] = [
     endFrac: 0.78,
   },
   {
-    id: 'sunflower-sign-sprint',
+    id: 'sunflower-village-line',
     stageId: 'sunflower-sprint',
-    name: 'Sunflower Sign Sprint',
+    name: 'Village Sprint',
     kind: 'sprint',
-    startFrac: 0.58,
-    endFrac: 0.76,
+    endFrac: 14.6 / 26,
   },
   {
-    id: 'provence-viaduct-sprint',
+    id: 'provence-viaduct-line',
     stageId: 'provence-lavender',
     name: 'Viaduct Sprint',
     kind: 'sprint',
-    startFrac: 0.40,
-    endFrac: 0.56,
+    endFrac: 11.4 / 24,
   },
   {
     id: 'ventoux-scree-kom',
@@ -219,8 +217,8 @@ export function resolveCourseSegments(stageId: string, totalLengthM: number): Re
   if (!Number.isFinite(totalLengthM) || totalLengthM <= 200) return [];
   const defs = getSegmentsForCourse(stageId);
   return defs.map((d) => {
-    const startM = Math.round(totalLengthM * d.startFrac);
     const endM = Math.round(totalLengthM * d.endFrac);
+    const startM = d.startFrac === undefined ? endM - SPRINT_M : Math.round(totalLengthM * d.startFrac);
     return {
       ...d,
       startM,
@@ -230,8 +228,24 @@ export function resolveCourseSegments(stageId: string, totalLengthM: number): Re
   });
 }
 
+export type SegmentLength = 'full' | DistanceScale;
+
+/** Where a best time is kept. A short course has shorter climbs, so its times stand apart from those of the full road. */
+export const segmentPrKey = (id: string, length: SegmentLength): string => (length === 'full' ? id : `${id}@${length}`);
+
+/** Every best time there is, for the Palmares page. Times on roads that are no longer timed are left out. */
+export function segmentBests(prs: Record<string, number> | undefined): { key: string; seg: FreeRideSegmentDef; length: SegmentLength; timeSec: number }[] {
+  return FREE_RIDE_SEGMENTS.flatMap((seg) =>
+    (['full', 'long', 'short'] as const).flatMap((length) => {
+      const key = segmentPrKey(seg.id, length);
+      const timeSec = prs?.[key];
+      return typeof timeSec === 'number' ? [{ key, seg, length, timeSec }] : [];
+    })
+  );
+}
+
 /**
- * Tracks live Free Ride Town-Sign Sprints and KOM segments with zero per-frame allocation
+ * Tracks the timed sprints and climbs of a Free Ride or a route with zero per-frame allocation
  * on steady ticks. Only allocates a completion object on the exact frame a segment finishes.
  */
 export class FreeRideSegmentTracker {
@@ -248,9 +262,14 @@ export class FreeRideSegmentTracker {
   private recentHud: FreeRideSegmentHud | null = null;
   private recentTimerSec = 0;
 
-  constructor(stageId: string, totalLengthM: number, initialPrs?: Record<string, number>) {
+  constructor(stageId: string, totalLengthM: number, initialPrs?: Record<string, number>, private readonly length: SegmentLength = 'full') {
     this.segments = resolveCourseSegments(stageId, totalLengthM);
     this.prs = initialPrs ? { ...initialPrs } : {};
+  }
+
+  private bestOf(id: string): number | null {
+    const best = this.prs[segmentPrKey(id, this.length)];
+    return Number.isFinite(best) ? best : null;
   }
 
   onWrap(): void {
@@ -304,9 +323,9 @@ export class FreeRideSegmentTracker {
 
     const timeSec = Number(this.activeElapsedSec.toFixed(1));
     const avgWatts = this.activeSamples > 0 ? Math.round(this.activeWattSum / this.activeSamples) : 0;
-    const prevPr = typeof this.prs[seg.id] === 'number' && Number.isFinite(this.prs[seg.id]) ? this.prs[seg.id] : null;
+    const prevPr = this.bestOf(seg.id);
     const isNewPr = prevPr === null || timeSec < prevPr - 0.05;
-    if (isNewPr) this.prs[seg.id] = timeSec;
+    if (isNewPr) this.prs[segmentPrKey(seg.id, this.length)] = timeSec;
 
     const rawBonus = SEGMENT_BONUS_CASH + (isNewPr ? SEGMENT_PR_BONUS_CASH : 0);
     const room = Math.max(0, SEGMENT_SESSION_CASH_CAP - this.sessionBonusCash);
@@ -328,7 +347,7 @@ export class FreeRideSegmentTracker {
       elapsedSec: timeSec,
       distLeftM: 0,
       avgWatts,
-      prSec: this.prs[seg.id] ?? timeSec,
+      prSec: this.bestOf(seg.id) ?? timeSec,
       deltaSec,
       isNewPr,
       bonusCash,
@@ -352,7 +371,7 @@ export class FreeRideSegmentTracker {
   getHudSnapshot(): FreeRideSegmentHud | null {
     if (this.activeIdx >= 0) {
       const seg = this.segments[this.activeIdx];
-      const pr = typeof this.prs[seg.id] === 'number' && Number.isFinite(this.prs[seg.id]) ? this.prs[seg.id] : null;
+      const pr = this.bestOf(seg.id);
       const riddenM = Math.max(0, this.activeDistM - seg.startM);
       const progressFrac = Math.min(1, riddenM / Math.max(1, seg.lengthM));
       const deltaSec = pr !== null && progressFrac >= 0.08 ? Number((this.activeElapsedSec - pr * progressFrac).toFixed(1)) : null;

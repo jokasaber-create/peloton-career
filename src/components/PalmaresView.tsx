@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
 import { buildSeasonReview } from '../engine/careerDepth';
-import { FREE_RIDE_SEGMENTS } from '../engine/freeRideSegments';
+import { segmentBests } from '../engine/freeRideSegments';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { listActivities, RecordedActivity, subscribeActivities } from '../storage/activityStorage';
 import { stravaClient } from '../integrations/strava';
@@ -83,7 +83,7 @@ export const PalmaresView: React.FC<{
   const title = [rankOf(career)?.name, titleOf(career)].filter(Boolean).join(', ');
   const races = Object.entries(career.raceRecords).sort(([, a], [, b]) => a.best - b.best || b.starts - a.starts);
 
-  const riddenSegments = FREE_RIDE_SEGMENTS.filter((seg) => typeof career.freeRideSegmentPrs?.[seg.id] === 'number');
+  const riddenSegments = segmentBests(career.freeRideSegmentPrs);
 
   return (
     <Page>
@@ -201,14 +201,14 @@ export const PalmaresView: React.FC<{
               </p>
               {riddenSegments.length > 0 && (
                 <div className="mt-4 pt-3.5 border-t border-raised">
-                  <h3 className="font-semibold mb-1">Best times on Free Ride segments</h3>
+                  <h3 className="font-semibold mb-1">Best times on timed sprints and climbs</h3>
                   <ul className="divide-y divide-raised/70 tabular-nums">
-                    {riddenSegments.map((seg) => (
-                      <li key={seg.id} className="py-1.5 flex items-center justify-between gap-3 text-meta">
+                    {riddenSegments.map(({ key, seg, length, timeSec }) => (
+                      <li key={key} className="py-1.5 flex items-center justify-between gap-3 text-meta">
                         <span className="min-w-0 truncate">
-                          {seg.name} <span className="text-mid">{seg.kind === 'kom' ? 'climb' : 'sprint'}</span>
+                          {seg.name} <span className="text-mid">{seg.kind === 'sprint' ? 'sprint' : 'climb'}{length !== 'full' && `, ${length} route`}</span>
                         </span>
-                        <span className="font-mono font-bold shrink-0">{career.freeRideSegmentPrs![seg.id].toFixed(1)} s</span>
+                        <span className="font-mono font-bold shrink-0">{timeSec < 60 ? `${timeSec.toFixed(1)} s` : formatTime(timeSec)}</span>
                       </li>
                     ))}
                   </ul>

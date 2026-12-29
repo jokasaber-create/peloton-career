@@ -7,7 +7,7 @@ import { TeamTier } from '../../types/game';
 import { formatFinishMargin } from '../../utils/format';
 import { getCourse, getRaceKind } from '../courseInsight';
 import { CourseSpline } from '../CourseSpline';
-import { FREE_RIDE_SEGMENTS, resolveCourseSegments } from '../freeRideSegments';
+import { FREE_RIDE_SEGMENTS, FreeRideSegmentTracker, resolveCourseSegments, segmentBests, SPRINT_M } from '../freeRideSegments';
 import { findClimbs } from '../pacing';
 import { createInitialCareer } from '../career';
 import { planStageObjectives } from '../objectives';
@@ -109,6 +109,36 @@ describe('timed segments', () => {
         expect(s.endM, s.id).toBeLessThan(total - 250);
       }
     }
+  });
+
+  it('are a sprint for half a minute, or a climb worth the name, at every length', () => {
+    for (const factor of [1, getDistanceScaleFactor('long'), getDistanceScaleFactor('short')])
+      for (const stage of STAGES) {
+        const total = stage.baseDistanceKm * 1000 * factor;
+        let from = 0;
+        for (const s of resolveCourseSegments(stage.id, total)) {
+          if (s.kind === 'sprint') expect(s.lengthM, s.id).toBe(SPRINT_M);
+          else expect(s.lengthM, s.id).toBeGreaterThan(1100 * factor);
+          expect(s.startM, s.id).toBeGreaterThan(from);
+          expect(s.endM, s.id).toBeLessThan(total - 250 * factor);
+          from = s.endM;
+        }
+      }
+  });
+
+  it('keep a best time per length, and never read one from a road that has moved', () => {
+    const ride = (length: 'full' | 'short', prs: Record<string, number>) => {
+      const t = new FreeRideSegmentTracker('nordic-coastal-classic', 10000, prs, length);
+      const [s] = t.segments;
+      t.step(s.startM - 5, 200, 1);
+      t.step(s.startM + 1, 600, 1);
+      return { done: t.step(s.endM + 1, 600, 25)!, prs: t.getUpdatedPrs() };
+    };
+    const full = ride('full', { 'coastal-town-sprint': 300 });
+    expect(full.done.prSec).toBeNull();
+    const short = ride('short', full.prs);
+    expect(short.done.prSec).toBeNull();
+    expect(segmentBests(short.prs).map((b) => b.length)).toEqual(['full', 'short']);
   });
 
   it('go up when they are called a climb, and are not a descent when they are called a sprint', () => {

@@ -13,9 +13,10 @@ describe('Iteration 106 — Timed segments & Route Map integrity', () => {
       expect(seen.has(seg.id)).toBe(false);
       seen.add(seg.id);
       expect(stageIds.has(seg.stageId)).toBe(true);
-      expect(seg.startFrac).toBeGreaterThan(0);
+      expect(seg.startFrac ?? 0.1).toBeGreaterThan(0);
+      expect(seg.startFrac === undefined).toBe(seg.kind === 'sprint');
       expect(seg.endFrac).toBeLessThan(1);
-      expect(seg.endFrac).toBeGreaterThan(seg.startFrac);
+      expect(seg.endFrac).toBeGreaterThan(seg.startFrac ?? 0);
       expect(seg.name.length).toBeGreaterThan(3);
     }
     expect(getSegmentsForCourse('mur-classic')).toHaveLength(1);
