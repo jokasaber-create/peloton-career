@@ -33,6 +33,9 @@ export const TT_TOP: Record<TeamTier, number> = { continental: 8, proteam: 19, w
 /** Seconds behind the best that go with those places, as a share of the race. */
 const TT_GAP_SHARE: Record<TeamTier, number> = { continental: 0.023, proteam: 0.05, worldtour: 0.073 };
 const SUMMIT_GAP_SHARE: Record<TeamTier, Span> = { continental: [0.027, 0.045], proteam: [0.065, 0.065], worldtour: [0.065, 0.065] };
+/** Metres climbed on the summit finishes these gaps were set on. On a bigger mountain the same rider keeps his place but loses more time. */
+const SUMMIT_GAIN_M: Record<TeamTier, number> = { continental: 800, proteam: 800, worldtour: 1150 };
+const mountainSize = (stage: Pick<StageDefinition, 'tier' | 'elevationGainM'>) => Math.max(1, stage.elevationGainM / SUMMIT_GAIN_M[stage.tier]);
 const HILL_GAP: Record<TeamTier, Span> = { continental: [5, 20], proteam: [5, 20], worldtour: [5, 30] };
 const round5 = (sec: number) => Math.max(5, Math.min(120, Math.round(sec / 5) * 5));
 /** The same for the mountain points on a summit finish: `best` for climbers, leaders and break riders, `rest` for everyone else. */
@@ -282,7 +285,7 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
       return top('finish_top', n, `Finish Top ${n}`, `${how} and finish in the first ${n}.`);
     }
     case 'gap': {
-      const sec = ground === 'summit' ? round5(raceSec * spanAt(SUMMIT_GAP_SHARE[tier], distanceFactor)) : ground === 'tt' ? round5(raceSec * TT_GAP_SHARE[tier]) : ground === 'hills' && stage.profile !== 'rolling' ? round5(spanAt(HILL_GAP[tier], distanceFactor)) : 10;
+      const sec = ground === 'summit' ? round5(raceSec * spanAt(SUMMIT_GAP_SHARE[tier], distanceFactor) * mountainSize(stage)) : ground === 'tt' ? round5(raceSec * TT_GAP_SHARE[tier]) : ground === 'hills' && stage.profile !== 'rolling' ? round5(spanAt(HILL_GAP[tier], distanceFactor)) : 10;
       return {
         type: 'finish_gap', title: `Finish within ${sec} s of the winner`, targetValue: sec, currentDisplay: `Target ${sec} s`,
         description: ground === 'tt' ? `Lose no more than ${sec} seconds to the fastest rider.` : 'The place does not matter today. Be there when the race is decided and lose no time.',

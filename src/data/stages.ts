@@ -445,37 +445,37 @@ const provenceLavenderWaypoints = buildRoute([
   { distKm: 24.0, elevM: 458, turnRad: 0, landmark: 'Finish: Lavender Market' },
 ]);
 
-// 22. Mont Ventoux from Sault: a gentle start, then the forest, Chalet Reynard and the bare white top. The same height gain as Alpe d'Huez
+// 22. Mont Ventoux from Sault: easy valley roads, then the forest, Chalet Reynard and the bare white top. No long false flat before the climb, where the bunch rides away from a rider who keeps to a steady pace. The same height gain as Alpe d'Huez
 const ventouxWaypoints = buildRoute([
   { distKm: 0, elevM: 760, turnRad: 0, landmark: 'Start: Sault' },
-  { distKm: 1.8, elevM: 782, turnRad: 0.1 },
-  { distKm: 3.6, elevM: 834, turnRad: -0.18, landmark: 'Valley Bend' },
-  { distKm: 5.4, elevM: 902, turnRad: 0.28 },
-  { distKm: 7.2, elevM: 988, turnRad: -0.34, landmark: 'Lower Pine Forest' },
-  { distKm: 9.0, elevM: 1082, turnRad: 0.36 },
-  { distKm: 10.8, elevM: 1186, turnRad: -0.36 },
-  { distKm: 12.6, elevM: 1300, turnRad: 0.34 },
+  { distKm: 1.8, elevM: 764, turnRad: 0.1 },
+  { distKm: 3.6, elevM: 780, turnRad: -0.18, landmark: 'Valley Bend' },
+  { distKm: 5.4, elevM: 822, turnRad: 0.28 },
+  { distKm: 7.2, elevM: 926, turnRad: -0.34, landmark: 'Lower Pine Forest' },
+  { distKm: 9.0, elevM: 1042, turnRad: 0.36 },
+  { distKm: 10.8, elevM: 1166, turnRad: -0.36 },
+  { distKm: 12.6, elevM: 1291, turnRad: 0.34 },
   { distKm: 14.4, elevM: 1417, turnRad: -0.3, landmark: 'Chalet Reynard (1,417 m)' },
-  { distKm: 16.2, elevM: 1540, turnRad: 0.28, landmark: 'White Scree' },
-  { distKm: 18.0, elevM: 1665, turnRad: -0.3 },
-  { distKm: 19.8, elevM: 1790, turnRad: 0.24 },
+  { distKm: 16.2, elevM: 1543, turnRad: 0.28, landmark: 'White Scree' },
+  { distKm: 18.0, elevM: 1668, turnRad: -0.3 },
+  { distKm: 19.8, elevM: 1791, turnRad: 0.24 },
   { distKm: 21.5, elevM: 1910, turnRad: -0.08, landmark: 'Finish: Mont Ventoux (1,910 m)' },
 ]);
 
 // 23. Dolomite Spires Pass: a valley road first, then the steep half, so the climb decides it and not an early break
 const dolomitesWaypoints = buildRoute([
   { distKm: 0, elevM: 1180, turnRad: 0, landmark: 'Start: Lake Valley' },
-  { distKm: 2.0, elevM: 1192, turnRad: 0.1 },
-  { distKm: 4.0, elevM: 1220, turnRad: -0.18, landmark: 'Alpine Village' },
-  { distKm: 6.0, elevM: 1272, turnRad: 0.28 },
-  { distKm: 7.8, elevM: 1336, turnRad: -0.34, landmark: 'Larch Woods' },
-  { distKm: 9.6, elevM: 1426, turnRad: 0.36 },
-  { distKm: 11.4, elevM: 1540, turnRad: -0.32, landmark: 'Gallery Ramp (6.3%)' },
-  { distKm: 13.4, elevM: 1676, turnRad: 0.34 },
-  { distKm: 15.2, elevM: 1802, turnRad: -0.36, landmark: 'Cable Car Station' },
-  { distKm: 17.0, elevM: 1918, turnRad: 0.32 },
-  { distKm: 18.8, elevM: 2016, turnRad: -0.28 },
-  { distKm: 20.4, elevM: 2084, turnRad: 0.18 },
+  { distKm: 2.0, elevM: 1185, turnRad: 0.1 },
+  { distKm: 4.0, elevM: 1197, turnRad: -0.18, landmark: 'Alpine Village' },
+  { distKm: 6.0, elevM: 1222, turnRad: 0.28 },
+  { distKm: 7.8, elevM: 1304, turnRad: -0.34, landmark: 'Larch Woods' },
+  { distKm: 9.6, elevM: 1420, turnRad: 0.36 },
+  { distKm: 11.4, elevM: 1543, turnRad: -0.32, landmark: 'Gallery Ramp (6.8%)' },
+  { distKm: 13.4, elevM: 1680, turnRad: 0.34 },
+  { distKm: 15.2, elevM: 1801, turnRad: -0.36, landmark: 'Cable Car Station' },
+  { distKm: 17.0, elevM: 1912, turnRad: 0.32 },
+  { distKm: 18.8, elevM: 2008, turnRad: -0.28 },
+  { distKm: 20.4, elevM: 2080, turnRad: 0.18 },
   { distKm: 22.0, elevM: 2140, turnRad: -0.06, landmark: 'Finish: Dolomite Pass (2,140 m)' },
 ]);
 
@@ -1287,7 +1287,7 @@ export const STAGES: StageDefinition[] = [
       { id: 'flamme', type: 'flamme', label: 'Flamme Rouge', distKm: 20.5, points: [] },
     ],
     description:
-      'The climb from Sault starts gently and gets harder all the way. After Chalet Reynard there are no more trees, and the last seven kilometres average 7%.',
+      'Easy valley roads out of Sault, then fifteen kilometres of climbing. After Chalet Reynard there are no more trees, and the road stays at 7% to the top.',
     featuredRivals: ['uae-1', 'vis-1', 'rbh-1', 'uae-2', 'rbh-3', 'igd-3'],
     geo: { lat: 44.0910, lng: 5.4090, bearingDeg: 310 },
   },

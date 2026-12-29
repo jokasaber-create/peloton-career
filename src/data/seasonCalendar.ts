@@ -341,7 +341,7 @@ const SECOND: Edition = {
   },
   'wt-5-tdf-3': {
     name: 'Stage 3: Giant of Provence', region: 'Mont Ventoux, France', baseStageId: 'ventoux-giant',
-    description: 'Mont Ventoux gets harder the higher it goes, and there is no shelter after Chalet Reynard. Pogačar, Vingegaard, and Evenepoel settle the Tour here.',
+    description: 'Mont Ventoux from Sault: easy roads first, a long climb through the pines, and no shelter after Chalet Reynard. Pogačar, Vingegaard, and Evenepoel settle the Tour here.',
   },
 };
 

@@ -9,6 +9,8 @@ import { getCourse, getRaceKind } from '../courseInsight';
 import { CourseSpline } from '../CourseSpline';
 import { FREE_RIDE_SEGMENTS, resolveCourseSegments } from '../freeRideSegments';
 import { findClimbs } from '../pacing';
+import { createInitialCareer } from '../career';
+import { planStageObjectives } from '../objectives';
 import { terrainOf } from '../raceCatalog';
 import { computePeakPowers, peakPowersOf } from '../rideAnalytics';
 
@@ -69,6 +71,22 @@ describe('the calendar with new courses in it', () => {
   it('still knows the land of races that have left it', () => {
     expect(terrainOf('Vineyard Pro Race')).toBe('boulevard');
     expect(terrainOf('Canal Classic Pro')).toBe('boulevard');
+  });
+});
+
+describe('the coach on the biggest mountain', () => {
+  it('allows more time to the winner than on a shorter climb, and asks for the same place', () => {
+    const [sierra, tourmalet] = [2, 1].map((v) => buildStageFromCalendarEvent(getSeasonCalendar('proteam', v)[4]));
+    const seen = (stage: typeof sierra, type: string) => {
+      const targets = new Set<number>();
+      for (let seasonNumber = 2; seasonNumber < 60; seasonNumber++)
+        for (const o of planStageObjectives(stage, { ...createInitialCareer(), teamId: 'tudor', role: 'climber', seasonNumber, distanceScale: 'long' })) if (o.type === type) targets.add(o.targetValue);
+      return [...targets];
+    };
+    expect([sierra.elevationGainM, tourmalet.elevationGainM]).toEqual([782, 1405]);
+    expect(seen(sierra, 'finish_gap')).toEqual([70]);
+    expect(seen(tourmalet, 'finish_gap')).toEqual([120]);
+    expect(seen(tourmalet, 'finish_top')).toEqual(seen(sierra, 'finish_top'));
   });
 });
 
