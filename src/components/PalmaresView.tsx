@@ -6,7 +6,7 @@ import { segmentBests } from '../engine/freeRideSegments';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { listActivities, RecordedActivity, subscribeActivities } from '../storage/activityStorage';
 import { stravaClient } from '../integrations/strava';
-import { formatOrdinal, formatTierLabel, formatTime } from '../utils/format';
+import { formatOrdinal, formatSegmentTime, formatTierLabel, formatTime } from '../utils/format';
 import { ActivityList } from './ActivityList';
 import { ChallengeDef, challengePay, CHALLENGES, formatChallengeValue, viewChallenge } from '../engine/challenges';
 import { isClubOpen } from '../engine/club';
@@ -208,7 +208,7 @@ export const PalmaresView: React.FC<{
                         <span className="min-w-0 truncate">
                           {seg.name} <span className="text-mid">{seg.kind === 'sprint' ? 'sprint' : 'climb'}{length !== 'full' && `, ${length} route`}</span>
                         </span>
-                        <span className="font-mono font-bold shrink-0">{timeSec < 60 ? `${timeSec.toFixed(1)} s` : formatTime(timeSec)}</span>
+                        <span className="font-mono font-bold shrink-0">{formatSegmentTime(timeSec)}</span>
                       </li>
                     ))}
                   </ul>

@@ -4,7 +4,7 @@ import { GapTrendLabel } from '../../engine/gapTrend';
 import { RaceMessage } from '../../engine/messageQueue';
 import { ESTIMATE_FROM_SEC } from '../../engine/powerTest';
 import { ActionTone, SituationTone } from '../../engine/raceHud';
-import { formatClockGap, formatTime } from '../../utils/format';
+import { formatClockGap, formatSegmentTime, formatTime } from '../../utils/format';
 import { HudState } from './hudState';
 import { LINE_PILL_FROM_M } from './RaceTopBar';
 import { WorkoutProfileSvg } from '../WorkoutProfileSvg';
@@ -268,7 +268,7 @@ const FreeRideCue: React.FC<{ ride: NonNullable<HudState['freeRide']> }> = ({ ri
     return (
       <div className={`${PILL} text-sm sm:text-base flex items-center gap-3 bg-slate-950/92 text-white tabular-nums ${isDone ? 'border-emerald-400/60' : 'border-amber-400/60'}`}>
         <span className={isDone ? 'text-emerald-300' : 'text-amber-300'}>{segment.kind === 'kom' ? 'KOM' : 'SPRINT'}</span>
-        <span>{segment.elapsedSec.toFixed(1)} s</span>
+        <span>{formatSegmentTime(segment.elapsedSec)}</span>
         <span className="text-slate-300">{segment.avgWatts} W</span>
         {isDone ? (
           <span className="text-emerald-300">

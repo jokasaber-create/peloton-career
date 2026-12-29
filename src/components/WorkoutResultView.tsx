@@ -6,7 +6,7 @@ import { FreeRideSegmentCompletion } from '../engine/freeRideSegments';
 import { RiddenBlock } from '../engine/blockLog';
 import { skillCap, trainedSkill } from '../engine/riderType';
 import { xpForNextLevel } from '../engine/upgrades';
-import { formatTime } from '../utils/format';
+import { formatSegmentTime, formatTime } from '../utils/format';
 import { CHALLENGES } from '../engine/challenges';
 import { uiSound } from '../renderer/uiSound';
 import { ChallengeStone } from './ChallengeStone';
@@ -129,7 +129,7 @@ export const WorkoutResultView: React.FC<{
                     )}
                   </div>
                   <div className="flex items-baseline gap-3 font-mono text-[14.5px] shrink-0">
-                    <span className="font-bold text-hi">{seg.timeSec.toFixed(1)}s</span>
+                    <span className="font-bold text-hi">{formatSegmentTime(seg.timeSec)}</span>
                     <span className="text-mid">{seg.avgWatts} W</span>
                     {delta !== null && !seg.isNewPr && (
                       <span className="text-warn">

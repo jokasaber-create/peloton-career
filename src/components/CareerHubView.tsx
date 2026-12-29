@@ -324,9 +324,9 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               {!career.seasonCompleted && (
                 <button type="button" className="btn btn-secondary btn-md w-full text-meta" onClick={() => setPrepOpen(true)}>
                   <Bike className="w-4 h-4 text-maillot" aria-hidden />
-                  <span>Free Ride &amp; Challenges</span>
+                  <span>Free Ride</span>
                   <span className="ml-auto text-[13.5px] font-mono text-mid tabular-nums">
-                    {freeRideSpLeft > 0 ? `+${freeRideSpLeft} SP avail` : 'Unlimited'}
+                    {freeRideSpLeft > 0 ? `+${freeRideSpLeft} SP` : 'cash and form'}
                   </span>
                 </button>
               )}
@@ -529,7 +529,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
       {prepOpen && !career.seasonCompleted && (
         <Modal
           onClose={() => setPrepOpen(false)}
-          title="Free Ride & Challenges"
+          title="Free Ride"
           icon={<Bike className="w-5 h-5" aria-hidden />}
           ariaLabel="Free Ride and challenges"
           maxWidth="lg"
@@ -550,7 +550,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                       <div className="min-w-0">
                         {skillTag && (
                           <span className="inline-block text-[12px] font-bold uppercase tracking-wider text-maillot mb-0.5">
-                            {skillTag}
+                            Trains {skillTag}
                           </span>
                         )}
                         <div className="font-display text-lead font-bold text-hi leading-tight">{w.name}</div>

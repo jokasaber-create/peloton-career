@@ -109,7 +109,7 @@ import { getRaceDirector, stageNow } from '../engine/raceDirector';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
 import { buildStartBoxBriefing, createStartBox } from '../engine/startBox';
-import { formatFinishMargin, formatSurname, formatOrdinal, formatTime, sentenceCase } from '../utils/format';
+import { formatFinishMargin, formatSurname, formatOrdinal, formatSegmentTime, formatTime, sentenceCase } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
 const isCapturedRaceKey = (key: string) => key === ' ' || key.startsWith('Arrow');
@@ -1087,12 +1087,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 audio.playBeep(segDone.isNewPr ? 1320 : 1040, 0.25, 0.24);
                 const bonusTxt = segDone.bonusCash > 0 ? ` +€${segDone.bonusCash}` : '';
                 showToast(
-                  `${segDone.name}: ${segDone.timeSec.toFixed(1)}s${segDone.isNewPr ? ' · NEW PR!' : ''}${bonusTxt}`,
+                  `${segDone.name}: ${formatSegmentTime(segDone.timeSec)}${segDone.isNewPr ? ' · NEW PR!' : ''}${bonusTxt}`,
                   'good',
                   4
                 );
                 if (segDone.isNewPr) {
-                  say(`New personal record on ${segDone.name}, ${segDone.timeSec.toFixed(1)} seconds!`, 3);
+                  say(`New personal record on ${segDone.name}.`, 3);
                 }
               }
             }
