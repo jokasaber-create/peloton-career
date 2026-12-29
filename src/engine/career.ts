@@ -8,6 +8,7 @@ import {
   MiniTourState,
   OffDayKind,
   PlotKind,
+  ProjectId,
   RaceResultEntry,
   RaceResultRecord,
   RiderCalibration,
@@ -29,6 +30,7 @@ import { buildCalibration, FORM_NEUTRAL } from './physiology';
 import { drawPlotKind } from './racePlot';
 import { applyRaceDepth, closeSeason, goalReputation, newSeasonGoals, withAchievements } from './careerDepth';
 import { closeClubYear, HOUSE_FORM, houseOfRoute, NO_CLUB } from './club';
+import { projectFee, signProject, stepProject, teamTable } from './project';
 import { addNews, previewNews, transferNews } from './news';
 import { EMPTY_TOTALS } from './palmares';
 import { rivalAfterSigning, rivalForSeason } from './rival';
@@ -291,7 +293,7 @@ export function generateContractOffers(career: CareerState): ContractOffer[] {
         teamId: team.id,
         role,
         winBonusPct: role === 'leader' ? 35 : role === 'free_role' ? 25 : 15,
-        salaryPerRace: Math.round((terms?.fee ?? feeOf(team) * (role === 'leader' ? leaderFeeMult(team) : 1)) * standing.payMult * rankFee(career)),
+        salaryPerRace: Math.round((terms?.fee ?? feeOf(team) * (role === 'leader' ? leaderFeeMult(team) : 1)) * standing.payMult * rankFee(career) * projectFee(career, team.id)),
         hasBudgetFee: perkOf(team.id) === 'budget' || undefined,
         racesPerSeason: 5,
         minReputation: id === promisedId ? Math.min(career.reputation, team.minReputation) : team.minReputation,
@@ -495,7 +497,7 @@ export function negotiatePayWithRisk(
 }
 
 /** Signs for the season. A signed contract is binding until the next season starts. */
-export function applyContract(career: CareerState, offer: ContractOffer): CareerState {
+export function applyContract(career: CareerState, offer: ContractOffer, projectId?: ProjectId): CareerState {
   if (career.contract) return career;
   const isFreshSeason =
     (career.calendarIndex ?? 0) === 0 &&
@@ -512,7 +514,7 @@ export function applyContract(career: CareerState, offer: ContractOffer): Career
     seasonTier: isFreshSeason ? team.tier : career.seasonTier,
     seasonStartReputation: isFreshSeason ? career.reputation : career.seasonStartReputation,
   };
-  const signed = isFreshSeason ? freezeSeason(terms) : terms;
+  const signed = isFreshSeason ? signProject(career, freezeSeason(terms), projectId) : terms;
   if (isFreshSeason && hasPerk(signed, 'time')) signed.trainingDaysLeft = prepDaysFor(signed, nextEventOf(signed)?.id);
   const withGoals = { ...signed, seasonGoals: newSeasonGoals(signed), demandLevel: demandFor(career, signed.seasonTier), rival: isFreshSeason ? rivalAfterSigning(career, signed, generateContractOffers(career)) : rivalForSeason(signed) };
   return withAchievements(
@@ -1400,7 +1402,8 @@ export function applyRaceCompletion(
   };
   record.seasonLead = seasonLeadChange(seasonLeaderId(career), seasonLeaderId(next));
   const told = applyRaceDepth(career, withScouting(next), stage, results, objectives, record);
-  return settleSeasonEvent(career, told.career, stage, results, objectives, told.record);
+  const settled = settleSeasonEvent(career, told.career, stage, results, objectives, told.record);
+  return stepProject(settled.career, stage, results, objectives, settled.record);
 }
 
 /** Everyone starts the season fresh: form moves halfway back to neutral. Winters in his own houses add a little. */
@@ -1424,6 +1427,7 @@ export function startNextSeason(finished: CareerState): CareerState {
     freeRideSpThisBlock: 0,
     calendarResults: {},
     seasonCompleted: false,
+    teamTable: teamTable(finished),
     seasonStandings: {},
     seasonPlaces: {},
     seasonGoals: [],

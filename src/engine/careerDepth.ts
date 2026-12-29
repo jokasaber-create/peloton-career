@@ -19,6 +19,7 @@ import { SEASON_CLOSED } from './newsText';
 import { defendingChampion, editionOf } from './champion';
 import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
 import { duelPay, isDuelRace, rivalForSeason, updateRival } from './rival';
+import { besideProject, closeProject, isProjectOpen } from './project';
 import { rideTogether } from './protege';
 import { LEGACY_GOALS, payLegacy, readLegacy, winWaysOf, wayOfWinning } from './legacy';
 import { fileTour, newTrophies, trophyPaints } from './trophies';
@@ -186,7 +187,8 @@ export function buildSeasonReview(career: CareerState): SeasonReview {
 }
 
 /** Pays the season goals and files the season in the palmares, and tells which long goals and which rank that brought. */
-export function closeSeason(career: CareerState): { career: CareerState; review: SeasonReview; legacy: string[]; rank?: number } {
+export function closeSeason(finished: CareerState): { career: CareerState; review: SeasonReview; legacy: string[]; rank?: number } {
+  const career = closeProject(finished);
   const review = buildSeasonReview(career);
   const { entry } = review;
   if (entry.races === 0) return { career, review, legacy: [] };
@@ -231,7 +233,8 @@ export function goalReputation(career: Pick<CareerState, 'seasonHistory' | 'seas
 }
 
 export function newSeasonGoals(career: CareerState): SeasonGoal[] {
-  return generateSeasonGoals(career, { ...getTeamById(career.teamId), tier: career.seasonTier }, career.role);
+  const goals = generateSeasonGoals(career, { ...getTeamById(career.teamId), tier: career.seasonTier }, career.role);
+  return career.teamId && isProjectOpen(career, career.teamId) ? besideProject(goals) : goals;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

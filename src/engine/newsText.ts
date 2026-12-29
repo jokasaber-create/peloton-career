@@ -13,7 +13,7 @@ export interface NewsDraft {
   tpl?: string;
 }
 
-interface Text<C> {
+export interface Text<C> {
   id: string;
   /** Only true of some days. Those come before the ones that always fit. */
   when?: (c: C) => boolean;
