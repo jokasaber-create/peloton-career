@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
 import { RiderRole } from '../../types/game';
 import { createInitialCareer } from '../career';
-import { spokenBriefing, spokenClimb, spokenRadio, spokenReminder, spokenSprintCue } from '../coachVoice';
+import { raceRoll, spokenDistance, spokenBriefing, spokenClimb, spokenRadio, spokenReminder, spokenSprintCue } from '../coachVoice';
 import { evaluateObjectives, planStageObjectives } from '../objectives';
 import { pickVoice } from '../../renderer/CoachSpeaker';
 
@@ -85,5 +85,14 @@ describe('the voice of the coach', () => {
     const v = (name: string, lang: string) => ({ name, lang });
     expect(pickVoice([v('Helle', 'da-DK'), v('Microsoft Zira', 'en-US'), v('Microsoft Ryan Online (Natural)', 'en-GB')])!.name).toContain('Ryan');
     expect(pickVoice([v('Helle', 'da-DK')])).toBeNull();
+  });
+});
+
+describe('a season does not sound like one race five times', () => {
+  it('has other words for the last kilometre and the climb in at least three of five races', () => {
+    const races = [5, 6, 7, 8, 9];
+    expect(new Set(races.map((r) => spokenDistance(1, false, 'bunch', raceRoll(r)))).size).toBeGreaterThanOrEqual(3);
+    expect(new Set(races.map((r) => spokenDistance(3, true, 'bunch', raceRoll(r)))).size).toBe(3);
+    expect(new Set(races.map((r) => spokenClimb(800, 6, false, raceRoll(r)))).size).toBeGreaterThanOrEqual(3);
   });
 });

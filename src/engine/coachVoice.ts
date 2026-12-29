@@ -70,13 +70,13 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridg
   if (text.startsWith('BREAK ESTABLISHED'))
     return text.includes('You are in it') ? 'You are in the break! We stop chasing. Take your turns and save something for the finish.'
       : isBridging ? 'The break is going, and you are close. Get across now, or sit up.'
-      : wantsAway ? 'The break is gone without you. Be ready for the next move, or make your own.'
-      : text.includes('We have a man') ? 'The break is gone, and we have a man in it. We can sit back.'
-      : 'The break is gone. Stay calm, there is time to bring it back.';
-  if (text.endsWith('It could stay away')) return 'The break could stay away today. If we want them back, we have to ride now.';
+      : wantsAway ? at(['The break is gone without you. Be ready for the next move, or make your own.', 'You missed that one. There will be another, so stay near the front.', 'They are away, and you are not in it. Pick your moment and go across.'], roll)
+      : text.includes('We have a man') ? at(['The break is gone, and we have a man in it. We can sit back.', 'We have a man up the road. Let the others do the chasing.', 'Good, one of ours is in the break. No work for us now.'], roll)
+      : at(['The break is gone. Stay calm, there is time to bring it back.', 'That is the break of the day. Let them go and save your legs.', 'They have their gap now. No panic, we sit in and wait.', 'The bunch lets them go. Drink, breathe, and stay out of the wind.'], roll);
+  if (text.endsWith('It could stay away')) return at(['The break could stay away today. If we want them back, we have to ride now.', 'I do not like that gap. If nobody chases, they win.', 'They have a real chance in front. Now is the time to chase.'], roll);
   if (text.startsWith('You are across')) return 'You made it across! Now share the work.';
-  if ((m = text.match(/^The break is caught with ([\d.]+) km/)) && Number(m[1]) <= 2) return 'The break is caught. Now it is all about the finish.';
-  if (text.startsWith('The break is caught')) return at(['The break is caught. It is all together again.', 'We have them back. Be ready for the next attack.'], roll);
+  if ((m = text.match(/^The break is caught with ([\d.]+) km/)) && Number(m[1]) <= 2) return at(['The break is caught. Now it is all about the finish.', 'They are back. It will be decided at the line.', 'Everybody is together, so think of the finish now.'], roll);
+  if (text.startsWith('The break is caught')) return at(['The break is caught. It is all together again.', 'We have them back. Be ready for the next attack.', 'That is the break caught. Somebody will try again soon.'], roll);
   if (text.startsWith('You are losing the bunch')) return 'You are losing the wheels. Dig in! Or call a teammate back.';
   if ((m = text.match(/^(.+?) drops back for you/))) return `${m[1]} is waiting for you. Ride your own tempo and take his wheel.`;
   if (text.startsWith('You are back in the bunch')) return 'You are back. Well done. Now hide and recover.';
@@ -86,7 +86,7 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridg
       ? 'They are looking at you in the break, but save your legs if you can.'
       : 'They want you to pull through.';
   }
-  if ((m = text.match(/^Crosswind on the (.+?)\./))) return 'Crosswind coming up. Move to the front now, before it splits.';
+  if ((m = text.match(/^Crosswind on the (.+?)\./))) return at(['Crosswind coming up. Move to the front now, before it splits.', 'Open road ahead, and the wind is from the side. Get to the front.', 'The wind will split this bunch. Be in the first fifteen.'], roll);
   if (text.startsWith('Your turn')) return 'Now! Go, go, go!';
   if (/joins the break$/.test(text)) return null;
   if (text.length > 90) return null;
@@ -128,6 +128,17 @@ export const isPersonalNews = (text: string) => /drops back for you|brings you u
 
 /** A line the coach asked him to be placed at has gone by without it, and there is no second chance. */
 export const MISSED_LINE = 'That one got away. Forget it, the race goes on.';
+export const missedLine = (roll: number): string => at([MISSED_LINE, 'No luck on that line. There is more to race for.', 'Not this time. Head up, and look to the finish.'], roll);
+
+/** The job of the day is done. */
+export const spokenJobDone = (roll: number): string =>
+  at(['Perfect. That is your job done.', 'Exactly what I asked for. Well done.', 'Job done. Everything from here is a bonus.', 'That is what we came for. Great work.', 'You did that very well. Thank you.'], roll);
+
+/**
+ * The lines of every race come round in turn, so that a season does not sound like one race five times. `race` counts
+ * the races of the career, `slot` keeps two lines of the same race apart.
+ */
+export const raceRoll = (race: number, slot = 0): number => (race * 0.382 + slot * 0.29) % 1;
 
 /** Past the middle of the race the coach reminds the rider of a job he can still do. */
 export function spokenReminder(o: CoachObjective, allObjectives?: readonly CoachObjective[], role?: RiderRole): string | null {
@@ -146,8 +157,8 @@ export function spokenReminder(o: CoachObjective, allObjectives?: readonly Coach
 
 export function spokenSprintCue(cue: SprintCue, isFinish: boolean, roll = 0, isWellPlaced = true): string | null {
   switch (cue) {
-    case 'move_up': return isFinish ? at(['Get ready for the sprint. Move up now!', 'Move up, move up! You are too far back.'], roll) : 'Intermediate sprint coming. Move up.';
-    case 'find_wheel': return 'Find a good wheel.';
+    case 'move_up': return isFinish ? at(['Get ready for the sprint. Move up now!', 'Move up, move up! You are too far back.'], roll) : at(['Intermediate sprint coming. Move up.', 'The sprint line is close. Get to the front.', 'Points ahead. Move up now if you want them.'], roll);
+    case 'find_wheel': return at(['Find a good wheel.', 'Get behind somebody fast.', 'Do not ride in the wind. Look for a wheel.'], roll);
     case 'hold_wheel': return !isWellPlaced ? 'Stay on the wheel. Not yet.' : at(['Good position. Hold that wheel, and wait for it.', 'Stay on the wheel. Not yet.'], roll);
     case 'wind_up': return at(['Build it up now, all the way to the line.', 'No more waiting. Build to the line.'], roll);
     case 'go': return at(['Go! Go! Go!', 'Now! Sprint! Sprint!'], roll);
@@ -155,16 +166,19 @@ export function spokenSprintCue(cue: SprintCue, isFinish: boolean, roll = 0, isW
   }
 }
 
-export function spokenDistance(km: number, isFlatFinish: boolean, where: 'bunch' | 'front' | 'dropped' = 'bunch'): string {
-  if (km === 1) return 'Last kilometre! Everything you have.';
+export function spokenDistance(km: number, isFlatFinish: boolean, where: 'bunch' | 'front' | 'dropped' = 'bunch', roll = 0): string {
+  if (km === 1) return at(['Last kilometre! Everything you have.', 'One kilometre to go! This is it.', 'Under the red kite. Last kilometre!', 'Last kilometre! Leave nothing in the legs.'], roll);
   if (where !== 'bunch') return `${km === 3 ? 'Three' : km} kilometres to go. ${where === 'front' ? 'You are still in front. Keep it going.' : 'Ride your own pace to the line.'}`;
-  return isFlatFinish ? `${km === 3 ? 'Three' : km} kilometres to go. Get ready for the sprint, and stay out of the wind.` : `${km === 3 ? 'Three' : km} kilometres to go. Stay with the best.`;
+  const far = `${km === 3 ? 'Three' : km} kilometres to go.`;
+  return isFlatFinish
+    ? at([`${far} Get ready for the sprint, and stay out of the wind.`, `${far} Hold your place, and keep something for the sprint.`, `${far} It gets nervous now. Stay near the front.`], roll)
+    : at([`${far} Stay with the best.`, `${far} Do not let a gap open now.`, `${far} The strong ones will go soon. Be ready.`], roll);
 }
 
-export function spokenClimb(lengthM: number, gradePct: number, isLastKm = false): string {
+export function spokenClimb(lengthM: number, gradePct: number, isLastKm = false, roll = 0): string {
   const len = lengthM >= 950 ? `${(Math.round(lengthM / 500) / 2).toString().replace('.', ' point ')} kilometres` : `${Math.round(lengthM / 100) * 100} metres`;
   if (isLastKm) return `Now the last climb. ${len} at ${Math.round(gradePct)} percent, all the way to the line.`;
-  return `Climb coming up. ${len.replace(/^1 kilometres/, 'One kilometre')} at ${Math.round(gradePct)} percent. Find your rhythm and do not start too hard.`;
+  return `Climb coming up. ${len.replace(/^1 kilometres/, 'One kilometre')} at ${Math.round(gradePct)} percent. ${at(['Find your rhythm and do not start too hard.', 'Ride it at your own pace.', 'Start easy, the top is where it counts.', 'Stay seated and keep it smooth.'], roll)}`;
 }
 
 const spokenMetres = (m: number): string => {

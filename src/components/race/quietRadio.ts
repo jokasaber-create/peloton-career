@@ -143,7 +143,7 @@ export function createQuietRadio({ session, radio, reader, messages, speaker, au
       reader.noteMessage(session.elapsedSec);
       messages.push(advice.screen, 'radio', session.elapsedSec, 1, 7);
       audio.playRadio('info');
-      say(advice.spoken, 2);
+      say(advice.spoken, 3); // it is about now, so it must not be lost behind small talk
     }
     return windCue;
   };
