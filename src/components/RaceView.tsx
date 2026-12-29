@@ -109,16 +109,7 @@ import { getRaceDirector, stageNow } from '../engine/raceDirector';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
 import { buildStartBoxBriefing, createStartBox } from '../engine/startBox';
-import { formatRole, formatSurname, formatOrdinal, formatTime, sentenceCase } from '../utils/format';
-import { formatFinishMargin } from '../engine/climbProfile';
-
-const CAMERA_LABELS: Record<CameraMode, string> = {
-  chase: 'Chase',
-  peloton: 'Peloton',
-  heli: 'Helicopter',
-  moto: 'TV Moto',
-  fpv: 'First-Person',
-};
+import { formatFinishMargin, formatRole, formatSurname, formatOrdinal, formatTime, sentenceCase } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
 const isCapturedRaceKey = (key: string) => key === ' ' || key.startsWith('Arrow');
@@ -220,12 +211,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
   const [finishPlace, setFinishPlace] = useState<number | null>(null);
   const [finishStats, setFinishStats] = useState<{
     timeSec: number;
-    gapSec: number;
+    margin: string | null;
     avgWatts: number;
     objectivesDone: number;
     objectivesTotal: number;
   } | null>(null);
-  const showCameraToastRef = useRef<((mode: CameraMode) => void) | null>(null);
   const isFreeRide = mode === 'workout' && Boolean(workout?.freeRide);
   /** A route from the map has a finish; any other Free Ride goes round until the rider stops it. */
   const route = isFreeRide ? workout?.route : undefined;
@@ -475,7 +465,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let lastHudSec = 0;
     const radio = createRaceRadio({ session, reader, messages, speaker, audio, sprintCoach, teamNames, role: career.role });
     const { say, showToast, sayRadio, wantsAway } = radio;
-    showCameraToastRef.current = (m) => showToast(`Camera: ${CAMERA_LABELS[m]}`, 'race', 1, 1.8);
     const getOrder = () => teamOrderRef.current;
     const resetOrder = () => {
       if (teamOrderRef.current === 'sit_in') return;
@@ -568,9 +557,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       if (pausedRef.current) return;
       if (isCapturedRaceKey(e.key)) e.preventDefault();
       if (k === 'c') {
-        const next = sceneCtrl.cycleCameraMode();
-        setCameraMode(next);
-        showCameraToastRef.current?.(next);
+        setCameraMode(sceneCtrl.cycleCameraMode());
       } else if (k === 'v') {
         toggleCoachVoice();
       } else if (k === 'f') {
@@ -617,9 +604,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const stopBikeAction = bleTrainer.subscribeBikeAction((action) => {
       if (ended || loadingRef.current || controlsDisabledRef.current || pausedRef.current) return;
       if (action === 'cycle_camera') {
-        const next = sceneCtrl.cycleCameraMode();
-        setCameraMode(next);
-        showCameraToastRef.current?.(next);
+        setCameraMode(sceneCtrl.cycleCameraMode());
       } else if (mode === 'race' && stage.format === 'road') {
         const idx = ORDER_CYCLE.indexOf(pendingOrderRef.current ?? teamOrderRef.current);
         const step = action === 'cycle_order_back' ? ORDER_CYCLE.length - 1 : 1;
@@ -683,13 +668,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
       sceneCtrl.startFinishMoment(playerObj.position === 1, playerObj.position <= 3 && stage.format === 'road');
       setFinishPlace(playerObj.position);
       const playerRes = results.find((r) => r.isPlayer) ?? results[0];
-      const gapSec =
-        playerObj.position === 1
-          ? Math.max(0, (results[1]?.timeSec ?? playerRes.timeSec) - playerRes.timeSec)
-          : Math.max(0, playerRes.timeSec - (results[0]?.timeSec ?? playerRes.timeSec));
       setFinishStats({
         timeSec: playerRes.timeSec,
-        gapSec,
+        margin: formatFinishMargin(playerObj.position, playerRes.timeSec, results.find((r) => !r.isPlayer)?.timeSec),
         avgWatts: playerRes.avgWatts,
         objectivesDone: finalObj.filter((o) => o.completed).length,
         objectivesTotal: finalObj.length,
@@ -753,9 +734,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const readPace = createPaceReader(
       mode === 'race' ? planCoursePacing(stage, spline, career.calibration, equipmentStats.bikeWeightKg) : null,
       stage.format === 'tt',
-      spline.totalLengthM,
-      spline,
-      stage
+      spline.totalLengthM
     );
     // The next crosswind sector in race metres, with one warning each
     const windStage = stageNow(activeRiders, stage); // the wind can turn on the way
@@ -1560,14 +1539,16 @@ export const RaceView: React.FC<RaceViewProps> = ({
             {stage.name}
           </div>
           {finishStats && (
-            <div className="bg-slate-950/95 border-t border-slate-700/80 text-slate-200 font-mono text-sm sm:text-base px-[2vw] py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 w-fit tabular-nums">
+            <div className="bg-slate-950/95 border-t border-slate-700/80 text-slate-200 font-mono text-base sm:text-[clamp(1.1rem,1.5vw,1.75rem)] px-[2vw] py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 w-fit tabular-nums">
               <span>{formatTime(finishStats.timeSec)}</span>
               <span className="text-slate-500" aria-hidden>·</span>
-              <span className={finishPlace === 1 && finishStats.gapSec < 0.35 ? 'text-yellow-400 font-extrabold' : 'text-emerald-300 font-bold'}>
-                {formatFinishMargin(finishPlace, finishStats.gapSec)}
-              </span>
-              <span className="text-slate-500" aria-hidden>·</span>
-              <span>{finishStats.avgWatts} W avg</span>
+              {finishStats.margin && (
+                <>
+                  <span className="text-emerald-300 font-bold">{finishStats.margin}</span>
+                  <span className="text-slate-500" aria-hidden>·</span>
+                </>
+              )}
+              <span>{finishStats.avgWatts} W average</span>
               {finishStats.objectivesTotal > 0 && (
                 <>
                   <span className="text-slate-500" aria-hidden>·</span>
@@ -1704,11 +1685,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               showLiveFps={showLiveFps}
               liveFpsRef={liveFpsElRef}
               onCamera={() => {
-                if (sceneRef.current) {
-                  const next = sceneRef.current.cycleCameraMode();
-                  setCameraMode(next);
-                  showCameraToastRef.current?.(next);
-                }
+                if (sceneRef.current) setCameraMode(sceneRef.current.cycleCameraMode());
               }}
               onMute={() => {
                 setMuted(!muted);

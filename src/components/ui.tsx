@@ -241,6 +241,16 @@ export function useEnterKey(onEnter: (() => void) | null, bikeGuardMs?: number) 
   }, []);
 }
 
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+/** Where Tab goes when it would leave the dialog: round to the other end. Null lets the browser move on its own. */
+export function wrapTab<T>(stops: ReadonlyArray<T>, focused: T | null, isBackwards: boolean): T | null {
+  if (stops.length === 0) return null;
+  const at = focused === null ? -1 : stops.indexOf(focused);
+  if (isBackwards) return at <= 0 ? stops[stops.length - 1] : null;
+  return at === stops.length - 1 ? stops[0] : null;
+}
+
 const MODAL_WIDTH = {
   md: 'max-w-3xl',
   lg: 'max-w-4xl',
@@ -272,20 +282,35 @@ export const Modal: React.FC<ModalProps> = ({
   onBikeFront,
   children,
 }) => {
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const latestClose = useRef(onClose);
   latestClose.current = onClose;
   useBikeButtons(onBikeFront ?? null, onClose);
 
   useEffect(() => {
+    const panel = panelRef.current;
+    const opener = document.activeElement as HTMLElement | null;
+    if (!panel?.contains(opener)) panel?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
         latestClose.current();
+      } else if (e.key === 'Tab' && panel) {
+        const stops = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+        const focused = document.activeElement as HTMLElement | null;
+        // From the panel itself, or from a button that just vanished, forwards is the first stop
+        const isInside = focused !== panel && panel.contains(focused);
+        const to = isInside || e.shiftKey ? wrapTab(stops, focused, e.shiftKey) : stops[0];
+        if (!to) return;
+        e.preventDefault();
+        to.focus();
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
 
   return createPortal(
@@ -299,8 +324,10 @@ export const Modal: React.FC<ModalProps> = ({
       }}
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className={cx(
-          'w-full max-h-[90vh] flex flex-col overflow-hidden rounded-xl bg-well border-2 border-rule shadow-2xl',
+          'w-full max-h-[90vh] flex flex-col overflow-hidden outline-none rounded-xl bg-well border-2 border-rule shadow-2xl',
           MODAL_WIDTH[maxWidth]
         )}
       >
@@ -323,7 +350,6 @@ export const Modal: React.FC<ModalProps> = ({
             </div>
           </div>
           <button
-            ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
@@ -333,7 +359,7 @@ export const Modal: React.FC<ModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">{children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-4">{children}</div>
 
         {footer && (
           <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-rule/60 bg-chrome shrink-0">

@@ -30,6 +30,14 @@ interface RaceRightColumnProps {
   onExit: () => void;
 }
 
+const CAMERA_LABELS: Record<CameraMode, string> = {
+  chase: 'Behind you',
+  peloton: 'Bunch',
+  heli: 'Helicopter',
+  moto: 'Motorbike',
+  fpv: 'Your eyes',
+};
+
 /** Kept exported for unit tests and compact fallbacks. */
 export function nearestThree(riders: NearbyRider[]): NearbyRider[] {
   const at = riders.findIndex((r) => r.isPlayer);
@@ -182,7 +190,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
                 <Camera className="w-3.5 h-3.5 text-yellow-400" />
                 Camera
               </span>
-              <span className="uppercase font-mono text-[11px] text-slate-300">{cameraMode}</span>
+              <span className="text-slate-300">{CAMERA_LABELS[cameraMode]}</span>
             </button>
             <button
               type="button"
