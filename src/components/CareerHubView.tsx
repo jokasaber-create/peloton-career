@@ -16,6 +16,7 @@ import { partPrice } from '../engine/teamPerks';
 import { canRaiseSkill, spendHint } from '../engine/upgrades';
 import { hasOwnJob } from '../engine/roles';
 import { isGoalMet, leadGap, sortStandings } from '../engine/seasonGoals';
+import { nextTeaching } from '../engine/crew';
 import { firstName, talentOf } from '../engine/protege';
 import { eventInRace, pendingSeasonEvent } from '../engine/seasonEvents';
 import { duelLine } from '../engine/rival';
@@ -91,6 +92,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const freeRideSp = freeRideSpCap(career);
   const freeRideSpLeft = Math.max(0, freeRideSp - (career.freeRideSpThisBlock ?? 0));
   const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
+  const teaching = skillReady ? undefined : nextTeaching(career);
+  const canTeachNow = teaching !== undefined && career.skillPoints >= teaching.points && career.cash >= teaching.cash;
   const partReady = EQUIPMENT_CATALOG.some((item) => !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item));
   const hint = useMemo(() => spendHint(career), [career]);
   const decision = seasonDecision(career);
@@ -156,6 +159,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
       title: 'Team Bus',
       stat: `${team.shortName} · ${formatRole(career.role)}`,
       icon: Users,
+      badge: canTeachNow ? 'Teach' : undefined,
       onClick: () => goRoom('contracts'),
     },
     {

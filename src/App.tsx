@@ -797,6 +797,7 @@ export function App() {
 
         {shownView === 'contracts' && (
           <ContractView career={career} onSignContract={handleSignContract} onNegotiated={(offer) => updateCareer(keepOfferTalks(career, offer))}
+            onCrewChange={updateCareer}
             protegeActions={{ onPick: (id) => updateCareer(pickProtege(makeRoomForYoung(career), id)), onRaise: () => updateCareer(raiseProtege(career)), onSaveFor: (target) => updateCareer(saveFor(career, target)) }} />
         )}
 

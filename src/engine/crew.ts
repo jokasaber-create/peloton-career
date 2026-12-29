@@ -28,7 +28,7 @@ export const MATE_STEPS: { points: number; cash: number }[] = [
 const YOUNG_SHARE = 0.5;
 /** What comes back when a helper is lost to a move, or gives his job to another. Money does not. */
 export const POINTS_BACK = 0.5;
-/** Riders of a team that start next to the player, and the one of them the young rider replaces. */
+/** Riders of a team that start next to the player, the last of them replaced by the young rider. */
 const SQUAD = 5;
 
 export const JOBS: { id: HelperJob; name: string; as: string; what: string }[] = [
@@ -99,6 +99,17 @@ export function teachMate(career: CareerState, job: HelperJob, riderId: string):
   return mate.level === MAX_MATE_LEVEL
     ? addNews(next, [{ kind: 'team', headline: `${mate.name} is now one of the best helpers there is`, body: `He is your ${jobDef(job).as}, and knows what you need before you ask.` }])
     : next;
+}
+
+/** The cheapest thing to teach next, for a rider with nothing left to buy for himself. */
+export function nextTeaching(career: Owner & Pick<CareerState, 'abilities'>): { name: string; level: number; points: number; cash: number } | undefined {
+  if (!isCrewOpen(career)) return undefined;
+  return JOBS.flatMap((j) => {
+    const mate = mateFor(career, j.id);
+    const riderId = mate?.riderId ?? candidatesFor(career, j.id)[0]?.id;
+    const step = riderId === undefined ? null : mateStep(career, riderId, mate?.level ?? 0);
+    return step ? [{ name: j.name, level: (mate?.level ?? 0) + 1, ...step }] : [];
+  }).sort((a, b) => a.points - b.points)[0];
 }
 
 export const pointsBack = (mates: CrewMate[], share = POINTS_BACK): number => Math.ceil(mates.reduce((sum, m) => sum + m.paid, 0) * share);
@@ -192,4 +203,19 @@ export function readCrew(v: unknown): CrewState {
     return [{ riderId: m.riderId, name: m.name, job: m.job, level: Math.max(1, Math.min(MAX_MATE_LEVEL, whole(m.level))), paid: whole(m.paid), races: whole(m.races), wins: whole(m.wins) }];
   });
   return { mates, follower: typeof c.follower === 'string' ? c.follower : null, comesAlong: typeof c.comesAlong === 'string' ? c.comesAlong : null };
+}
+
+/** What each helper will do in the race to come, as the course and the orders have it. */
+export function racePlanFor(career: Pick<CareerState, 'teamId' | 'protege' | 'crew'>, course: { hasClimbs: boolean; isUphillFinish: boolean }): { mate: CrewMate; text: string }[] {
+  const starts = new Set(squadOf(career).map((r) => r.id));
+  const plan: Record<HelperJob, string> = {
+    leadout: course.isUphillFinish ? 'The finish goes uphill, so there is little to lead out. He helps where he can.' : 'Call Leadout (E) near the finish. He is the last wheel in front of you.',
+    climbs: course.hasClimbs ? 'If you lose the bunch uphill, stay on Sit In (Q) and he drops back for you.' : 'No real climb today, so he rides in the bunch and helps where he can.',
+    flat: 'First to pull when you call Chase (W). On flat roads he also brings you back if you lose the bunch.',
+    captain: 'Call Move up (E) before the finale and he takes you to the front.',
+  };
+  return JOBS.flatMap((j) => {
+    const mate = mateFor(career, j.id);
+    return mate && starts.has(mate.riderId) ? [{ mate, text: plan[j.id] }] : [];
+  });
 }
