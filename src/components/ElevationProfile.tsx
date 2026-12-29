@@ -28,6 +28,8 @@ interface ElevationProfileProps {
   showLocalZoom?: boolean;
   /** The road goes round, so what comes after the line is the start again. */
   isLoop?: boolean;
+  /** No room for words: the two drawings only. */
+  isLow?: boolean;
 }
 
 const gradeColor = (gradePct: number): string => {
@@ -49,6 +51,7 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = React.memo(({
   freeRideSegments,
   showLocalZoom = false,
   isLoop = false,
+  isLow = false,
 }) => {
   const data = useMemo(() => {
     const spline = new CourseSpline(stage, scaleFactor);
@@ -256,7 +259,7 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = React.memo(({
 
       {localZoom && (
         <div className="mt-1 pt-1 border-t border-slate-800/80">
-          <div className="flex justify-between text-sm font-mono text-slate-400 px-0.5 mb-0.5">
+          <div className={isLow ? 'hidden' : 'flex justify-between text-sm font-mono text-slate-400 px-0.5 mb-0.5'}>
             <span>{localZoom.endsHere ? 'To the finish' : 'Next 1.5 km'}</span>
             <span className={localZoom.maxGrade >= 6 ? 'text-rose-400 font-bold' : localZoom.maxGrade >= 3 ? 'text-amber-300 font-bold' : 'text-emerald-300'}>
               max {localZoom.maxGrade >= 0 ? '+' : ''}{localZoom.maxGrade.toFixed(1)}%

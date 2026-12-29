@@ -154,7 +154,6 @@ export interface HudState {
     leftSec: number;
     totalSec: number;
     stageName: string;
-    roleLabel: string;
     bullets: string[];
     radioLine: string;
     countdown: number | null;

@@ -83,6 +83,8 @@ export const PalmaresView: React.FC<{
   const title = [rankOf(career)?.name, titleOf(career)].filter(Boolean).join(', ');
   const races = Object.entries(career.raceRecords).sort(([, a], [, b]) => a.best - b.best || b.starts - a.starts);
 
+  const riddenSegments = FREE_RIDE_SEGMENTS.filter((seg) => typeof career.freeRideSegmentPrs?.[seg.id] === 'number');
+
   return (
     <Page>
       <section className="paper on-paper px-6 sm:px-9 py-6 flex flex-wrap items-end justify-between gap-x-12 gap-y-5">
@@ -197,39 +199,21 @@ export const PalmaresView: React.FC<{
               <p className="text-meta text-mid mt-3 tabular-nums">
                 Your profile: FTP {career.calibration.ftp} W ({(career.calibration.ftp / Math.max(1, career.calibration.weightKg)).toFixed(2)} W/kg · {career.calibration.weightKg} kg).
               </p>
-              <div className="mt-4 pt-3.5 border-t border-raised">
-                <div className="text-[13.5px] font-bold uppercase tracking-wider text-mid mb-2">
-                  Free Ride segment PRs
+              {riddenSegments.length > 0 && (
+                <div className="mt-4 pt-3.5 border-t border-raised">
+                  <h3 className="font-semibold mb-1">Best times on Free Ride segments</h3>
+                  <ul className="divide-y divide-raised/70 tabular-nums">
+                    {riddenSegments.map((seg) => (
+                      <li key={seg.id} className="py-1.5 flex items-center justify-between gap-3 text-meta">
+                        <span className="min-w-0 truncate">
+                          {seg.name} <span className="text-mid">{seg.kind === 'kom' ? 'climb' : 'sprint'}</span>
+                        </span>
+                        <span className="font-mono font-bold shrink-0">{career.freeRideSegmentPrs![seg.id].toFixed(1)} s</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                {(() => {
-                  const ridden = FREE_RIDE_SEGMENTS.filter((seg) => typeof career.freeRideSegmentPrs?.[seg.id] === 'number');
-                  if (ridden.length === 0) {
-                    return <p className="text-meta text-mid">Ride a Free Ride Sprint or KOM to log segment PRs.</p>;
-                  }
-                  return (
-                    <ul className="divide-y divide-raised/70 tabular-nums">
-                      {ridden.map((seg) => (
-                        <li key={seg.id} className="py-1.5 flex items-center justify-between gap-3">
-                          <span className="flex items-center gap-2 min-w-0">
-                            <span
-                              className={cx(
-                                'shrink-0 px-1.5 py-0.5 rounded text-[11.5px] font-bold uppercase tracking-wider',
-                                seg.kind === 'kom' ? 'bg-bad/25 text-bad border border-bad/50' : 'bg-good/20 text-good border border-good/50'
-                              )}
-                            >
-                              {seg.kind === 'kom' ? 'KOM' : 'SPRINT'}
-                            </span>
-                            <span className="text-[14.5px] font-semibold text-hi truncate">{seg.name}</span>
-                          </span>
-                          <span className="font-mono text-[14.5px] font-bold text-maillot shrink-0">
-                            {career.freeRideSegmentPrs![seg.id].toFixed(1)}s
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  );
-                })()}
-              </div>
+              )}
             </Panel>
           </div>
 

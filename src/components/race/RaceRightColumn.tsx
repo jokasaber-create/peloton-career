@@ -250,8 +250,9 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
               markerDots={isRace ? hud.markerDots : undefined}
               freeRideSegments={isFreeRide ? freeRideSegments : undefined}
               isLoop={Boolean(freeRideSegments)}
+              isLow={!showNearby}
             />
-            <div className="flex justify-between items-center text-[13px] font-mono text-slate-300 px-1 mt-1 min-h-5">
+            <div className={showNearby ? 'flex justify-between items-center text-[13px] font-mono text-slate-300 px-1 mt-1 min-h-5' : 'hidden'}>
               {isRace && hud.crosswind > 0.35 ? (
                 <span
                   className={`px-1.5 py-0.5 rounded border font-sans font-bold leading-none ${

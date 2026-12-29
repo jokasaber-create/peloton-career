@@ -340,8 +340,8 @@ const TeamPanel: React.FC<{
         </div>
       ))}
       {idle.length > 0 && (
-        <div className="flex items-center gap-1 text-[10px] text-slate-400 px-0.5">
-          <span>Rest</span>
+        <div className="flex items-center gap-1 text-[12px] text-slate-300 px-0.5">
+          <span>Team</span>
           {idle.map((m) => (
             <span key={m.id} className="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden">
               <span className={`block h-full ${ENERGY_BAR_CLS[m.state]}`} style={{ width: `${m.energyPct}%` }} />

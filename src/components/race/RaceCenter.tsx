@@ -311,9 +311,6 @@ const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb 
           <div className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight truncate mt-0.5">
             {sb.stageName}
           </div>
-          <span className="inline-flex mt-1.5 px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 text-xs font-semibold">
-            {sb.roleLabel}
-          </span>
         </div>
         <div className="text-right font-mono tabular-nums shrink-0">
           {isCounting ? (
@@ -347,7 +344,7 @@ const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb 
         </ul>
       )}
 
-      <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300 [@media(max-height:480px)]:hidden">
+      <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[13px] text-slate-300 [@media(max-height:480px)]:hidden">
         <div className="flex items-center gap-3 font-mono tabular-nums">
           <span>
             <b className="text-white text-sm">{sb.warmUpWatts}</b> W
@@ -356,7 +353,7 @@ const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb 
             <b className="text-white text-sm">{sb.warmUpRpm}</b> rpm
           </span>
         </div>
-        <span>Spin your legs &amp; steer with A/D or Kickr buttons · Race starts automatically</span>
+        <span>Warm up and steer with A and D or the buttons on your bars. The race starts by itself.</span>
       </div>
     </div>
   );

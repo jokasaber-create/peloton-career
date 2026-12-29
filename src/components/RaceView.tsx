@@ -109,7 +109,7 @@ import { getRaceDirector, stageNow } from '../engine/raceDirector';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
 import { buildStartBoxBriefing, createStartBox } from '../engine/startBox';
-import { formatFinishMargin, formatRole, formatSurname, formatOrdinal, formatTime, sentenceCase } from '../utils/format';
+import { formatFinishMargin, formatSurname, formatOrdinal, formatTime, sentenceCase } from '../utils/format';
 
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
 const isCapturedRaceKey = (key: string) => key === ' ' || key.startsWith('Arrow');
@@ -1454,7 +1454,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   leftSec: startBox.leftSec,
                   totalSec: startBox.totalSec,
                   stageName: stage.name,
-                  roleLabel: career.role ? formatRole(career.role) : 'Free role',
                   bullets: startBoxBrief.bullets,
                   radioLine: session.startBoxRadioLine,
                   countdown: startBox.leftSec > 0 && startBox.leftSec <= 5 ? Math.ceil(startBox.leftSec) : null,
