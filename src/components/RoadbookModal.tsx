@@ -173,7 +173,7 @@ export const RoadbookModal: React.FC<RoadbookModalProps> = ({
       onClose={onClose}
       maxWidth="md"
       ariaLabel={mode === 'walkthrough' ? 'Coach roadbook walkthrough' : `${ev.name} roadbook`}
-      subtitle={mode === 'walkthrough' ? `Coach Roadbook Tour · Race ${idx + 1} of ${calendar.length}` : `${ev.dateLabel} · ${ev.categoryLabel}`}
+      subtitle={mode === 'walkthrough' ? `Coach’s tour · Race ${idx + 1} of ${calendar.length}` : `${ev.dateLabel} · ${ev.categoryLabel}`}
       title={ev.name}
       footer={footer}
     >

@@ -108,7 +108,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
     ...(atStake ? [{ text: `${atStake.label}: ${atStake.task}`, accent: true }] : []),
     ...(inJersey ? [{ text: inJersey, accent: true }] : []),
     ...(bigFive && champion?.riderId !== 'player' ? [{ text: bigFive }] : []),
-    ...(memory ? [{ text: champion?.riderId === 'player' ? `${memory} They will watch your attacks more closely.` : memory }] : []),
+    ...(memory ? [{ text: champion?.riderId === 'player' ? `${memory} Your rivals will watch your attacks.` : memory }] : []),
     ...(reconText ? [{ text: `Course recon: ${reconText}` }] : []),
   ];
 
@@ -183,7 +183,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
                       <span className="font-display text-[17px] font-bold block leading-tight">
                         {preset === 'aero' ? 'Aero' : 'Climbing'}
                       </span>
-                      <span className={cx('text-[13.5px] block truncate', active ? 'text-paper/80' : 'text-print-mid')}>
+                      <span className={cx('text-[13.5px] leading-snug block', active ? 'text-paper/80' : 'text-print-mid')}>
                         {getEquipmentById(parts.wheels).name}
                       </span>
                     </button>
@@ -241,8 +241,8 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
       {!career.seenTips.includes('radio') && stage.format !== 'tt' && (
         <Tip title="You can call your team on the radio">
           <p>
-            During the race, press <b className="text-hi">Q</b> (Sit In) to stay in the bunch, <b className="text-hi">W</b> (Chase) to have teammates chase a
-            breakaway, <b className="text-hi">E</b> (Move up, later Leadout) to have a teammate bring you to the front, or lead you out in the finale, and <b className="text-hi">R</b> (Attack) to send one of them on the attack. For a first race, stay on Sit In and keep close to a wheel.
+            For a first race, stay on <b className="text-hi">Sit In</b> (Q) and keep close to a wheel. <b className="text-hi">Chase</b> (W) has teammates chase a
+            breakaway, <b className="text-hi">Move up</b> (E) brings you to the front, or leads you out in the finale, and <b className="text-hi">Attack</b> (R) sends one of them up the road.
           </p>
         </Tip>
       )}
@@ -305,7 +305,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
                     </span>
                     <span className="block text-[14px] text-mid truncate">
                       {r.id === champion?.riderId && <b className="text-hi">{champion.of === 'tour' ? 'Tour champion' : 'Defending champion'}, number 1 · </b>}
-                      {rivalStarts?.riderId === r.id ? `Your rival (${rivalStarts.wins}–${rivalStarts.losses})` : `${t.shortName} · ${formatRole(r.role)}`}
+                      {rivalStarts?.riderId === r.id ? `Your rival (${rivalStarts.wins}–${rivalStarts.losses})` : r.id === champion?.riderId ? t.shortName : `${t.shortName} · ${formatRole(r.role)}`}
                     </span>
                   </span>
                   <span className="flex items-center gap-1.5 shrink-0">

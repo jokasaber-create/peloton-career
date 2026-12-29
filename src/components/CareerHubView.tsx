@@ -114,7 +114,9 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const sortedStandings = useMemo(() => sortStandings(career), [career]);
   const playerRankIdx = sortedStandings.findIndex((s) => s.isPlayer);
   const lead = career.seasonCompleted ? null : leadGap(career);
-  const goalsMetCount = career.seasonGoals.filter((g) => isGoalMet(g, career)).length;
+  // Counted as in the season review: an extra goal can only add
+  const countedGoals = career.seasonGoals.filter((g) => !g.isExtra || isGoalMet(g, career));
+  const goalsMetCount = countedGoals.filter((g) => isGoalMet(g, career)).length;
   const project = seasonProject(career);
   const hasSpendAction = Boolean(hint) || skillReady || partReady;
   const topNews = career.news[0] ?? null;
@@ -389,7 +391,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           <div className="flex items-center justify-between gap-2 text-[13.5px] font-bold uppercase tracking-wider text-mid">
             <span>Trust &amp; Season Goals</span>
             <span className="font-mono text-hi tabular-nums">
-              {career.seasonGoals.length > 0 ? `${goalsMetCount}/${career.seasonGoals.length} met` : 'No goals'}
+              {career.seasonGoals.length > 0 ? `${goalsMetCount}/${countedGoals.length} met` : 'No goals'}
             </span>
           </div>
           <div className="font-display text-title font-extrabold text-hi leading-tight tabular-nums">
@@ -423,7 +425,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             <span>{hasSpendAction ? 'Ready to spend' : 'Team wire'}</span>
             {hasSpendAction && <span className="w-2.5 h-2.5 rounded-full bg-good shrink-0" aria-hidden />}
           </div>
-          <div className="font-display text-title font-extrabold leading-tight truncate text-hi">
+          <div className="font-display text-title font-extrabold leading-tight line-clamp-2 text-hi">
             {hint?.kind === 'buy'
               ? `Buy ${hint.name}`
               : skillReady

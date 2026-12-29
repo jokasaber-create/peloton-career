@@ -5,9 +5,10 @@ import { careerStorage } from '../../storage/careerStorage';
 import { CareerState, Project, RaceResultEntry, RiderRole } from '../../types/game';
 import * as Career from '../career';
 import { closeSeason } from '../careerDepth';
-import { chanceOfCount, chanceOfPlace, projectChoices, projectNote, projectPay, projectTitle, riderForm, teamTable } from '../project';
+import { chanceOfCount, chanceOfPlace, projectChance, projectChoices, projectNote, projectPay, projectTitle, riderForm, teamTable } from '../project';
 import { careerCalendar } from '../seasonRaces';
-import { selectStartListEntries } from '../startList';
+import { CourseSpline } from '../CourseSpline';
+import { buildStartList, selectStartListEntries } from '../startList';
 
 const offerOf = (c: CareerState, teamId: string, role: RiderRole = 'free_role') => ({ ...Career.generateContractOffers(c)[0], id: `offer-${teamId}-s${c.seasonNumber}`, teamId, role });
 
@@ -167,5 +168,28 @@ describe('the words of the manager', () => {
     expect(notes.size).toBeGreaterThanOrEqual(4);
     for (const id of ['classic', 'tour_stage', 'courses', 'home_roads', 'rival', 'young_rider', 'helper', 'team_rise'] as const)
       expect(projectTitle({ ...c.project!, id, who: { id: 'x', name: 'A B' }, fromRank: 6 })).not.toMatch(/undefined|—/);
+  });
+});
+
+describe('before a race', () => {
+  const classic: Project = { id: 'classic', teamId: 'ineos', tier: 'worldtour', fromSeason: 3, place: 3, count: 2, hits: ['x'], state: 'open' };
+  const stageAt = (c: CareerState, i: number) => buildStageFromCalendarEvent(careerCalendar(c)[i]);
+
+  it('says that the race counts for the aim, and only when it does', () => {
+    const c = veteran(DECENT, { project: classic });
+    expect(projectChance(c, stageAt(c, 0))).toBe('Counts for your two-season aim: Reach the podium in two big classics. 1 of 2.');
+    expect(projectChance(c, stageAt(c, 2))).toBeNull();
+    expect(projectChance({ ...c, project: { ...classic, id: 'tour_stage' } }, stageAt(c, 2))).toContain('Tour');
+    expect(projectChance({ ...c, project: { ...classic, state: 'done', endSeason: 3 } }, stageAt(c, 0))).toBeNull();
+    expect(projectChance({ ...c, teamId: 'uae' }, stageAt(c, 0))).toBeNull();
+  });
+
+  it('gives every rider a place of his own on the board before the flag', () => {
+    const c = veteran(DECENT);
+    for (let seed = 1; seed <= 6; seed++) {
+      const stage = stageAt(c, 1);
+      const places = buildStartList({ stage, career: c, spline: new CourseSpline(stage, 1), seed }).map((r) => r.position);
+      expect(new Set(places).size).toBe(places.length);
+    }
   });
 });

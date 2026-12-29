@@ -1452,8 +1452,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   bullets: startBoxBrief.bullets,
                   radioLine: session.startBoxRadioLine,
                   countdown: startBox.leftSec > 0 && startBox.leftSec <= START_BOX_COUNTDOWN_SEC ? Math.ceil(startBox.leftSec) : null,
-                  warmUpWatts: Math.round(session.lastRawWatts),
-                  warmUpRpm: Math.round(player.cadenceRpm),
                 }
               : undefined,
             chaserSummary,

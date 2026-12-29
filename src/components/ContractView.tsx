@@ -362,8 +362,8 @@ const Offers: React.FC<{
             <div className="relative flex items-center gap-4 min-w-0">
               <TeamBadge team={team} large />
               <div className="min-w-0">
-                <h2 className="font-display text-head font-extrabold leading-tight truncate">{team.name}</h2>
-                <p className="font-semibold opacity-85 truncate">
+                <h2 className="font-display text-head font-extrabold leading-tight sm:truncate">{team.name}</h2>
+                <p className="font-semibold opacity-85 sm:truncate">
                   {formatTierLabel(team.tier)} · {team.country} · {team.bikeBrand}
                 </p>
               </div>

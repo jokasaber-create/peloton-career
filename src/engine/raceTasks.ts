@@ -349,7 +349,7 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
       const toGoM = Math.min(2000, Math.round((totalM * 0.2) / 500) * 500 || 500);
       const n = 12;
       return {
-        type: 'place_at', title: `Be Top ${n} with ${toGoM / 1000} km to go`, targetValue: n, atPct: (1 - toGoM / totalM) * 100, currentDisplay: `Target Top ${n}`,
+        type: 'place_at', title: `Top ${n} with ${toGoM / 1000} km to go`, targetValue: n, atPct: (1 - toGoM / totalM) * 100, currentDisplay: `Target Top ${n}`,
         description: `The fight for position starts early. Be in the first ${n} when there are ${toGoM / 1000} km left.`,
       };
     }

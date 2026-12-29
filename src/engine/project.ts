@@ -284,8 +284,8 @@ const isLastSeason = (career: Pick<CareerState, 'seasonNumber'>, p: Project) => 
 /** What counts towards the aim. */
 export function projectRule(p: Project): string {
   switch (p.id) {
-    case 'classic': return `The first two races of each season count, so there are four chances.`;
-    case 'tour_stage': return `Three stages a year, so there are six chances.`;
+    case 'classic': return `The first two races of each season count.`;
+    case 'tour_stage': return `All three stages count, every season.`;
     case 'courses': return `The kinds are ${listNames((p.tier === 'continental' ? (['coastal', 'hills', 'boulevard'] as Land[]) : (Object.keys(LANDS) as Land[])).map((l) => LANDS[l]))}. Each counts once.`;
     case 'home_roads': return `Every race ${p.isFlat ? 'by the coast or on the boulevards' : 'in the hills or the high mountains'} counts.`;
     case 'rival': return `Every race you both finish counts.`;
