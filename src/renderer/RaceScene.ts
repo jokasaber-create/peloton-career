@@ -22,6 +22,7 @@ import { LAND_LOOKS } from './landscapeLooks';
 import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { computeSpeedFocus, computeSunGlareFactor, formatGpuRendererLabel, PostProcessPipeline } from './postProcess';
 import { QUALITY_STEPS, QualityLadder } from './qualityLadder';
+import { Leanness, setLeannessIn } from './leanShading';
 import { releaseRenderer } from './releaseRenderer';
 import { formatSurname } from '../utils/format';
 import { isUnderHud } from '../utils/hudLayout';
@@ -201,6 +202,7 @@ export class RaceSceneController {
   private readonly isCalm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private fullDetailRiders = 3;
   private maxShadowRiders = 6;
+  private lean: Leanness = 0;
   private shadowsEnabled = true;
   private tvEnabled = true;
   private pixelRatio = 1;
@@ -277,11 +279,18 @@ export class RaceSceneController {
       this.renderer.shadowMap.enabled = true;
       this.world?.setShadowMapSize(q === 'high' ? 1536 : 1024);
     }
+    this.lean = q === 'performance' ? 2 : q === 'balanced' ? 1 : 0;
+    this.applyLeanness();
     if (!this.postProcessEnabled) this.postProcess?.release();
     // Without this the last shadows drawn would stay lying on the road
     if (this.world) this.world.sunLight.castShadow = this.shadowsEnabled;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.resize(this.renderer.domElement.clientWidth || 1280, this.renderer.domElement.clientHeight || 720);
+  }
+
+  private applyLeanness() {
+    this.world?.setLeanness(this.lean);
+    setLeannessIn(this.scene, this.lean);
   }
 
   resize(w: number, h: number) {
@@ -471,6 +480,8 @@ export class RaceSceneController {
       this.scene.add(rig.root);
       this.rigs.set(r.id, rig);
     }
+
+    this.applyLeanness();
 
     const p = riders.find((x) => x.isPlayer) ?? riders[0];
     if (p) {

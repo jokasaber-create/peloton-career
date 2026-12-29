@@ -7,6 +7,7 @@ import type { Spectator } from './crowd';
 import { Stretch, stretchAt } from '../engine/landscape';
 import type { ClimbMarkerSpec, FeedZoneSpec, SectorSignSpec } from '../engine/routeMarkers';
 import { massifHeight, spireShare } from './horizonShapes';
+import { DRAW_ORDER } from './drawOrder';
 import type { GroundLook, LandLook, Relief } from './landscapeLooks';
 
 export interface DisposeTrack {
@@ -37,6 +38,8 @@ export interface DetailContext {
   cityFromM: number;
   /** Normalized world-space direction toward the sun, for foliage translucency and lighting cues. */
   sunDir?: THREE.Vector3;
+  /** How far from the rider roadside trees keep all their leaves. */
+  fullTreesM?: { value: number };
   /** Signs and birds, drawn only while the rider is near enough to see them. */
   small?: THREE.Object3D[];
 }
@@ -207,9 +210,14 @@ export function createTerrainMaterial(
   snowFromM: number,
   cityFromM: number,
   land?: LandLook,
-  time: { value: number } = { value: 0 }
+  time: { value: number } = { value: 0 },
+  highestM = Infinity
 ): THREE.MeshStandardMaterial {
   const G = groundShader(biome, land?.ground);
+  // What this course has none of is left out of the shader: the ground fills half the screen
+  const hasCity = Number.isFinite(cityFromM);
+  const hasRock = G.rock !== '0.0';
+  const hasSnow = highestM + 110 > snowFromM;
   // On open slopes a later stretch of road can be seen from behind and below its own hill
   const isTwoSided = land !== undefined && !G.crops;
   const mat = new THREE.MeshStandardMaterial({
@@ -261,27 +269,43 @@ export function createTerrainMaterial(
         }
         float wdSteep = 1.0 - clamp(wdUpN.y, 0.0, 1.0);
         ${G.soil}
-        float wdRock = ${G.rock};
+        ${
+          !hasRock && !hasSnow
+            ? ''
+            : `float wdRock = ${G.rock};
         vec3 wdStone = texture2D(wdCliff, vMapUv * 1.3).rgb * texture2D(wdCliff, vMapUv * 0.31).rgb;
         wdStone = mix(vec3(dot(wdStone, vec3(0.333))), wdStone, 0.35) * vec3(2.2, 2.2, 2.3) + 0.04;
         ${G.stoneTint}
-        wdGround = mix(wdGround, wdStone, wdRock);
-        float wdSnow = smoothstep(wdSnowFrom, wdSnowFrom + 160.0, wdPos.y + (wdBig - 0.5) * 220.0) * smoothstep(7.0, 12.0, wdAbs + wdMid * 4.0);
-        wdGround = mix(wdGround, ${G.top}, wdSnow * (1.0 - wdRock * 0.45));
+        wdGround = mix(wdGround, wdStone, wdRock);`
+        }
+        ${
+          !hasSnow
+            ? ''
+            : `float wdSnow = smoothstep(wdSnowFrom, wdSnowFrom + 160.0, wdPos.y + (wdBig - 0.5) * 220.0) * smoothstep(7.0, 12.0, wdAbs + wdMid * 4.0);
+        wdGround = mix(wdGround, ${G.top}, wdSnow * (1.0 - wdRock * 0.45));`
+        }
         // Gravel shoulder
         float wdGravel = 1.0 - smoothstep(5.3, 6.6, wdAbs + (wdMid - 0.5) * 1.6);
         wdGround = mix(wdGround, ${G.shoulder} * (0.45 + wdLum * 1.5), wdGravel);
-        // City streets: kerb stones, then flagstone pavement up to the house fronts
+        ${
+          !hasCity
+            ? 'const float wdCity = 0.0;'
+            : `// City streets: kerb stones, then flagstone pavement up to the house fronts
         float wdCity = smoothstep(wdCityFrom - 6.0, wdCityFrom + 6.0, wdD) * (1.0 - smoothstep(46.0, 60.0, wdAbs));
         vec2 wdFlag = abs(fract(vec2(wdLat / 1.2, wdD / 0.8 + floor(wdLat / 1.2) * 0.5)) - 0.5);
         float wdJoint = smoothstep(0.44, 0.49, max(wdFlag.x, wdFlag.y));
         vec3 wdPave = vec3(0.36, 0.35, 0.34) * (0.86 + wdHash(floor(vec2(wdLat / 1.2, wdD / 0.8 + floor(wdLat / 1.2) * 0.5))) * 0.24) * (1.0 - wdJoint * 0.4);
         wdPave = mix(wdPave, vec3(0.5, 0.49, 0.47), step(4.75, wdAbs) * step(wdAbs, 5.05));
-        wdGround = mix(wdGround, wdPave, wdCity);
+        wdGround = mix(wdGround, wdPave, wdCity);`
+        }
+        #ifdef WD_PLAIN
+        diffuseColor.rgb = wdGround;
+        #else
         // Slow drifting macro cloud shadows over open meadows and hillsides
         float wdCloudN = wdNoise(wdPos.xz * 0.0042 + vec2(wdTime * 0.011, wdTime * 0.0065));
         float wdCloudMask = mix(1.0, mix(0.85, 1.04, smoothstep(0.28, 0.72, wdCloudN)), smoothstep(10.0, 48.0, wdAbs) * (1.0 - wdCity * 0.6));
-        diffuseColor.rgb = wdGround * wdCloudMask;`
+        diffuseColor.rgb = wdGround * wdCloudMask;
+        #endif`
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -297,7 +321,7 @@ export function createTerrainMaterial(
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
     };
   }
-  mat.customProgramCacheKey = () => `terrain-v2-${biome}-${land?.key ?? ''}-${land?.crop ?? ''}`;
+  mat.customProgramCacheKey = () => `terrain-v2-${biome}-${land?.key ?? ''}-${land?.crop ?? ''}-${hasCity}-${hasSnow}`;
   return mat;
 }
 
@@ -440,7 +464,7 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
     if (isPainted) g.setAttribute('face', new THREE.Float32BufferAttribute(face, 3));
     const m = new THREE.Mesh(g, isPainted ? paintedRelief(ctx.track, low, rock, high, L.snow, cliffsM) : mat);
     m.frustumCulled = false;
-    m.renderOrder = -1;
+    m.renderOrder = DRAW_ORDER.horizon;
     group.add(m);
   });
   ctx.root.add(group);

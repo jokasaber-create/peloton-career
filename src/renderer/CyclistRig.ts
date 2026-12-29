@@ -5,6 +5,7 @@ import { drawDesign, HEM_IS_LOWER, sleeveColor } from './jerseyDesigns';
 import { RiderLook } from '../data/riderLook';
 import { DEFAULT_STYLE, RiderStyle } from '../data/style';
 import { CRANK, crankGeometry, drivetrainGeometry, lensGeometry, RimKey, WHEEL_R, wheelGeometry } from './cyclistGeometry';
+import { DRAW_ORDER } from './drawOrder';
 import { DetailLevel, riderParts } from './riderAssets';
 import { applyLook, BodyUniforms, createBikeMaterial, createBodyMaterial, createBodyUniforms, createDrivetrainMaterial, createHeadwearMaterial, createWheelMaterial } from './riderMaterials';
 import { RIDER_REST } from './riderMeshes';
@@ -582,6 +583,7 @@ export class CyclistRig {
       this.helmet.add(tail);
       this.ttParts.push(bars, disc, tail);
     }
+    for (const m of [this.bike, this.body, this.helmet, this.hair, this.crown, this.glasses, this.crank, this.drivetrain, ...this.rims, ...this.spokes]) m.renderOrder = DRAW_ORDER.rider;
     this.setCastShadow(isPlayer);
     this.setStyle(style);
     this.showHeadwear();

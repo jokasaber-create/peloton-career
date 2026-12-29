@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CourseSpline } from '../engine/CourseSpline';
 import { landRand as rand, Places, Stretch } from '../engine/landscape';
+import { DRAW_ORDER } from './drawOrder';
 import { DisposeTrack, NOISE_GLSL, SURFGRAD_BUMP_GLSL } from './worldDetails';
 
 const LENGTH_M = 250;
@@ -152,6 +153,8 @@ export function addLakes(
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     geo.setIndex(idx);
     track.geos.add(geo);
-    root.add(new THREE.Mesh(geo, mat));
+    const lake = new THREE.Mesh(geo, mat);
+    lake.renderOrder = DRAW_ORDER.water;
+    root.add(lake);
   }
 }

@@ -3,9 +3,10 @@ import { landRand as rand, Stretch } from '../engine/landscape';
 import { alphaTexture } from './alphaTexture';
 import { plantLandscape, PutTree } from './landscapePlanting';
 import { buildTree, Foliage, foliageOf, isLow, Species } from './treeShapes';
+import { TreeShadows } from './treeShadows';
 import { animate, DetailContext, NOISE_GLSL, Placed, placeChunked, standAt } from './worldDetails';
 
-const FULL_DETAIL_M = 460;
+export const FULL_DETAIL_M = 460;
 
 /** Leaf sprays as a crisp 512px layered botanical alpha map. */
 function leafTexture(kind: Foliage): THREE.DataTexture {
@@ -237,25 +238,27 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
   };
   const full: THREE.InstancedMesh[] = [];
   const light: THREE.InstancedMesh[] = [];
-  const shadowTrees: THREE.InstancedMesh[] = [];
-  const plant = (sp: Species, items: Placed[], share: number): THREE.InstancedMesh[] => {
+  const shadows = new TreeShadows(ctx.root, sunDir);
+  const plant = (sp: Species, items: Placed[], share: number, hasShadow = false): THREE.InstancedMesh[] => {
     const { leaves, wood } = buildTree(sp, share);
     const made = leaves ? placeChunked(ctx, leaves, leafMat(foliageOf(sp)), items, false, false) : [];
+    if (hasShadow && leaves) shadows.add(leaves, leafMat(foliageOf(sp)), items);
+    if (hasShadow && wood) shadows.add(wood, bark, items);
     // Bark keeps its own colour
     if (wood) made.push(...placeChunked(ctx, wood, bark, items.map((i) => ({ distM: i.distM, matrix: i.matrix })), false, false));
     return made;
   };
   for (const [sp, items] of near) {
-    const madeFull = plant(sp, items, 1);
-    full.push(...madeFull);
-    if (!isLow(sp)) shadowTrees.push(...madeFull);
+    full.push(...plant(sp, items, 1, !isLow(sp)));
     light.push(...plant(sp, items, 0.34));
   }
   for (const [sp, items] of far) plant(sp, items, 0.34);
-  // Roadside trees are drawn in full only around the rider; only nearby full trees cast shadows
+  const here = spline.sampleAtDistance(0);
+  const fullM = ctx.fullTreesM ?? { value: FULL_DETAIL_M };
+  // Roadside trees are drawn in full only around the rider
   return (playerDistM) => {
-    for (let i = 0; i < full.length; i++) full[i].visible = Math.abs(full[i].userData.midM - playerDistM) < FULL_DETAIL_M;
-    for (let i = 0; i < light.length; i++) light[i].visible = Math.abs(light[i].userData.midM - playerDistM) >= FULL_DETAIL_M;
-    for (let i = 0; i < shadowTrees.length; i++) shadowTrees[i].castShadow = Math.abs(shadowTrees[i].userData.midM - playerDistM) < 185;
+    for (let i = 0; i < full.length; i++) full[i].visible = Math.abs(full[i].userData.midM - playerDistM) < fullM.value;
+    for (let i = 0; i < light.length; i++) light[i].visible = Math.abs(light[i].userData.midM - playerDistM) >= fullM.value;
+    shadows.update(playerDistM, spline.sampleAtDistanceInto(playerDistM, here).position);
   };
 }

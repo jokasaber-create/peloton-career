@@ -10,7 +10,10 @@ import { applyWeather, getSunOffset, Weather } from './atmosphere';
 import { placesOf, planLandscape, stretchAt, withPlaces } from '../engine/landscape';
 import { planAsphaltPaints, planClimbMarkers, planDistanceBoards, planFeedZone, planKomSmokeSpots, planSectorSigns } from '../engine/routeMarkers';
 import { resolveCourseSegments } from '../engine/freeRideSegments';
-import { addTrees } from './trees';
+import type { Leanness } from './leanShading';
+import { createSkyProbe } from './skyLight';
+import { addTrees, FULL_DETAIL_M } from './trees';
+import { DRAW_ORDER } from './drawOrder';
 import { addHouses } from './houses';
 import { Ambience, planAmbience } from './ambience';
 import { addLandmarks, takenBy } from './landmarks';
@@ -53,6 +56,8 @@ export interface BuiltWorld {
   updateWeather: Weather['update'];
   /** Adjusts directional sun shadow map resolution cleanly. */
   setShadowMapSize: (size: 1024 | 1536) => void;
+  /** Light and trees to go with lean materials (see leanShading.ts). */
+  setLeanness: (lean: Leanness) => void;
   /** Drops roadside decoration on slow graphics hardware. */
   setLowDetail: () => void;
   dispose: () => void;
@@ -278,7 +283,10 @@ interface PropInstanceTransform {
   matrix: THREE.Matrix4;
 }
 
-const PROP_CHUNK_SIZE_M = 400;
+const PROP_CHUNK_SIZE_M = 200;
+/** Window frames and the like: a part this fine is smaller than a pixel this far off. */
+const FINE_TRIANGLES = 5000;
+const FINE_M = 320;
 
 /**
  * Instantiates transforms from a loaded CC0 GLB/GLTF template using 400 m road-chunked InstancedMesh buckets.
@@ -290,8 +298,9 @@ function scatterInstancedAsset(
   parent: THREE.Group,
   desiredBaseHeightM: number,
   castShadow = false
-) {
-  if (!asset || transforms.length === 0) return;
+): THREE.InstancedMesh[] {
+  const fine: THREE.InstancedMesh[] = [];
+  if (!asset || transforms.length === 0) return fine;
   const normScale = desiredBaseHeightM / Math.max(0.2, asset.size.y);
   const baseShift = new THREE.Matrix4().makeTranslation(0, asset.baseOffsetY * normScale, 0);
   const scaleMat = new THREE.Matrix4().makeScale(normScale, normScale, normScale);
@@ -309,7 +318,7 @@ function scatterInstancedAsset(
     bucket.push(entry.matrix);
   }
 
-  for (const chunkMatrices of chunks.values()) {
+  for (const [chunkId, chunkMatrices] of chunks) {
     for (const part of asset.parts) {
       const inst = new THREE.InstancedMesh(part.geometry, part.material, chunkMatrices.length);
       inst.castShadow = castShadow;
@@ -323,8 +332,11 @@ function scatterInstancedAsset(
       inst.instanceMatrix.needsUpdate = true;
       inst.computeBoundingSphere();
       parent.add(inst);
+      inst.userData.midM = (chunkId + 0.5) * PROP_CHUNK_SIZE_M;
+      if ((part.geometry.index?.count ?? 0) / 3 > FINE_TRIANGLES) fine.push(inst);
     }
   }
+  return fine;
 }
 
 async function createProceduralBoulderAsset(maxAniso: number): Promise<LoadedModelAsset> {
@@ -720,9 +732,13 @@ export async function buildRaceWorld(
         float wdTrackR = exp(-pow((wdUNorm - 0.75) / 0.11, 2.0));
         float wdTrackC = exp(-pow((wdUNorm - 0.50) / 0.10, 2.0)) * 0.45;
         float wdWear = clamp(wdTrackL + wdTrackR + wdTrackC, 0.0, 1.0);
+        #ifdef WD_PLAIN
+        float wdPatina = 0.99;
+        #else
         float wdMacro = wdNoise(vec2(wdUNorm * 3.5, vMapUv.y * 0.28));
         float wdGrain = wdNoise(vec2(wdUNorm * 14.0, vMapUv.y * 2.2));
         float wdPatina = 0.90 + wdMacro * 0.11 + wdGrain * 0.07;
+        #endif
         diffuseColor.rgb *= wdPatina * mix(1.0, 0.92, wdWear);
         float wdEdge = 1.0 - smoothstep(0.0, 0.07, min(wdUNorm, 1.0 - wdUNorm));
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 1.04, 0.92), wdEdge * 0.35);`
@@ -742,6 +758,7 @@ export async function buildRaceWorld(
   roadMat.customProgramCacheKey = () => 'road-asphalt-v2';
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.receiveShadow = true;
+  roadMesh.renderOrder = DRAW_ORDER.road;
   root.add(roadMesh);
 
   const roadLineTex = createRoadLineTexture();
@@ -782,6 +799,7 @@ export async function buildRaceWorld(
         });
     const cobMesh = new THREE.Mesh(cobGeo, cobMat);
     cobMesh.receiveShadow = true;
+    cobMesh.renderOrder = DRAW_ORDER.road;
     root.add(cobMesh);
     track.geos.add(cobGeo);
     track.mats.add(cobMat);
@@ -803,9 +821,12 @@ export async function buildRaceWorld(
     snowFromM = land.ground.top ? lowest + (Math.max(...heights) - lowest) * land.ground.top.fromShare : 1e6;
   }
   const time = { value: 0 };
-  const terrMat = createTerrainMaterial(stage.biome, grassTex, cliffTex, snowFromM, cityFromM, land, time);
+  let highestGroundM = -Infinity;
+  for (let i = 1; i < terrainPos.length; i += 3) highestGroundM = Math.max(highestGroundM, terrainPos[i]);
+  const terrMat = createTerrainMaterial(stage.biome, grassTex, cliffTex, snowFromM, cityFromM, land, time, highestGroundM);
   const terrMesh = new THREE.Mesh(terrGeo, terrMat);
   terrMesh.receiveShadow = true;
+  terrMesh.renderOrder = DRAW_ORDER.ground;
   root.add(terrMesh);
   track.geos.add(terrGeo);
   track.mats.add(terrMat);
@@ -819,6 +840,7 @@ export async function buildRaceWorld(
     const seaMat = createSeaMaterial(time, water?.sea, water?.ripple);
     const sea = new THREE.Mesh(seaGeo, seaMat);
     sea.rotation.x = -Math.PI / 2;
+    sea.renderOrder = DRAW_ORDER.water;
     sea.position.set(200, -1.6, -spline.totalLengthM * 0.45);
     root.add(sea);
     track.geos.add(seaGeo);
@@ -882,6 +904,7 @@ export async function buildRaceWorld(
     cityFromM,
     sunDir: getSunOffset(weather).normalize(),
     small: [],
+    fullTreesM: { value: FULL_DETAIL_M },
   };
   const followHorizon = addHorizon(detail);
   spectatorAnimators.push((t, playerDistM) => {
@@ -1047,13 +1070,20 @@ export async function buildRaceWorld(
     });
   }
 
+  const fineParts: THREE.InstancedMesh[] = [];
+  let hasFineAfar = true;
   for (const [k, list] of Object.entries(buckets)) {
     const spec = modelSpecs.find((m) => m.key === k);
     const baseH = k === 'boulder' ? BOULDER_BASE_H : k === 'lamp1' ? 6.4 : spec?.baseH ?? 5.0;
     const loaded = assets.get(k);
     if (loaded) {
-      scatterInstancedAsset(loaded, list, root, baseH, false);
+      fineParts.push(...scatterInstancedAsset(loaded, list, root, baseH, false));
     }
+  }
+  if (fineParts.length > 0) {
+    spectatorAnimators.push((_t, playerDistM) => {
+      for (const p of fineParts) p.visible = hasFineAfar || Math.abs(p.userData.midM - playerDistM) < FINE_M;
+    });
   }
 
   // --- 3. ARCHES, KM MARKER BOARDS, CHALK DECALS, BARRIERS & SPECTATORS ---
@@ -1330,6 +1360,8 @@ export async function buildRaceWorld(
 
   const atmosphere = applyWeather(weather, stage.biome, { scene, sun: sunLight, hemi, roadMats }, land);
 
+  let skyProbe: THREE.LightProbe | null = null;
+
   scene.add(root);
   onProgress?.(100, 'Course ready');
 
@@ -1347,6 +1379,15 @@ export async function buildRaceWorld(
         sunLight.shadow.map.dispose();
         sunLight.shadow.map = null;
       }
+    },
+    setLeanness: (lean: Leanness) => {
+      hasFineAfar = lean === 0;
+      detail.fullTreesM!.value = [FULL_DETAIL_M, 300, 230][lean];
+      if (lean > 0 && !skyProbe && scene.environment) {
+        skyProbe = createSkyProbe(scene.environment === hdri.envMap ? hdri.rawBg : scene.environment);
+        root.add(skyProbe);
+      }
+      if (skyProbe) skyProbe.visible = lean > 0;
     },
     setLowDetail: () => {
       atmosphere.setLowDetail();

@@ -127,9 +127,9 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
         // Seen through the rider's own eyes: no head, and no neck to look down into
         if (uNoHead > 0.5 && ((vKind > 0.5 && vKind < 1.5) || (vKind < 0.5 && vLimb.z > 0.4 && vLimb.x < 0.05))) discard;
         vec3 rSkin = uSkin; float rRough = 0.52; float rSkinAmt = 1.0; vec3 rCol; float rCloth = 0.0;
-        float rGrain = rNoise(vRest * 620.0) - 0.5;
         // How big a pixel is on the body: fine grain fades out before it can shimmer
         float rNear = 1.0 - smoothstep(0.0009, 0.003, fwidth(vRest.x) + fwidth(vRest.y) + fwidth(vRest.z));
+        float rGrain = rNear > 0.0 ? rNoise(vRest * 620.0) - 0.5 : 0.0;
         if (vKind < 0.5) {
           rCol = rSkin * (1.0 + 0.05 * rGrain * rNear);
           // Knees and elbows a little redder
@@ -251,6 +251,7 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
           float n0 = rNoise(np), nx = rNoise(np + vec3(0.35, 0.0, 0.0)), ny = rNoise(np + vec3(0.0, 0.35, 0.0)), nz = rNoise(np + vec3(0.0, 0.0, 0.35));
           normal = normalize(normal + (viewMatrix * vec4(nx - n0, ny - n0, nz - n0, 0.0)).xyz * 0.32 * rCloth * rNear);
         }
+        #ifndef WD_PLAIN
         if (rCloth > 0.0 && vKind < 0.5) {
           // Folds where a bent body gathers the cloth: across the small of the back, at the hips and in the sleeves
           float gather = max(smoothstep(0.2, 0.02, abs(vRest.y - 1.03)), max(smoothstep(0.1, 0.3, vLimb.x), smoothstep(0.42, 0.62, vLimb.y) * 0.5));
@@ -259,7 +260,8 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
           vec3 fp = vRest * vec3(7.0, 34.0, 26.0) + vec3(0.0, rNoise(vRest * 9.0) * 3.0, 0.0);
           float f0 = rNoise(fp), fy = rNoise(fp + vec3(0.0, 0.3, 0.0)), fz = rNoise(fp + vec3(0.0, 0.0, 0.3));
           normal = normalize(normal + (viewMatrix * vec4(0.0, fy - f0, fz - f0, 0.0)).xyz * (0.35 + 1.1 * gather) * fit * rCloth);
-        }`
+        }
+        #endif`
       )
       .replace(
         '#include <aomap_fragment>',
