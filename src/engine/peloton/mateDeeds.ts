@@ -2,6 +2,7 @@ import { LiveRiderSimState, MateReport } from '../../types/game';
 import { formatOrdinal, formatSeconds } from '../../utils/format';
 import { LEADOUT_TRAIN_REACH_M } from './leadout';
 import { Tick } from './tick';
+import { JOB_ORDER } from './mateJobs';
 
 /** Behind this much shelter he is not the one who works. */
 const IN_THE_WIND_DRAFT = 0.3;
@@ -11,7 +12,7 @@ const PACING_REACH_M = 12;
 
 /** Keeps the books of the taught helpers, so that what is told after the race is what happened. */
 export function noteDeeds(t: Tick): void {
-  const { riders, playerRef, teamOrder, totalDist, dtSec } = t;
+  const { riders, playerRef, teamOrder, totalDist, dtSec, pelotonDist } = t;
   if (playerRef === null || t.isTT) return;
   for (let i = 0; i < riders.length; i++) {
     const { mate } = riders[i];
@@ -21,7 +22,8 @@ export function noteDeeds(t: Tick): void {
     if (r.isHelpingPlayer) {
       if (aheadM > 0 && aheadM < PACING_REACH_M) mate.paceSec += dtSec;
     } else if (r.isChasePulling && r.aiIntent === 'chase') {
-      mate.chaseSec += dtSec;
+      // On his way to the front he does not pull yet
+      if (r.distanceM > pelotonDist) mate.chaseSec += dtSec;
     } else if (teamOrder === 'leadout' && mate.swungOffAtM === null && !playerRef.finished) {
       if (r.leadoutPeelSide !== undefined) {
         if (mate.trainSec > 0) mate.swungOffAtM = Math.round(totalDist - r.distanceM);
@@ -52,5 +54,5 @@ export function mateReports(riders: readonly LiveRiderSimState[]): MateReport[] 
     const hasWorked = sec >= MIN_WORK_SEC || upText !== null;
     const line = upText && (m.job === 'captain' || sec < MIN_WORK_SEC) ? upText : text;
     return [{ riderId: r.id, name: r.name, job: m.job, hasWorked, text: hasWorked ? line : 'Had no work to do for you today.' }];
-  });
+  }).sort((a, b) => JOB_ORDER.indexOf(a.job) - JOB_ORDER.indexOf(b.job));
 }

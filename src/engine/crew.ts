@@ -32,7 +32,7 @@ export const POINTS_BACK = 0.5;
 const SQUAD = 5;
 
 export const JOBS: { id: HelperJob; name: string; as: string; what: string }[] = [
-  { id: 'leadout', name: 'Leadout man', as: 'leadout man', what: 'The last wheel in front of you in the sprint. He pulls longer before he swings off.' },
+  { id: 'leadout', name: 'Leadout man', as: 'leadout man', what: 'The last wheel in front of you in the sprint. Kept out of a chase, and pulls longer before he swings off.' },
   { id: 'climbs', name: 'Climbing helper', as: 'climbing helper', what: 'Drops back when you lose the bunch uphill, and can pace you for longer.' },
   { id: 'flat', name: 'Engine on the flat', as: 'engine on the flat', what: 'First to pull when you call a chase, and brings you back to the bunch on flat roads.' },
   { id: 'captain', name: 'Road captain', as: 'road captain', what: 'Takes you to the front when you call Move up. He comes from further away and does not give up as soon.' },

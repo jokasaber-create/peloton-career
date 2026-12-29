@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { CareerState, CrewMate, HelperJob, MateReport } from '../types/game';
 import {
   candidatesFor, chooseFollower, CREW_FROM_LEVELS, crewMove, isCrewOpen, jobDef, JOBS, mateFor, mateStep, MAX_MATE_LEVEL, ownLevels,
-  pointsBack, racePlanFor, releaseMate, squadOf, teachMate,
+  pointsBack, racePlanFor, releaseMate, teachMate,
 } from '../engine/crew';
 import { cx, formatEuro, Panel } from './ui';
 
@@ -148,9 +148,8 @@ export const CrewMoveNote: React.FC<Props & { teamId: string; teamName: string }
 export const CrewPlan: React.FC<{ career: CareerState; hasClimbs: boolean; isUphillFinish: boolean }> = ({ career, ...course }) => {
   const plan = racePlanFor(career, course);
   if (plan.length === 0) return null;
-  const isAllIn = plan.length === squadOf(career).filter((r) => !r.isStar).length;
   return (
-    <Panel title="Who rides for you" aside={isAllIn ? 'The whole team' : undefined}>
+    <Panel title="Who rides for you">
       <CrewLines rows={plan.map(({ mate, text }) => ({ ...mate, text }))} />
     </Panel>
   );
