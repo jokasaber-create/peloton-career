@@ -1,4 +1,5 @@
 import React from 'react';
+import { activeSaveText } from '../storage/careerStorage';
 
 /** Stands in when a page breaks, so the rider always has a way back to his career. */
 export class ErrorScreen extends React.Component<{ children: React.ReactNode }, { hasFailed: boolean }> {
@@ -8,20 +9,16 @@ export class ErrorScreen extends React.Component<{ children: React.ReactNode }, 
     return { hasFailed: true };
   }
 
-  private saveCopy = () => {
-    let raw: string | null = null;
-    try {
-      raw = localStorage.getItem('peloton-career-save-v1');
-    } catch {
-      // Nothing to copy then
-    }
+  private saveCopy = async () => {
+    const raw = await activeSaveText();
     if (!raw) return;
     const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = 'peloton-career-copy.json';
     a.click();
-    URL.revokeObjectURL(url);
+    // Safari reads the file a moment after the click
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
 
   render() {

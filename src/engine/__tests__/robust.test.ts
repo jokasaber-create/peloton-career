@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LocalCareerStorage, newestReadable } from '../../storage/careerStorage';
+import { activeSaveText, LocalCareerStorage, newestReadable } from '../../storage/careerStorage';
 import { createInitialCareer } from '../career';
 import { ActivityRecorder, DEFAULT_GEO_ANCHOR } from '../activityRecorder';
 
@@ -69,6 +69,15 @@ describe('career save slots', () => {
     expect(slots[0].savedAtMs).toBe(123456);
     expect(slots[1].occupied).toBe(false);
     expect(await storage.getActiveSlotId()).toBe('slot-1');
+  });
+
+  it('gives the crash screen the career that is being ridden, not the one from before the slots', async () => {
+    globalThis.localStorage.setItem('peloton-career-save-v1', JSON.stringify(saved('Before Slots', 5)));
+    const storage = new LocalCareerStorage();
+    await storage.saveSlot('slot-2', createInitialCareer('Now Riding', 'DEN'));
+    expect(storage.importJson((await activeSaveText())!).riderName).toBe('Now Riding');
+    globalThis.localStorage.clear();
+    expect(await activeSaveText()).toBeNull();
   });
 
   it('does not migrate an uncalibrated empty legacy career into slot-1', async () => {

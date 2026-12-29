@@ -278,6 +278,14 @@ function readLsJson<T>(key: string): T | null {
   }
 }
 
+/** The career being ridden as it was stored, unread, for the screen that comes up when the game itself has failed. */
+export async function activeSaveText(): Promise<string | null> {
+  const slotId = [readLsRaw(ACTIVE_SLOT_LS_KEY), await readRecord<unknown>(ACTIVE_SLOT_IDB_KEY)].find(isValidSlotId) ?? 'slot-1';
+  const copies = [await readRecord<StoredCareer>(slotIdbKey(slotId)), readLsJson<StoredCareer>(slotLsKey(slotId))].filter((c) => c !== null);
+  const newest = copies.sort((a, b) => (b.savedAtMs ?? 0) - (a.savedAtMs ?? 0))[0];
+  return newest ? JSON.stringify(newest) : readLsRaw(STORAGE_KEY);
+}
+
 function isRealCareer(career: CareerState): boolean {
   return career.calibrated || Boolean(career.contract) || career.totals.races > 0;
 }
