@@ -9,7 +9,7 @@ import { DRAW_ORDER } from './drawOrder';
 import { DetailLevel, riderParts } from './riderAssets';
 import { applyLook, BodyUniforms, createBikeMaterial, createBodyMaterial, createBodyUniforms, createDrivetrainMaterial, createHeadwearMaterial, createWheelMaterial } from './riderMaterials';
 import { RIDER_REST } from './riderMeshes';
-import { isAeroPosition } from './riderPose';
+import { habitsOf, isAeroPosition, isDrinkTime, isInDrops, RiderHabits, seatedLeanRad } from './riderPose';
 
 const jerseyTexCache = new Map<string, THREE.CanvasTexture>();
 const sharedMats = new Map<string, THREE.Material>();
@@ -317,7 +317,6 @@ const NECK = new THREE.Vector3(0, hip[1] + 0.47 * Math.cos(REST_LEAN) + 0.02 * M
 const HEAD = vec(head);
 /** From the pedal axle to the ankle with a level foot. */
 const FOOT = new THREE.Vector3(0, ankle[1] - CRANK.y, ankle[2] - CRANK.z);
-const PEDAL_X = 0.113;
 const CRANK_LEN = 0.17;
 /** The wrist on the brake hoods, and further down in the drops. */
 const ON_HOODS = vec(wrist);
@@ -346,6 +345,19 @@ const ttTailGeo = new THREE.LatheGeometry(
 ttTailGeo.setAttribute('aOpen', new THREE.BufferAttribute(new Float32Array(ttTailGeo.attributes.position.count).fill(1), 1));
 ttTailGeo.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(ttTailGeo.attributes.position.count).fill(-1), 1));
 const ttBlackMat = new THREE.MeshStandardMaterial({ color: '#14161a', roughness: 0.38, metalness: 0.2 });
+
+/** A bottle on its way to the mouth, standing on its own middle. */
+const bottleGeo = mergeGeometries(
+  ([[0.036, 0.036, 0.15, 0, 0.85], [0.022, 0.036, 0.025, 0.0875, 0.85], [0.012, 0.014, 0.03, 0.115, 0.03]] as const).map(([top, foot, high, y, shade]) => {
+    const g = new THREE.CylinderGeometry(top, foot, high, 10).translate(0, y, 0);
+    return g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(shade), 3));
+  })
+)!;
+const bottleMat = new THREE.MeshStandardMaterial({ roughness: 0.45, vertexColors: true });
+/** From the wrist to the middle of the bottle he holds. */
+const IN_HAND = new THREE.Vector3(0.035, 0.015, -0.085);
+/** From the middle of the head to the wrist of a man who drinks. */
+const AT_MOUTH = new THREE.Vector3(0.08, -0.095, -0.115);
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const bX = new THREE.Vector3();
@@ -479,6 +491,12 @@ export class CyclistRig {
   private lean = REST_LEAN;
   private lifeSec = 0;
   private lifePhase = 0;
+  private readonly seed: number;
+  private readonly habits: RiderHabits;
+  private readonly bottle: THREE.Mesh | null = null;
+  private drinking = 0;
+  private lastSimCrankRad: number | null = null;
+  private crankLeadRad = 0;
   private a = new THREE.Vector3();
   private b = new THREE.Vector3();
   private c = new THREE.Vector3();
@@ -493,6 +511,9 @@ export class CyclistRig {
     this.style = style;
     this.root.add(this.bikePivot);
     this.lifePhase = bibNumber * 1.93;
+    this.seed = bibNumber;
+    // The player is shown as he rides; habits belong to the others
+    this.habits = isPlayer || isShowpiece ? { cadence: 1, leanRad: 0, likesDrops: false, opensJersey: false, drinksWith: 1 } : habitsOf(bibNumber);
     // Small climbers and tall rouleurs, each on a bike that fits
     if (!isPlayer && !isShowpiece) this.root.scale.setScalar(0.965 + ((bibNumber * 37) % 11) * 0.0075);
 
@@ -571,6 +592,11 @@ export class CyclistRig {
     this.lens = new THREE.Mesh(lensGeometry, this.lensMat);
     this.bones.head.add(this.helmet, this.hair, this.crown, this.glasses, this.lens);
 
+    if (!special && !isTimeTrial) {
+      this.bottle = new THREE.Mesh(bottleGeo, bottleMat);
+      this.bottle.visible = false;
+      this.bodyPivot.add(this.bottle);
+    }
     this.shadowMeshes = [this.bike, this.body, this.helmet, this.crank, ...this.rims];
     if (isTimeTrial) {
       const bars = new THREE.Mesh(ttBarsGeo, ttBlackMat);
@@ -719,6 +745,16 @@ export class CyclistRig {
     aim(fore, el, wr, this.side);
   }
 
+  /** The pedals as drawn: the race knows one cadence for a given effort, riders have their own. */
+  ownCrankRad(simRad: number): number {
+    if (this.lastSimCrankRad !== null) {
+      const d = simRad - this.lastSimCrankRad;
+      this.crankLeadRad += Math.atan2(Math.sin(d), Math.cos(d)) * (this.habits.cadence - 1);
+    }
+    this.lastSimCrankRad = simRad;
+    return simRad + this.crankLeadRad;
+  }
+
   updatePose(crankAngleRad: number, speedMs: number, effort: 'seated' | 'standing' | 'sprint' | 'tuck', dtSec: number, rollDtSec = dtSec) {
     this.wheelAngle -= (speedMs / WHEEL_R) * rollDtSec;
     this.frontWheel.rotation.x = this.wheelAngle;
@@ -732,8 +768,9 @@ export class CyclistRig {
     const isUp = effort === 'standing' || effort === 'sprint';
     const isTuck = effort === 'tuck';
     const turn = Math.sin(crankAngleRad);
-    const rockAmp = effort === 'sprint' ? 0.12 : effort === 'standing' ? 0.075 : 0;
-    const rockTarget = turn * rockAmp;
+    const rockAmp = effort === 'sprint' ? 0.15 : effort === 'standing' ? 0.11 : 0.008;
+    // The hand pulls the bike away from the foot that pushes
+    const rockTarget = -turn * rockAmp;
     this.bankRad += (this.targetBankRad - this.bankRad) * Math.min(1, dtSec * 8);
     this.rockRad += (rockTarget - this.rockRad) * Math.min(1, dtSec * 14);
     this.bikePivot.rotation.z = this.bankRad + this.rockRad;
@@ -747,12 +784,20 @@ export class CyclistRig {
     const isAero = !this.isOver && !this.celebrating && isAeroPosition(this.isTimeTrial, effort, speedMs, this.gradePct);
     this.aero += ((isAero ? 1 : 0) - this.aero) * Math.min(1, dtSec * 3);
     const v = VICTORY[this.style.victory];
-    const leanTo = this.throwBlend > 0.15 ? 1.24 : isAero ? 1.27 : this.celebrating ? v.lean : this.isOver ? 0.6 : isTuck ? 1.2 : effort === 'sprint' ? 1.13 : effort === 'standing' ? 0.84 : REST_LEAN;
+    const leanTo = this.throwBlend > 0.15 ? 1.24 : isAero ? 1.27 : this.celebrating ? v.lean : this.isOver ? 0.6 : isTuck ? 1.2 : effort === 'sprint' ? 1.13 : effort === 'standing' ? 0.84 + this.habits.leanRad * 0.5 : REST_LEAN + seatedLeanRad(this.habits, speedMs, this.gradePct);
     this.lean += (leanTo - this.lean) * ease;
     const off = this.bodyPivot.position;
     off.y += ((isUp ? 0.085 : 0) + turn * turn * (isUp ? 0.012 : 0) - off.y) * ease;
     off.z += ((isUp ? -0.12 : isTuck ? 0.03 : 0) + 0.09 * this.throwBlend - off.z) * ease;
-    this.inDrops += ((isTuck || effort === 'sprint' ? 1 : 0) - this.inDrops) * ease;
+    // The bike swings under him; he himself stays over the road
+    const upright = -this.rockRad * 0.8;
+    off.x = HIPS.y * this.rockRad * 0.8;
+    const isLow = isTuck || effort === 'sprint' || (effort === 'seated' && !this.isOver && isInDrops(this.habits, speedMs, this.gradePct));
+    this.inDrops += ((isLow ? 1 : 0) - this.inDrops) * ease;
+    const isDrinking = this.bottle !== null && effort === 'seated' && !this.isOver && !this.celebrating && speedMs > 6 && Math.abs(this.gradePct) < 4 && isDrinkTime(this.seed, this.lifeSec);
+    this.drinking += ((isDrinking ? 1 : 0) - this.drinking) * Math.min(1, dtSec * 3.2);
+    const openTo = this.habits.opensJersey && this.gradePct > 4.5 ? 1 : 0;
+    this.bodyUniforms.uZip.value += (openTo - this.bodyUniforms.uZip.value) * Math.min(1, dtSec * (openTo ? 0.4 : 0.1));
     this.armsUp += ((this.celebrating ? 1 : 0) - this.armsUp) * Math.min(1, dtSec * 5);
 
     const b = this.bones;
@@ -760,13 +805,13 @@ export class CyclistRig {
     // The pelvis tips a little, the back does the rest; hips and shoulders roll against each other
     this.tired += ((this.isTired && !this.isOver ? 1 : 0) - this.tired) * Math.min(1, dtSec);
     const roll = turn * (isUp ? 0.05 : 0.018);
-    b.hips.rotation.set(-more * 0.5, turn * 0.02, roll);
+    b.hips.rotation.set(-more * 0.5, turn * 0.02, roll + upright);
     this.a.subVectors(WAIST, HIPS).applyQuaternion(b.hips.quaternion);
     b.chest.position.copy(HIPS).add(this.a);
-    b.chest.rotation.set(-more, -turn * (isUp ? 0.05 : 0.015), -roll * 0.6 * (1 + this.tired));
+    b.chest.rotation.set(-more, -turn * (isUp ? 0.05 : 0.015), -roll * 0.6 * (1 + this.tired) + upright);
     this.a.subVectors(NECK, WAIST).applyQuaternion(b.chest.quaternion);
     b.neck.position.copy(b.chest.position).add(this.a);
-    b.neck.rotation.set(-more * 0.45, 0, 0);
+    b.neck.rotation.set(-more * 0.45, 0, upright);
     this.a.subVectors(HEAD, NECK).applyQuaternion(b.neck.quaternion);
     b.head.position.copy(b.neck.position).add(this.a);
     // Small habits: a glance to the side now and then, eyes on the road otherwise
@@ -774,15 +819,16 @@ export class CyclistRig {
     const headPitch = v.headPitch ?? 0.12;
     const headYaw = v.headYaw ?? 0;
     b.head.rotation.set(
-      Math.sin(this.lifeSec * 0.5 + this.lifePhase) * 0.035 - (effort === 'sprint' ? 0.16 : 0.03) - this.tired * 0.15 + this.armsUp * headPitch,
-      effort === 'sprint' ? 0 : Math.sign(glance) * Math.max(0, Math.abs(glance) - 0.55) * 1.4 * (1 - this.armsUp) + this.armsUp * headYaw,
-      turn * (isUp ? 0.05 : 0.014)
+      Math.sin(this.lifeSec * 0.5 + this.lifePhase) * 0.035 - (effort === 'sprint' ? 0.16 : 0.03) - this.tired * 0.15 + this.armsUp * headPitch + this.drinking * 0.2,
+      effort === 'sprint' ? 0 : Math.sign(glance) * Math.max(0, Math.abs(glance) - 0.55) * 1.4 * (1 - Math.max(this.armsUp, this.drinking)) + this.armsUp * headYaw,
+      turn * (isUp ? 0.05 : 0.014) + upright
     );
 
     this.poseLeg(1, crankAngleRad + Math.PI);
     this.poseLeg(-1, crankAngleRad);
     this.poseArm(1);
     this.poseArm(-1);
+    this.poseBottle();
   }
 
   private poseLeg(s: 1 | -1, angle: number) {
@@ -796,7 +842,7 @@ export class CyclistRig {
     const pedalZ = CRANK.z - Math.sin(angle) * CRANK_LEN - off.z;
     const c = Math.cos(heel);
     const sn = Math.sin(heel);
-    const to = this.b.set(s * PEDAL_X - s * (PEDAL_X - ankle[0]), pedalY + FOOT.y * c + FOOT.z * sn, pedalZ + FOOT.z * c - FOOT.y * sn);
+    const to = this.b.set(s * ankle[0] - off.x, pedalY + FOOT.y * c + FOOT.z * sn, pedalZ + FOOT.z * c - FOOT.y * sn);
     // Never let the foot leave the leg
     const reach = THIGH + SHIN - 0.002;
     const d = from.distanceTo(to);
@@ -814,8 +860,8 @@ export class CyclistRig {
     const [upper, fore, hand] = s === 1 ? [b.armR, b.foreR, b.handR] : [b.armL, b.foreL, b.handL];
     const from = this.a.set(s * shoulder[0], shoulder[1], shoulder[2]).sub(WAIST).applyQuaternion(b.chest.quaternion).add(b.chest.position);
     const to = this.b.copy(ON_HOODS).lerp(IN_DROPS, this.inDrops).sub(off);
-    to.x = s * ON_HOODS.x;
-    if (this.aero > 0.001) to.lerp(this.raised.set(s * ON_EXTENSIONS.x, ON_EXTENSIONS.y - off.y, ON_EXTENSIONS.z - off.z), this.aero);
+    to.x = s * ON_HOODS.x - off.x;
+    if (this.aero > 0.001) to.lerp(this.raised.set(s * ON_EXTENSIONS.x - off.x, ON_EXTENSIONS.y - off.y, ON_EXTENSIONS.z - off.z), this.aero);
     const v = VICTORY[this.style.victory];
     const up = v.rightOnly && s === -1 ? 0 : this.armsUp;
     const vTo = s === -1 && v.toL ? v.toL : v.toR;
@@ -825,6 +871,8 @@ export class CyclistRig {
     const pumpAmp = v.pumpAmp ?? 0.025;
     // A small pump, so nobody freezes on the line
     if (up > 0.001) to.lerp(this.raised.set(from.x + s * vTo[0], from.y + vTo[1] + Math.sin(this.lifeSec * pumpFreq) * pumpAmp, from.z + vTo[2]), up);
+    const drink = s === this.habits.drinksWith ? this.drinking : 0;
+    if (drink > 0.01) to.lerp(this.raised.set(b.head.position.x + s * AT_MOUTH.x, b.head.position.y + AT_MOUTH.y, b.head.position.z + AT_MOUTH.z), drink * drink * (3 - 2 * drink));
     const reach = UPPER_ARM + FOREARM - 0.004;
     const d = from.distanceTo(to);
     if (d > reach) {
@@ -835,6 +883,19 @@ export class CyclistRig {
     const mid = bend(this.c, from, to, UPPER_ARM, FOREARM, this.pole.set(s * ((0.55 - 0.45 * this.aero) + (vPole[0] - 0.55) * up), -0.6 + (vPole[1] + 0.6) * up, 0.5 + (vPole[2] - 0.5) * up));
     this.aimArm(upper, fore, from, mid, to);
     hand.position.copy(to);
-    hand.rotation.set(-0.42 * this.inDrops + up * vTurn, 0, -s * up * 0.3);
+    hand.rotation.set(-0.42 * this.inDrops + up * vTurn + drink * 0.5, drink * s * 0.5, -s * up * 0.3 - drink * s * 0.5);
+  }
+
+  private poseBottle() {
+    const { bottle } = this;
+    if (!bottle) return;
+    bottle.visible = this.drinking > 0.12 && this.level !== 'far';
+    if (!bottle.visible) return;
+    const s = this.habits.drinksWith;
+    const hand = s === 1 ? this.bones.handR : this.bones.handL;
+    bottle.position.set(hand.position.x - s * IN_HAND.x, hand.position.y + IN_HAND.y, hand.position.z + IN_HAND.z);
+    bottle.scale.setScalar(Math.min(1, this.drinking * 2.5));
+    // Upside down and tipped towards the mouth once it is there
+    bottle.rotation.set(this.drinking * 2.0, 0, s * 0.35 * this.drinking);
   }
 }

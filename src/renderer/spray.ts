@@ -38,7 +38,7 @@ export class RoadSpray {
           #endif
           float force = clamp((at.w - ${MIN_MS.toFixed(1)}) / 6.0, 0.0, 1.0);
           vec3 p = at.xyz + uBack * (0.1 + age * (0.7 + 0.6 * force));
-          p.y += 0.06 + (0.35 + 0.4 * position.z) * force * age * (1.5 - age);
+          p.y += 0.06 + (0.35 + 0.5 * position.z) * force * age * (1.5 - age);
           p.x += (position.x - 0.5) * 0.3 * age; p.z += (position.z - 0.5) * 0.3 * age;
           #ifdef DUST
           // Hangs in the air and spreads as the rider leaves it behind
@@ -50,10 +50,11 @@ export class RoadSpray {
           #ifdef DUST
           gl_PointSize = min(150.0, uPx * (0.12 + 0.75 * age) / max(0.5, -mv.z));
           #else
-          gl_PointSize = min(60.0, uPx * (0.05 + 0.13 * age) / max(0.5, -mv.z));
+          // Fine drops off the tyre that open into a veil
+          gl_PointSize = min(110.0, uPx * (0.05 + 0.3 * age) / max(0.5, -mv.z));
           #endif
         }`,
-      fragmentShader: `varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(${isDust ? '0.86, 0.81, 0.7, vA * 0.36' : '0.84, 0.88, 0.92, vA * 0.5'} * (1.0 - smoothstep(0.1, 1.0, d))); }`,
+      fragmentShader: `varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(${isDust ? '0.86, 0.81, 0.7, vA * 0.36' : '0.84, 0.88, 0.92, vA * 0.34'} * (1.0 - smoothstep(0.1, 1.0, d))); }`,
     });
     this.points = new THREE.Points(this.geo, this.mat);
     this.points.frustumCulled = false;

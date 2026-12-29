@@ -27,6 +27,8 @@ import { buildRaceWorld, BuiltWorld } from './WorldBuilder';
 import { computeSpeedFocus, computeSunGlareFactor, formatGpuRendererLabel, PostProcessPipeline } from './postProcess';
 import { QUALITY_STEPS, QualityLadder } from './qualityLadder';
 import { Leanness, setLeannessIn } from './leanShading';
+import { LeanSwap } from './leanSwap';
+import { loadLadderMemory, saveLadderMemory } from './machineMemory';
 import { releaseRenderer } from './releaseRenderer';
 import { formatSurname } from '../utils/format';
 import { isUnderHud } from '../utils/hudLayout';
@@ -53,6 +55,7 @@ export function saveGraphicsQuality(q: GraphicsQuality): void {
 
 export const NAMEPLATE_POOL_SIZE = 6;
 
+const REMEMBER_EVERY_MS = 30_000;
 const TAPE_STEP_SEC = 0.05;
 const TAPE_FRAMES = 115;
 const TAPE_RIDERS = 64;
@@ -208,6 +211,8 @@ export class RaceSceneController {
   private fullDetailRiders = 3;
   private maxShadowRiders = 6;
   private lean: Leanness = 0;
+  private leanSwap: LeanSwap | null = null;
+  private rememberedAt = 0;
   private shadowsEnabled = true;
   private tvEnabled = true;
   private pixelRatio = 1;
@@ -265,37 +270,40 @@ export class RaceSceneController {
   }
 
   setQuality(q: GraphicsQuality) {
+    this.rememberLevel();
     this.quality = q;
-    this.ladder.reset();
-    const dpr = window.devicePixelRatio || 1;
-    if (q === 'performance') {
-      this.pixelRatio = Math.min(dpr, 0.85);
-      this.postProcessEnabled = false;
-      this.fullDetailRiders = 0;
-      this.maxShadowRiders = 0;
-      this.dropShadowsAndTv();
+    this.leanSwap = null;
+    this.ladder.reset(q === 'auto' ? loadLadderMemory(this.gpuRendererLabel) : null);
+    this.shadowsEnabled = q !== 'performance';
+    this.tvEnabled = q !== 'performance';
+    this.renderer.shadowMap.enabled = this.shadowsEnabled;
+    this.renderer.shadowMap.autoUpdate = true;
+    this.setReceivesShadows(true);
+    let maxRatio: number;
+    if (q === 'auto') {
+      maxRatio = this.useStep();
+      this.lean = QUALITY_STEPS[this.ladder.step].lean;
     } else {
-      const start = QUALITY_STEPS[0];
-      const limits = { auto: start.maxPixelRatio, high: 1.5, balanced: 1 };
-      this.pixelRatio = Math.min(dpr, limits[q]);
-      this.postProcessEnabled = q !== 'balanced';
-      this.fullDetailRiders = q === 'balanced' ? 1 : start.fullDetailRiders;
-      this.maxShadowRiders = { auto: start.shadowRiders, high: 8, balanced: 4 }[q];
-      this.shadowsEnabled = true;
-      this.tvEnabled = true;
-      this.renderer.shadowMap.enabled = true;
-      this.world?.setShadowMapSize(q === 'high' ? 1536 : 1024);
+      maxRatio = { high: 1.5, balanced: 1, performance: 0.85 }[q];
+      this.postProcessEnabled = q === 'high';
+      this.fullDetailRiders = { high: QUALITY_STEPS[0].fullDetailRiders, balanced: 1, performance: 0 }[q];
+      this.maxShadowRiders = { high: 8, balanced: 4, performance: 0 }[q];
+      this.lean = ({ high: 0, balanced: 1, performance: 2 } as const)[q];
+      if (q === 'performance') this.dropDecoration();
     }
-    this.lean = q === 'performance' ? 2 : q === 'balanced' ? 1 : 0;
+    this.world?.setShadowMapSize(q === 'high' ? 1536 : 1024);
     this.applyLeanness();
     if (!this.postProcessEnabled) this.postProcess?.release();
     // Without this the last shadows drawn would stay lying on the road
-    if (this.world) this.world.sunLight.castShadow = this.shadowsEnabled;
+    if (this.world) this.world.sunLight.castShadow = this.renderer.shadowMap.enabled;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, maxRatio);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.resize(this.renderer.domElement.clientWidth || 1280, this.renderer.domElement.clientHeight || 720);
   }
 
   private applyLeanness() {
+    // On 'auto' the sky's light is there from the start: adding it later would mean new shaders for everything at once
+    this.world?.setSkyProbe(this.lean > 0 || this.quality === 'auto');
     this.world?.setLeanness(this.lean);
     setLeannessIn(this.scene, this.lean);
   }
@@ -387,14 +395,25 @@ export class RaceSceneController {
     const now = performance.now();
     const ms = now - this.lastFrameAt;
     this.lastFrameAt = now;
-    if (document.hidden || !this.ladder.frame(ms) || this.fixedQuality || this.quality !== 'auto') return;
-    const step = QUALITY_STEPS[this.ladder.step];
-    const ratio = Math.min(window.devicePixelRatio || 1, step.maxPixelRatio);
-    this.postProcessEnabled = step.hasPostProcess;
-    if (!step.hasPostProcess) this.postProcess?.release();
-    this.fullDetailRiders = step.fullDetailRiders;
-    this.maxShadowRiders = step.shadowRiders;
-    if (step.isBare) this.dropShadowsAndTv();
+    if (document.hidden) return;
+    if (this.leanSwap) {
+      // The ladder waits: what the change itself costs says nothing about the next picture
+      if (!this.leanSwap.tick()) return;
+      this.leanSwap = null;
+      this.world?.setLeanness(this.lean);
+      return;
+    }
+    const isNewStep = this.ladder.frame(ms);
+    // Also now and then, for a tab that is simply closed
+    if (now - this.rememberedAt > REMEMBER_EVERY_MS) this.rememberLevel();
+    if (!isNewStep || this.fixedQuality || this.quality !== 'auto') return;
+    const ratio = Math.min(window.devicePixelRatio || 1, this.useStep());
+    if (!this.postProcessEnabled) this.postProcess?.release();
+    const { lean } = QUALITY_STEPS[this.ladder.step];
+    if (lean !== this.lean) {
+      this.lean = lean;
+      this.leanSwap = new LeanSwap(this.renderer, this.scene, this.camera, lean);
+    }
     if (ratio !== this.pixelRatio) {
       this.pixelRatio = ratio;
       this.renderer.setPixelRatio(ratio);
@@ -402,14 +421,45 @@ export class RaceSceneController {
     }
   }
 
-  private dropShadowsAndTv() {
-    this.shadowsEnabled = false;
-    this.tvEnabled = false;
-    this.renderer.shadowMap.enabled = false;
-    if (this.world) this.world.sunLight.castShadow = false;
+  /** Takes over the ladder's step, apart from the surfaces. Returns the highest drawing resolution it allows. */
+  private useStep(): number {
+    const step = QUALITY_STEPS[this.ladder.step];
+    this.postProcessEnabled = step.hasPostProcess;
+    this.fullDetailRiders = step.fullDetailRiders;
+    this.maxShadowRiders = step.shadowRiders;
+    if (step.isBare && this.shadowsEnabled) {
+      this.shadowsEnabled = false;
+      this.tvEnabled = false;
+      this.dropDecoration();
+      // Switched off for real, every surface would need a new shader in the middle of the race
+      this.renderer.shadowMap.autoUpdate = false;
+      this.setReceivesShadows(false);
+    }
+    return step.maxPixelRatio;
+  }
+
+  private setReceivesShadows(on: boolean) {
+    this.scene.traverse((o) => {
+      if (!on && o.receiveShadow) {
+        o.receiveShadow = false;
+        o.userData.hadShadows = true;
+      } else if (on && o.userData.hadShadows) {
+        o.receiveShadow = true;
+        o.userData.hadShadows = false;
+      }
+    });
+  }
+
+  private dropDecoration() {
     this.world?.setLowDetail();
     this.spray?.setLowDetail();
     for (const rig of this.rigs.values()) rig.setCastShadow(false);
+  }
+
+  private rememberLevel() {
+    this.rememberedAt = performance.now();
+    const { memory } = this.ladder;
+    if (this.quality === 'auto' && !this.fixedQuality && memory) saveLadderMemory(this.gpuRendererLabel, memory);
   }
 
   setCameraMode(mode: CameraMode) {
@@ -447,9 +497,8 @@ export class RaceSceneController {
     this.sunOffset.copy(getSunOffset(weather));
     this.postProcess?.setWeather(weather);
     this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan, Boolean(opts.isFreeRide));
-    this.world.sunLight.castShadow = this.shadowsEnabled;
+    this.world.sunLight.castShadow = this.renderer.shadowMap.enabled;
     this.world.setShadowMapSize(this.quality === 'high' ? 1536 : 1024);
-    if (this.quality === 'performance') this.world.setLowDetail();
     surroundings.ambience = this.world.ambience;
     this.isTimeTrial = stage.format === 'tt';
     this.isGravelStage = stage.landscape !== undefined && LAND_LOOKS[stage.landscape].hasGravel === true;
@@ -491,6 +540,10 @@ export class RaceSceneController {
       this.rigs.set(r.id, rig);
     }
 
+    if (!this.shadowsEnabled) {
+      this.dropDecoration();
+      if (this.quality === 'auto') this.setReceivesShadows(false);
+    }
     this.applyLeanness();
 
     const p = riders.find((x) => x.isPlayer) ?? riders[0];
@@ -607,7 +660,7 @@ export class RaceSceneController {
       const prevC = r.prevCrankAngleRad ?? r.crankAngleRad;
       let deltaC = (r.crankAngleRad - prevC + Math.PI * 2) % (Math.PI * 2);
       if (deltaC > Math.PI) deltaC -= Math.PI * 2;
-      const rCrank = replaySec !== null ? this.onTape(i, 2, replaySec) : prevC + deltaC * a;
+      const rCrank = replaySec !== null ? this.onTape(i, 2, replaySec) : rig.ownCrankRad(prevC + deltaC * a);
       if (isTaping) this.writeTape(i, rDist, rLat, rCrank, r.speedMs);
 
       const s = this.spline.sampleAtDistanceInto(rDist, this.sampleScratch);
@@ -1071,6 +1124,8 @@ export class RaceSceneController {
   }
 
   dispose() {
+    this.rememberLevel();
+    this.leanSwap = null;
     this.isLoaded = true;
     this.isDisposed = true;
     // Another scene may have taken over the road by now

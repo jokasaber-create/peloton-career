@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { FanSupport } from '../engine/fans';
 import { assetUrl } from '../utils/assetUrl';
 import { PEOPLE_MESHES, RIGHT_HAND } from './peopleMeshes';
+import { flagFor } from './raceDress';
 import type { DetailContext } from './worldDetails';
 
 type Pose = keyof typeof RIGHT_HAND;
@@ -307,6 +308,8 @@ export function buildCrowd(
   ctx.root.add(group);
   const has = (id: FanSupport['gear'][number]) => fan.gear.includes(id);
   const fanShirt = new THREE.Color(fan.shirt);
+  // The race hands out shirts in its own colours
+  const raceShirts = [ctx.dress.board, ctx.dress.tentEdge].map((h) => new THREE.Color(h));
   const L = ctx.spline.totalLengthM;
 
   const signs: Held[] = [];
@@ -325,14 +328,14 @@ export function buildCrowd(
       pose = q;
       if ((r -= POSES[q].weight) <= 0) break;
     }
-    const color = isFan && has('shirts') ? fanShirt : SHIRTS[Math.floor(pick(3) * SHIRTS.length)];
+    const color = isFan && has('shirts') ? fanShirt : pick(9) < 0.25 ? raceShirts[Math.floor(pick(3) * 2)] : SHIRTS[Math.floor(pick(3) * SHIRTS.length)];
     const wantsSign = isFan && has('signs') ? 0.45 : 0.035;
     if (p.isFront && pick(4) < wantsSign) {
       pose = 'sign';
       signs.push({ distM: p.distM, matrix: p.matrix, tile: isFan && has('signs') ? 6 + Math.floor(pick(5) * 2) : Math.floor(pick(5) * 6) });
     } else if (pick(6) < 0.05 || (isFan && has('flags') && p.distM > L - 500 && pick(6) < 0.4)) {
       pose = 'pole';
-      flags.push({ distM: p.distM, matrix: p.matrix, tile: isFan && has('flags') ? 7 : Math.floor(pick(7) * 7) });
+      flags.push({ distM: p.distM, matrix: p.matrix, tile: isFan && has('flags') ? 7 : flagFor(ctx.land?.key, pick(8), pick(7), 7) });
     }
     const id = Math.floor(p.distM / CROWD_CHUNK_M);
     let byPose = chunks.get(id);

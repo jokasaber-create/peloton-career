@@ -1,3 +1,4 @@
+import { dressOf } from '../../renderer/raceDress';
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { addHorizon, createTerrainMaterial, DetailContext, SURFGRAD_BUMP_GLSL } from '../../renderer/worldDetails';
@@ -24,6 +25,7 @@ function makeDetailContext(biome: StageBiome): DetailContext {
     offsetY: () => 0,
     time: { value: 0 },
     reach: () => 120,
+    dress: dressOf({ id: 'test' }),
     cityFromM: Infinity,
     sunDir: getSunOffset('sunny').normalize(),
   };

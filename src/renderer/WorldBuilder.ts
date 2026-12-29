@@ -6,7 +6,7 @@ import { CourseSpline } from '../engine/CourseSpline';
 import { assetManager, LoadedModelAsset } from './AssetManager';
 import { assetUrl } from '../utils/assetUrl';
 import { StageWeather } from '../data/weather';
-import { applyWeather, getSunOffset, Weather } from './atmosphere';
+import { applyWeather, getSunOffset, RIDGE_CLEARING, Weather } from './atmosphere';
 import { placesOf, planLandscape, stretchAt, withPlaces } from '../engine/landscape';
 import { planAsphaltPaints, planClimbMarkers, planDistanceBoards, planFeedZone, planKomSmokeSpots, planSectorSigns } from '../engine/routeMarkers';
 import { resolveCourseSegments } from '../engine/freeRideSegments';
@@ -19,6 +19,7 @@ import { Ambience, planAmbience } from './ambience';
 import { addLandmarks, takenBy } from './landmarks';
 import { addLandscapeExtras, SEA_Y } from './landscapeExtras';
 import { landLookOf } from './landscapeLooks';
+import { dressOf } from './raceDress';
 import { createGravelMaterial } from './gravel';
 import { addLakes, createSeaMaterial, isOnLake, Lake, planLakes, sinkLakes, namedLakes } from './lakes';
 import {
@@ -56,14 +57,17 @@ export interface BuiltWorld {
   updateWeather: Weather['update'];
   /** Adjusts directional sun shadow map resolution cleanly. */
   setShadowMapSize: (size: 1024 | 1536) => void;
-  /** Light and trees to go with lean materials (see leanShading.ts). */
+  /** Trees and fine parts to go with lean materials (see leanShading.ts). */
   setLeanness: (lean: Leanness) => void;
+  /** The light of the sky that lean materials are lit by. */
+  setSkyProbe: (on: boolean) => void;
   /** Drops roadside decoration on slow graphics hardware. */
   setLowDetail: () => void;
   dispose: () => void;
 }
 
 const ROAD_HALF_WIDTH = 4.6;
+const SHALLOWS_TINT: Record<StageWeather, string> = { sunny: '#ffffff', golden: '#c9a58c', overcast: '#a9b2b8', rain: '#8b959d', mist: '#a9b2b8' };
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
@@ -752,7 +756,27 @@ export async function buildRaceWorld(
         if (roughnessFactor < 0.55) {
           float wdPuddle = wdNoise(vec2(wdUNormR * 5.0, vMapUv.y * 0.45));
           roughnessFactor *= mix(0.64, 1.0, smoothstep(0.32, 0.65, wdPuddle));
-        }`
+        }
+        #ifdef WD_WET
+        // Water stands in the worn tracks and in hollows, a film covers the rest
+        float wdPool = smoothstep(0.5, 0.72, wdNoise(vec2(wdUNormR * 6.0, vMapUv.y * 0.9)) * 0.75 + wdWearR * 0.22 + wdNoise(vec2(wdUNormR * 17.0, vMapUv.y * 3.1)) * 0.2);
+        roughnessFactor = mix(0.3, 0.07, wdPool);
+        #endif`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        #ifdef WD_WET
+        normal = normalize(mix(normal, nonPerturbedNormal, wdPool));
+        #endif`
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+        #ifdef WD_WET
+        material.diffuseColor *= 1.0 - wdPool * 0.45;
+        material.specularColor = vec3(mix(0.08, 0.2, wdPool));
+        #endif`
       );
   };
   roadMat.customProgramCacheKey = () => 'road-asphalt-v2';
@@ -877,6 +901,8 @@ export async function buildRaceWorld(
       polygonOffset: true,
       polygonOffsetFactor: -1,
       side: THREE.DoubleSide,
+      // Not lit by the sun, so the hour and the weather have to be told
+      color: SHALLOWS_TINT[weather],
     });
     const shoreMesh = new THREE.Mesh(shoreGeo, shoreMat);
     root.add(shoreMesh);
@@ -903,6 +929,8 @@ export async function buildRaceWorld(
     isTaken: takenBy(places.landmarks),
     cityFromM,
     sunDir: getSunOffset(weather).normalize(),
+    dress: dressOf(stage),
+    ridgeClearing: RIDGE_CLEARING[weather],
     small: [],
     fullTreesM: { value: FULL_DETAIL_M },
   };
@@ -1388,11 +1416,13 @@ export async function buildRaceWorld(
     setLeanness: (lean: Leanness) => {
       hasFineAfar = lean === 0;
       detail.fullTreesM!.value = [FULL_DETAIL_M, 300, 230][lean];
-      if (lean > 0 && !skyProbe && scene.environment) {
+    },
+    setSkyProbe: (on: boolean) => {
+      if (on && !skyProbe && scene.environment) {
         skyProbe = createSkyProbe(scene.environment === hdri.envMap ? hdri.rawBg : scene.environment);
         root.add(skyProbe);
       }
-      if (skyProbe) skyProbe.visible = lean > 0;
+      if (skyProbe) skyProbe.visible = on;
     },
     setLowDetail: () => {
       atmosphere.setLowDetail();
