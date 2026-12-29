@@ -112,7 +112,7 @@ export const RouteMapModal: React.FC<{
   };
 
   return (
-    <Modal onClose={onClose} title="Route map" icon={<MapPin className="w-5 h-5" aria-hidden />} ariaLabel="Route map" maxWidth="xl">
+    <Modal onClose={onClose} onBikeFront={() => onRide(routeWorkout(picked))} title="Route map" icon={<MapPin className="w-5 h-5" aria-hidden />} ariaLabel="Route map" maxWidth="xl">
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_21rem] gap-5">
         <div className="relative mx-auto h-fit aspect-[850/1025] w-[min(100%,34.8vh)] md:w-[min(100%,54.7vh)]">
           <svg

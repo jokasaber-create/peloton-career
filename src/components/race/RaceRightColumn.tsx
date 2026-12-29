@@ -113,13 +113,15 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
       if (!menuRef.current?.contains(e.target as Node)) setToolsOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setToolsOpen(false);
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation(); // closes the menu only, and does not pause the race as well
+      setToolsOpen(false);
     };
     window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
     };
   }, [toolsOpen]);
 
