@@ -309,9 +309,9 @@ function usualRelief(biome: StageBiome): Relief {
   };
 }
 
-/** Mountain faces painted per pixel with smooth shading, rock-strata bump normals, crevices & valley haze. */
+/** Mountain faces painted per pixel: woods run up the gullies, then rock, then snow or bare stone in patches. Facets keep the edges crisp. */
 function paintedRelief(track: DisposeTrack, low: THREE.Color, rock: THREE.Color, high: THREE.Color, highFrom: number, cliffsM = -100): THREE.MeshLambertMaterial {
-  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: false });
+  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true });
   track.mats.add(mat);
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.wdLow = { value: low };
@@ -323,29 +323,20 @@ function paintedRelief(track: DisposeTrack, low: THREE.Color, rock: THREE.Color,
       .replace('#include <common>', '#include <common>\nattribute vec3 face;\nvarying vec3 wdFace;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdFace = face;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 wdFace;\nuniform vec3 wdLow;\nuniform vec3 wdMidC;\nuniform vec3 wdHigh;\nuniform float wdHighFrom;\nuniform float wdCliffs;\n${NOISE_GLSL}\n${SURFGRAD_BUMP_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 wdFace;\nuniform vec3 wdLow;\nuniform vec3 wdMidC;\nuniform vec3 wdHigh;\nuniform float wdHighFrom;\nuniform float wdCliffs;\n${NOISE_GLSL}`)
       .replace(
         '#include <color_fragment>',
-        `// Stretched down the slope, the way water and snow run, with fine rock strata crevices
+        `// Stretched down the slope, the way water and snow run
         float wdGully = wdNoise(vec2(wdFace.x * 0.07, wdFace.y * 0.016)) - 0.5;
         float wdFine = wdNoise(vec2(wdFace.x * 0.22, wdFace.y * 0.07)) - 0.5;
-        float wdStrata = sin(wdFace.y * 0.28 + wdGully * 4.0) * 0.5;
         float wdLvl = wdFace.z + wdGully * 0.42 + wdFine * 0.2;
         vec3 wdC = mix(wdLow, wdMidC, smoothstep(wdHighFrom * 0.42, wdHighFrom * 0.62, wdLvl));
         wdC = mix(wdC, wdHigh, smoothstep(wdHighFrom - 0.02, wdHighFrom + 0.04, wdLvl));
         wdC = mix(wdC, wdHigh, 1.0 - smoothstep(wdCliffs - 5.0, wdCliffs + 3.0, wdFace.y + wdGully * 34.0 + wdFine * 14.0));
-        wdC *= (0.88 + wdFine * 0.34 + wdStrata * 0.14);
-        float wdAerial = (1.0 - smoothstep(0.05, 0.58, wdFace.z)) * smoothstep(380.0, 960.0, vViewPosition.z) * 0.24;
-        wdC = mix(wdC, vec3(0.72, 0.80, 0.90), wdAerial);
-        diffuseColor.rgb *= wdC;`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        normal = wdSurfgradBump(normal, vViewPosition, wdGully * 0.58 + wdFine * 0.42, 0.42);`
+        diffuseColor.rgb *= wdC * (0.9 + wdFine * 0.35);`
       );
   };
-  mat.customProgramCacheKey = () => 'relief-painted-v2';
+  mat.customProgramCacheKey = () => 'relief-painted-v3';
   return mat;
 }
 
@@ -354,28 +345,7 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
   const { biome } = ctx;
   const { isCraggy, segments: SEG, rows, layers, hasFarShore, cliffsM } = ctx.land?.relief ?? usualRelief(biome);
   const group = new THREE.Group();
-  const bumpStrength = isCraggy ? 0.38 : 0.16;
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: false });
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.wdBump = { value: bumpStrength };
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 wdRelPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdRelPos = position;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 wdRelPos;\nuniform float wdBump;\n${NOISE_GLSL}\n${SURFGRAD_BUMP_GLSL}`)
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        float wdRelVar = wdNoise(vec2(wdRelPos.x * 0.015 + wdRelPos.z * 0.015, wdRelPos.y * 0.045));
-        diffuseColor.rgb *= 0.91 + wdRelVar * 0.18;`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        normal = wdSurfgradBump(normal, vViewPosition, wdRelVar, wdBump);`
-      );
-  };
-  mat.customProgramCacheKey = () => `relief-smooth-v2-${isCraggy ? 'crag' : 'soft'}`;
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: isCraggy });
   ctx.track.mats.add(mat);
   // Periodic ridged noise around the compass
   const ridge = (a: number, seed: number, rough: number) => {

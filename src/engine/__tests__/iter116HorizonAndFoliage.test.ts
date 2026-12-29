@@ -62,7 +62,7 @@ describe('Iteration 116 — smooth horizons, cloud-shadow terrain & foliage supp
     expect(fallbackMat.customProgramCacheKey()).toContain('terrain-v2-hills');
   });
 
-  it('renders smooth-shaded horizon rings on both craggy alpine and rolling hills biomes', () => {
+  it('renders crisp facets on craggy mountains and smooth rolling hills on the horizon', () => {
     for (const biome of ['alpine', 'hills'] as StageBiome[]) {
       const ctx = makeDetailContext(biome);
       const follow = addHorizon(ctx);
@@ -72,8 +72,7 @@ describe('Iteration 116 — smooth horizons, cloud-shadow terrain & foliage supp
         if ((obj as THREE.Mesh).isMesh) {
           meshCount++;
           const mat = (obj as THREE.Mesh).material as THREE.MeshLambertMaterial;
-          expect(mat.flatShading).toBe(false);
-          expect(mat.customProgramCacheKey()).toContain('relief-smooth-v2');
+          expect(mat.flatShading).toBe(biome === 'alpine');
         }
       });
       expect(meshCount).toBeGreaterThanOrEqual(2);

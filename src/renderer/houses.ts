@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { StageBiome } from '../types/game';
 import { landRand as rand, Places, Stretch } from '../engine/landscape';
-import { DetailContext, merge, NOISE_GLSL, Placed, placeChunked, standAt, SURFGRAD_BUMP_GLSL, tinted } from './worldDetails';
+import { DetailContext, merge, NOISE_GLSL, Placed, placeChunked, standAt, tinted } from './worldDetails';
 
 export interface HouseLook {
   walls: string[];
@@ -173,54 +173,28 @@ function buildBarn(look: HouseLook): THREE.BufferGeometry {
   ]);
 }
 
-/** Vertex-coloured walls and roofs, weathered with reflective glass windows and masonry/board normal relief. */
+/** Vertex-coloured walls and roofs, softly weathered in the shader, boarded or in courses of stone; window panes catch the sky. */
 export function createWallMaterial(hasBoards = false): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide });
-  // Weathering: stained, slightly uneven masonry, darker towards the ground, reflective windows
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 wdObj;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdObj = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 wdObj;\n${NOISE_GLSL}\n${SURFGRAD_BUMP_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 wdObj;\n${NOISE_GLSL}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        // Stained, slightly uneven walls, darker towards the ground. Only tones: relief would run across doors and shutters
         vec2 wdW = vec2(wdObj.x + wdObj.z, wdObj.y);
         vec2 wdB = ${hasBoards ? 'vec2(floor(wdW.x / 4.5), wdW.y / 0.2)' : 'vec2(wdW.x / 0.5 + step(0.5, fract(wdW.y / 0.44)) * 0.5, wdW.y / 0.22)'};
         float wdNear = 1.0 - smoothstep(18.0, 45.0, vViewPosition.z);
         float wdIsGlass = 1.0 - smoothstep(0.012, 0.026, length(vColor.rgb - ${GLASS_LIN}));
-        float wdStoneV = (wdHash(floor(wdB)) - 0.5) * 0.13 * wdNear;
-        float wdMortar = ${hasBoards ? 'smoothstep(0.78, 0.95, fract(wdB.y))' : 'max(smoothstep(0.86, 0.97, fract(wdB.x)), smoothstep(0.84, 0.97, fract(wdB.y)))'};
-        float wdWallH = (1.0 - wdMortar * 0.65) * 0.7 + wdNoise(wdW * 6.5) * 0.3;
-${hasBoards ? '        wdStoneV -= wdMortar * 0.22 * wdNear;\n' : '        wdStoneV -= wdMortar * 0.09 * wdNear;\n'}        vec3 wdWallCol = diffuseColor.rgb * (0.86 + wdNoise(wdW * vec2(0.9, 0.35)) * 0.16 + wdNoise(wdW * 5.0) * 0.07 + wdStoneV - 0.14 * (1.0 - smoothstep(0.0, 1.6, wdObj.y)));
-        vec3 wdOut = wdWallCol;
-        if (wdIsGlass > 0.01) {
-          vec3 wdGlassV = normalize(vViewPosition);
-          float wdFres = pow(1.0 - abs(dot(normalize(vNormal), wdGlassV)), 2.2);
-          float wdRoom = step(0.72, wdHash(floor(wdObj.xy * 0.65)));
-          vec3 wdGlassCol = mix(diffuseColor.rgb * 0.85, vec3(0.42, 0.56, 0.72), 0.25 + wdFres * 0.55) + vec3(0.20, 0.14, 0.06) * wdRoom * 0.32;
-          wdOut = mix(wdWallCol, wdGlassCol, wdIsGlass);
-        }
-        diffuseColor.rgb = wdOut;`
+        float wdStoneV = (wdHash(floor(wdB)) - 0.5) * 0.11 * wdNear;
+${hasBoards ? '        wdStoneV -= smoothstep(0.78, 0.95, fract(wdB.y)) * 0.18 * wdNear;\n' : ''}        float wdTone = 0.86 + wdNoise(wdW * vec2(0.9, 0.35)) * 0.16 + wdNoise(wdW * 5.0) * 0.07 + wdStoneV - 0.14 * (1.0 - smoothstep(0.0, 1.6, wdObj.y));
+        diffuseColor.rgb *= mix(wdTone, 1.0, wdIsGlass);`
       )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.07, wdIsGlass);`
-      )
-      .replace(
-        '#include <metalnessmap_fragment>',
-        `#include <metalnessmap_fragment>
-        metalnessFactor = mix(metalnessFactor, 0.44, wdIsGlass);`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        if (wdNear > 0.01 && wdIsGlass < 0.5) {
-          normal = wdSurfgradBump(normal, vViewPosition, wdWallH, wdNear * 0.28);
-        }`
-      );
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.16, wdIsGlass);');
   };
   mat.customProgramCacheKey = () => (hasBoards ? 'house-boards-v2' : 'house-v2');
   return mat;

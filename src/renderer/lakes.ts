@@ -77,19 +77,11 @@ export function sinkLakes(lakes: Lake[], offsetY: number, lat: number, distM: nu
 
 export const isOnLake = (lakes: Lake[], distM: number, lat: number) => lakes.some((l) => share(l, distM, lat) > 0.3);
 
-/** Still or rippling water that mirrors the sky with Fresnel sheen and animated ripple normals. */
-export function createSeaMaterial(
-  time: { value: number } = { value: 0 },
-  seaColor?: string,
-  rippleTint?: string
-): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({
-    color: seaColor ?? '#0b74a8',
-    roughness: 0.14,
-    metalness: 0.42,
-    envMapIntensity: 1.55,
-  });
-  const ripple = new THREE.Color(rippleTint ?? '#0284c7');
+/**
+ * Water with its own colour and moving ripples; the sky is only a sheen on top, or a sunny sea turns white.
+ * Ripples fade with distance: far out they would be smaller than a pixel.
+ */
+function rippleWater(mat: THREE.MeshStandardMaterial, time: { value: number }, ripple: THREE.Color, waveM: number, key: string) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.wdTime = time;
     shader.uniforms.wdRipple = { value: ripple };
@@ -101,31 +93,37 @@ export function createSeaMaterial(
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float wdS1 = wdNoise(wdPos.xz * 0.085 + vec2(wdTime * 0.24, wdTime * 0.14));
-        float wdS2 = wdNoise(wdPos.xz * 0.29 - vec2(wdTime * 0.18, -wdTime * 0.16));
-        float wdWave = wdS1 * 0.58 + wdS2 * 0.42;
-        vec3 wdSeaCol = mix(diffuseColor.rgb * 0.86, wdRipple * 1.18, wdWave * 0.55);
-        float wdFres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.0);
-        wdSeaCol = mix(wdSeaCol, vec3(0.58, 0.74, 0.86), wdFres * 0.55);
-        wdSeaCol += vec3(0.72, 0.80, 0.86) * smoothstep(0.76, 0.95, wdWave) * 0.22;
-        diffuseColor.rgb = wdSeaCol;`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor + (wdWave - 0.5) * 0.12, 0.06, 0.28);`
+        vec2 wdXz = wdPos.xz / ${waveM.toFixed(2)};
+        float wdWave = wdNoise(wdXz + vec2(wdTime * 0.3, wdTime * 0.17)) * 0.6 + wdNoise(wdXz * 2.7 - vec2(wdTime * 0.4, -wdTime * 0.33)) * 0.4;
+        // Long, slow bands of wind on the water stay visible far out
+        float wdWind = wdNoise(vec2(wdPos.x * 0.006, wdPos.z * 0.019) + wdTime * 0.012);
+        float wdNearW = 1.0 - smoothstep(40.0, 260.0, vViewPosition.z);
+        diffuseColor.rgb = mix(diffuseColor.rgb, wdRipple, 0.12 + wdWind * 0.3 + (wdWave - 0.5) * 0.5 * wdNearW);
+        diffuseColor.rgb += vec3(0.5, 0.56, 0.6) * smoothstep(0.76, 0.92, wdWave) * 0.16 * wdNearW;`
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        normal = wdSurfgradBump(normal, vViewPosition, wdWave, 0.28);`
+        normal = wdSurfgradBump(normal, vViewPosition, wdWave, 0.12 * wdNearW);`
       );
   };
-  mat.customProgramCacheKey = () => 'coastal-sea-v2';
+  mat.customProgramCacheKey = () => key;
   return mat;
 }
 
-/** Still or rippling water that mirrors the sky; its edge is wherever the ground rises through it. */
+/** The sea along the coast roads. */
+export function createSeaMaterial(
+  time: { value: number } = { value: 0 },
+  seaColor?: string,
+  rippleTint?: string
+): THREE.MeshStandardMaterial {
+  // Deep water is the product of the two tints of the course
+  const color = new THREE.Color(rippleTint ?? '#0284c7').multiply(new THREE.Color(seaColor ?? '#0ea5e9'));
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.19, metalness: 0.22, envMapIntensity: 1.25 });
+  return rippleWater(mat, time, color.clone().multiplyScalar(1.6), 9, 'coastal-sea-v2');
+}
+
+/** Lakes, whose edge is wherever the ground rises through them. */
 export function addLakes(
   root: THREE.Group,
   spline: CourseSpline,
@@ -136,43 +134,9 @@ export function addLakes(
 ) {
   const lakes = all.filter((l) => !l.isSea);
   if (lakes.length === 0) return;
-  const mat = new THREE.MeshStandardMaterial({
-    color: waterTint ?? '#4d6068',
-    roughness: 0.12,
-    metalness: 0.55,
-    envMapIntensity: 1.5,
-  });
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.wdTime = time;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 wdPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 wdPos;\nuniform float wdTime;\n${NOISE_GLSL}\n${SURFGRAD_BUMP_GLSL}`)
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        float wdW1 = wdNoise(wdPos.xz * 0.22 + vec2(wdTime * 0.34, wdTime * 0.17));
-        float wdW2 = wdNoise(wdPos.xz * 0.58 - vec2(wdTime * 0.26, -wdTime * 0.21));
-        float wdWave = wdW1 * 0.6 + wdW2 * 0.4;
-        vec3 wdLakeCol = diffuseColor.rgb * (0.88 + wdWave * 0.28);
-        float wdFres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.0);
-        wdLakeCol = mix(wdLakeCol, vec3(0.56, 0.72, 0.84), wdFres * 0.5);
-        wdLakeCol += vec3(0.06, 0.08, 0.10) * smoothstep(0.68, 0.92, wdWave);
-        diffuseColor.rgb = wdLakeCol;`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor + (wdWave - 0.5) * 0.14, 0.06, 0.26);`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        normal = wdSurfgradBump(normal, vViewPosition, wdWave, 0.24);`
-      );
-  };
-  mat.customProgramCacheKey = () => 'lake-water-v2';
+  const color = new THREE.Color(waterTint ?? '#4d6068');
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.14, metalness: 0.5, envMapIntensity: 1.3 });
+  rippleWater(mat, time, color.clone().multiplyScalar(1.25), 4, 'lake-water-v2');
   track.mats.add(mat);
   for (const l of lakes) {
     const pos: number[] = [];

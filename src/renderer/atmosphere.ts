@@ -28,7 +28,7 @@ export function computeSunGlow(cosAngle: number, isGolden: boolean): { disc: num
   const c = Math.max(0, cosAngle);
   if (c <= 0) return { disc: 0, halo: 0, rim: 0 };
   const disc = Math.pow(c, isGolden ? 260 : 380);
-  const halo = Math.pow(c, isGolden ? 6 : 9) * (isGolden ? 0.55 : 0.34);
+  const halo = Math.pow(c, isGolden ? 7 : 22) * (isGolden ? 0.5 : 0.3);
   const rim = Math.pow(c, isGolden ? 3.5 : 5) * (isGolden ? 0.42 : 0.25);
   return { disc, halo, rim };
 }

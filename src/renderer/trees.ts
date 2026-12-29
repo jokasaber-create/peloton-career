@@ -3,7 +3,7 @@ import { landRand as rand, Stretch } from '../engine/landscape';
 import { alphaTexture } from './alphaTexture';
 import { plantLandscape, PutTree } from './landscapePlanting';
 import { buildTree, Foliage, foliageOf, isLow, Species } from './treeShapes';
-import { animate, DetailContext, NOISE_GLSL, Placed, placeChunked, standAt, SURFGRAD_BUMP_GLSL } from './worldDetails';
+import { animate, DetailContext, NOISE_GLSL, Placed, placeChunked, standAt } from './worldDetails';
 
 const FULL_DETAIL_M = 460;
 
@@ -190,20 +190,13 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
       .replace('#include <common>', '#include <common>\nvarying vec3 wdBarkPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdBarkPos = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 wdBarkPos;\n${NOISE_GLSL}\n${SURFGRAD_BUMP_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 wdBarkPos;\n${NOISE_GLSL}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float wdBarkH = wdNoise(vec2((wdBarkPos.x + wdBarkPos.z) * 14.0, wdBarkPos.y * 2.2)) * 0.7 + wdNoise(vec2((wdBarkPos.x - wdBarkPos.z) * 32.0, wdBarkPos.y * 6.5)) * 0.3;
-        float wdMoss = smoothstep(1.4, 0.0, wdBarkPos.y) * wdNoise(vec2(wdBarkPos.x * 7.0 + wdBarkPos.z * 7.0, wdBarkPos.y * 3.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb * (0.74 + wdBarkH * 0.42), diffuseColor.rgb * vec3(0.62, 0.96, 0.56), wdMoss * 0.55);`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        if (vViewPosition.z < 45.0) {
-          normal = wdSurfgradBump(normal, vViewPosition, wdBarkH, 0.35);
-        }`
+        // Fine upright furrows that fade out before they start to flicker
+        float wdFurrow = wdNoise(vec2((wdBarkPos.x - wdBarkPos.z) * 22.0, wdBarkPos.y * 1.3)) - 0.5;
+        diffuseColor.rgb *= 1.0 + wdFurrow * 0.22 * (1.0 - smoothstep(14.0, 34.0, vViewPosition.z));`
       );
   };
   bark.customProgramCacheKey = () => 'bark-wood-v1';
