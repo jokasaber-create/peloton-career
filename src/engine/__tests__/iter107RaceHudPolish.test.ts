@@ -45,7 +45,10 @@ describe('Iteration 107 — Leaderboard polish helpers', () => {
     ];
     const items = buildLeaderboardItems(field, 10);
     expect(items.some((it) => it.kind === 'rider' && it.rider.isPlayer)).toBe(true);
-    expect(items.some((it) => it.kind === 'split' && it.label === 'PELOTON')).toBe(true);
+    expect(items.some((it) => it.kind === 'split' && it.label === 'Peloton')).toBe(true);
+    // One rider after the other lost the wheel: a line at every gap, the name once
+    const strung = [rider(1), rider(2, { groupLabel: 'Dropped', distDeltaM: 40 }), rider(3, { groupLabel: 'Dropped', distDeltaM: 80 })];
+    expect(buildLeaderboardItems(strung).flatMap((it) => (it.kind === 'split' ? [it.label] : []))).toEqual(['Dropped', null]);
     expect(items.filter((it) => it.kind === 'rider').length).toBeLessThanOrEqual(10);
   });
 });

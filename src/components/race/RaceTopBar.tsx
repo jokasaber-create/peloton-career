@@ -2,6 +2,9 @@ import React from 'react';
 import { formatClockGap, formatKm, formatTime } from '../../utils/format';
 import { HudState } from './hudState';
 
+/** From here on the line has its own countdown under the bar. */
+export const LINE_PILL_FROM_M = 500;
+
 interface RaceTopBarProps {
   hud: HudState;
   mode: 'race' | 'workout' | 'calibration';
@@ -33,7 +36,7 @@ export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT, 
           <span className="font-mono text-2xl sm:text-3xl font-extrabold text-white leading-none">
             {hud.isWaiting ? '–' : Math.round(hud.player.speedMs * 3.6)}
           </span>
-          <span className="text-[11px] font-bold uppercase text-slate-400">km/h</span>
+          <span className="text-[13px] font-semibold text-slate-300">km/h</span>
         </div>
 
         <div className="flex items-baseline gap-1 whitespace-nowrap">
@@ -46,7 +49,7 @@ export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT, 
               >
                 {leftM < 999.5 ? Math.round(leftM) : formatKm(leftM)}
               </span>
-              <span className="text-[11px] font-bold uppercase text-slate-400">{leftM < 999.5 ? 'm' : 'km'}</span>
+              <span className="text-[13px] font-semibold text-slate-300">{leftM < 999.5 ? 'm' : 'km'}</span>
             </>
           ) : (
             <span className="text-sm font-bold text-emerald-300 truncate max-w-[160px]">{title}</span>
@@ -74,14 +77,14 @@ export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT, 
       )}
 
       {isRoute && !isRace && (
-        <div className="mt-1 flex items-center justify-between gap-2 text-[12px] font-mono text-slate-300 whitespace-nowrap">
+        <div className="mt-1 flex items-center justify-between gap-2 text-[13.5px] font-mono text-slate-300 whitespace-nowrap">
           <span className="truncate font-sans font-semibold text-emerald-300">{title}</span>
           <span className="shrink-0 text-slate-300">{Math.round(progressPct)}% complete</span>
         </div>
       )}
 
       {isRace && (
-        <div className="mt-1 flex items-center justify-between gap-2 text-[12px] font-mono text-slate-300 whitespace-nowrap">
+        <div className="mt-1 flex items-center justify-between gap-2 text-[13.5px] font-mono text-slate-300 whitespace-nowrap">
           <span className="truncate">
             <span className="text-slate-400">
               {hud.player.groupLabel === 'Peloton' && hud.pelotonPaceLabel
@@ -91,7 +94,7 @@ export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT, 
             {isTT && hud.gapToBestSec !== null ? (
               <span className={`ml-2 font-bold ${hud.gapToBestSec <= 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
                 {hud.gapToBestSec > 0 ? '+' : '-'}
-                {Math.abs(hud.gapToBestSec).toFixed(1)}s vs best
+                {Math.abs(hud.gapToBestSec).toFixed(1)}s to the best
               </span>
             ) : (
               <span className="ml-2 font-bold text-yellow-300">
@@ -99,12 +102,12 @@ export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT, 
               </span>
             )}
           </span>
-          {hud.nextLineLabel && hud.nextLineType !== 'flamme' && (
+          {hud.nextLineLabel && hud.nextLineType !== 'flamme' && hud.nextLineDistM > LINE_PILL_FROM_M && (
             <span className="text-emerald-300 font-semibold shrink-0">
               {hud.nextLineLabel}{' '}
               {hud.nextLineDistM < 999.5
-                ? `${Math.max(0, Math.round(hud.nextLineDistM))}m`
-                : `${formatKm(hud.nextLineDistM)}km`}
+                ? `${Math.max(0, Math.round(hud.nextLineDistM))} m`
+                : `${formatKm(hud.nextLineDistM)} km`}
             </span>
           )}
         </div>

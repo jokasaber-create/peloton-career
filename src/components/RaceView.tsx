@@ -68,7 +68,7 @@ import {
   readNearbyRiders,
   readNearestAhead,
   readRivalWatch,
-  readRoadAhead,
+  readWind,
   readTeammates,
   readWorkoutInfo,
 } from './race/hudSnapshot';
@@ -1280,7 +1280,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             isDropped = session.isPlayerDropped;
           }
 
-          const { climbAheadPct, windArrowDeg, windMs, windRelLabel } = readRoadAhead(spline, windStage, player);
+          const { windArrowDeg, windMs, windRelLabel } = readWind(spline, windStage, player);
 
           const power3sW = meters.applied.read(player.powerW);
 
@@ -1441,7 +1441,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
             nextLineLabel: nextLineObj?.label ?? null,
             nextLineType: nextLineObj?.type ?? null,
             nextLineDistM: nextLineObj ? nextLineObj.distKm * 1000 * spline.scaleFactor - player.distanceM : 0,
-            climbAheadPct,
             isPlayerInBreak: !!stepMetrics.isPlayerInBreak && !!director?.isPlayerBreakAnnounced,
             gapToBestSec,
             situation,

@@ -153,7 +153,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('garage')}
-                title={bikeReady ? 'Bike upgrade affordable — open Bike Garage' : 'Cash — open Bike Garage'}
+                title={bikeReady ? 'You can afford a bike upgrade. Open the garage' : 'Cash. Open the garage'}
                 className={cx(
                   'min-h-10 px-1.5 sm:px-3 flex items-center gap-1.5 hover:bg-card-hover transition-colors cursor-pointer',
                   bikeReady ? 'text-good font-bold' : 'text-hi font-semibold'
@@ -167,7 +167,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('skills')}
-                title={skillReady ? 'Skill upgrade ready — open Skill Lab' : 'Skill points — open Skill Lab'}
+                title={skillReady ? 'A skill upgrade is ready. Open the skills' : 'Skill points. Open the skills'}
                 className={cx(
                   'min-h-10 px-1.5 sm:px-3 flex items-center gap-1.5 hover:bg-card-hover transition-colors cursor-pointer',
                   skillReady ? 'text-maillot font-bold' : 'text-hi font-semibold'
@@ -250,7 +250,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                               )}
                             </>
                           ) : (
-                            <span className="text-mid font-normal">Empty — new rider</span>
+                            <span className="text-mid font-normal">Empty, new rider</span>
                           )}
                         </span>
                       </button>

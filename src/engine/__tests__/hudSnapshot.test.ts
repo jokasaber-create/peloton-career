@@ -5,7 +5,6 @@ import {
   readMarkerDots,
   readNearbyRiders,
   readNearestAhead,
-  readRoadAhead,
   readTeammates,
   readWorkoutInfo,
 } from '../../components/race/hudSnapshot';
@@ -85,22 +84,6 @@ describe('race screen snapshot', () => {
   it('lists the teammates only', () => {
     const { riders } = field(12);
     expect(readTeammates(riders, 'sit_in', undefined)).toHaveLength(riders.filter((r) => r.isTeammate).length);
-  });
-
-  it('warns of a climb before it starts and not while on it', () => {
-    const { player } = field(1);
-    const alpine = buildStageFromCalendarEvent(getSeasonCalendar('continental')[4]);
-    const road = new CourseSpline(alpine, 1);
-    let warned = 0;
-    for (let m = 0; m < road.totalLengthM; m += 50) {
-      Object.assign(player, { distanceM: m, gradePct: road.sampleAtDistance(m).gradePct });
-      const { climbAheadPct } = readRoadAhead(road, alpine, player);
-      if (climbAheadPct === null) continue;
-      warned++;
-      expect(climbAheadPct).toBeGreaterThanOrEqual(3.5);
-      expect(player.gradePct).toBeLessThan(3);
-    }
-    expect(warned).toBeGreaterThan(0);
   });
 });
 

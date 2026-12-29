@@ -262,7 +262,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             <div className="space-y-3">
               <div>
                 <p className="text-mid font-semibold text-meta">
-                  {canTrain ? `${career.trainingDaysLeft} off-bike prep ${career.trainingDaysLeft === 1 ? 'day' : 'days'} left` : 'Race day — ready to roll'}
+                  {canTrain ? `${career.trainingDaysLeft} off-bike prep ${career.trainingDaysLeft === 1 ? 'day' : 'days'} left` : 'Race day'}
                 </p>
                 <h2 className="font-display text-head font-extrabold mt-1">{canTrain ? 'Pre-race prep' : 'Ready to race'}</h2>
               </div>
@@ -575,7 +575,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           </section>
 
           <p className="border-t border-rule/45 pt-3.5 text-meta text-mid">
-            No ERG targets and no prep days used — spin at your own pace and stop whenever you like. Earns € per km, climbing metres, skill XP, and up to {freeRideSp} bonus SP per race block.
+            No power targets and no prep days used. Ride at your own pace and stop when you like. You earn money, skill XP and up to {freeRideSp} bonus SP per race block.
           </p>
         </Modal>
       )}
