@@ -369,14 +369,13 @@ function layMist(mat: THREE.MeshLambertMaterial, clearing: number, time: { value
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 mist;\nvarying vec2 wdMist;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nwdMist = mist;');
-    if (!shader.fragmentShader.includes('float wdNoise(')) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE_GLSL}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 wdMist;\nuniform float wdClearing;\nuniform float wdMistTime;')
       .replace(
         '#include <fog_fragment>',
         THREE.ShaderChunk.fog_fragment.replace(
           'gl_FragColor.rgb = mix(',
-          `float wdBank = wdNoise(vec2(wdMist.x * 14.0 + wdMistTime * 0.02, wdMist.y * 5.0)) - 0.5;
+          `float wdBank = 0.45 * sin(wdMist.x * 23.0 + wdMistTime * 0.03 + 2.0 * sin(wdMist.y * 7.0)) * sin(wdMist.x * 41.0 - wdMistTime * 0.02 + wdMist.y * 6.0);
         fogFactor *= 1.0 - wdClearing * smoothstep(0.12, 0.72, wdMist.y + wdBank * 0.42);
         gl_FragColor.rgb = mix(`
         )

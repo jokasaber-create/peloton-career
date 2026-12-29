@@ -465,7 +465,7 @@ export const LAND_LOOKS: Record<StageLandscape, LandLook> = {
       seaside: [],
       tints: { beech: ['#d0e6bc', '#b8d8a2', '#a4c88c'], bush: ['#cbe0ae', '#b2cf94'], plane: ['#cce0b2'] },
     },
-    houses: { walls: ['#a84f3b', '#b8624a', '#e8e0cf', '#984636'], roofs: ['#393f48', '#8a3e2c', '#4a433d'], trim: '#ede6d6', shutters: ['#2b4b3c', '#7c2b24', '#384654'], pitch: 0.64, eaves: 0.24, storeys: [1, 2] },
+    houses: { walls: ['#95584a', '#a87461', '#e8e0cf', '#85503f'], roofs: ['#393f48', '#6b4334', '#4a433d'], trim: '#ede6d6', shutters: ['#2b4b3c', '#7c2b24', '#384654'], pitch: 0.64, eaves: 0.24, storeys: [1, 2] },
     verge: { grass: ['#6f9c46', '#84ae54', '#5c843c'], flowers: ['#f8fafc', '#facc15', '#ef4444'] },
     boulder: [0.58, 0.56, 0.52],
     livestock: 'cow',

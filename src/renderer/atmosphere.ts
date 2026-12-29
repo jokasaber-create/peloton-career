@@ -19,7 +19,7 @@ const LOOK: Record<StageWeather, { sun: string; sunI: number; hemiI: number; env
 };
 
 /** Share of the haze that thins out towards the tops of the far hills. On a fair day it lies evenly. */
-export const RIDGE_CLEARING: Record<StageWeather, number> = { sunny: 0, golden: 0.25, overcast: 0.45, rain: 0.42, mist: 0.5 };
+export const RIDGE_CLEARING: Record<StageWeather, number> = { sunny: 0, golden: 0, overcast: 0.45, rain: 0.42, mist: 0.5 };
 
 /** Normalized direction toward the sun for a given weather preset. */
 export function sunDirectionForWeather(weather: StageWeather): THREE.Vector3 {
