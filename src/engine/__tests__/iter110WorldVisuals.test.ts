@@ -1,3 +1,4 @@
+import { dressOf } from '../../renderer/raceDress';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { getStageById } from '../../data/stages';
@@ -72,6 +73,7 @@ describe('Iteration 110 — Atmospheric sky, shimmering lakes, bobbing boats, an
       offsetY: () => 0,
       time: { value: 0 },
       reach: () => 180,
+      dress: dressOf({ id: 'test' }),
       cityFromM: Infinity,
     };
 

@@ -31,7 +31,7 @@ const GLASS = '#2a3947';
 const GLASS_C = new THREE.Color(GLASS);
 const GLASS_LIN = `vec3(${GLASS_C.r.toFixed(4)}, ${GLASS_C.g.toFixed(4)}, ${GLASS_C.b.toFixed(4)})`;
 /** Walls carry on this far below the door, so nothing floats on a slope. */
-const FOOT = 2.6;
+const FOOT = 6.5;
 
 const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: string) => tinted(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
 
@@ -76,22 +76,31 @@ function windowAt(x: number, y: number, z: number, look: HouseLook, shutter: str
   ];
 }
 
+const AWNINGS = ['#a8322d', '#2f6b4f', '#2d5a8c', '#c98a2b'];
+
 /** One house with its front towards +Z and its doorstep at the origin. */
-function buildHouse(look: HouseLook, v: number): { geo: THREE.BufferGeometry; width: number } {
+function buildHouse(look: HouseLook, slot: number, seed: number): { geo: THREE.BufferGeometry; width: number } {
+  const v = slot + seed * 5;
+  // Of six in a village one turns its gable to the road, one has a lower wing and one a shop
+  const isGabled = slot === 1 || (slot === 5 && look.chalet === true);
+  const hasWing = slot === 3;
+  const isShop = slot === 4 && !look.chalet;
   const wall = look.walls[v % look.walls.length];
   const roofC = look.roofs[(v * 2 + 1) % look.roofs.length];
   const shutter = look.shutters[v % look.shutters.length];
   const storeys = look.storeys[0] + (v % (look.storeys[1] - look.storeys[0] + 1));
-  const w = 8.4 + rand(v + 4) * 4.2;
-  const d = 6.8 + rand(v + 8) * 1.4;
+  const w = isGabled ? 7.6 + rand(v + 4) * 1.2 : 8.4 + rand(v + 4) * 4.2;
+  const d = isGabled ? 10 + rand(v + 8) * 2 : 6.8 + rand(v + 8) * 1.4;
   const wallH = 0.35 + storeys * 2.75;
-  const rh = d * look.pitch;
+  const rh = (isGabled ? w : d) * look.pitch;
   const parts: THREE.BufferGeometry[] = [
     box(w, wallH + FOOT, d, 0, (wallH - FOOT) / 2, -d / 2, wall),
     box(w + 0.1, 0.45 + FOOT, d + 0.1, 0, (0.45 - FOOT) / 2, -d / 2, shade(wall, 0.62)),
-    ...roof(w, d, rh, wallH, look.eaves, roofC, look.chalet ? '#8a6444' : wall, v).map((g) => g.translate(0, 0, -d / 2)),
-    box(0.75, 1.7, 0.75, w * 0.3, wallH + rh * 0.95, -d * 0.45, look.chalet ? '#d8d0c0' : shade(wall, 0.8)),
-    box(0.9, 0.14, 0.9, w * 0.3, wallH + rh * 0.95 + 0.9, -d * 0.45, '#5a5550'),
+    ...(isGabled ? roof(d, w, rh, wallH, look.eaves, roofC, look.chalet ? '#8a6444' : wall, v).map((g) => g.rotateY(Math.PI / 2)) : roof(w, d, rh, wallH, look.eaves, roofC, look.chalet ? '#8a6444' : wall, v)).map((g) =>
+      g.translate(0, 0, -d / 2)
+    ),
+    box(0.75, 1.7, 0.75, w * (isGabled ? 0.16 : 0.3), wallH + rh * 0.95, -d * 0.45, look.chalet ? '#d8d0c0' : shade(wall, 0.8)),
+    box(0.9, 0.14, 0.9, w * (isGabled ? 0.16 : 0.3), wallH + rh * 0.95 + 0.9, -d * 0.45, '#5a5550'),
   ];
   if (look.chalet) {
     parts.push(box(w + 0.16, 2.75, d + 0.16, 0, wallH - 1.37, -d / 2, '#8a6444'));
@@ -100,7 +109,21 @@ function buildHouse(look: HouseLook, v: number): { geo: THREE.BufferGeometry; wi
     for (let x = -w * 0.44; x <= w * 0.44; x += 0.32) parts.push(box(0.1, 0.85, 0.05, x, 3.5, 1.08, '#7a583c'));
     parts.push(box(w * 0.8, 0.2, 0.24, 0, 4.08, 1.12, '#5b7d3a'), box(w * 0.78, 0.12, 0.26, 0, 4.2, 1.12, '#c4312f'));
   }
-  const cols = w > 10.4 ? 4 : 3;
+  if (hasWing) {
+    // Set back a little, one floor high
+    const [ww, wd] = [4.4, d * 0.72];
+    const x = w / 2 + ww / 2 - 0.05;
+    parts.push(box(ww, 2.9 + FOOT, wd, x, (2.9 - FOOT) / 2, -d + wd / 2, wall));
+    parts.push(...roof(ww, wd, wd * look.pitch, 2.9, Math.min(0.3, look.eaves), roofC, wall, v + 3).map((g) => g.translate(x, 0, -d + wd / 2)));
+    parts.push(...windowAt(x, 1.6, -d + wd + 0.02, look, shutter, 0.8, 1));
+  }
+  if (isShop) {
+    // A striped awning over the pavement
+    const stripe = AWNINGS[v % AWNINGS.length];
+    for (let i = 0; i < 8; i++) parts.push(tinted(new THREE.BoxGeometry((w * 0.84) / 8, 0.05, 1.3).rotateX(0.34).translate(((i + 0.5) / 8 - 0.5) * w * 0.84, 2.72, 0.6), i % 2 ? '#f3efe6' : stripe));
+  }
+  if (isGabled && rh > 1.9) parts.push(...windowAt(0, wallH + Math.min(1, rh * 0.32), 0.02, look, shutter, 0.7, 0.9));
+  const cols = isGabled ? 2 : w > 10.4 ? 4 : 3;
   const door = v % cols;
   for (let s = 0; s < storeys; s++) {
     for (let i = 0; i < cols; i++) {
@@ -128,15 +151,15 @@ function buildHouse(look: HouseLook, v: number): { geo: THREE.BufferGeometry; wi
         parts.push(box(0.1, 1.35, 1.1, side * (w / 2 + (look.chalet && s > 0 ? 0.08 : 0)), 1.75 + s * 2.75, d * z, look.trim), box(0.13, 1.15, 0.9, side * (w / 2 + (look.chalet && s > 0 ? 0.08 : 0)), 1.75 + s * 2.75, d * z, GLASS));
       }
     }
-    if (rh > 2.6) parts.push(box(0.1, 1.1, 0.95, (side * w) / 2, wallH + rh * 0.34, -d / 2, look.trim), box(0.13, 0.9, 0.75, (side * w) / 2, wallH + rh * 0.34, -d / 2, GLASS));
+    if (rh > 2.6 && !isGabled) parts.push(box(0.1, 1.1, 0.95, (side * w) / 2, wallH + rh * 0.34, -d / 2, look.trim), box(0.13, 0.9, 0.75, (side * w) / 2, wallH + rh * 0.34, -d / 2, GLASS));
   }
   // Dormers on the taller roofs
-  if (!look.chalet && !look.isPlain && v % 3 !== 1) {
+  if (!look.chalet && !look.isPlain && !isGabled && v % 3 !== 1) {
     for (const x of [-w * 0.24, w * 0.12]) {
       parts.push(box(1.3, 1.25, 1.7, x, wallH + rh * 0.42, -d * 0.16 - 0.5, wall), box(0.8, 0.8, 0.1, x, wallH + rh * 0.45, -d * 0.16 + 0.36, GLASS), box(1.6, 0.12, 2.1, x, wallH + rh * 0.42 + 0.68, -d * 0.16 - 0.45, shade(roofC, 0.9)));
     }
   }
-  return { geo: merge(parts), width: w };
+  return { geo: merge(parts), width: w + (hasWing ? 8.4 : 0) };
 }
 
 function buildChurch(look: HouseLook): THREE.BufferGeometry {
@@ -208,7 +231,7 @@ export function addHouses(ctx: DetailContext, plan: Stretch[], towns: Places['to
   const L = spline.totalLengthM;
   const look = houseLookOf(ctx);
   const VARIANTS = 6;
-  const houses = Array.from({ length: VARIANTS }, (_, v) => buildHouse(look, v));
+  const houses = Array.from({ length: VARIANTS }, (_, v) => buildHouse(look, v, ctx.dress.seed));
   const nearHomes: Placed[][] = houses.map(() => []);
   const farHomes: Placed[][] = houses.map(() => []);
   const churches: Placed[] = [];

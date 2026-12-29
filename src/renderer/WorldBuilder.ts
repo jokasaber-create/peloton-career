@@ -19,6 +19,7 @@ import { Ambience, planAmbience } from './ambience';
 import { addLandmarks, takenBy } from './landmarks';
 import { addLandscapeExtras, SEA_Y } from './landscapeExtras';
 import { landLookOf } from './landscapeLooks';
+import { dressOf } from './raceDress';
 import { createGravelMaterial } from './gravel';
 import { addLakes, createSeaMaterial, isOnLake, Lake, planLakes, sinkLakes, namedLakes } from './lakes';
 import {
@@ -66,6 +67,7 @@ export interface BuiltWorld {
 }
 
 const ROAD_HALF_WIDTH = 4.6;
+const SHALLOWS_TINT: Record<StageWeather, string> = { sunny: '#ffffff', golden: '#c9a58c', overcast: '#a9b2b8', rain: '#8b959d', mist: '#a9b2b8' };
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
@@ -899,6 +901,8 @@ export async function buildRaceWorld(
       polygonOffset: true,
       polygonOffsetFactor: -1,
       side: THREE.DoubleSide,
+      // Not lit by the sun, so the hour and the weather have to be told
+      color: SHALLOWS_TINT[weather],
     });
     const shoreMesh = new THREE.Mesh(shoreGeo, shoreMat);
     root.add(shoreMesh);
@@ -925,6 +929,7 @@ export async function buildRaceWorld(
     isTaken: takenBy(places.landmarks),
     cityFromM,
     sunDir: getSunOffset(weather).normalize(),
+    dress: dressOf(stage),
     ridgeClearing: RIDGE_CLEARING[weather],
     small: [],
     fullTreesM: { value: FULL_DETAIL_M },

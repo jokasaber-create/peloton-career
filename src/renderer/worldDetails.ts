@@ -9,6 +9,7 @@ import type { ClimbMarkerSpec, FeedZoneSpec, SectorSignSpec } from '../engine/ro
 import { massifHeight, spireShare } from './horizonShapes';
 import { DRAW_ORDER } from './drawOrder';
 import type { GroundLook, LandLook, Relief } from './landscapeLooks';
+import type { RaceDress } from './raceDress';
 
 export interface DisposeTrack {
   geos: Set<THREE.BufferGeometry>;
@@ -36,9 +37,11 @@ export interface DetailContext {
   isTaken?: (distM: number, lat: number) => boolean;
   /** Where the course enters town; Infinity when it never does. */
   cityFromM: number;
-  /** Normalized world-space direction toward the sun, for foliage translucency and lighting cues. */
   /** How much of the haze is gone at the tops of the far hills, 0 on a fair day. */
   ridgeClearing?: number;
+  /** Colours and lay-out of this race's finish. */
+  dress: RaceDress;
+  /** Normalized world-space direction toward the sun, for foliage translucency and lighting cues. */
   sunDir?: THREE.Vector3;
   /** How far from the rider roadside trees keep all their leaves. */
   fullTreesM?: { value: number };
@@ -651,8 +654,9 @@ function boardTexture(texts: Array<[string, string, string]>, w = 1024, h = 128)
 
 /** Continuous printed barriers along both sides of the finishing straight. */
 export function addBarriers(ctx: DetailContext, fromM: number, toM: number, raceName: string) {
+  const { dress } = ctx;
   const len = 5;
-  const tex = boardTexture([[raceName, '#0f172a', '#facc15'], ['Peloton Career', '#facc15', '#0f172a']]);
+  const tex = boardTexture([[raceName, dress.board, dress.boardInk], ['Peloton Career', dress.board2, dress.board2Ink]]);
   ctx.track.texs.add(tex);
   const face = new THREE.PlaneGeometry(len, 0.92).translate(0, 0.62, 0);
   const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, side: THREE.DoubleSide });
@@ -717,11 +721,12 @@ export function addFinishVillage(ctx: DetailContext): Spectator[] {
   const L = ctx.spline.totalLengthM;
   if (L < 300) return [];
   const seaward = ctx.biome === 'coastal' || ctx.biome === 'alpine';
+  const { dress } = ctx;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
 
   const stand: THREE.BufferGeometry[] = [];
   for (let r = 0; r < 5; r++) stand.push(tinted(box(12, 0.42 * (r + 1), 0.9, 0, 0.21 * (r + 1), -r * 0.9), r % 2 ? '#475569' : '#64748b'));
-  stand.push(tinted(box(12.4, 0.14, 5.2, 0, 5.1, -1.9), '#f8fafc'));
+  stand.push(tinted(box(12.4, 0.14, 5.2, 0, 5.1, -1.9), dress.canopy));
   for (const x of [-6, 0, 6]) stand.push(tinted(box(0.12, 5.1, 0.12, x, 2.55, -4.3), '#cbd5e1'));
   const stands: Placed[] = [];
   const fans: Array<{ d: number; lat: number; lift: number; side: number }> = [];
@@ -744,16 +749,18 @@ export function addFinishVillage(ctx: DetailContext): Spectator[] {
     }));
 
   const tent = merge([
-    tinted(new THREE.ConeGeometry(3.4, 1.7, 4).rotateY(Math.PI / 4).translate(0, 3.35, 0), '#f8fafc'),
-    tinted(box(4.7, 0.35, 4.7, 0, 2.45, 0), '#facc15'),
+    tinted(new THREE.ConeGeometry(3.4, 1.7, 4).rotateY(Math.PI / 4).translate(0, 3.35, 0), dress.tentTop),
+    tinted(box(4.7, 0.35, 4.7, 0, 2.45, 0), dress.tentEdge),
     ...[-1, 1].flatMap((x) => [-1, 1].map((z) => tinted(box(0.09, 2.4, 0.09, x * 2.25, 1.2, z * 2.25), '#94a3b8'))),
     tinted(box(4.4, 2.1, 0.06, 0, 1.2, -2.2), '#e2e8f0'),
   ]);
   const tentMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
   const tents: Placed[] = [];
   for (let i = 0; i < 9; i++) {
-    const side = seaward || i % 3 !== 2 ? -1 : 1;
-    const d = L - 62 - i * 7;
+    // Mostly on one side, turn and turn about, or a row on each
+    const isAcross = dress.layout === 0 ? i % 3 === 2 : dress.layout === 1 ? i % 2 === 1 : i > 3;
+    const side = seaward || !isAcross ? -1 : 1;
+    const d = L - 62 - (dress.layout === 2 && !seaward ? (i % 4) * 8 + (i === 8 ? 32 : 0) : i * 7);
     tents.push({ distM: d, matrix: standOnSlope(ctx, d, side * 11.5, side > 0 ? -Math.PI / 2 : Math.PI / 2, 0.9) });
   }
   placeChunked(ctx, tent, tentMat, tents);
@@ -773,7 +780,7 @@ export function addFinishVillage(ctx: DetailContext): Spectator[] {
   for (let i = 0; i < 6; i++) {
     const d = L - 140 - i * 15;
     if (d < 40) break;
-    buses.push({ distM: d, matrix: standOnSlope(ctx, d, -13.2, 0.04, 1), color: new THREE.Color(busColors[i]) });
+    buses.push({ distM: d, matrix: standOnSlope(ctx, d, -13.2, 0.04, 1), color: new THREE.Color(busColors[(i + dress.seed) % busColors.length]) });
   }
   placeChunked(ctx, body, busMat, buses.map((b) => ({ distM: b.distM, matrix: b.matrix })));
   placeChunked(ctx, skirt, skirtMat, buses);
@@ -1061,7 +1068,7 @@ export function addRaceBunting(ctx: DetailContext, komDists: number[]) {
     'race-bunting'
   );
 
-  const palette = ['#facc15', '#f8fafc', '#ef4444', '#38bdf8', '#22c55e'].map((h) => new THREE.Color(h));
+  const palette = ctx.dress.bunting.map((h) => new THREE.Color(h));
   const poles: Placed[] = [];
   const flags: Placed[] = [];
   let idx = 0;

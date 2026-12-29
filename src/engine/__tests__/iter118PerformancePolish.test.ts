@@ -1,3 +1,4 @@
+import { dressOf } from '../../renderer/raceDress';
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import {
@@ -53,6 +54,7 @@ describe('Iteration 118 — lean post-process, GPU label, and distance-culled vi
       offsetY: () => 0,
       time: { value: 0 },
       reach: () => 120,
+      dress: dressOf({ id: 'test' }),
       cityFromM: Infinity,
     };
     const plan: Stretch[] = [
