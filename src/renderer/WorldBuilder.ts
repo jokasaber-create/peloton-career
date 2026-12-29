@@ -56,8 +56,10 @@ export interface BuiltWorld {
   updateWeather: Weather['update'];
   /** Adjusts directional sun shadow map resolution cleanly. */
   setShadowMapSize: (size: 1024 | 1536) => void;
-  /** Light and trees to go with lean materials (see leanShading.ts). */
+  /** Trees and fine parts to go with lean materials (see leanShading.ts). */
   setLeanness: (lean: Leanness) => void;
+  /** The light of the sky that lean materials are lit by. */
+  setSkyProbe: (on: boolean) => void;
   /** Drops roadside decoration on slow graphics hardware. */
   setLowDetail: () => void;
   dispose: () => void;
@@ -1388,11 +1390,13 @@ export async function buildRaceWorld(
     setLeanness: (lean: Leanness) => {
       hasFineAfar = lean === 0;
       detail.fullTreesM!.value = [FULL_DETAIL_M, 300, 230][lean];
-      if (lean > 0 && !skyProbe && scene.environment) {
+    },
+    setSkyProbe: (on: boolean) => {
+      if (on && !skyProbe && scene.environment) {
         skyProbe = createSkyProbe(scene.environment === hdri.envMap ? hdri.rawBg : scene.environment);
         root.add(skyProbe);
       }
-      if (skyProbe) skyProbe.visible = lean > 0;
+      if (skyProbe) skyProbe.visible = on;
     },
     setLowDetail: () => {
       atmosphere.setLowDetail();
