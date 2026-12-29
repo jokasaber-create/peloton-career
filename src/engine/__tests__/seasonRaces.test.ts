@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { buildStageFromCalendarEvent, CalendarEvent, EDITION_COUNT, getSeasonCalendar } from '../../data/seasonCalendar';
 import { RETIRED_RACES } from '../../data/retiredRaces';
 import { careerStorage } from '../../storage/careerStorage';
-import { CareerState, RaceResultRecord, TeamTier } from '../../types/game';
+import { CareerState, PlotKind, RaceResultRecord, TeamTier } from '../../types/game';
 import * as Career from '../career';
 import { terrainOf } from '../raceCatalog';
+import { isPlotFor, RECON_TEXT } from '../racePlot';
 import { careerCalendar } from '../seasonRaces';
 
 type Old = [name: string, course: string];
@@ -55,6 +56,17 @@ describe('a season that began before the calendar changed', () => {
   it('gives back the canal race when the vineyard was ridden the race before', () => {
     const [iteration, tier, variant, races] = OLD_SEASONS[6];
     expect(careerCalendar(oldSave(iteration, tier, variant, races, 3)).map((e) => e.name)[3]).toBe('Canal Classic Pro');
+  });
+
+  it('keeps what the recon found when it can still happen, and nothing that cannot', () => {
+    const [iteration, tier, variant, races] = OLD_SEASONS[6];
+    for (const plot of Object.keys(RECON_TEXT) as PlotKind[]) {
+      const { seasonRaces: _, ...before } = oldSave(iteration, tier, variant, races, 2);
+      const c = careerStorage.importJson(JSON.stringify({ ...before, recon: { eventId: 'pro-3-chrono', plot } }));
+      const stage = buildStageFromCalendarEvent(careerCalendar(c)[2]);
+      expect(isPlotFor(stage, c.recon!.plot), plot).toBe(true);
+      if (isPlotFor(stage, plot)) expect(c.recon!.plot).toBe(plot);
+    }
   });
 
   it('is fixed once, and the next contract starts on the calendar of today', () => {

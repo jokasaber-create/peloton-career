@@ -1,6 +1,7 @@
 import { findRetired, raceNameToday } from '../data/retiredRaces';
-import { CalendarEvent, EDITION_COUNT, getSeasonCalendar } from '../data/seasonCalendar';
+import { buildStageFromCalendarEvent, CalendarEvent, EDITION_COUNT, getSeasonCalendar } from '../data/seasonCalendar';
 import { CareerState, RaceResultRecord, TeamTier } from '../types/game';
+import { drawPlotKind, isPlotFor } from './racePlot';
 
 /**
  * The races of one season, fixed when it starts. The calendar in the game may change from one version to the next;
@@ -67,5 +68,10 @@ export function restoreSeason(career: CareerState): CareerState {
     used.add(race.baseStageId);
     return race;
   });
-  return { ...career, seasonRaces: { tier: career.seasonTier, variant: career.calendarVariant, races: settled } };
+  // The course was driven before the race moved to another road: he gets a report that fits the new one
+  const { recon } = career;
+  const reported = recon && settled.find((ev) => ev.id === recon.eventId);
+  const stage = reported && buildStageFromCalendarEvent(reported);
+  const plot = recon && stage && !isPlotFor(stage, recon.plot) ? drawPlotKind(stage, Math.random) : recon?.plot;
+  return { ...career, recon: recon && plot ? { ...recon, plot } : recon, seasonRaces: { tier: career.seasonTier, variant: career.calendarVariant, races: settled } };
 }

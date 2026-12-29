@@ -75,6 +75,9 @@ export const RECON_TEXT: Record<PlotKind, string> = {
   late_burst: 'Expect a slow start and a very fast last third.',
 };
 
+/** Whether a day like this can happen on this course at all. */
+export const isPlotFor = (stage: StageDefinition, kind: PlotKind): boolean => (WEIGHTS[groundOfStage(stage)][kind] ?? 0) > 0;
+
 export function drawPlotKind(stage: StageDefinition, rng: () => number): PlotKind {
   const lean = LEVEL_LEANS[stage.tier];
   const weights = { ...WEIGHTS[groundOfStage(stage)] };
