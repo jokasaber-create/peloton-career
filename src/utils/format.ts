@@ -193,3 +193,6 @@ export function formatOrdinal(n: number): string {
 }
 
 export const sentenceCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "A, B and C". */
+export const listNames = (names: string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '');

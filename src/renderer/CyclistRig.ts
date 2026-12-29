@@ -24,11 +24,12 @@ function createJerseyTexture(
   secondary: string,
   accent: string,
   bibNumber: number,
+  number: number,
   override: Jersey,
   label: string,
   design: JerseyDesign
 ): THREE.CanvasTexture {
-  const fullKey = `${key}:${design}:${label}:${override}:${override === 'none' ? bibNumber % 10 : bibNumber}`;
+  const fullKey = `${key}:${design}:${label}:${override}:${override === 'none' && number === bibNumber ? bibNumber % 10 : `n${number}`}`;
   const cached = jerseyTexCache.get(fullKey);
   if (cached) return cached;
 
@@ -138,7 +139,7 @@ function createJerseyTexture(
   ctx.font = '800 60px "Barlow Condensed", "Arial Narrow", Arial';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(bibNumber), 0, 4, 62);
+  ctx.fillText(String(number), 0, 4, 62);
   ctx.fillStyle = '#9aa0a6';
   for (const [x, y] of [[-32, -32], [32, -32], [-32, 32], [32, 32]]) ctx.fillRect(x - 2.5, y - 0.7, 5, 1.4);
   ctx.restore();
@@ -392,6 +393,8 @@ type Jersey = 'none' | 'yellow' | 'green' | 'polka' | 'leader';
 export interface RigOptions {
   kit: TeamKit;
   bibNumber: number;
+  /** What is printed on the back, when it is another number. */
+  raceNumber?: number;
   jersey?: Jersey;
   bikeColor: string;
   rimDepthMm: number;
@@ -504,7 +507,7 @@ export class CyclistRig {
   private side = new THREE.Vector3();
   private raised = new THREE.Vector3();
 
-  constructor({ kit, bibNumber, jersey = 'none', bikeColor, rimDepthMm, helmetColor, look, style = DEFAULT_STYLE, cuffs = false, label = '', isPlayer = false, isTimeTrial = false, isShowpiece = false }: RigOptions) {
+  constructor({ kit, bibNumber, raceNumber = bibNumber, jersey = 'none', bikeColor, rimDepthMm, helmetColor, look, style = DEFAULT_STYLE, cuffs = false, label = '', isPlayer = false, isTimeTrial = false, isShowpiece = false }: RigOptions) {
     const parts = riderParts().near;
     this.isTimeTrial = isTimeTrial;
     this.look = look;
@@ -562,7 +565,7 @@ export class CyclistRig {
     const bones = BONES.map((name) => (this.bones[name] = new THREE.Bone()));
     this.bodyPivot.add(...bones);
     this.poseRest();
-    const jerseyTex = createJerseyTexture(`${kit.primary}-${kit.secondary}-${kit.accent}`, kit.primary, kit.secondary, kit.accent, bibNumber, jersey, label, kit.design);
+    const jerseyTex = createJerseyTexture(`${kit.primary}-${kit.secondary}-${kit.accent}`, kit.primary, kit.secondary, kit.accent, bibNumber, raceNumber, jersey, label, kit.design);
     const shorts = jersey === 'yellow' ? '#15171c' : kit.shorts;
     const isGold = jersey === 'leader' || (cuffs && jersey === 'none');
     this.bodyUniforms = createBodyUniforms(jerseyTex, shorts, isGold ? GOLD : jersey === 'none' ? kit.accent : jersey === 'yellow' ? '#16181d' : '#f4f6f4', look);

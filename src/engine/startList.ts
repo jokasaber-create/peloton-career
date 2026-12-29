@@ -3,8 +3,10 @@ import { getRidersByTeam, getTeamById, getTeamsByTier } from '../data/teamsAndRi
 import { CourseSpline } from './CourseSpline';
 import { rankTourGc } from './career';
 import { planCoursePacing, sustainableFtpPct } from './pacing';
+import { dealRaceNumbers, defendingChampion } from './champion';
 import { computeAbilityMultipliers, computeEquipmentStats } from './physiology';
 import { asRider, joinsChase, protegeReserve } from './protege';
+import { defendTitle } from './playerMark';
 import { attachRaceDirector } from './raceDirector';
 import { dayForm, PlotKind } from './racePlot';
 import { seasonLeaderId } from './seasonGoals';
@@ -71,7 +73,7 @@ export function seededRandom(seed: number): () => number {
 const UNSET_RIDER_FIELDS: Partial<LiveRiderSimState> = {
   jerseyOverride: 'none', powerCapped: false, aiIntent: undefined, aiScale: undefined, aiFatigue: undefined, isBreakawayRider: undefined,
   staminaCapPct: undefined, isSpent: undefined, sprintLaunchSec: undefined, leadoutPeelSide: undefined, leadoutLegs: undefined,
-  isChasePulling: undefined, isHelpingPlayer: undefined, breakawayTimeSec: undefined, splitsSec: undefined, ttPacePct: undefined, linePlace: 1, lateralSpeedMs: 0,
+  isChasePulling: undefined, isHelpingPlayer: undefined, breakawayTimeSec: undefined, splitsSec: undefined, ttPacePct: undefined, linePlace: 1, raceNumber: undefined, lateralSpeedMs: 0,
 };
 
 export interface StartListEntry {
@@ -260,6 +262,9 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
   // Drawn apart from the rest, so the start list of a seed stays what it was
   if (isTT) dealTtPacing(riders, cfg.seed ?? 202607);
 
+  const champion = defendingChampion(career, stage);
+  dealRaceNumbers(riders, champion?.riderId);
+
   if (!isTT) {
     const raceRng = seededRandom((cfg.seed ?? 202607) * 7919 + 13);
     for (let k = 0; k < 4; k++) raceRng(); // neighbouring seeds start out alike
@@ -324,6 +329,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
       }
     }
     const director = attachRaceDirector(riders, stage, openingBreak, raceRng, cfg.spline.totalLengthM, cfg.plot, stage.isTourStage && career.miniTour?.active ? createTourPlay(riders, rankTourGc(career.miniTour)) : null, career.rival?.riderId);
+    if (champion?.riderId === 'player') defendTitle(director.mark, champion.of);
     director.wind = drawWindDay(stage, cfg.spline, seededRandom(director.climbPlay.seed), cfg.wind);
     director.extraChasers = (cfg.teamDay ? 1 : 0) + (joinsChase(career.protege) ? 1 : 0);
     for (const { climb, target } of coursePlan.climbs) {

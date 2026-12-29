@@ -387,6 +387,8 @@ export interface RaceResultRecord {
   winWay?: WinWay;
   rivalMeeting?: RivalMeeting;
   duel?: { isWon: boolean; rep: number; sp: number };
+  project?: { title: string; text: string; isDone: boolean; cash: number; sp: number; rep: number }; // it brought the two-season aim further
+  defence?: 'race' | 'tour'; // the title the player defended with this result
   seasonLead?: 'taken' | 'kept' | 'lost'; // the leader's jersey, when the player had it or has it now
 }
 
@@ -479,6 +481,29 @@ export interface SeasonGoal {
   isExtra?: boolean;
 }
 
+export type ProjectId = 'classic' | 'tour_stage' | 'courses' | 'home_roads' | 'rival' | 'young_rider' | 'helper' | 'team_rise';
+
+/** What the player and a manager set out to do in two seasons together. */
+export interface Project {
+  id: ProjectId;
+  teamId: string;
+  tier: TeamTier;
+  fromSeason: number;
+  /** The place that counts, and how often it is needed. For the team it is the place in the team standings. */
+  place: number;
+  count: number;
+  /** The rival or the young rider it is about. */
+  who?: { id: string; name: string };
+  /** Where the team stood when it began. */
+  fromRank?: number;
+  /** The rider's own kind of road. */
+  isFlat?: boolean;
+  /** What has counted so far: races by name, or kinds of course. */
+  hits: string[];
+  state: 'open' | 'done' | 'missed' | 'left';
+  endSeason?: number;
+}
+
 export interface SeasonHistoryEntry {
   seasonNumber: number;
   year: number;
@@ -528,6 +553,12 @@ export interface CareerTotals {
   rivalWins: number;
 }
 
+export interface TeamTableRow {
+  teamCode: string;
+  points: number;
+  own: number; // the part of them that the player scored
+}
+
 export interface SeasonStandingEntry {
   riderId: string;
   name: string;
@@ -561,6 +592,18 @@ export interface RaceRecord {
   bestYear: number; // the latest year with that place
   lastWinner: string | null; // null when it is not known
   lastYear: number;
+  /** The last edition in more detail. Missing in records from before it was kept. */
+  last?: LastEdition;
+  /** Years in which the player won it as defending champion. */
+  defended?: number[];
+}
+
+export interface LastEdition {
+  winnerId: string;
+  runnerUp: string | null;
+  gapSec: number;
+  way?: WinWay;
+  place: number; // of the player
 }
 
 /** What kind of day a race turns into. */
@@ -587,6 +630,9 @@ export interface TourRecord {
   starts: number;
   best: number;
   bestYear: number;
+  /** Who won the last one. He starts the next with number 1. */
+  champion?: { riderId: string; name: string; year: number };
+  defended?: number[];
 }
 
 export type CampKind = 'form' | 'skills' | 'team';
@@ -694,6 +740,8 @@ export interface CareerState {
   achievements: Record<string, { seasonNumber: number }>;
   totals: CareerTotals;
   rival: RivalState | null;
+  project?: Project | null; // the two-season aim with the manager, or the last one until the next is picked
+  teamTable?: TeamTableRow[]; // the team standings of last season
   pastEvents?: SeasonEventId[]; // turning points already met, oldest first
   seasonEvent: SeasonEventState | null; // this season's turning point, or last season's until the next one
   news: NewsItem[]; // newest first
@@ -764,6 +812,8 @@ export interface LiveRiderSimState {
   isTeammate: boolean;
   isStar: boolean;
   bibNumber: number;
+  /** The number on his back, when it is not `bibNumber`: 1 belongs to the defending champion. */
+  raceNumber?: number;
   jerseyOverride: 'none' | 'yellow' | 'green' | 'polka' | 'leader';
   role: RiderRole;
   ratings: RiderRatings;

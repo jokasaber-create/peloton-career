@@ -7,10 +7,11 @@ import { getNextTierProgress, nextSeasonForm } from '../engine/career';
 import { canChooseType } from '../engine/riderType';
 import { LEGACY_GOALS, legacyRewardText, titleOf } from '../engine/legacy';
 import { seasonHeadline, seasonStory } from '../engine/seasonStory';
+import { seasonProject } from '../engine/project';
 import { rankOf, rankProgress, RANKS } from '../engine/standing';
 import { MAX_DEMAND, sortStandings } from '../engine/seasonGoals';
 import { formatTierLabel, formatTierTeam } from '../utils/format';
-import { goalRewardText } from './GoalList';
+import { goalRewardText, ProjectItem, projectRewardText } from './GoalList';
 import { SeasonRoad } from './SeasonRoad';
 import { BikeButtonHint } from './bikeButtons';
 import { cx, DoneMark, formatEuro, Page, Panel, TeamBadge, TitleCard, useEnterKey } from './ui';
@@ -31,10 +32,11 @@ export const SeasonReviewView: React.FC<{
 }> = ({ career, onStartNextSeason, onChooseType, onExportSave, onChangeScale }) => {
   useEnterKey(onStartNextSeason);
   // Closed once ahead of time, to tell what the end of the season itself brings
-  const { review, legacy, rank: newRank } = useMemo(() => closeSeason(career), [career]);
+  const { career: closed, review, legacy, rank: newRank } = useMemo(() => closeSeason(career), [career]);
   const lengths = useMemo(() => ({ short: raceLengthText('short', career), long: raceLengthText('long', career) }), [career]);
   const reached = LEGACY_GOALS.filter((g) => legacy.includes(g.id));
   const { entry } = review;
+  const project = seasonProject(closed);
   const standings = sortStandings(career);
   const team = getTeamById(career.teamId);
   const progress = getNextTierProgress({ reputation: entry.reputation, seasonTier: career.seasonTier });
@@ -161,6 +163,10 @@ export const SeasonReviewView: React.FC<{
               ))}
             </ul>
           )}
+          {project && (
+            <ul className="mt-4 pt-4 border-t-2 border-raised"><ProjectItem career={{ ...career, project }} project={project} /></ul>
+          )}
+          {project?.state === 'done' && career.project?.state === 'open' && <p className="mt-2 font-semibold">{projectRewardText(project)}. Paid when you move on.</p>}
           {review.rewardCash > 0 && (
             <p className="mt-4 pt-4 border-t-2 border-raised">
               Goal bonus: <b>{formatEuro(review.rewardCash)}, {review.rewardSp} skill points, {review.rewardRep} reputation</b>. Paid when you move on.

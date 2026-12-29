@@ -40,7 +40,7 @@ export function leadGap(career: Pick<CareerState, 'seasonStandings'>): { isLeadi
   return { isLeading: false, points: first.points - (career.seasonStandings.player?.points ?? 0), other: first.name };
 }
 
-function goalPay(tier: TeamTier, weight: number): Pick<SeasonGoal, 'rewardSp' | 'rewardCash' | 'rewardRep'> {
+export function goalPay(tier: TeamTier, weight: number): Pick<SeasonGoal, 'rewardSp' | 'rewardCash' | 'rewardRep'> {
   const mult = TIER_REWARD[tier];
   return {
     rewardSp: Math.round(3 * weight * mult),

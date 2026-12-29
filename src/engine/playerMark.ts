@@ -20,9 +20,11 @@ export interface PlayerMark {
   /** Attacks by companions in a break who were tired of a passenger. After the second they stop working until he takes a turn. */
   fedUpAttacks: number;
   isStrike: boolean;
+  /** He won this race last time, and the others remember. */
+  champion: 'race' | 'tour' | null;
 }
 
-export const createPlayerMark = (): PlayerMark => ({ weight: 0, man: -1, team: null, isOwnMove: false, isMoveSeen: false, climbsSeen: 0, quietSec: 0, fedUpAttacks: 0, isStrike: false });
+export const createPlayerMark = (): PlayerMark => ({ weight: 0, man: -1, team: null, isOwnMove: false, isMoveSeen: false, climbsSeen: 0, quietSec: 0, fedUpAttacks: 0, isStrike: false, champion: null });
 
 const MARKED_FROM = 0.5;
 /** An attack counts once it is this far clear of the bunch, a climb with this much air behind him at the top. */
@@ -35,6 +37,13 @@ const QUIET_SEC = 8;
 /** No more words about it this close to the line. */
 const LATEST_M = 2000;
 const NEAR_M = 25;
+/** A defending champion is a marked man from the start. Nobody is put on him before the race has found its shape. */
+const CHAMPION_FROM_SEC = 60;
+
+export function defendTitle(m: PlayerMark, title: 'race' | 'tour'): void {
+  m.champion = title;
+  m.weight = MARKED_FROM;
+}
 
 export const isMarked = (m: PlayerMark) => m.man >= 0;
 
@@ -82,7 +91,7 @@ export function stepPlayerMark(d: RaceDirector, riders: LiveRiderSimState[], pla
     if (nextM > TOP_ALONE_M) m.weight = Math.min(1, m.weight + TOP_ALONE);
   }
   m.quietSec = isAway ? 0 : m.quietSec + dtSec;
-  if (m.man >= 0 || m.weight < MARKED_FROM || m.quietSec < QUIET_SEC || toGoM < LATEST_M) return;
+  if (m.man >= 0 || m.weight < MARKED_FROM || m.quietSec < QUIET_SEC || toGoM < LATEST_M || (m.champion && nowSec < CHAMPION_FROM_SEC)) return;
   let best = -1;
   let bestScore = -Infinity;
   for (let i = 0; i < riders.length; i++) {
@@ -100,5 +109,5 @@ export function stepPlayerMark(d: RaceDirector, riders: LiveRiderSimState[], pla
   if (best < 0) return;
   m.man = best;
   m.team = riders[best].teamId;
-  say(d, nowSec, `They have seen how strong you are. ${surname(riders[best].name)} (${riders[best].teamCode}) is told to follow you`, true);
+  say(d, nowSec, `${m.champion === 'race' ? 'You won here last time' : m.champion === 'tour' ? 'You won the last Tour' : 'They have seen how strong you are'}. ${surname(riders[best].name)} (${riders[best].teamCode}) is told to follow you`, true);
 }

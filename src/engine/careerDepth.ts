@@ -16,8 +16,10 @@ import { getNextSeasonTier } from './career';
 import { challengeMoves, challengePay, ChallengeStep, getChallenge, payChallenges } from './challenges';
 import { addNews, raceNews } from './news';
 import { SEASON_CLOSED } from './newsText';
+import { defendingChampion, editionOf } from './champion';
 import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
 import { duelPay, isDuelRace, rivalForSeason, updateRival } from './rival';
+import { besideProject, closeProject, isProjectOpen } from './project';
 import { rideTogether } from './protege';
 import { LEGACY_GOALS, payLegacy, readLegacy, winWaysOf, wayOfWinning } from './legacy';
 import { fileTour, newTrophies, trophyPaints } from './trophies';
@@ -77,14 +79,20 @@ export function applyRaceDepth(
   const mate = before.protege && results.find((r) => r.riderId === before.protege!.id);
   const together = mate ? rideTogether(before.protege!, mate.position) : null;
 
+  const year = 2025 + before.seasonNumber;
+  const way = wayOfWinning(stage, results);
+  const isRaceDefended = record.position === 1 && !stage.isTourStage && defendingChampion(before, stage)?.riderId === 'player';
+  const tourRecord = tourFinished ? fileTour(before.tourRecord, after.miniTour, year) : before.tourRecord;
+  const isTourDefended = tourFinished && Boolean(tourRecord?.defended?.includes(year));
+
   let next: CareerState = {
     ...after,
     reputation: after.reputation + duelGain.rep,
     skillPoints: after.skillPoints + duelGain.sp,
     protege: together?.protege ?? after.protege,
     personalBests: bests,
-    raceRecords: fileRace(before.raceRecords, stage.name, record.position, 2025 + before.seasonNumber, results.find((r) => r.position === 1)?.name ?? null),
-    tourRecord: tourFinished ? fileTour(before.tourRecord, after.miniTour, 2025 + before.seasonNumber) : before.tourRecord,
+    raceRecords: fileRace(before.raceRecords, stage.name, record.position, year, results.find((r) => r.position === 1)?.name ?? null, editionOf(results, way), isRaceDefended),
+    tourRecord,
     rival,
     totals: {
       races: before.totals.races + 1,
@@ -106,9 +114,9 @@ export function applyRaceDepth(
   const newPaints = next.ownedPaints.slice(paintsBefore);
   const trophies = newTrophies(before, next);
   const oldBest = before.raceRecords[stage.name]?.best;
-  const winWay = record.position === 1 ? wayOfWinning(stage, results) : undefined;
+  const winWay = record.position === 1 ? way : undefined;
   if (winWay && !next.winWays.includes(winWay)) next = { ...next, winWays: [...next.winWays, winWay] };
-  const withRival: RaceResultRecord = { ...record, winWay, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting, duel: duel && { ...duel, ...duelGain }, newTrophies: trophies, newPaints: newPaints.length > 0 ? newPaints : undefined, protege: mate && together ? { name: mate.name, position: mate.position, isBest: together.isBest } : undefined };
+  const withRival: RaceResultRecord = { ...record, winWay, defence: isTourDefended ? 'tour' : isRaceDefended ? 'race' : undefined, previousBest: oldBest && record.position < oldBest ? oldBest : undefined, newBests: beaten, rivalMeeting: meeting, duel: duel && { ...duel, ...duelGain }, newTrophies: trophies, newPaints: newPaints.length > 0 ? newPaints : undefined, protege: mate && together ? { name: mate.name, position: mate.position, isBest: together.isBest } : undefined };
   const unlocked = withAchievements(next);
   const fullRecord: RaceResultRecord = { ...withRival, newAchievements: unlocked.ids, newLegacy: unlocked.legacy, newRank: unlocked.rank, challengeSteps: unlocked.steps, challengeMoves: challengeMoves(before, unlocked.career) };
   next = addNews(unlocked.career, raceNews(before, after.rival === rival ? after : { ...after, rival }, stage, results, fullRecord));
@@ -179,7 +187,8 @@ export function buildSeasonReview(career: CareerState): SeasonReview {
 }
 
 /** Pays the season goals and files the season in the palmares, and tells which long goals and which rank that brought. */
-export function closeSeason(career: CareerState): { career: CareerState; review: SeasonReview; legacy: string[]; rank?: number } {
+export function closeSeason(finished: CareerState): { career: CareerState; review: SeasonReview; legacy: string[]; rank?: number } {
+  const career = closeProject(finished);
   const review = buildSeasonReview(career);
   const { entry } = review;
   if (entry.races === 0) return { career, review, legacy: [] };
@@ -224,7 +233,8 @@ export function goalReputation(career: Pick<CareerState, 'seasonHistory' | 'seas
 }
 
 export function newSeasonGoals(career: CareerState): SeasonGoal[] {
-  return generateSeasonGoals(career, { ...getTeamById(career.teamId), tier: career.seasonTier }, career.role);
+  const goals = generateSeasonGoals(career, { ...getTeamById(career.teamId), tier: career.seasonTier }, career.role);
+  return career.teamId && isProjectOpen(career, career.teamId) ? besideProject(goals) : goals;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

@@ -1,6 +1,7 @@
 import { CareerState, MiniTourState, TourRecord, TrophyGrade, TrophyId } from '../types/game';
 import { getSeasonCalendar } from '../data/seasonCalendar';
 import { rankTourGc } from './career';
+import { tourChampion } from './champion';
 import { EDITIONS } from './raceCatalog';
 import { BIG_FIVE_PAINT, LEGEND_PAINT } from '../data/equipmentAndSkills';
 import { careerCalendar } from './seasonRaces';
@@ -68,10 +69,18 @@ export function newTrophies(before: Shelf, after: Shelf): { id: TrophyId; grade:
 /** Files the overall place once the last stage is ridden. */
 export function fileTour(old: TourRecord | null, tour: MiniTourState | null, year: number): TourRecord | null {
   if (!tour || tour.active) return old;
-  const place = rankTourGc(tour).findIndex((e) => e.isPlayer) + 1;
+  const ranking = rankTourGc(tour);
+  const place = ranking.findIndex((e) => e.isPlayer) + 1;
   if (place < 1) return old;
+  const [{ riderId, name }] = ranking;
+  const before = tourChampion(old);
+  const isDefended = place === 1 && before?.riderId === 'player' && before.year === year - 1;
   const isBest = !old || place <= old.best;
-  return { starts: (old?.starts ?? 0) + 1, best: isBest ? place : old.best, bestYear: isBest ? year : old.bestYear };
+  return {
+    starts: (old?.starts ?? 0) + 1, best: isBest ? place : old.best, bestYear: isBest ? year : old.bestYear,
+    champion: { riderId: place === 1 ? 'player' : riderId, name, year },
+    ...((old?.defended || isDefended) && { defended: [...(old?.defended ?? []), ...(isDefended ? [year] : [])] }),
+  };
 }
 
 /** The two finishes that only trophies give. */
