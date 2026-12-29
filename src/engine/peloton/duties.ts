@@ -1,6 +1,7 @@
 import { RiderRole } from '../../types/game';
 import { MOVE_NONE, RaceDirector } from '../raceDirector';
 import { riderEnergyPct } from '../teamEnergy';
+import { firstChoice } from './mateJobs';
 import { scratch } from './scratch';
 import { Tick } from './tick';
 
@@ -26,7 +27,8 @@ export function pickChaseCrew(t: Tick, director: RaceDirector): void {
       const m = riders[i];
       if (m.isTeammate && !m.isStar && !m.isBreakawayRider && !m.isSpent && !m.finished) able.push(i);
     }
-    able.sort((a, b) => riderEnergyPct(riders[b]) - riderEnergyPct(riders[a]));
+    const score = (i: number) => riderEnergyPct(riders[i]) + firstChoice(riders[i], 'flat');
+    able.sort((a, b) => score(b) - score(a));
     director.chaseCrew.push(...able.slice(0, crew));
   }
 }
@@ -58,6 +60,15 @@ export function giveDuties(t: Tick): void {
       breakSlots[i] = breakSlotCount++;
     } else {
       breakSlots[i] = -1;
+    }
+  }
+  if (t.teamOrder === 'leadout') {
+    // The first place is the last wheel before the sprint, and that is the job of the lead-out man
+    const lastMan = riders.findIndex((r, i) => leadoutSlots[i] > 0 && firstChoice(r, 'leadout') > 0);
+    const first = lastMan < 0 ? -1 : leadoutSlots.indexOf(0);
+    if (first >= 0) {
+      leadoutSlots[first] = leadoutSlots[lastMan];
+      leadoutSlots[lastMan] = 0;
     }
   }
   const chaseCount = nextLeadoutSlot;

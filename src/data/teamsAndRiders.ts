@@ -530,37 +530,57 @@ export function getTeamsByTier(tier: TeamTier): Team[] {
   return TEAMS_2026.filter((t) => t.tier === tier);
 }
 
-/** The one rider who has changed team in this career: the rival. He and the man whose place he takes swap teams. */
+/** The rival after a change of team. He and the man whose place he takes swap teams. */
 export interface RiderTransfer {
   riderId: string;
   teamId: string;
   replacesId: string;
 }
 
+/** A helper who came along with the player, and where they are now. */
+export interface FollowerMove {
+  riderId: string;
+  teamId: string;
+}
+
 const tierOfRider = (r: ProRider) => getTeamById(r.teamId).tier;
 
-function rosterAfter(t: RiderTransfer): ProRider[] {
-  const mover = RIDERS_2026.find((r) => r.id === t.riderId);
-  const replaced = RIDERS_2026.find((r) => r.id === t.replacesId);
-  if (!mover || !replaced || replaced.teamId !== t.teamId || mover.teamId === t.teamId) return RIDERS_2026;
+/** Places of a team that start next to the player, without the last one: that is for the young rider. */
+const FOLLOWER_PLACES = 4;
+
+function rosterAfter(riders: ProRider[], t: RiderTransfer): ProRider[] {
+  const mover = riders.find((r) => r.id === t.riderId);
+  const replaced = riders.find((r) => r.id === t.replacesId);
+  if (!mover || !replaced || replaced.teamId !== t.teamId || mover.teamId === t.teamId) return riders;
   // Up a level he has grown with the rider he chases, so he is as good as the man he replaces
   const isStepUp = tierOfRider(mover) !== tierOfRider(replaced);
   const inNewTeam: ProRider = { ...mover, teamId: replaced.teamId, ...(isStepUp ? { ratings: replaced.ratings, isStar: false } : {}) };
   const inOldTeam: ProRider = { ...replaced, teamId: mover.teamId };
-  return RIDERS_2026.map((r) => (r === replaced ? inNewTeam : r === mover ? inOldTeam : r));
+  return riders.map((r) => (r === replaced ? inNewTeam : r === mover ? inOldTeam : r));
+}
+
+/** He takes the place of the last man who rides for others, so the team keeps its stars and its size. */
+function withFollower(riders: ProRider[], f: FollowerMove): ProRider[] {
+  const seat = riders.filter((r) => r.teamId === f.teamId).slice(0, FOLLOWER_PLACES).filter((r) => !r.isStar).pop();
+  return seat ? rosterAfter(riders, { ...f, replacesId: seat.id }) : riders;
 }
 
 let roster = RIDERS_2026;
 let shownTransfer = '';
 
 /** The start lists are made from team and race alone, so the career that is open says here who has moved. */
-export function applyTransfersOf(career: { rival: { transfer?: RiderTransfer } | null }): void {
+export function applyTransfersOf(career: { rival: { transfer?: RiderTransfer } | null; teamId?: string | null; crew?: { follower: string | null } }): void {
   const t = career.rival?.transfer;
-  const key = t ? `${t.riderId}|${t.teamId}|${t.replacesId}` : '';
+  const f = career.crew?.follower && career.teamId ? { riderId: career.crew.follower, teamId: career.teamId } : null;
+  const key = `${t ? `${t.riderId}|${t.teamId}|${t.replacesId}` : ''}|${f ? `${f.riderId}|${f.teamId}` : ''}`;
   if (key === shownTransfer) return;
   shownTransfer = key;
-  roster = t ? rosterAfter(t) : RIDERS_2026;
+  roster = t ? rosterAfter(RIDERS_2026, t) : RIDERS_2026;
+  if (f) roster = withFollower(roster, f);
 }
+
+/** Whether a rider is still in the team he started the game with. */
+export const isOnFirstTeam = (r: ProRider): boolean => RIDERS_2026.find((x) => x.id === r.id)?.teamId === r.teamId;
 
 export function getRidersByTeam(teamId: string): ProRider[] {
   return roster.filter((r) => r.teamId === teamId);

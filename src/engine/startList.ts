@@ -5,6 +5,7 @@ import { rankTourGc } from './career';
 import { planCoursePacing, sustainableFtpPct } from './pacing';
 import { computeAbilityMultipliers, computeEquipmentStats } from './physiology';
 import { asRider, joinsChase, protegeReserve } from './protege';
+import { newMate } from './peloton/mateJobs';
 import { attachRaceDirector } from './raceDirector';
 import { dayForm, PlotKind } from './racePlot';
 import { seasonLeaderId } from './seasonGoals';
@@ -71,7 +72,7 @@ export function seededRandom(seed: number): () => number {
 const UNSET_RIDER_FIELDS: Partial<LiveRiderSimState> = {
   jerseyOverride: 'none', powerCapped: false, aiIntent: undefined, aiScale: undefined, aiFatigue: undefined, isBreakawayRider: undefined,
   staminaCapPct: undefined, isSpent: undefined, sprintLaunchSec: undefined, leadoutPeelSide: undefined, leadoutLegs: undefined,
-  isChasePulling: undefined, isHelpingPlayer: undefined, breakawayTimeSec: undefined, splitsSec: undefined, ttPacePct: undefined, linePlace: 1, lateralSpeedMs: 0,
+  isChasePulling: undefined, isHelpingPlayer: undefined, mate: undefined, breakawayTimeSec: undefined, splitsSec: undefined, ttPacePct: undefined, linePlace: 1, lateralSpeedMs: 0,
 };
 
 export interface StartListEntry {
@@ -194,6 +195,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
     const ratingFactor = getTerrainRatingAverage(pr, stage);
     const riderScale = baseScale + (ratingFactor - 71) * 0.0085 + (rng() - 0.5) * 0.03;
     const aiWPrimeMax = (15000 + (pr.ratings.accel - 55) * 420) * (cfg.teamDay && isTeammate ? TEAM_DAY_RESERVE : 1) * (career.protege?.id === pr.id ? protegeReserve(career.protege) : 1);
+    const taught = isTeammate ? career.crew?.mates.find((m) => m.riderId === pr.id) : undefined;
     const startSlot = riders.length;
     const rowIdx = Math.floor(startSlot / 6); // 0..7
     const colIdx = (startSlot % 6) - 2.5;
@@ -214,6 +216,7 @@ export function buildStartList(cfg: RaceFieldConfig): LiveRiderSimState[] {
       isPlayer: false,
       isTeammate,
       isStar: Boolean(pr.isStar),
+      mate: taught && newMate(taught.job, taught.level),
       bibNumber: bib++,
       jerseyOverride: getTourJerseyForRider(pr.id, career),
       role: pr.role,

@@ -1,6 +1,8 @@
 import { LiveRiderSimState } from '../../types/game';
 import { MOVE_NONE, RaceDirector, say, surname } from '../raceDirector';
 import { energyState, riderEnergyPct } from '../teamEnergy';
+import { noteMovedUp } from './mateDeeds';
+import { captainExtraReachM, captainExtraSec, firstChoice } from './mateJobs';
 
 /** From here on 3 means the lead-out train. */
 export const escortUntilM = (totalDistM: number) => Math.min(3500, totalDistM * 0.35);
@@ -21,10 +23,10 @@ export function findEscort(d: RaceDirector, riders: LiveRiderSimState[], player:
     const r = riders[i];
     if (!r.isTeammate || r.isStar || r.finished || r.isBreakawayRider || r.isSpent || r.isHelpingPlayer || r.isChasePulling || d.move[i] !== MOVE_NONE) continue;
     const offM = Math.abs(r.distanceM - player.distanceM);
-    if (offM > ESCORT_REACH_M || r.wPrimeJ < r.wPrimeMaxJ * ESCORT_MIN_RESERVE) continue;
+    if (offM > ESCORT_REACH_M + captainExtraReachM(r) || r.wPrimeJ < r.wPrimeMaxJ * ESCORT_MIN_RESERVE) continue;
     const energy = riderEnergyPct(r);
     if (energyState(energy) === 'TIRED' || energyState(energy) === 'EMPTY') continue;
-    const score = energy - offM;
+    const score = energy - offM + firstChoice(r, 'captain') + captainExtraReachM(r);
     if (score > bestScore) {
       bestScore = score;
       best = i;
@@ -42,6 +44,7 @@ export function stepEscort(d: RaceDirector, riders: LiveRiderSimState[], player:
     const m = riders[d.escort];
     const isAble = !m.isSpent && !m.finished && !m.isHelpingPlayer && m.wPrimeJ > m.wPrimeMaxJ * ESCORT_EMPTY && d.move[d.escort] === MOVE_NONE;
     if (isAsked && !isUpThere && isAble && nowSec < d.escortUntilSec && player.groupLabel !== 'Dropped') return;
+    if (player.groupLabel !== 'Dropped') noteMovedUp(m, d.escortFrom, player.linePlace ?? d.escortFrom);
     d.escort = -1;
     d.escortsDone++;
     const name = surname(m.name);
@@ -64,7 +67,8 @@ export function stepEscort(d: RaceDirector, riders: LiveRiderSimState[], player:
     return;
   }
   d.escort = best;
-  d.escortUntilSec = nowSec + ESCORT_MAX_SEC;
+  d.escortUntilSec = nowSec + ESCORT_MAX_SEC + captainExtraSec(riders[best]);
+  d.escortFrom = player.linePlace ?? 0;
   d.escortSide = player.lateralOffsetM >= 0 ? 1 : -1;
-  say(d, nowSec, `${surname(riders[best].name)} brings you up. Take his wheel`, true);
+  say(d, nowSec, `${surname(riders[best].name)}${firstChoice(riders[best], 'captain') > 0 ? ', your road captain,' : ''} brings you up. Take his wheel`, true);
 }

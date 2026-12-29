@@ -32,6 +32,8 @@ import {
 import { echelonRoomFor, secondEchelonPct } from './peloton/echelon';
 import { ESCORT_GAIN_MS, ESCORT_WHEEL_M } from './peloton/escort';
 import { AI_DRAFT_BONUS, fieldPowerGain, linePct, TOP_BIKE, TOP_SKILLS, withProgress } from './peloton/fieldPower';
+import { savesNow } from './peloton/mateJobs';
+import { noteDeeds } from './peloton/mateDeeds';
 import { HELPER_BRAKE_MS2, HELPER_EMPTY_PCT, HELPER_FRESH_PCT, HELPER_PUSH_MS2, helperSpeedMs } from './peloton/helper';
 import {
   isTrainMan, LEADOUT_CLEAR_M, LEADOUT_FRESH_CLEAR_M, LEADOUT_PEEL_LEAD_M, LEADOUT_PEEL_STEP_M,
@@ -251,6 +253,8 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     } else {
       const aiScale = r.aiScale ?? 1.0;
       const baseAiFtp = playerFtpWkg * r.weightKg * aiScale;
+      const shortBefore = r.wPrimeJ;
+      const saves = savesNow(r, teamOrder, director !== undefined && director.escort === i);
       const frontBasePct = 0.91 * pelotonTempoMult;
       // Sheltered AI riders modulate effort so the pack cruises cleanly at Z2/low Z3 in the draft
       let plannedPct = isTT ? Math.max(1, r.ttPacePct ?? 1) : 1;
@@ -733,9 +737,10 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
         dtSec,
         0.92 + (r.ratings.stamina - 65) * 0.015
       );
-      if (!isTT) settleReserve(r, reserveBefore, !onDuty ? 1 : intent === 'chase' ? CHASE_DUTY_COST : r.isHelpingPlayer ? helperDutyCost(totalDist) : LEADOUT_DUTY_COST);
+      if (!isTT) settleReserve(r, reserveBefore, !onDuty ? 1 : (1 - saves) * (intent === 'chase' ? CHASE_DUTY_COST : r.isHelpingPlayer ? helperDutyCost(totalDist) : LEADOUT_DUTY_COST));
       // A planned effort lasts as long as it was planned for: only what goes beyond it eats into the reserve
       r.wPrimeJ = stepWPrime(r.wPrimeJ, r.wPrimeMaxJ, aiWatts, baseAiFtp * plannedPct, dtSec, r.staminaPct < 30 ? 0.6 : 1.0);
+      if (saves > 0 && r.wPrimeJ < shortBefore) r.wPrimeJ += (shortBefore - r.wPrimeJ) * saves;
       r.cadenceRpm = Math.round(80 + Math.min(34, (targetPct - 0.6) * 30 - grade * 1.1));
       r.hrBpm = estimateHeartRate(r.hrBpm, aiWatts, baseAiFtp, 194, dtSec);
       const inTuck = grade <= -4.5 && r.speedMs >= 15.0 && intent !== 'sprint' && intent !== 'attack' && targetPct < 0.45;
@@ -875,5 +880,6 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
     gapClock?.record(r, prevDist, tickStartSec, r.finished ? r.finishTimeSec : elapsedSec);
   }
 
+  noteDeeds(t);
   finishTick(t, attackerName);
 }

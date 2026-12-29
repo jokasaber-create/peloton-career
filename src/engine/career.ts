@@ -5,6 +5,7 @@ import {
   CoachObjective,
   ContractOffer,
   EquippedLoadout,
+  MateReport,
   MiniTourState,
   OffDayKind,
   PlotKind,
@@ -29,6 +30,7 @@ import { buildCalibration, FORM_NEUTRAL } from './physiology';
 import { drawPlotKind } from './racePlot';
 import { applyRaceDepth, closeSeason, goalReputation, newSeasonGoals, withAchievements } from './careerDepth';
 import { closeClubYear, HOUSE_FORM, houseOfRoute, NO_CLUB } from './club';
+import { moveCrew, NO_CREW } from './crew';
 import { addNews, previewNews, transferNews } from './news';
 import { EMPTY_TOTALS } from './palmares';
 import { rivalAfterSigning, rivalForSeason } from './rival';
@@ -113,6 +115,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     tourRecord: null,
     savingFor: null,
     protege: null,
+    crew: NO_CREW,
     titleHolder: null,
     camp: null,
     bigRaceId: null,
@@ -495,8 +498,9 @@ export function negotiatePayWithRisk(
 }
 
 /** Signs for the season. A signed contract is binding until the next season starts. */
-export function applyContract(career: CareerState, offer: ContractOffer): CareerState {
-  if (career.contract) return career;
+export function applyContract(before: CareerState, offer: ContractOffer): CareerState {
+  if (before.contract) return before;
+  const career = moveCrew(before, offer.teamId);
   const isFreshSeason =
     (career.calendarIndex ?? 0) === 0 &&
     Object.keys(career.calendarResults ?? {}).length === 0;
@@ -1187,7 +1191,7 @@ export function applyRaceCompletion(
   results: RaceResultEntry[],
   objectives: CoachObjective[],
   maxWatts: number,
-  rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; best6sW?: number; best20mW?: number; frontKm?: number }
+  rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; best6sW?: number; best20mW?: number; frontKm?: number; crew?: MateReport[] }
 ): { career: CareerState; record: RaceResultRecord } {
   const player = results.find((r) => r.isPlayer) ?? results[0];
   const rewards = computeRaceRewards(stage, player.position, objectives, career);
@@ -1335,6 +1339,7 @@ export function applyRaceCompletion(
           best6sW: rideSummary.best6sW,
           best20mW: rideSummary.best20mW,
           frontKm: rideSummary.frontKm,
+          crew: rideSummary.crew,
         }
       : {}),
   };

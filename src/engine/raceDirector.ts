@@ -6,6 +6,7 @@ import { createSecondEchelon, SecondEchelon } from './peloton/echelon';
 import { createPlayerMark, isMarked, markerNear, PlayerMark, stepPlayerMark } from './playerMark';
 import { drawPlot, PlotKind, RacePlot } from './racePlot';
 import { LiveRiderSimState, StageDefinition, TeamOrder } from '../types/game';
+import { firstChoice, givesMorePct, paceJob } from './peloton/mateJobs';
 import { riderEnergyPct } from './teamEnergy';
 import { WindDay } from './windDay';
 import { drawTeamPlans, TeamPlan } from './teamPlan';
@@ -69,6 +70,8 @@ export interface RaceDirector {
   escort: number;
   escortSide: -1 | 1;
   escortUntilSec: number;
+  /** His place in the line when the job began. */
+  escortFrom: number;
   isEscortAsked: boolean;
   escortsDone: number;
   /** Riders in the break, the player included: the one number every screen shows. */
@@ -378,6 +381,7 @@ export function attachRaceDirector(
     escort: -1,
     escortSide: 1,
     escortUntilSec: 0,
+    escortFrom: 0,
     isEscortAsked: false,
     escortsDone: 0,
     canCallHelp: false,
@@ -1136,9 +1140,10 @@ function runHelper(
     const h = riders[d.helper];
     const isBack = playerAheadM > -HELP_TO_M;
     // He pulls for as long as his energy allows, and keeps the last of it to reach the finish himself
-    const isDone = h.isSpent || riderEnergyPct(h) < HELPER_KEEPS_PCT;
+    const isDone = h.isSpent || riderEnergyPct(h) < HELPER_KEEPS_PCT - givesMorePct(h, paceJob(h.gradePct));
     if (isBack || isDone || h.finished || playerAheadM < -HELP_REACH_M * 1.6 || (order !== 'sit_in' && order !== 'attack')) {
       h.isHelpingPlayer = false;
+      if (isBack && h.mate) h.mate.broughtBack++;
       d.helper = -1;
       d.playerLostSec = 0;
       d.nextHelpSec = nowSec + (isBack ? 45 : 90);
@@ -1153,15 +1158,17 @@ function runHelper(
   const isLost = isOut && order === 'sit_in';
   d.playerLostSec = isLost ? d.playerLostSec + dtSec : 0;
   if (d.playerLostSec < 3 || nowSec < d.nextHelpSec) return;
+  const job = paceJob(riders[d.playerIdx].gradePct);
   let best = -1;
-  let bestEnergy = HELPER_STARTS_PCT;
+  let bestScore = -Infinity;
   for (let i = 0; i < riders.length; i++) {
     const r = riders[i];
     if (!r.isTeammate || r.isStar || r.finished || r.isBreakawayRider || r.isSpent || d.move[i] !== MOVE_NONE) continue;
     if (r.distanceM > pelotonDistM + 40) continue;
     const energy = riderEnergyPct(r);
-    if (energy > bestEnergy) {
-      bestEnergy = energy;
+    const score = energy + firstChoice(r, job);
+    if (energy > HELPER_STARTS_PCT - givesMorePct(r, job) && score > bestScore) {
+      bestScore = score;
       best = i;
     }
   }

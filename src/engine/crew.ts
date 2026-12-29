@@ -1,0 +1,195 @@
+import { AbilityKey, CareerState, CrewMate, CrewState, HelperJob, ProRider, RaceResultEntry, RaceResultRecord } from '../types/game';
+import { ABILITY_META } from '../data/equipmentAndSkills';
+import { getRidersByTeam, isOnFirstTeam } from '../data/teamsAndRiders';
+import { formatSurname } from '../utils/format';
+import { addNews } from './news';
+import { NewsDraft } from './newsText';
+import { asRider } from './protege';
+
+/**
+ * Teammates the player has taught a job. They use up less of themselves when they do it (see `peloton/mateJobs.ts`),
+ * so they stay longer; nobody gets stronger legs, and the player none at all.
+ */
+
+export const NO_CREW: CrewState = { mates: [], follower: null, comesAlong: null };
+
+/**
+ * Own skills come first until there are this many levels in all, four for each of the five. From there the next level
+ * of an own skill costs at least what the first level of a helper does, so it is a real choice.
+ */
+export const CREW_FROM_LEVELS = 20;
+export const MAX_MATE_LEVEL = 3;
+export const MATE_STEPS: { points: number; cash: number }[] = [
+  { points: 60, cash: 2000 },
+  { points: 110, cash: 4500 },
+  { points: 170, cash: 9000 },
+];
+/** The young rider the player brings up learns fast. */
+const YOUNG_SHARE = 0.5;
+/** What comes back when a helper is lost to a move, or gives his job to another. Money does not. */
+export const POINTS_BACK = 0.5;
+/** Riders of a team that start next to the player, and the one of them the young rider replaces. */
+const SQUAD = 5;
+
+export const JOBS: { id: HelperJob; name: string; as: string; what: string }[] = [
+  { id: 'leadout', name: 'Leadout man', as: 'leadout man', what: 'The last wheel in front of you in the sprint. He pulls longer before he swings off.' },
+  { id: 'climbs', name: 'Climbing helper', as: 'climbing helper', what: 'Drops back when you lose the bunch uphill, and can pace you for longer.' },
+  { id: 'flat', name: 'Engine on the flat', as: 'engine on the flat', what: 'First to pull when you call a chase, and brings you back to the bunch on flat roads.' },
+  { id: 'captain', name: 'Road captain', as: 'road captain', what: 'Takes you to the front when you call Move up. He comes from further away and does not give up as soon.' },
+];
+export const jobDef = (id: HelperJob) => JOBS.find((j) => j.id === id)!;
+
+type Owner = Pick<CareerState, 'crew' | 'teamId' | 'protege'>;
+
+export const ownLevels = (career: Pick<CareerState, 'abilities'>): number =>
+  ABILITY_META.reduce((sum, m) => sum + career.abilities[m.key as AbilityKey], 0);
+
+export const isCrewOpen = (career: Pick<CareerState, 'abilities' | 'crew'>): boolean => career.crew.mates.length > 0 || ownLevels(career) >= CREW_FROM_LEVELS;
+
+/** The men who start next to the player, with the young rider in his place. */
+export function squadOf(career: Pick<CareerState, 'teamId' | 'protege'>): ProRider[] {
+  const squad = career.teamId ? getRidersByTeam(career.teamId).slice(0, SQUAD) : [];
+  if (career.protege && squad.length > 0) squad[squad.length - 1] = asRider(career.protege, squad[squad.length - 1]);
+  return squad;
+}
+
+/** Stars ride for themselves, and a man who is only here because the rival took his place may leave with him. */
+export const canTeach = (career: Owner, r: ProRider): boolean => !r.isStar && (r.id === career.protege?.id || r.id === career.crew.follower || isOnFirstTeam(r));
+
+export const mateFor = (career: Pick<CareerState, 'crew'>, job: HelperJob): CrewMate | undefined => career.crew.mates.find((m) => m.job === job);
+
+const SUITED: Record<HelperJob, (r: ProRider) => number> = {
+  leadout: (r) => r.ratings.sprint + r.ratings.accel,
+  climbs: (r) => r.ratings.mountain + r.ratings.hills,
+  flat: (r) => r.ratings.flat + r.ratings.stamina,
+  captain: (r) => r.ratings.cobbles + r.ratings.stamina,
+};
+
+/** Who could take a job now, the one it suits best first. */
+export function candidatesFor(career: Owner, job: HelperJob): ProRider[] {
+  return squadOf(career)
+    .filter((r) => canTeach(career, r) && !career.crew.mates.some((m) => m.riderId === r.id))
+    .sort((a, b) => SUITED[job](b) - SUITED[job](a));
+}
+
+const isYoung = (career: Owner, riderId: string) => career.protege?.id === riderId;
+
+export function mateStep(career: Owner, riderId: string, level: number): { points: number; cash: number } | null {
+  const step = MATE_STEPS[level];
+  return step ? { points: Math.round(step.points * (isYoung(career, riderId) ? YOUNG_SHARE : 1)), cash: step.cash } : null;
+}
+
+/** Gives a rider the job, or teaches the one who has it the next level. */
+export function teachMate(career: CareerState, job: HelperJob, riderId: string): CareerState {
+  const now = mateFor(career, job);
+  if (!isCrewOpen(career) || (now && now.riderId !== riderId)) return career;
+  const step = mateStep(career, riderId, now?.level ?? 0);
+  const rider = squadOf(career).find((r) => r.id === riderId);
+  if (!step || !rider || career.skillPoints < step.points || career.cash < step.cash) return career;
+  if (!now && !candidatesFor(career, job).some((r) => r.id === riderId)) return career;
+  const mate: CrewMate = now
+    ? { ...now, level: now.level + 1, paid: now.paid + step.points }
+    : { riderId, name: rider.name, job, level: 1, paid: step.points, races: 0, wins: 0 };
+  const next: CareerState = {
+    ...career,
+    skillPoints: career.skillPoints - step.points,
+    cash: career.cash - step.cash,
+    crew: { ...career.crew, mates: now ? career.crew.mates.map((m) => (m === now ? mate : m)) : [...career.crew.mates, mate] },
+  };
+  return mate.level === MAX_MATE_LEVEL
+    ? addNews(next, [{ kind: 'team', headline: `${mate.name} is now one of the best helpers there is`, body: `He is your ${jobDef(job).as}, and knows what you need before you ask.` }])
+    : next;
+}
+
+export const pointsBack = (mates: CrewMate[], share = POINTS_BACK): number => Math.ceil(mates.reduce((sum, m) => sum + m.paid, 0) * share);
+
+/** Takes the job from a rider. `share` of the points in him comes back. */
+export function releaseMate(career: CareerState, riderId: string, share = POINTS_BACK): CareerState {
+  const mate = career.crew.mates.find((m) => m.riderId === riderId);
+  if (!mate) return career;
+  return {
+    ...career,
+    skillPoints: career.skillPoints + pointsBack([mate], share),
+    crew: { ...career.crew, mates: career.crew.mates.filter((m) => m !== mate), comesAlong: career.crew.comesAlong === riderId ? null : career.crew.comesAlong },
+  };
+}
+
+/** The young rider takes the last place in the team. Whoever had it did nothing wrong, so all the points in him come back. */
+export function makeRoomForYoung(career: CareerState): CareerState {
+  const last = squadOf(career)[SQUAD - 1];
+  return last ? releaseMate(career, last.id, 1) : career;
+}
+
+export interface CrewMove {
+  /** Comes along: the young rider always does, and one more of the player's choice. */
+  comes: CrewMate[];
+  stays: CrewMate[];
+  /** Those the player can choose between. */
+  choices: CrewMate[];
+  points: number;
+}
+
+/** What signing for a team means for the helpers. Null when it changes nothing. */
+export function crewMove(career: Owner, teamId: string): CrewMove | null {
+  const { mates, comesAlong } = career.crew;
+  if (mates.length === 0 || teamId === career.teamId) return null;
+  const choices = mates.filter((m) => !isYoung(career, m.riderId)).sort((a, b) => b.level - a.level || b.races - a.races);
+  const picked = choices.find((m) => m.riderId === comesAlong) ?? choices[0];
+  const comes = mates.filter((m) => m === picked || isYoung(career, m.riderId));
+  const stays = mates.filter((m) => !comes.includes(m));
+  return { comes, stays, choices, points: pointsBack(stays) };
+}
+
+export const chooseFollower = (career: CareerState, riderId: string): CareerState =>
+  career.crew.mates.some((m) => m.riderId === riderId) ? { ...career, crew: { ...career.crew, comesAlong: riderId } } : career;
+
+/** Does what `crewMove` promised. Call before the new team is set. */
+export function moveCrew(career: CareerState, teamId: string): CareerState {
+  const move = crewMove(career, teamId);
+  if (!move) return teamId === career.teamId ? career : { ...career, crew: NO_CREW };
+  const follower = move.comes.find((m) => !isYoung(career, m.riderId)) ?? null;
+  const next: CareerState = { ...career, skillPoints: career.skillPoints + move.points, crew: { mates: move.comes, follower: follower?.riderId ?? null, comesAlong: null } };
+  return follower ? addNews(next, [{ kind: 'transfer', headline: `${follower.name} goes with ${formatSurname(career.riderName)} to the new team`, body: `He stays your ${jobDef(follower.job).as}.` }]) : next;
+}
+
+/** Races side by side that are worth a line. */
+const TOGETHER = [10, 25, 50, 100];
+
+const THANKS: ((you: string, him: string, job: string) => string)[] = [
+  (you, him) => `${you} wins, and rides straight to ${him} to thank him`,
+  (you, him, job) => `“That one is for ${him}”: ${you} thanks his ${job}`,
+  (you, him) => `First over the line is ${you}, first name on his lips is ${him}`,
+  (you, him) => `${him} did the work, ${you} finished it off`,
+];
+
+/** After a race: experience for those who were there, and thanks for whoever helped to win it. */
+export function afterRace(career: CareerState, results: RaceResultEntry[], record: Pick<RaceResultRecord, 'position' | 'crew'>): CareerState {
+  const { mates } = career.crew;
+  if (mates.length === 0) return career;
+  const isWin = record.position === 1;
+  const rode = new Set(results.filter((r) => r.isTeammate).map((r) => r.riderId));
+  const next = mates.map((m) => (rode.has(m.riderId) ? { ...m, races: m.races + 1, wins: m.wins + (isWin ? 1 : 0) } : m));
+  const news: NewsDraft[] = [];
+  const best = isWin ? record.crew?.find((d) => d.hasWorked) : undefined;
+  if (best) {
+    const him = mates.find((m) => m.riderId === best.riderId);
+    if (him) news.push({ kind: 'team', headline: THANKS[(him.wins + him.races) % THANKS.length](formatSurname(career.riderName), him.name, jobDef(him.job).as), body: best.text });
+  }
+  for (const m of next) {
+    if (rode.has(m.riderId) && TOGETHER.includes(m.races)) news.push({ kind: 'team', headline: `${m.races} races side by side: ${m.name} and ${formatSurname(career.riderName)}`, body: m.wins > 0 ? `${m.wins} of them won.` : 'The first win together is still to come.' });
+  }
+  const after = { ...career, crew: { ...career.crew, mates: next } };
+  return news.length > 0 ? addNews(after, news) : after;
+}
+
+export function readCrew(v: unknown): CrewState {
+  const c = (typeof v === 'object' && v !== null ? v : {}) as Partial<CrewState>;
+  const whole = (n: unknown) => Math.max(0, Math.round(Number(n)) || 0);
+  const seen = new Set<string>();
+  const mates = (Array.isArray(c.mates) ? c.mates : []).flatMap((m) => {
+    if (!m || typeof m.riderId !== 'string' || typeof m.name !== 'string' || !JOBS.some((j) => j.id === m.job) || seen.has(m.riderId) || seen.has(m.job)) return [];
+    seen.add(m.riderId).add(m.job);
+    return [{ riderId: m.riderId, name: m.name, job: m.job, level: Math.max(1, Math.min(MAX_MATE_LEVEL, whole(m.level))), paid: whole(m.paid), races: whole(m.races), wins: whole(m.wins) }];
+  });
+  return { mates, follower: typeof c.follower === 'string' ? c.follower : null, comesAlong: typeof c.comesAlong === 'string' ? c.comesAlong : null };
+}
