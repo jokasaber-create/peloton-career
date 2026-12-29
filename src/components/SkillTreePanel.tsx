@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Flame, Gauge, Lock, Mountain, Star, Wind, Zap } from 'lucide-react';
 import { AbilityKey, CareerState, RiderTypeId } from '../types/game';
 import { ABILITY_META, MAX_ABILITY } from '../data/equipmentAndSkills';
-import { canChooseType, OPEN_CAP, SIGNATURE_BONUS, skillCap, typeDef } from '../engine/riderType';
+import { canChooseType, LEVELS_IN_REACH, OPEN_CAP, SIGNATURE_BONUS, skillCap, typeDef } from '../engine/riderType';
 import { skillEffectText } from '../engine/courseInsight';
 import { xpForNextLevel } from '../engine/upgrades';
 import { RiderTypePanel } from './RiderTypePanel';
@@ -211,7 +211,7 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
     () => ABILITY_META.reduce((sum, ab) => sum + career.abilities[ab.key], 0),
     [career.abilities]
   );
-  const maxTotal = ABILITY_META.length * MAX_ABILITY;
+  const maxTotal = LEVELS_IN_REACH;
   const canPickType = canChooseType(career);
   const activeType = career.specialty ? typeDef(career.specialty.type) : null;
   const sigPct = career.specialty ? Math.round(SIGNATURE_BONUS[career.specialty.signature] * 100) : 0;
@@ -241,7 +241,7 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
           </dl>
 
           <p className="text-[13.5px] text-mid leading-snug mt-3">
-            Hover a branch to preview +1 level on the radar. Open cap is Lv {OPEN_CAP}; specialty unlocks Lv {MAX_ABILITY}.
+            Every skill goes to level {OPEN_CAP}. The two of your rider type go to {MAX_ABILITY}.
           </p>
         </Panel>
 
@@ -312,7 +312,6 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
                           </span>
                         )}
                       </div>
-                      <p className="text-[14px] text-mid leading-snug mt-0.5">{ab.perLevelBonus}</p>
                     </div>
                   </div>
 

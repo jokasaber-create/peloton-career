@@ -141,11 +141,11 @@ export const PalmaresView: React.FC<{
                   <table className="w-full text-left">
                     <thead className="text-meta text-mid">
                       <tr>
-                        <th className="py-2 pr-3 font-semibold">Year</th>
-                        <th className="py-2 pr-3 font-semibold">Team</th>
-                        <th className="py-2 pr-3 font-semibold text-right">Rank</th>
-                        <th className="py-2 pr-3 font-semibold text-right">Wins</th>
-                        <th className="py-2 pr-3 font-semibold text-right">Top 10</th>
+                        <th className="py-2 pr-2 sm:pr-3 font-semibold">Year</th>
+                        <th className="py-2 pr-2 sm:pr-3 font-semibold">Team</th>
+                        <th className="py-2 pr-2 sm:pr-3 font-semibold text-right">Rank</th>
+                        <th className="py-2 pr-2 sm:pr-3 font-semibold text-right">Wins</th>
+                        <th className="py-2 pr-2 sm:pr-3 font-semibold text-right">Top 10</th>
                         <th className="py-2 font-semibold text-right">Goals</th>
                       </tr>
                     </thead>
@@ -154,19 +154,19 @@ export const PalmaresView: React.FC<{
                         const t = getTeamById(s.teamId);
                         return (
                           <tr key={s.seasonNumber} className="border-t border-raised">
-                            <td className="py-2.5 pr-3 font-display text-lead font-bold">{s.year}</td>
-                            <td className="py-2.5 pr-3">
+                            <td className="py-2.5 pr-2 sm:pr-3 font-display text-lead font-bold">{s.year}</td>
+                            <td className="py-2.5 pr-2 sm:pr-3">
                               <span className="flex items-center gap-3">
-                                <TeamBadge team={t} />
+                                <span className="hidden sm:block"><TeamBadge team={t} /></span>
                                 <span>
                                   {t.shortName}
                                   <span className="block text-meta text-mid">{formatTierLabel(s.tier)}{s === current && !career.seasonCompleted ? ', under way' : ''}</span>
                                 </span>
                               </span>
                             </td>
-                            <td className="py-2.5 pr-3 text-right">{s.rank ? formatOrdinal(s.rank) : 'None'}</td>
-                            <td className="py-2.5 pr-3 text-right tabular-nums">{s.wins}</td>
-                            <td className="py-2.5 pr-3 text-right tabular-nums">{s.top10s}</td>
+                            <td className="py-2.5 pr-2 sm:pr-3 text-right">{s.rank ? formatOrdinal(s.rank) : 'None'}</td>
+                            <td className="py-2.5 pr-2 sm:pr-3 text-right tabular-nums">{s.wins}</td>
+                            <td className="py-2.5 pr-2 sm:pr-3 text-right tabular-nums">{s.top10s}</td>
                             <td className="py-2.5 text-right tabular-nums">{s.goalsTotal > 0 ? `${s.goalsMet} of ${s.goalsTotal}` : 'None set'}</td>
                           </tr>
                         );

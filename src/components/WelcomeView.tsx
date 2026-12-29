@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Award, Bluetooth, Play, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { CareerState } from '../types/game';
+import { STAGES } from '../data/stages';
 import { getTeamById } from '../data/teamsAndRiders';
 import { getSeasonYear } from '../engine/career';
 import { computeEquipmentStats } from '../engine/physiology';
@@ -378,7 +379,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           </div>
 
           <p className="pt-2.5 border-t border-rule/45 text-meta text-mid">
-            12 Courses · Continental to WorldTour · Smart Trainer &amp; .FIT
+            {STAGES.length} courses · Continental to WorldTour · Smart Trainer &amp; .FIT
           </p>
         </section>
 
@@ -406,7 +407,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               {eqStats.bikeWeightKg.toFixed(2)} kg bike · {eqStats.rimDepthMm} mm wheels
             </span>
             <span className="font-semibold text-hi">
-              {hasSave ? `FTP ${career.calibration.ftp} W · ${wkg} W/kg` : '12 Courses · Conti to WorldTour'}
+              {hasSave ? `FTP ${career.calibration.ftp} W · ${wkg} W/kg` : 'Your first bike'}
             </span>
           </div>
         </section>

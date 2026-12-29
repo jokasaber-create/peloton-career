@@ -33,6 +33,7 @@ import { SeasonRoad } from './SeasonRoad';
 import { SetupSteps } from './SetupSteps';
 import { BikeButtonHint } from './bikeButtons';
 import { ConditionBar, cx, Empty, formatEuro, Modal, Page, Panel, ProgressLine, Stakes, useEnterKey } from './ui';
+import { LEVELS_IN_REACH } from '../engine/riderType';
 import { careerCalendar } from '../engine/seasonRaces';
 
 interface CareerHubViewProps {
@@ -138,7 +139,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
     {
       key: 'skills',
       title: 'Skill Lab',
-      stat: `${career.skillPoints} SP · ${totalLevels}/40`,
+      stat: `${career.skillPoints} SP · ${totalLevels}/${LEVELS_IN_REACH}`,
       icon: Sparkles,
       badge: skillReady ? 'Ready' : undefined,
       onClick: goSkills,
@@ -160,7 +161,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
     {
       key: 'rider',
       title: 'Trophy Room',
-      stat: `${career.wins} ${career.wins === 1 ? 'win' : 'wins'} · ${career.totals.races} races`,
+      stat: `${career.wins} ${career.wins === 1 ? 'win' : 'wins'} · ${career.totals.races} ${career.totals.races === 1 ? 'race' : 'races'}`,
       icon: Trophy,
       onClick: () => goRoom('rider'),
     },
@@ -392,7 +393,9 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           </div>
           <p className="text-[14px] text-mid truncate">
             {progress.nextTier
-              ? `${career.reputation}/${progress.nextReq} rep toward ${formatTierTeam(progress.nextTier)}`
+              ? career.reputation >= progress.nextReq
+                ? `${formatTierTeam(progress.nextTier)} contracts are open to you next season`
+                : `${career.reputation}/${progress.nextReq} rep toward ${formatTierTeam(progress.nextTier)}`
               : rank
                 ? `${career.reputation}/${rank.next.from} rep to become ${rank.next.as}`
                 : `${career.reputation} reputation · ${rankOf(career)!.name}`}
@@ -436,15 +439,39 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         </button>
       </section>
 
-      {/* Compact Dark-Teal Team Base Room Quick-Jump Row */}
-      <section aria-label="Team base rooms">
+      {/* Interactive Season Road */}
+      <section>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <h2 className="font-display text-title font-bold">
+            {getSeasonYear(career.seasonNumber)} season · {formatTierLabel(career.seasonTier)}
+          </h2>
+          {!career.seasonCompleted && (
+            <button
+              type="button"
+              onClick={() => setRoadbook({ mode: 'walkthrough', index: career.calendarIndex })}
+              className="btn btn-secondary btn-sm"
+            >
+              <Compass className="w-4 h-4 text-maillot" aria-hidden />
+              <span>Coach Roadbook Tour</span>
+            </button>
+          )}
+        </div>
+        <SeasonRoad
+          career={career}
+          onInspectRace={(idx) => setRoadbook({ mode: 'preview', index: idx })}
+        />
+        {!firstRace && decision === null && career.leaderOffer !== 'open' && <BigRaceLater career={career} onPick={onPickBigRace} />}
+      </section>
+
+      {/* A phone has the same five pages in the bar at the top */}
+      <section aria-label="Team base rooms" className="hidden sm:block">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
           <div className="flex items-center gap-2">
             <span className="w-1 h-5 rounded-full bg-maillot" aria-hidden />
             <h2 className="font-display text-title font-bold">Team base</h2>
           </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        <div className="grid grid-cols-3 lg:grid-cols-5 gap-2.5">
           {quickRooms.map(({ key, title, stat, icon: Icon, badge, onClick }) => (
             <button
               key={key}
@@ -467,28 +494,6 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             </button>
           ))}
         </div>
-      </section>
-
-      {/* Interactive Season Road */}
-      <section>
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-          <h2 className="font-display text-title font-bold">
-            {getSeasonYear(career.seasonNumber)} season · {formatTierLabel(career.seasonTier)}
-          </h2>
-          <button
-            type="button"
-            onClick={() => setRoadbook({ mode: 'walkthrough', index: career.calendarIndex })}
-            className="btn btn-secondary btn-sm"
-          >
-            <Compass className="w-4 h-4 text-maillot" aria-hidden />
-            <span>Coach Roadbook Tour</span>
-          </button>
-        </div>
-        <SeasonRoad
-          career={career}
-          onInspectRace={(idx) => setRoadbook({ mode: 'preview', index: idx })}
-        />
-        {!firstRace && decision === null && career.leaderOffer !== 'open' && <BigRaceLater career={career} onPick={onPickBigRace} />}
       </section>
 
       {enter && <BikeButtonHint front={career.seasonCompleted ? 'opens the season review' : 'opens the race briefing'} />}

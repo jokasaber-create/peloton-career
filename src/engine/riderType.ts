@@ -3,6 +3,8 @@ import { ABILITY_META, MAX_ABILITY } from '../data/equipmentAndSkills';
 
 /** Every rider can take every skill this far. Beyond it, only the two of his type. */
 export const OPEN_CAP = 5;
+/** All the skill levels one rider can reach: two skills to the top, the others to the open cap. */
+export const LEVELS_IN_REACH = 2 * MAX_ABILITY + (ABILITY_META.length - 2) * OPEN_CAP;
 export const SIGNATURE_BONUS = [0, 0.02, 0.03, 0.04] as const;
 /** Price of each signature level; the first comes with the choice. */
 export const SIGNATURE_COST = [0, 0, 150, 300] as const;

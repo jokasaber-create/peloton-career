@@ -84,7 +84,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
   const inJersey =
     !leaderId || getTourJerseyForRider(leaderId, career) !== 'leader' ? null
       : leaderId === 'player' ? 'You start in the leader’s jersey'
-      : starters.some((s) => s.rider.id === leaderId) ? `${formatSurname(starters.find((s) => s.rider.id === leaderId)!.rider.name)} wears leader’s jersey`
+      : starters.some((s) => s.rider.id === leaderId) ? `${formatSurname(starters.find((s) => s.rider.id === leaderId)!.rider.name)} wears the leader’s jersey`
       : null;
   const bigFive = bigFiveLine(career, stage);
   const memory = raceMemory(career, stage.name);
@@ -197,7 +197,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
               )}
             </p>
             {!trainerName && (
-              <ul aria-label="Keyboard controls" className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[14px]">
+              <ul aria-label="Keyboard controls" className="pointer-coarse:hidden grid grid-cols-2 gap-x-4 gap-y-1.5 text-[14px]">
                 {KEYS.map(([keys, what]) => (
                   <li key={what} className="flex items-center gap-1.5">
                     {keys.map((k) => (
@@ -284,9 +284,9 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
               const t = getTeamById(r.teamId);
               const badges = rivalStatBadges(stage, r);
               return (
-                <li key={r.id} className="flex items-center gap-3">
+                <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <TeamBadge team={t} />
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-[12rem] flex-1">
                     <span className="flex items-center gap-1.5 min-w-0">
                       <span className="font-semibold truncate">{r.name}</span>
                       {r.isStar && <span className="text-maillot text-[14px] leading-none shrink-0" title="Key rider">★</span>}

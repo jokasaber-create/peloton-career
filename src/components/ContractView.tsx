@@ -308,8 +308,8 @@ const Offers: React.FC<{
                       {career.seasonNumber > 1 && t.id === career.teamId ? ', your team last season' : ''}
                     </span>
                     <span className="block text-[13.5px] text-mid/90 truncate mt-0.5">
-                      {o.role === 'leader' ? 'Wants you as captain' : o.hasCaptain ? 'Wants you as a helper, for the most money' : null}
-                      {o.role === 'leader' || o.hasCaptain ? ' · ' : ''}Roles: {openRoles.map((r) => formatRole(r)).join(' · ')}
+                      {o.role === 'leader' ? 'Wants you as leader' : o.hasCaptain ? 'Wants you as a helper, for the most money' : null}
+                      {o.role !== 'leader' && !o.hasCaptain && openRoles.map((r) => formatRole(r)).join(' · ')}
                     </span>
                     {perkOf(t.id) && <span className="block text-[13.5px] text-maillot font-semibold">{PERK_TEXT[perkOf(t.id)!].short}</span>}
                   </span>

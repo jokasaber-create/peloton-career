@@ -335,7 +335,6 @@ export interface AbilityMeta {
   name: string;
   shortName: string;
   description: string;
-  perLevelBonus: string;
   accentColor: string;
   costs: [number, number, number, number, number, number, number]; // SP for each level from 1->2 to 7->8
 }
@@ -346,7 +345,6 @@ export const ABILITY_META: AbilityMeta[] = [
     name: 'Sprint Explosiveness',
     shortName: 'Sprint',
     description: 'Boosts peak power transfer when riding above 135% FTP in launches and final sprints.',
-    perLevelBonus: '+3.5% Sprint Power per lvl',
     accentColor: '#10b981',
     costs: [10, 20, 40, 70, 90, 120, 160],
   },
@@ -355,7 +353,6 @@ export const ABILITY_META: AbilityMeta[] = [
     name: 'Threshold & Tempo Efficiency',
     shortName: 'Threshold',
     description: 'Improves sustained pedaling efficiency during tempo, threshold pulls, breakaways, and time trials (85–118% FTP).',
-    perLevelBonus: '+1.8% Threshold Power per lvl',
     accentColor: '#3b82f6',
     costs: [10, 20, 40, 70, 90, 120, 160],
   },
@@ -364,7 +361,6 @@ export const ABILITY_META: AbilityMeta[] = [
     name: 'Climbing Efficiency',
     shortName: 'Climbing',
     description: 'Improves mechanical climbing efficiency on sustained gradients of 4% or steeper.',
-    perLevelBonus: '+2.5% Climb Power per lvl',
     accentColor: '#ef4444',
     costs: [12, 24, 46, 78, 100, 130, 170],
   },
@@ -373,7 +369,6 @@ export const ABILITY_META: AbilityMeta[] = [
     name: 'Peloton Positioning',
     shortName: 'Drafting',
     description: 'Reads wheels and crosswind echelons better for stronger slipstream protection.',
-    perLevelBonus: '+3.5% Draft Savings per lvl',
     accentColor: '#facc15',
     costs: [8, 18, 36, 60, 80, 110, 150],
   },
@@ -382,7 +377,6 @@ export const ABILITY_META: AbilityMeta[] = [
     name: 'Aero & Descending',
     shortName: 'Aero',
     description: 'Tighter riding posture and faster corner lines reducing CdA on flats and descents.',
-    perLevelBonus: '-2.2% Rider CdA per lvl',
     accentColor: '#a855f7',
     costs: [8, 18, 36, 60, 80, 110, 150],
   },
