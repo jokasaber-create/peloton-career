@@ -50,8 +50,9 @@ describe('race radio', () => {
   it('starts a new gap clock for everybody at the flag drop', () => {
     const { shown, session, radio } = setup();
     const spline = new CourseSpline(STAGES[0], 1);
-    const player = { id: 'p', isPlayer: true, distanceM: 40, lateralOffsetM: 0, crankAngleRad: 0 } as LiveRiderSimState;
-    const old = new GapClock([player], spline.totalLengthM);
+    const player = { id: 'p', isPlayer: true, distanceM: 40, speedMs: 10, lateralOffsetM: 0, crankAngleRad: 0 } as LiveRiderSimState;
+    const away = { ...player, id: 'b', isPlayer: false, distanceM: 400 } as LiveRiderSimState;
+    const old = new GapClock([player, away], spline.totalLengthM);
     session.gapClock = old;
     const stepContext = { gapClock: old } as PelotonStepContext;
     const startBox = createStartBox(true);
@@ -60,12 +61,14 @@ describe('race radio', () => {
       audio: { playRadio: () => {}, playCountdownTick: () => {}, playBeep: () => {} },
       trainer: { powerW: 0, cadenceRpm: 0, steerInput: 0, sendSimGrade: () => {} }, virtual: new VirtualTrainerState(),
       useVirtualRef: { current: false }, controlsDisabledRef: { current: false },
-      calibration: { ftp: 250, power6s: 700 } as CareerState['calibration'], spline, activeRiders: [player], stepContext,
+      calibration: { ftp: 250, power6s: 700 } as CareerState['calibration'], spline, activeRiders: [player, away], stepContext,
     });
     for (let i = 0; i < 11 * 60 && startBox.active; i++) step(player, 1 / 60);
     expect(startBox.active).toBe(false);
     expect(session.gapClock).not.toBe(old);
     expect(stepContext.gapClock).toBe(session.gapClock);
+    // The lead of a break is what it was before the slow roll-out
+    expect(session.gapClock.lead.secondsSincePassage(player.distanceM, 0)).toBeCloseTo(old.lead.secondsSincePassage(40, 0), 0);
     expect(session.startBoxRadioLine).toBe('Intro');
     expect(player.distanceM).toBeGreaterThan(55);
     expect(shown).toContain('THE RACE IS ON');

@@ -848,14 +848,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
       if (!alive) return;
       setLoading(false);
       audio.start();
-      if (mode === 'race' && session.breakawayFormed) {
-        const gapTxt = `${Math.round(initBreakGapSec)} seconds`;
-        if (session.objectives.some((o) => o.type === 'chase_breakaway')) {
-          sayRadio(`${initBreakRiders.length} riders are already away with ${gapTxt}. Call Chase to bring them back`);
-        } else {
-          sayRadio(`${initBreakRiders.length} riders are already away with ${gapTxt}. ${session.objectives.some((o) => o.type === 'breakaway_time' || o.type === 'join_attack') ? 'Look for the next attack' : 'Stay sheltered'}`);
-        }
-      }
+      const tellOpeningBreak = () => {
+        if (mode !== 'race' || !session.breakawayFormed) return;
+        const wants = (...types: string[]) => session.objectives.some((o) => types.includes(o.type));
+        const advice = wants('chase_breakaway') ? 'Call Chase to bring them back' : wants('breakaway_time', 'join_attack') ? 'Look for the next attack' : 'Stay sheltered';
+        sayRadio(`${initBreakRiders.length} riders are already away with ${Math.round(initBreakGapSec)} seconds. ${advice}`, 'info', 2);
+      };
+      // Nobody is away before the flag drops
+      if (!startBox.active) tellOpeningBreak();
 
       // The rolling start is short, and there the coach needs the time for the job of the day
       if (mode === 'race' && !startBox.active) speaker.announce(welcomeLine(stage.name, activeRiders.length));
@@ -892,6 +892,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
             accumulator -= FIXED_DT;
             if (startBox.active) {
               stepBox(player, FIXED_DT);
+              if (!startBox.active) tellOpeningBreak();
               continue;
             }
             session.elapsedSec += FIXED_DT;
@@ -1452,8 +1453,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
                   bullets: startBoxBrief.bullets,
                   radioLine: session.startBoxRadioLine,
                   countdown: startBox.leftSec > 0 && startBox.leftSec <= START_BOX_COUNTDOWN_SEC ? Math.ceil(startBox.leftSec) : null,
-                  warmUpWatts: Math.round(session.lastRawWatts),
-                  warmUpRpm: Math.round(player.cadenceRpm),
                 }
               : undefined,
             chaserSummary,

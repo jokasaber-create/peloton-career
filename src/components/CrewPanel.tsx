@@ -19,7 +19,7 @@ const Level: React.FC<{ level: number }> = ({ level }) => (
 
 const percent = (job: HelperJob, level: number) => `${Math.round(MATE_SAVES[job][level] * 100)}%`;
 
-const together = (m: CrewMate) => (m.races === 0 ? 'No races together yet.' : `${m.races} ${m.races === 1 ? 'race' : 'races'} together${m.wins > 0 ? `, ${m.wins} won` : ''}.`);
+const together = (m: CrewMate) => (m.races === 0 ? 'New to the job.' : `${m.races} ${m.races === 1 ? 'race' : 'races'} in the job${m.wins > 0 ? `, ${m.wins} won` : ''}.`);
 
 /** What the career is short of for a step, or null when it can be paid. */
 function shortText(career: CareerState, step: { points: number; cash: number }): string | null {

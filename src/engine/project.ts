@@ -276,20 +276,23 @@ export const projectLastYear = (p: Project) => 2025 + p.fromSeason + PROJECT_SEA
 
 const isLastSeason = (career: Pick<CareerState, 'seasonNumber'>, p: Project) => career.seasonNumber >= p.fromSeason + PROJECT_SEASONS - 1;
 
-/** What counts, in a sentence or two. */
-export function projectDetail(p: Project): string {
-  const until = `You have until the end of ${projectLastYear(p)}.`;
+/** What counts towards the aim. */
+export function projectRule(p: Project): string {
   switch (p.id) {
-    case 'classic': return `The first two races of each season count, so there are four chances. ${until}`;
-    case 'tour_stage': return `Three stages a year, so there are six chances. ${until}`;
-    case 'courses': return `The kinds are ${listNames((p.tier === 'continental' ? (['coastal', 'hills', 'boulevard'] as Land[]) : (Object.keys(LANDS) as Land[])).map((l) => LANDS[l]))}. Each counts once. ${until}`;
-    case 'home_roads': return `Every race ${p.isFlat ? 'by the coast or on the boulevards' : 'in the hills or the high mountains'} counts. ${until}`;
-    case 'rival': return `Every race you both finish counts. ${until}`;
-    case 'young_rider': return `Counts when you finish behind him, or do one of the coach’s tasks that day. ${until}`;
-    case 'helper': return `Counts when a teammate is in the top 3 and you do one of the coach’s tasks that day. ${until}`;
+    case 'classic': return `The first two races of each season count.`;
+    case 'tour_stage': return `All three stages count, every season.`;
+    case 'courses': return `The kinds are ${listNames((p.tier === 'continental' ? (['coastal', 'hills', 'boulevard'] as Land[]) : (Object.keys(LANDS) as Land[])).map((l) => LANDS[l]))}. Each counts once.`;
+    case 'home_roads': return `Every race ${p.isFlat ? 'by the coast or on the boulevards' : 'in the hills or the high mountains'} counts.`;
+    case 'rival': return `Every race you both finish counts.`;
+    case 'young_rider': return `Counts when you finish behind him, or do one of the coach’s tasks that day.`;
+    case 'helper': return `Counts when a teammate is in the top 3 and you do one of the coach’s tasks that day.`;
     case 'team_rise': return `The team standings add up the season points of all your riders. The place at the end of ${projectLastYear(p)} counts.`;
   }
 }
+
+/** The same with the time there is, for the choice when signing. */
+export const projectDetail = (p: Project): string =>
+  p.id === 'team_rise' ? projectRule(p) : `${projectRule(p)} You have until the end of ${projectLastYear(p)}.`;
 
 export function projectPay(p: Pick<Project, 'tier'>): { cash: number; sp: number; rep: number } {
   const pay = goalPay(p.tier, PAY_WEIGHT);
@@ -336,6 +339,19 @@ export function signProject(before: CareerState, signed: CareerState, id: Projec
   const next = id && projectChoices(before, teamId, signed.role).find((p) => p.id === id);
   if (!next) return told;
   return addNews({ ...told, project: next }, [{ kind: 'team', ...tell(told, 'aim-new', PROJECT_SIGNED, sceneOf(told, next)), body: projectDetail(next) }]);
+}
+
+/** Said before a race that can count, when not every race does. */
+export function projectChance(career: CareerState, stage: Pick<StageDefinition, 'id' | 'name' | 'biome' | 'isTourStage'>): string | null {
+  const p = seasonProject(career);
+  if (p?.state !== 'open') return null;
+  const land = terrainOf(stage.name) ?? stage.biome;
+  const counts =
+    p.id === 'classic' ? CLASSICS.includes(stage.id)
+      : p.id === 'tour_stage' ? Boolean(stage.isTourStage)
+      : p.id === 'courses' ? !p.hits.includes(land)
+      : p.id === 'home_roads' && HOME[p.isFlat ? 'flat' : 'hilly'].includes(land);
+  return counts ? `Counts for your two-season aim: ${projectTitle(p)}. ${projectStatus(career, p)}.` : null;
 }
 
 /** What this race added, or null. */

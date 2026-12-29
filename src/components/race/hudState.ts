@@ -157,8 +157,6 @@ export interface HudState {
     bullets: string[];
     radioLine: string;
     countdown: number | null;
-    warmUpWatts: number;
-    warmUpRpm: number;
   };
   chaserSummary?: {
     label: string;

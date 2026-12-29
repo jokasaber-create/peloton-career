@@ -31,6 +31,8 @@ interface StartBoxDeps {
 export function createStartBoxStep({ session, startBox, brief, radio, audio, trainer, virtual, useVirtualRef, controlsDisabledRef, calibration, spline, activeRiders, stepContext }: StartBoxDeps) {
   const { say, showToast } = radio;
   let lastGradeSec = -1;
+  const front = activeRiders.reduce((a, r) => (r.distanceM > a.distanceM ? r : a), activeRiders[0]);
+  const raceSpeedMs = front.speedMs;
   return (player: LiveRiderSimState, dtSec: number) => {
     const sb = stepStartBox(startBox, dtSec);
     let rawWatts = 0;
@@ -82,8 +84,9 @@ export function createStartBoxStep({ session, startBox, brief, radio, audio, tra
     if (sb.countdownBeep !== null) audio.playCountdownTick(false);
     if (sb.flagDropped) {
       session.hasBriefed = true;
-      // The field rolled out before the flag, so the passage times start from here
-      session.gapClock = new GapClock(activeRiders, spline.totalLengthM);
+      // The field rolled out before the flag, so the passage times start from here. Not at the slow speed of the
+      // roll-out: that would nearly double the lead of a break
+      session.gapClock = new GapClock(activeRiders, spline.totalLengthM, raceSpeedMs);
       stepContext.gapClock = session.gapClock;
       audio.playCountdownTick(true);
       audio.playBeep(980, 0.35, 0.28);

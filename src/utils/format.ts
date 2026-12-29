@@ -59,6 +59,7 @@ export function formatKm(meters: number): string {
 
 export function formatRole(role: string): string {
   if (role === 'breakaway') return 'Breakaway Rider';
+  if (role === 'tt_specialist') return 'TT Specialist';
   return role
     .split('_')
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))

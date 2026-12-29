@@ -1,7 +1,8 @@
 import React from 'react';
 import { CareerState, Project, SeasonGoal } from '../types/game';
-import { goalProgressPct, goalStatusText, isGoalMet, isGoalSecure } from '../engine/seasonGoals';
-import { PROJECT_TRUST, projectDetail, projectLastYear, projectNote, projectPay, projectPct, projectStatus, projectTitle, seasonProject } from '../engine/project';
+import { goalProgressPct, goalStatusText, isGoalMet, isGoalOutOfReach, isGoalSecure } from '../engine/seasonGoals';
+import { PROJECT_TRUST, projectDetail, projectLastYear, projectNote, projectPay, projectPct, projectRule, projectStatus, projectTitle, seasonProject } from '../engine/project';
+import { careerCalendar } from '../engine/seasonRaces';
 import { DoneMark, formatEuro, ProgressLine } from './ui';
 
 export const goalRewardText = (g: SeasonGoal) =>
@@ -26,7 +27,7 @@ export const ProjectItem: React.FC<{ career: CareerState; project: Project; show
       </div>
       <p className="text-meta text-mid">
         <b>Two-season aim, to the end of {projectLastYear(p)}.</b> {projectNote(career, p)}
-        {showRewards && p.state === 'open' && ` ${projectDetail(p)} Worth ${projectRewardText(p)}.`}
+        {showRewards && p.state === 'open' && ` ${projectRule(p)} Worth ${projectRewardText(p)}.`}
       </p>
     </div>
   </li>
@@ -60,6 +61,7 @@ export const GoalList: React.FC<{ career: CareerState; eventId?: string; showRew
       }
     : null;
   const project = seasonProject(career);
+  const racesLeft = career.seasonCompleted ? 0 : careerCalendar(career).length - career.calendarIndex;
   return (
     <ul className="space-y-4">
       {project && <ProjectItem career={career} project={project} showRewards={showRewards} />}
@@ -83,7 +85,7 @@ export const GoalList: React.FC<{ career: CareerState; eventId?: string; showRew
                 <ProgressLine pct={goalProgressPct(g, career)} done={met} label={goalStatusText(g, career)} />
               </div>
               <p className="text-meta text-mid">
-                {met && !isGoalSecure(g, career) && !career.seasonCompleted ? 'On track. Hold it to the end of the season.' : g.description}
+                {met && !isGoalSecure(g, career) && !career.seasonCompleted ? 'On track. Hold it to the end of the season.' : isGoalOutOfReach(g, career, racesLeft) ? 'Out of reach this season.' : g.description}
                 {showRewards && ` Worth ${goalRewardText(g)}.`}
               </p>
             </div>

@@ -402,7 +402,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 {activeLabel}
               </span>
               <TeamBadge team={team} />
-              <span className="font-semibold truncate">{hasSave ? team.name : 'New Rider Showcase'}</span>
+              <span className="font-semibold truncate">{hasSave ? team.name : 'New rider'}</span>
             </div>
             <span className="text-[14px] text-mid whitespace-nowrap">Drag to rotate</span>
           </div>

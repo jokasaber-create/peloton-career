@@ -50,15 +50,16 @@ export class GapClock {
   /** First rider other than the player, i.e. the break even when the player is ahead of it. */
   readonly rivalLead: PassageLog;
 
-  constructor(riders: LiveRiderSimState[], totalDistanceM: number) {
+  /** `raceSpeedMs` is how fast the road behind the front was ridden, when that is not the speed of this moment. */
+  constructor(riders: LiveRiderSimState[], totalDistanceM: number, raceSpeedMs?: number) {
     let first: LiveRiderSimState | undefined;
     let firstRival: LiveRiderSimState | undefined;
     for (const r of riders) {
       if (!first || r.distanceM > first.distanceM) first = r;
       if (!r.isPlayer && (!firstRival || r.distanceM > firstRival.distanceM)) firstRival = r;
     }
-    this.lead = new PassageLog(totalDistanceM, first?.distanceM ?? 0, first?.speedMs ?? 0);
-    this.rivalLead = new PassageLog(totalDistanceM, firstRival?.distanceM ?? 0, firstRival?.speedMs ?? 0);
+    this.lead = new PassageLog(totalDistanceM, first?.distanceM ?? 0, raceSpeedMs ?? first?.speedMs ?? 0);
+    this.rivalLead = new PassageLog(totalDistanceM, firstRival?.distanceM ?? 0, raceSpeedMs ?? firstRival?.speedMs ?? 0);
   }
 
   record(rider: LiveRiderSimState, fromM: number, fromSec: number, toSec: number) {

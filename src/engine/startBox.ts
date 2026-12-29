@@ -149,12 +149,8 @@ export function buildStartBoxBriefing(
     courseCue = 'Roll out smoothly and stay ready on team radio (Q/W/E/R)';
   }
 
-  const primary = objectives.find((o) => o.kind === 'primary') ?? objectives[0];
-  const bullets: string[] = [
-    `Role: ${role ? formatRole(role) : 'Free role'}`,
-    primary ? `Target: ${primary.title}` : 'Target: Ride smart and contest the finish',
-    courseCue,
-  ];
+  // The job of the day is in the coach's line, and ten seconds are too short to read it twice
+  const bullets: string[] = [`Role: ${role ? formatRole(role) : 'Free role'}`, courseCue];
 
   return { intro, bullets };
 }

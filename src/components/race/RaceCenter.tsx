@@ -308,7 +308,7 @@ const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb 
           <div className="text-[12px] font-bold uppercase tracking-widest text-yellow-400">
             Start box · Rolling neutral
           </div>
-          <div className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight truncate mt-0.5">
+          <div className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight sm:truncate mt-0.5">
             {sb.stageName}
           </div>
         </div>
@@ -344,16 +344,8 @@ const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb 
         </ul>
       )}
 
-      <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[13px] text-slate-300 [@media(max-height:480px)]:hidden">
-        <div className="flex items-center gap-3 font-mono tabular-nums">
-          <span>
-            <b className="text-white text-sm">{sb.warmUpWatts}</b> W
-          </span>
-          <span>
-            <b className="text-white text-sm">{sb.warmUpRpm}</b> rpm
-          </span>
-        </div>
-        <span>Warm up and steer with A and D or the buttons on your bars. The race starts by itself.</span>
+      <div className="pt-2 border-t border-slate-800 text-[13px] text-slate-300 [@media(max-height:480px)]:hidden">
+        Warm up and steer with A and D or the buttons on your bars. The race starts by itself.
       </div>
     </div>
   );
