@@ -15,6 +15,7 @@ import {
   WorkoutDefinition,
 } from './types/game';
 import { OFF_DAY_TITLE, offDayDoneText } from './engine/condition';
+import { peakPowers } from './engine/rideAnalytics';
 import { uiSound } from './renderer/uiSound';
 import { STAGES, getStageById } from './data/stages';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from './data/seasonCalendar';
@@ -395,6 +396,7 @@ export function App() {
       zoneSeconds: recorded.data.zoneSeconds,
       laps: recorded.data.laps,
       chartSeries: recorded.data.chartSeries,
+      peaks: peakPowers(recorded.data.powerW),
       source: recorded.source,
       trainerName: recorded.trainerName,
       fitBytes,

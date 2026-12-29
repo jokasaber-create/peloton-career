@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ActivityChartPoint } from '../activityRecorder';
-import { computePeakPowers, findNearestChartIndex } from '../rideAnalytics';
+import { chartIndexForKey, findNearestChartIndex, peakPowers, peakPowersFromChart } from '../rideAnalytics';
 
 function makeSeries(count: number, stepSec: number, wattsFn: (tSec: number, i: number) => number): ActivityChartPoint[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -12,34 +12,39 @@ function makeSeries(count: number, stepSec: number, wattsFn: (tSec: number, i: n
 }
 
 describe('Iteration 105 — Ride analytics helpers', () => {
-  it('computes peak 5s, 1m, and 5m efforts accurately for 1Hz and coarser series', () => {
-    const empty = computePeakPowers([]);
-    expect(empty).toEqual({ peak5sW: null, peak1mW: null, peak5mW: null });
+  it('takes the best 5 s, 1 min and 5 min from the full recording, also after hours', () => {
+    const none = { peak5sW: null, peak1mW: null, peak5mW: null };
+    expect(peakPowers([])).toEqual(none);
+    expect(peakPowers([300, 300, 300])).toEqual(none);
+    expect(peakPowers(new Uint16Array(600))).toEqual(none); // a dead power meter is no effort
 
-    const emptyWithFallback = computePeakPowers([], 640);
-    expect(emptyWithFallback).toEqual({ peak5sW: 640, peak1mW: null, peak5mW: null });
+    const ride = new Uint16Array(3 * 3600).fill(200);
+    ride.fill(700, 100, 105);
+    ride[500] = 1100; // one second is not five
+    ride.fill(420, 4000, 4060);
+    ride.fill(330, 8000, 8300);
+    expect(peakPowers(ride)).toEqual({ peak5sW: 700, peak1mW: 420, peak5mW: 330 });
+  });
 
-    const short = makeSeries(30, 1, (t) => (t >= 10 && t < 16 ? 700 : 200));
-    expect(computePeakPowers(short)).toEqual({ peak5sW: 700, peak1mW: null, peak5mW: null });
+  it('leaves out efforts that the graph of an old ride is too coarse for', () => {
+    const fine = makeSeries(400, 1, (t) => (t >= 50 && t < 350 ? 330 : 200));
+    expect(peakPowersFromChart(fine)).toEqual({ peak5sW: 330, peak1mW: 330, peak5mW: 330 });
 
-    const med = makeSeries(120, 1, (t) => (t >= 20 && t < 81 ? 420 : 210));
-    const medPeaks = computePeakPowers(med);
-    expect(medPeaks.peak5sW).toBe(420);
-    expect(medPeaks.peak1mW).toBe(420);
-    expect(medPeaks.peak5mW).toBeNull();
-
-    const long = makeSeries(400, 1, (t) => (t >= 50 && t < 351 ? 330 : 200));
-    const longPeaks = computePeakPowers(long);
-    expect(longPeaks.peak5sW).toBe(330);
-    expect(longPeaks.peak1mW).toBe(330);
-    expect(longPeaks.peak5mW).toBe(330);
-
-    // Coarse series (10s spacing) still falls back cleanly for 5s peak
     const coarse = makeSeries(40, 10, (t) => (t === 100 ? 580 : 220));
-    const coarsePeaks = computePeakPowers(coarse, 610);
-    expect(coarsePeaks.peak5sW).toBe(610);
-    expect(coarsePeaks.peak1mW).toBeGreaterThan(220);
-    expect(coarsePeaks.peak5mW).toBeGreaterThan(220);
+    expect(peakPowersFromChart(coarse)).toEqual({ peak5sW: null, peak1mW: 280, peak5mW: 232 });
+
+    const threeHours = makeSeries(180, 60, () => 230);
+    expect(peakPowersFromChart(threeHours)).toEqual({ peak5sW: null, peak1mW: null, peak5mW: 230 });
+  });
+
+  it('moves the marker with the keys and stops at both ends', () => {
+    expect(chartIndexForKey('ArrowRight', null, 180)).toBe(0);
+    expect(chartIndexForKey('ArrowLeft', null, 180)).toBe(179);
+    expect(chartIndexForKey('ArrowRight', 179, 180)).toBe(179);
+    expect(chartIndexForKey('PageDown', 4, 180)).toBe(0);
+    expect(chartIndexForKey('End', 4, 180)).toBe(179);
+    expect(chartIndexForKey('Escape', 4, 180)).toBeNull();
+    expect(chartIndexForKey('Home', 4, 0)).toBeNull();
   });
 
   it('finds nearest chart index with clamping and edge handling', () => {

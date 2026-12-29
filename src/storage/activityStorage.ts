@@ -1,3 +1,4 @@
+import { PeakPowerSummary } from '../engine/rideAnalytics';
 import { ActivityChartPoint, ActivityLap } from '../engine/activityRecorder';
 
 export type ActivityKind = 'race' | 'workout' | 'calibration';
@@ -30,6 +31,8 @@ export interface RecordedActivity {
   zoneSeconds?: [number, number, number, number, number, number];
   laps?: ActivityLap[];
   chartSeries?: ActivityChartPoint[];
+  /** Best efforts from the full recording. Older rides do not have them. */
+  peaks?: PeakPowerSummary;
   source: 'ble' | 'virtual';
   trainerName?: string;
   fitBytes: Uint8Array;

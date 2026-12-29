@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { computePeakPowers, findNearestChartIndex } from '../engine/rideAnalytics';
+import { chartIndexForKey, findNearestChartIndex, peakPowersFromChart } from '../engine/rideAnalytics';
 import { getActivity, RecordedActivity, subscribeActivities } from '../storage/activityStorage';
 import { formatTime, getPowerZone } from '../utils/format';
 
@@ -115,18 +115,14 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
   const hasLapHr = laps.some((l) => l.avgHrBpm > 0);
   const hasLapCad = laps.some((l) => l.avgCadenceRpm > 0);
 
-  const peaks = computePeakPowers(series, activity.maxWatts);
-  const peakItems: Array<[string, number]> = [
-    ...(peaks.peak5sW !== null ? ([['5s peak', peaks.peak5sW]] as Array<[string, number]>) : []),
-    ...(peaks.peak1mW !== null ? ([['1 min peak', peaks.peak1mW]] as Array<[string, number]>) : []),
-    ...(peaks.peak5mW !== null ? ([['5 min peak', peaks.peak5mW]] as Array<[string, number]>) : []),
-  ];
+  const peaks = activity.peaks ?? peakPowersFromChart(series);
+  const peakItems = ([['5 s', peaks.peak5sW], ['1 min', peaks.peak1mW], ['5 min', peaks.peak5mW]] as const).filter(([, w]) => w !== null);
 
   const hoverPt = hoveredIdx !== null && series[hoveredIdx] ? series[hoveredIdx] : null;
-  const hoverX = hoveredIdx !== null && hoverPt ? px(hoveredIdx) : 0;
+  const hoverLeftPct = hoveredIdx !== null && hoverPt ? (px(hoveredIdx) / chartW) * 100 : 0;
   const hoverZone = hoverPt ? getPowerZone(hoverPt.watts, effFtp) : null;
 
-  const handleChartPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+  const handleChartPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!hasChart) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const normX = (e.clientX - rect.left) / Math.max(1, rect.width);
@@ -163,23 +159,10 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
       {hasChart && (
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-meta text-mid mb-1.5">
-            {hoverPt && hoverZone ? (
-              <span className="font-mono text-hi flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className="font-semibold">{formatTime(hoverPt.tSec)}</span>
-                <span className="text-mid">· {(hoverPt.distM / 1000).toFixed(2)} km</span>
-                <span className={hoverZone.colorClass}>
-                  · {Math.round(hoverPt.watts)} W ({Math.round((hoverPt.watts / Math.max(1, effFtp)) * 100)}% FTP)
-                </span>
-                <span className="text-mid">· {Math.round(hoverPt.altM)} m</span>
-                {hoverPt.hr ? <span className="text-rose-300">· {hoverPt.hr} bpm</span> : null}
-                {hoverPt.targetW ? <span className="text-good">· Target {Math.round(hoverPt.targetW)} W</span> : null}
-              </span>
-            ) : (
-              <span className="font-semibold text-hi">Power &amp; elevation</span>
-            )}
+            <span className="font-semibold text-hi">Power &amp; elevation</span>
             <span className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-0.5 bg-maillot inline-block" /> Power (W)
+                <span className="w-2.5 h-0.5 bg-maillot inline-block" /> Power
               </span>
               {hasTarget && (
                 <span className="inline-flex items-center gap-1.5">
@@ -195,63 +178,71 @@ export const RideTelemetryPanel: React.FC<RideTelemetryPanelProps> = ({
             </span>
           </div>
           <div className="rounded-lg bg-well border border-rule/50 p-2.5">
-            <svg
-              viewBox={`0 0 ${chartW} ${chartH}`}
-              preserveAspectRatio="none"
-              className="w-full h-36 block cursor-crosshair touch-none"
-              role="img"
-              aria-label="Power and elevation profile. Hover or drag to inspect values."
+            <div className="text-[13px] font-mono text-hi leading-none pb-1.5">{Math.round(maxW)} W</div>
+            <div
+              className="relative h-36 cursor-crosshair touch-pan-y"
+              role="slider"
+              tabIndex={0}
+              aria-label="Power and elevation graph. Arrow keys move along the ride."
+              aria-valuemin={0}
+              aria-valuemax={series.length - 1}
+              aria-valuenow={hoveredIdx ?? 0}
+              aria-valuetext={hoverPt ? `${formatTime(hoverPt.tSec)}, ${Math.round(hoverPt.watts)} W` : 'No point picked'}
+              onPointerDown={handleChartPointerMove}
               onPointerMove={handleChartPointerMove}
-              onPointerLeave={() => setHoveredIdx(null)}
+              // A finger leaves the numbers standing when it is lifted, a mouse takes them along
+              onPointerLeave={(e) => e.pointerType === 'mouse' && setHoveredIdx(null)}
+              onBlur={() => setHoveredIdx(null)}
+              onKeyDown={(e) => {
+                const to = chartIndexForKey(e.key, hoveredIdx, series.length);
+                if (to === null) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setHoveredIdx(to);
+              }}
             >
-              <path d={elevAreaPath} fill="#2f5866" fillOpacity={0.35} />
-              <line
-                x1={0}
-                y1={ftpLineY}
-                x2={chartW}
-                y2={ftpLineY}
-                stroke="#b7cdd1"
-                strokeWidth={0.9}
-                strokeDasharray="4 4"
-                opacity={0.65}
-              />
-              {hasTarget && (
-                <path
-                  d={targetLinePath}
-                  fill="none"
-                  stroke="#74dda0"
-                  strokeWidth={1.5}
-                  strokeDasharray="4 3"
-                  opacity={0.92}
-                />
-              )}
-              <path d={powerLinePath} fill="none" stroke="#ffd21a" strokeWidth={1.9} />
+              <svg viewBox={`0 0 ${chartW} ${chartH}`} preserveAspectRatio="none" className="absolute inset-0 w-full h-full" aria-hidden>
+                <path d={elevAreaPath} fill="#2f5866" fillOpacity={0.35} />
+                <line x1={0} y1={ftpLineY} x2={chartW} y2={ftpLineY} stroke="#b7cdd1" strokeWidth={1} strokeDasharray="4 4" opacity={0.65} vectorEffect="non-scaling-stroke" />
+                {hasTarget && (
+                  <path d={targetLinePath} fill="none" stroke="#74dda0" strokeWidth={1.8} strokeDasharray="4 3" opacity={0.92} vectorEffect="non-scaling-stroke" />
+                )}
+                <path d={powerLinePath} fill="none" stroke="#ffd21a" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+              </svg>
               {hoverPt && (
-                <>
-                  <line
-                    x1={hoverX}
-                    y1={padT}
-                    x2={hoverX}
-                    y2={padT + innerH}
-                    stroke="#f8fafc"
-                    strokeWidth={1}
-                    opacity={0.6}
-                  />
-                  <circle cx={hoverX} cy={pyAlt(hoverPt.altM)} r={3.2} fill="#94a3b8" stroke="#081820" strokeWidth={1} />
-                  <circle cx={hoverX} cy={pyW(hoverPt.watts)} r={4} fill="#ffd21a" stroke="#081820" strokeWidth={1.2} />
-                </>
+                <div className="absolute inset-y-0 w-px bg-hi/60 pointer-events-none" style={{ left: `${hoverLeftPct}%` }} aria-hidden>
+                  {[[pyAlt(hoverPt.altM), 'bg-mid'], [pyW(hoverPt.watts), 'bg-maillot']].map(([y, cls]) => (
+                    <span
+                      key={cls}
+                      className={`absolute w-2.5 h-2.5 -ml-[5px] -mt-[5px] rounded-full border border-well ${cls}`}
+                      style={{ top: `${(Number(y) / chartH) * 100}%` }}
+                    />
+                  ))}
+                </div>
               )}
-              <text x={3} y={chartH - 3} fill="#b7cdd1" fontSize={13} fontFamily="monospace">
-                0:00
-              </text>
-              <text x={chartW - 3} y={chartH - 3} textAnchor="end" fill="#b7cdd1" fontSize={13} fontFamily="monospace">
+            </div>
+            <div className="flex justify-between text-[13px] font-mono text-mid leading-none pt-1.5">
+              <span>0:00</span>
+              <span>
                 {formatTime(activity.movingSec)} · {(activity.distanceM / 1000).toFixed(1)} km
-              </text>
-              <text x={3} y={13} fill="#f2f7f5" fontSize={13} fontFamily="monospace">
-                {Math.round(maxW)} W
-              </text>
-            </svg>
+              </span>
+            </div>
           </div>
+          {/* Its own line of fixed height, so the graph stays put under the finger */}
+          <p className="mt-2 min-h-12 sm:min-h-6 font-mono text-meta text-mid flex flex-wrap items-baseline gap-x-4">
+            {hoverPt && hoverZone ? (
+              <>
+                <span className="font-semibold text-hi">{formatTime(hoverPt.tSec)}</span>
+                <span className={hoverZone.colorClass}>{Math.round(hoverPt.watts)} W</span>
+                {hoverPt.targetW ? <span>target {Math.round(hoverPt.targetW)} W</span> : null}
+                {hoverPt.hr ? <span className="text-rose-300">{hoverPt.hr} bpm</span> : null}
+                <span>{(hoverPt.distM / 1000).toFixed(1)} km</span>
+                <span>{Math.round(hoverPt.altM)} m high</span>
+              </>
+            ) : (
+              <span className="font-menu">Point at the graph to see the numbers.</span>
+            )}
+          </p>
         </div>
       )}
 
