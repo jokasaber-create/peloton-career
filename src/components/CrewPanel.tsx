@@ -153,7 +153,7 @@ export const CrewPlan: React.FC<{ career: CareerState; hasClimbs: boolean; isUph
   const plan = racePlanFor(career, course);
   if (plan.length === 0) return null;
   return (
-    <Panel title="Who rides for you">
+    <Panel title="Who rides for you" compact>
       <CrewLines rows={plan.map(({ mate, text }) => ({ ...mate, text }))} />
     </Panel>
   );
@@ -171,11 +171,11 @@ export const CrewReport: React.FC<{ record: Pick<RaceResultRecord, 'position' | 
 };
 
 const CrewLines: React.FC<{ rows: { riderId: string; name: string; job: HelperJob; text: string }[] }> = ({ rows }) => (
-  <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
+  <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 max-sm:gap-y-2">
     {rows.map((r) => (
-      <li key={r.riderId}>
-        <span className="font-semibold">{r.name}</span> <span className="text-meta text-mid">{jobDef(r.job).name}</span>
-        <p className="text-mid">{r.text}</p>
+      <li key={r.riderId} className="max-sm:text-meta">
+        <span className="font-semibold">{r.name}</span><span className="sm:hidden">, {jobDef(r.job).as}. </span> <span className="max-sm:hidden text-meta text-mid">{jobDef(r.job).name}</span>
+        <p className="text-mid max-sm:inline">{r.text}</p>
       </li>
     ))}
   </ul>

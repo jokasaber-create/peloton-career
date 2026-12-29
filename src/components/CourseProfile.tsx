@@ -16,6 +16,8 @@ interface CourseProfileProps {
   stage: StageDefinition;
   course: Course;
   height: number;
+  /** Lower where the profile itself is narrow */
+  phoneHeight?: number;
   /** Names the key points and shows the legend */
   detailed?: boolean;
 }
@@ -29,9 +31,10 @@ interface KeyPoint {
 
 const SLICES = 30;
 
-export const CourseProfile: React.FC<CourseProfileProps> = ({ stage, course, height, detailed = false }) => {
+export const CourseProfile: React.FC<CourseProfileProps> = ({ stage, course, height: fullHeight, phoneHeight = fullHeight, detailed = false }) => {
   const boxRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
+  const height = width < 480 ? phoneHeight : fullHeight;
 
   // Drawn at real pixel size, so the lettering never scales down with the screen
   useEffect(() => {

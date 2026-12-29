@@ -75,13 +75,15 @@ interface PanelProps {
   title?: string;
   aside?: React.ReactNode;
   className?: string;
+  /** Closer together on a phone */
+  compact?: boolean;
   children: React.ReactNode;
 }
 
-export const Panel: React.FC<PanelProps> = ({ title, aside, className, children }) => (
-  <section className={cx('panel', className)}>
+export const Panel: React.FC<PanelProps> = ({ title, aside, className, compact, children }) => (
+  <section className={cx('panel', compact && 'max-sm:px-4 max-sm:py-3', className)}>
     {title && (
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-4 pb-2.5 border-b border-rule/45">
+      <div className={cx('flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-rule/45', compact ? 'mb-4 pb-2.5 max-sm:mb-2 max-sm:pb-1.5' : 'mb-4 pb-2.5')}>
         <h2 className="font-display text-title font-bold flex items-center gap-2.5">
           <span className="w-1.5 h-5 rounded-full bg-maillot/85 shrink-0" aria-hidden />
           <span>{title}</span>
@@ -202,8 +204,9 @@ export const Stakes: React.FC<{ text: string }> = ({ text }) => (
   <p className="mt-3 self-start border-l-[6px] border-maillot pl-3 font-semibold">{text}</p>
 );
 
-export const Page: React.FC<{ children: React.ReactNode; narrow?: boolean }> = ({ children, narrow }) => (
-  <div className={cx('menu-enter mx-auto px-5 sm:px-8 py-7 space-y-7', narrow ? 'max-w-[1120px]' : 'max-w-[1480px]')}>{children}</div>
+/** `compact` is for a page that has to be read quickly on a phone. */
+export const Page: React.FC<{ children: React.ReactNode; narrow?: boolean; compact?: boolean }> = ({ children, narrow, compact }) => (
+  <div className={cx('menu-enter mx-auto px-5 sm:px-8 py-7 space-y-7', compact && 'max-sm:px-3 max-sm:py-3 max-sm:space-y-3', narrow ? 'max-w-[1120px]' : 'max-w-[1480px]')}>{children}</div>
 );
 
 /** Dialogs and menus take the keys before the page under them does. */

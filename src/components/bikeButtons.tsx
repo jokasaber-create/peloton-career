@@ -30,7 +30,7 @@ export const BikeButtonHint: React.FC<{ front: string; back?: string }> = ({ fro
   const hasButtons = useSyncExternalStore(subscribeButtons, () => bleTrainer.hasSteering);
   if (!hasButtons) return null;
   return (
-    <p className="fixed bottom-3 right-4 z-30 rounded-full bg-chrome text-hi border border-rule/70 px-3.5 py-1 text-[14px] shadow-lg pointer-events-none">
+    <p className="fixed bottom-3 max-sm:bottom-20 right-4 z-30 rounded-full bg-chrome text-hi border border-rule/70 px-3.5 py-1 text-[14px] shadow-lg pointer-events-none">
       On your bars: <b>front button</b> {front}
       {back && <>, <b>back button</b> {back}</>}
     </p>

@@ -134,7 +134,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               <div className="leading-tight whitespace-nowrap min-w-0">
                 <div className="font-display text-lead font-bold leading-none max-w-36 min-[1400px]:max-w-44 truncate">{career.riderName}</div>
                 <div className="text-[14px] text-mid max-w-40 min-[1400px]:max-w-48 truncate tabular-nums">
-                  {career.contract ? `${team.shortName}${raceLabel}` : 'No contract'}
+                  {career.contract ? <>{team.shortName}<span className="max-sm:hidden">{raceLabel}</span></> : 'No contract'}
                 </div>
               </div>
             </>
