@@ -6,7 +6,7 @@ import { HelperJob, LiveRiderSimState, MateLive, TeamOrder } from '../../types/g
  */
 
 /** Share of the cost he saves at his own job, by level. */
-const SAVES = [0, 0.15, 0.28, 0.4];
+export const MATE_SAVES = [0, 0.15, 0.28, 0.4];
 /** The order in which they are listed everywhere. */
 export const JOB_ORDER: readonly HelperJob[] = ['leadout', 'climbs', 'flat', 'captain'];
 /** The lead-out man is kept out of a chase, unless the others have this many energy points less. */
@@ -20,6 +20,8 @@ const GIVES_MORE_PCT = 4;
 /** A road captain keeps at it for longer and comes from further away, for each level. */
 const CAPTAIN_SEC = 15;
 const CAPTAIN_REACH_M = 12;
+/** He knows the way through the bunch, so he gains this much more on it. It is paid from his legs, and the player has to follow. */
+const CAPTAIN_GAIN_MS = 0.15;
 /** Steeper than this it is work for the climber. */
 const UPHILL_PCT = 2.5;
 
@@ -39,6 +41,7 @@ export const chaseChoice = (r: Rider): number => firstChoice(r, 'flat') - (level
 export const chaseTurnChoice = (r: Rider): number => (levelAt(r, 'flat') > 0 ? CHASE_STEP : levelAt(r, 'leadout') > 0 ? -3 * CHASE_STEP : 0);
 export const givesMorePct = (r: Rider, job: HelperJob): number => levelAt(r, job) * GIVES_MORE_PCT;
 export const captainExtraSec = (r: Rider): number => levelAt(r, 'captain') * CAPTAIN_SEC;
+export const captainExtraGainMs = (r: Rider): number => levelAt(r, 'captain') * CAPTAIN_GAIN_MS;
 export const captainExtraReachM = (r: Rider): number => levelAt(r, 'captain') * CAPTAIN_REACH_M;
 
 /** The share of his effort a helper is spared right now, 0 unless he is doing the job he was taught. */
@@ -49,5 +52,5 @@ export function savesNow(r: LiveRiderSimState, order: TeamOrder, isEscort: boole
     : r.isChasePulling ? 'flat'
     : order === 'leadout' && r.leadoutPeelSide === undefined ? 'leadout'
     : null;
-  return work === null ? 0 : SAVES[levelAt(r, work)];
+  return work === null ? 0 : MATE_SAVES[levelAt(r, work)];
 }

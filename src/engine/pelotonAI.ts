@@ -32,7 +32,7 @@ import {
 import { echelonRoomFor, secondEchelonPct } from './peloton/echelon';
 import { ESCORT_GAIN_MS, ESCORT_WHEEL_M } from './peloton/escort';
 import { AI_DRAFT_BONUS, fieldPowerGain, linePct, TOP_BIKE, TOP_SKILLS, withProgress } from './peloton/fieldPower';
-import { savesNow } from './peloton/mateJobs';
+import { captainExtraGainMs, savesNow } from './peloton/mateJobs';
 import { noteDeeds } from './peloton/mateDeeds';
 import { HELPER_BRAKE_MS2, HELPER_EMPTY_PCT, HELPER_FRESH_PCT, HELPER_PUSH_MS2, helperSpeedMs } from './peloton/helper';
 import {
@@ -622,7 +622,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
           const leadM = r.distanceM - playerRef.distanceM;
           // He only makes ground with the player on his wheel, so whoever cannot follow is not left behind
           const isOn = leadM > 1 && leadM < 5 && Math.abs(r.lateralOffsetM - playerRef.lateralOffsetM) < 1.6;
-          const wantMs = isOn ? Math.max(pelotonSpeedMs + ESCORT_GAIN_MS, playerRef.speedMs) + Math.max(-1, Math.min(0.6, (ESCORT_WHEEL_M - leadM) * 0.5)) : playerRef.speedMs + Math.max(-2, Math.min(2, (ESCORT_WHEEL_M - leadM) * 0.4));
+          const wantMs = isOn ? Math.max(pelotonSpeedMs + ESCORT_GAIN_MS + captainExtraGainMs(r), playerRef.speedMs) + Math.max(-1, Math.min(0.6, (ESCORT_WHEEL_M - leadM) * 0.5)) : playerRef.speedMs + Math.max(-2, Math.min(2, (ESCORT_WHEEL_M - leadM) * 0.4));
           targetPct = linePct(r, wantMs, headwindMs, sample.grade, baseAiFtp);
           intent = 'protect';
           onDuty = true;

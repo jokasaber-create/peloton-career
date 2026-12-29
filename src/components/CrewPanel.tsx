@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { CareerState, CrewMate, HelperJob, MateReport } from '../types/game';
+import { CareerState, CrewMate, HelperJob, RaceResultRecord } from '../types/game';
 import {
-  candidatesFor, chooseFollower, CREW_FROM_LEVELS, crewMove, isCrewOpen, jobDef, JOBS, mateFor, mateStep, MAX_MATE_LEVEL, ownLevels,
+  candidatesFor, chooseFollower, CREW_FROM_LEVELS, crewMove, isCrewOpen, jobDef, JOBS, manOfTheWin, mateFor, mateStep, MAX_MATE_LEVEL, ownLevels,
   pointsBack, racePlanFor, releaseMate, teachMate,
 } from '../engine/crew';
+import { MATE_SAVES } from '../engine/peloton/mateJobs';
 import { cx, formatEuro, Panel } from './ui';
 
 type Props = { career: CareerState; onChange: (next: CareerState) => void };
@@ -15,6 +16,8 @@ const Level: React.FC<{ level: number }> = ({ level }) => (
     ))}
   </span>
 );
+
+const percent = (level: number) => `${Math.round(MATE_SAVES[level] * 100)}%`;
 
 const together = (m: CrewMate) => (m.races === 0 ? 'No races together yet.' : `${m.races} ${m.races === 1 ? 'race' : 'races'} together${m.wins > 0 ? `, ${m.wins} won` : ''}.`);
 
@@ -44,6 +47,7 @@ const Job: React.FC<Props & { job: HelperJob }> = ({ career, onChange, job }) =>
         </div>
         {mate && <p className="font-semibold">{mate.name} <span className="text-meta text-mid font-normal">{together(mate)}</span></p>}
         <p className="text-meta text-mid">{def.what}</p>
+        {mate && <p className="text-meta">This work costs him {percent(mate.level)} less{step ? `, and ${percent(mate.level + 1)} less at level ${mate.level + 1}` : ''}.</p>}
       </div>
       <div className="mt-auto">
         {mate ? (
@@ -108,7 +112,7 @@ export const CrewPanel: React.FC<Props> = (props) => {
   }
   return (
     <Panel title="Your helpers" aside={`${career.skillPoints} points, ${formatEuro(career.cash)}`}>
-      <p className="text-mid max-w-[75ch]">Teach a teammate a job, one man for each. He does not get stronger, and neither do you. The work costs him less, so he lasts longer.</p>
+      <p className="text-mid max-w-[75ch]">Teach a teammate a job, one man for each. Nobody gets stronger, but the work costs him less, so he lasts longer.</p>
       <ul className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
         {JOBS.map((j) => <Job key={`${j.id}-${mateFor(career, j.id)?.riderId}`} {...props} job={j.id} />)}
       </ul>
@@ -156,12 +160,15 @@ export const CrewPlan: React.FC<{ career: CareerState; hasClimbs: boolean; isUph
 };
 
 /** After it: what they did. */
-export const CrewReport: React.FC<{ reports: MateReport[] | undefined }> = ({ reports }) =>
-  reports && reports.length > 0 ? (
+export const CrewReport: React.FC<{ record: Pick<RaceResultRecord, 'position' | 'crew'> }> = ({ record }) => {
+  const him = manOfTheWin(record);
+  return record.crew && record.crew.length > 0 ? (
     <Panel title="What your helpers did">
-      <CrewLines rows={reports} />
+      {him && <p className="mb-3 text-good font-semibold">You won, and {him.name} was the first one you thanked.</p>}
+      <CrewLines rows={record.crew} />
     </Panel>
   ) : null;
+};
 
 const CrewLines: React.FC<{ rows: { riderId: string; name: string; job: HelperJob; text: string }[] }> = ({ rows }) => (
   <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">

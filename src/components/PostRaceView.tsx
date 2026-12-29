@@ -389,7 +389,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             </Panel>
           )}
 
-          <CrewReport reports={record.crew} />
+          <CrewReport record={record} />
 
           <div className={cx('grid grid-cols-1 gap-5 items-start', !isExhibition && 'md:grid-cols-2 xl:grid-cols-3')}>
             <Panel title="What decided it">

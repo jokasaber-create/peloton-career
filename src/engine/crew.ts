@@ -1,4 +1,4 @@
-import { AbilityKey, CareerState, CrewMate, CrewState, HelperJob, ProRider, RaceResultEntry, RaceResultRecord } from '../types/game';
+import { AbilityKey, CareerState, CrewMate, CrewState, HelperJob, MateReport, ProRider, RaceResultEntry, RaceResultRecord } from '../types/game';
 import { ABILITY_META } from '../data/equipmentAndSkills';
 import { getRidersByTeam, isOnFirstTeam } from '../data/teamsAndRiders';
 import { formatSurname } from '../utils/format';
@@ -35,7 +35,7 @@ export const JOBS: { id: HelperJob; name: string; as: string; what: string }[] =
   { id: 'leadout', name: 'Leadout man', as: 'leadout man', what: 'The last wheel in front of you in the sprint. Kept out of a chase, and pulls longer before he swings off.' },
   { id: 'climbs', name: 'Climbing helper', as: 'climbing helper', what: 'Drops back when you lose the bunch uphill, and can pace you for longer.' },
   { id: 'flat', name: 'Engine on the flat', as: 'engine on the flat', what: 'First to pull when you call a chase, and brings you back to the bunch on flat roads.' },
-  { id: 'captain', name: 'Road captain', as: 'road captain', what: 'Takes you to the front when you call Move up. He comes from further away and does not give up as soon.' },
+  { id: 'captain', name: 'Road captain', as: 'road captain', what: 'Takes you to the front when you call Move up. He is quicker about it, comes from further away and does not give up as soon.' },
 ];
 export const jobDef = (id: HelperJob) => JOBS.find((j) => j.id === id)!;
 
@@ -173,6 +173,10 @@ const THANKS: ((you: string, him: string, job: string) => string)[] = [
   (you, him) => `${him} did the work, ${you} finished it off`,
 ];
 
+/** The one the win is for, null when nobody had to work for it. The list starts with the lead-out man. */
+export const manOfTheWin = (record: Pick<RaceResultRecord, 'position' | 'crew'>): MateReport | null =>
+  record.position === 1 ? record.crew?.find((d) => d.hasWorked) ?? null : null;
+
 /** After a race: experience for those who were there, and thanks for whoever helped to win it. */
 export function afterRace(career: CareerState, results: RaceResultEntry[], record: Pick<RaceResultRecord, 'position' | 'crew'>): CareerState {
   const { mates } = career.crew;
@@ -181,7 +185,7 @@ export function afterRace(career: CareerState, results: RaceResultEntry[], recor
   const rode = new Set(results.filter((r) => r.isTeammate).map((r) => r.riderId));
   const next = mates.map((m) => (rode.has(m.riderId) ? { ...m, races: m.races + 1, wins: m.wins + (isWin ? 1 : 0) } : m));
   const news: NewsDraft[] = [];
-  const best = isWin ? record.crew?.find((d) => d.hasWorked) : undefined;
+  const best = manOfTheWin(record);
   if (best) {
     const him = mates.find((m) => m.riderId === best.riderId);
     if (him) news.push({ kind: 'team', headline: THANKS[(him.wins + him.races) % THANKS.length](formatSurname(career.riderName), him.name, jobDef(him.job).as), body: best.text });
