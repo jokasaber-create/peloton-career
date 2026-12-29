@@ -52,7 +52,7 @@ export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT, 
               <span className="text-[13px] font-semibold text-slate-300">{leftM < 999.5 ? 'm' : 'km'}</span>
             </>
           ) : (
-            <span className="text-sm font-bold text-emerald-300 truncate max-w-[160px]">{title}</span>
+            <span className="text-sm font-bold text-emerald-300 truncate max-w-[160px] max-sm:hidden">{title}</span>
           )}
         </div>
 

@@ -44,27 +44,18 @@ export const PowerTestResultView: React.FC<PowerTestResultViewProps> = ({
     label: string;
     from: string;
     to: string;
-    delta?: string;
-    deltaPositive?: boolean;
     badge?: { label: string; cls: string };
   }> = [
     {
       label: 'FTP',
       from: `${before.ftp} W`,
       to: `${after.ftp} W`,
-      delta: changed && ftpDelta !== 0 ? `${ftpDelta > 0 ? '+' : ''}${ftpDelta} W` : undefined,
-      deltaPositive: ftpDelta > 0,
       badge: testBadge,
     },
     {
       label: 'FTP per kilo',
       from: `${wkgBefore.toFixed(2)} W/kg`,
       to: `${wkgAfter.toFixed(2)} W/kg`,
-    },
-    {
-      label: 'Weight',
-      from: `${before.weightKg} kg`,
-      to: `${after.weightKg} kg`,
     },
   ];
 
@@ -85,8 +76,8 @@ export const PowerTestResultView: React.FC<PowerTestResultViewProps> = ({
           </div>
           <p className="text-lead mt-3 max-w-[60ch]">
             {changed
-              ? 'Calculated conservatively from your steady 7/10 effort so your opening races feel balanced and fun. You can adjust FTP anytime under Rider → Power & FTP.'
-              : 'Stopped before 5 minutes of the steady effort were completed, so your previous FTP stays unchanged. Your ride file is still saved below.'}
+              ? 'Worked out from your steady effort, a little on the careful side. You can change it at any time under Rider, Power & FTP.'
+              : 'You stopped before 5 minutes of the steady effort, so your FTP stays as it was. The ride itself is saved below.'}
           </p>
         </div>
         <button
@@ -98,35 +89,32 @@ export const PowerTestResultView: React.FC<PowerTestResultViewProps> = ({
         </button>
       </section>
 
-      <Panel title="Profile comparison" aside={`${after.weightKg} kg`}>
-        <dl className="divide-y divide-raised -mt-2 tabular-nums">
-          {rows.map((row) => (
-            <div key={row.label} className="py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <dt className="font-semibold">{row.label}</dt>
-                {row.badge && (
-                  <span className={`text-[13px] font-mono font-bold uppercase px-2 py-0.5 rounded border ${row.badge.cls}`}>
-                    {row.badge.label}
-                  </span>
-                )}
+      {changed && (
+        <Panel title="Before and after" aside={`${after.weightKg} kg`}>
+          <dl className="divide-y divide-raised -mt-2 tabular-nums">
+            {rows.map((row) => (
+              <div key={row.label} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <dt className="font-semibold">{row.label}</dt>
+                  {row.badge && (
+                    <span className={`text-[13px] font-mono font-bold uppercase px-2 py-0.5 rounded border ${row.badge.cls}`}>
+                      {row.badge.label}
+                    </span>
+                  )}
+                </div>
+                <dd className="flex items-baseline gap-2.5 font-mono">
+                  <span className="text-mid">{row.from}</span>
+                  <span className="text-mid">→</span>
+                  <span className="font-display text-title font-bold">{row.to}</span>
+                </dd>
               </div>
-              <dd className="flex items-baseline gap-2.5 font-mono">
-                <span className="text-mid">{row.from}</span>
-                <span className="text-mid">→</span>
-                <span className="font-display text-title font-bold">{row.to}</span>
-                {row.delta && (
-                  <span className={cx('text-[13px] font-bold', row.deltaPositive ? 'text-good' : 'text-warn')}>
-                    ({row.delta})
-                  </span>
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </Panel>
+            ))}
+          </dl>
+        </Panel>
+      )}
 
       {activityId && (
-        <Panel title="Ride telemetry and Strava">
+        <Panel title="Your ride">
           <div className="-mt-4">
             <RideTelemetryPanel activityId={activityId} ftp={after.ftp} />
             <div className="mt-4 pt-4 border-t-2 border-raised">

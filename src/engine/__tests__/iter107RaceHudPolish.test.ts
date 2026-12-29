@@ -23,6 +23,7 @@ describe('Iteration 107 — Leaderboard polish helpers', () => {
   it('formats short and same-time gaps precisely', () => {
     expect(formatLeaderboardGap(0.1, 1)).toBe('S.T.');
     expect(formatLeaderboardGap(-0.2, -2)).toBe('S.T.');
+    expect(formatLeaderboardGap(0.02, 6)).toBe('S.T.');
     expect(formatLeaderboardGap(-1.4, -14)).toBe('-1.4s');
     expect(formatLeaderboardGap(2.5, 25)).toBe('+2.5s');
     expect(formatLeaderboardGap(12, 120)).toBe('+0:12');

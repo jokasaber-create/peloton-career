@@ -1614,7 +1614,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               hudPanelElsRef.current[1] = el;
             }}
             className={`absolute left-1/2 -translate-x-1/2 z-20 w-full flex flex-col items-center gap-1.5 px-3 ${
-              mode === 'race' ? 'top-3 max-w-[min(560px,calc(100%-640px))]' : `max-w-[540px] ${hudLayout.narrow ? 'top-24 max-sm:top-54' : 'top-3'}`
+              mode === 'race' ? 'top-3 max-w-[min(560px,calc(100%-640px))]' : `max-w-[540px] ${hudLayout.narrow ? 'top-24 max-sm:top-58' : 'top-3'}`
             }`}
           >
             {hud && !hud.startBox && (

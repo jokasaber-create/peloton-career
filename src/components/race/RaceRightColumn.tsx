@@ -47,7 +47,7 @@ export function nearestThree(riders: NearbyRider[]): NearbyRider[] {
 
 /** Exact short gap formatting: decimal seconds under 3 s so breaking away/closing is immediately clear. */
 export function formatLeaderboardGap(relGapSec: number, distDeltaM: number): string {
-  if (Math.abs(relGapSec) < 0.35 && Math.abs(distDeltaM) < 4) return 'S.T.';
+  if (Math.abs(relGapSec) < 0.05 || (Math.abs(relGapSec) < 0.35 && Math.abs(distDeltaM) < 4)) return 'S.T.';
   const sign = relGapSec < 0 ? '-' : '+';
   if (Math.abs(relGapSec) < 3.0) return `${sign}${Math.abs(relGapSec).toFixed(1)}s`;
   return formatClockGap(Math.abs(relGapSec), sign);
