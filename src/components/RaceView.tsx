@@ -852,7 +852,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         if (mode !== 'race' || !session.breakawayFormed) return;
         const wants = (...types: string[]) => session.objectives.some((o) => types.includes(o.type));
         const advice = wants('chase_breakaway') ? 'Call Chase to bring them back' : wants('breakaway_time', 'join_attack') ? 'Look for the next attack' : 'Stay sheltered';
-        sayRadio(`${initBreakRiders.length} riders are already away with ${Math.round(initBreakGapSec)} seconds. ${advice}`);
+        sayRadio(`${initBreakRiders.length} riders are already away with ${Math.round(initBreakGapSec)} seconds. ${advice}`, 'info', 2);
       };
       // Nobody is away before the flag drops
       if (!startBox.active) tellOpeningBreak();
