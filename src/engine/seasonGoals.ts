@@ -181,5 +181,5 @@ export function goalProgressPct(goal: SeasonGoal, career: GoalState): number {
 export function goalStatusText(goal: SeasonGoal, career: GoalState): string {
   const value = goalValue(goal, career);
   if (goal.kind === 'season_rank') return value === 0 ? 'No points yet' : `Now ${value}`;
-  return `${value} of ${goal.target}`;
+  return value > goal.target ? `${value}, needed ${goal.target}` : `${value} of ${goal.target}`;
 }

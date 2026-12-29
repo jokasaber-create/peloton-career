@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CareerState, ContractOffer, ProRider, Protege, RiderRole } from '../types/game';
 import { generateContractOffers, getSeasonYear, negotiatePayWithRisk, trustAtTable } from '../engine/career';
 import { rankOf } from '../engine/standing';
@@ -236,6 +236,7 @@ const Offers: React.FC<{
   onSignContract: (offer: ContractOffer) => void;
 }> = ({ career, onNegotiated, onSignContract }) => {
   const offers = useMemo(() => generateContractOffers(career), [career]);
+  const termsRef = useRef<HTMLElement>(null);
   const [selectedId, setSelectedId] = useState(() => (offers.find((o) => career.reputation >= o.minReputation && !o.withdrawn) ?? offers[0]).id);
   const [tab, setTab] = useState<OfferTab>('terms');
   const [answers, setAnswers] = useState<Record<string, { accepted: boolean; message: string }>>({});
@@ -285,7 +286,11 @@ const Offers: React.FC<{
                   key={o.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setSelectedId(o.id)}
+                  onClick={() => {
+                    setSelectedId(o.id);
+                    // On a narrow screen the terms are below the whole list
+                    if (window.innerWidth < 1024) termsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+                  }}
                   className={cx(
                     'w-full flex items-center gap-4 rounded-xl px-4 py-3 text-left border-2 cursor-pointer transition-colors overflow-hidden',
                     active ? 'bg-card-hover border-maillot' : 'bg-card border-rule/50 hover:border-mid',
@@ -307,7 +312,7 @@ const Offers: React.FC<{
                       {formatTierLabel(t.tier)}, {t.country}
                       {career.seasonNumber > 1 && t.id === career.teamId ? ', your team last season' : ''}
                     </span>
-                    <span className="block text-[13.5px] text-mid/90 truncate mt-0.5">
+                    <span className="block text-[13.5px] text-mid/90 mt-0.5">
                       {o.role === 'leader' ? 'Wants you as leader' : o.hasCaptain ? 'Wants you as a helper, for the most money' : null}
                       {o.role !== 'leader' && !o.hasCaptain && openRoles.map((r) => formatRole(r)).join(' · ')}
                     </span>
@@ -333,7 +338,7 @@ const Offers: React.FC<{
           )}
         </div>
 
-        <section className="panel !p-0 overflow-hidden flex flex-col">
+        <section ref={termsRef} className="panel !p-0 overflow-hidden flex flex-col scroll-mt-28">
           {/* Team Kit Banner */}
           <div
             className="relative px-6 py-5 flex items-center gap-4 overflow-hidden"
