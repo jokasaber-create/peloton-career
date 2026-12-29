@@ -8,6 +8,7 @@ import {
   DistanceScale,
   RaceResultEntry,
   RaceResultRecord,
+  MateReport,
   RaceStory,
   RiderCalibration,
   ScreenView,
@@ -61,6 +62,7 @@ import { CalibrationView } from './components/CalibrationView';
 import { buyFanGear, wearStyle } from './engine/fans';
 import { answerSeasonEvent } from './engine/seasonEvents';
 import { chooseType, raiseSignature } from './engine/riderType';
+import { makeRoomForYoung } from './engine/crew';
 import { pickProtege, raiseProtege } from './engine/protege';
 import { wearTitle } from './engine/legacy';
 import { buyPaint, saveFor } from './engine/upgrades';
@@ -416,7 +418,7 @@ export function App() {
     results: RaceResultEntry[],
     objectives: CoachObjective[],
     maxWatts: number,
-    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; frontKm?: number; story?: RaceStory },
+    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; frontKm?: number; story?: RaceStory; crew?: MateReport[] },
     recorded?: RecordedRidePayload
   ) => {
     const ride = rideSummary?.story;
@@ -446,6 +448,7 @@ export function App() {
         workKj: rideSummary?.workKj,
         avgDraftPct: rideSummary?.avgDraftPct,
         frontKm: rideSummary?.frontKm,
+        crew: rideSummary?.crew,
       };
       if (learned) updateCareer({ ...career, calibration: learned });
       const activityId = persistRecordedRide('race', selectedStage, recorded, { record });
@@ -795,7 +798,8 @@ export function App() {
 
         {shownView === 'contracts' && (
           <ContractView career={career} onSignContract={handleSignContract} onNegotiated={(offer) => updateCareer(keepOfferTalks(career, offer))}
-            protegeActions={{ onPick: (id) => updateCareer(pickProtege(career, id)), onRaise: () => updateCareer(raiseProtege(career)), onSaveFor: (target) => updateCareer(saveFor(career, target)) }} />
+            onCrewChange={updateCareer}
+            protegeActions={{ onPick: (id) => updateCareer(pickProtege(makeRoomForYoung(career), id)), onRaise: () => updateCareer(raiseProtege(career)), onSaveFor: (target) => updateCareer(saveFor(career, target)) }} />
         )}
 
         {shownView === 'briefing' && (

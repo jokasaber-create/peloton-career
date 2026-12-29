@@ -371,6 +371,7 @@ export interface RaceResultRecord {
   newPaints?: string[];
   newTrophies?: { id: TrophyId; grade: TrophyGrade; from?: TrophyGrade }[];
   protege?: { name: string; position: number; isBest: boolean };
+  crew?: MateReport[]; // what the taught helpers did
   turningPoint?: { title: string; choice: string; done: boolean; text: string; cash: number; rep: number; sp: number; trust: number };
   leaderOffered?: boolean; // the team asked, the rider decides
   avgSpeedKmh?: number;
@@ -658,6 +659,49 @@ export interface ClubState {
   lastFanDay: number | null; // season
 }
 
+/** What a teammate can be taught to do for the player. */
+export type HelperJob = 'leadout' | 'climbs' | 'flat' | 'captain';
+
+export interface CrewMate {
+  riderId: string;
+  name: string;
+  job: HelperJob;
+  level: number; // 1..3
+  paid: number; // skill points put into him
+  races: number; // ridden together since he has the job
+  wins: number; // the player's wins with him in the team
+}
+
+/** The teammates the player has taught a job, one man for each. */
+export interface CrewState {
+  mates: CrewMate[];
+  follower: string | null; // came along from another team
+  comesAlong: string | null; // picked to come along to the next team
+}
+
+/** What a helper did in one race, in one line. */
+export interface MateReport {
+  riderId: string;
+  name: string;
+  job: HelperJob;
+  hasWorked: boolean;
+  text: string;
+}
+
+/** A taught helper during a race: what he can do, and what he has done so far. */
+export interface MateLive {
+  job: HelperJob;
+  level: number;
+  chaseSec: number;
+  paceSec: number;
+  broughtBack: number;
+  /** The best of the times he moved the player up, as places in the line. */
+  upFrom: number;
+  upTo: number;
+  trainSec: number;
+  swungOffAtM: number | null;
+}
+
 /** The young teammate the player brings up. */
 export interface Protege {
   id: string;
@@ -700,6 +744,7 @@ export interface CareerState {
   savingFor: SavingTarget | null;
   offerTalks?: Record<string, ContractOffer>; // offers the rider has negotiated on and not signed, by offer id
   protege: Protege | null;
+  crew: CrewState;
   titleHolder: { riderId: string; tier: TeamTier; seasonNumber: number } | null; // who won last season, and where
   camp: { seasonNumber: number; kind: CampKind } | null; // the last winter camp
   bigRaceId: string | null; // the race picked for an extra day and better pay
@@ -867,6 +912,7 @@ export interface LiveRiderSimState {
   leadoutPeelSide?: -1 | 1; // set once a lead-out man has done his pull: the road edge he drifts to
   leadoutLegs?: number; // 0..1, how much a lead-out man had left when the final run-in began
   isChasePulling?: boolean; // currently one of the 2 teammates on the front in "2 Chase"
+  mate?: MateLive; // set for a teammate who has been taught a job
   isHelpingPlayer?: boolean; // dropped back to pace the player up to the bunch
   breakawayDistM?: number; // player only: metres ridden clear in front of the bunch
   breakawayTimeSec?: number; // player only: time spent clear in front of the bunch

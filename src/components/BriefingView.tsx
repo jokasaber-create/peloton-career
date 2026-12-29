@@ -19,9 +19,13 @@ import { raceStakes } from '../engine/stakes';
 import { sprintGoDistanceM, TYPICAL_RUN_IN_MS } from '../engine/sprintCoach';
 import { formatRole, formatSurname, formatTierLabel } from '../utils/format';
 import { CourseProfile } from './CourseProfile';
+import { CrewPlan } from './CrewPanel';
 import { getStageWeather, WEATHER_LABEL } from '../data/weather';
 import { BikeButtonHint } from './bikeButtons';
 import { cx, formatEuro, Page, Panel, TeamBadge, Tip, useEnterKey, useEscapeKey } from './ui';
+
+/** Steeper than this over the last kilometre, and a lead-out is worth little. */
+const UPHILL_FINISH_PCT = 2.5;
 
 interface BriefingViewProps {
   stage: StageDefinition;
@@ -273,6 +277,8 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
           </ul>
         </Panel>
       </div>
+
+      {stage.format !== 'tt' && <CrewPlan career={career} hasClimbs={course.climbs.length > 0} isUphillFinish={course.finalKmGradePct >= UPHILL_FINISH_PCT} />}
 
       <Panel title="Riders to watch" aside={`${starters.length + 1} at the start`}>
         <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-3">

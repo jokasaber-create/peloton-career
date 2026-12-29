@@ -1,6 +1,7 @@
 import { RiderRole } from '../../types/game';
 import { MOVE_NONE, RaceDirector } from '../raceDirector';
 import { riderEnergyPct } from '../teamEnergy';
+import { chaseChoice, chaseTurnChoice } from './mateJobs';
 import { scratch } from './scratch';
 import { Tick } from './tick';
 
@@ -26,7 +27,8 @@ export function pickChaseCrew(t: Tick, director: RaceDirector): void {
       const m = riders[i];
       if (m.isTeammate && !m.isStar && !m.isBreakawayRider && !m.isSpent && !m.finished) able.push(i);
     }
-    able.sort((a, b) => riderEnergyPct(riders[b]) - riderEnergyPct(riders[a]));
+    const score = (i: number) => riderEnergyPct(riders[i]) + chaseChoice(riders[i]);
+    able.sort((a, b) => score(b) - score(a));
     director.chaseCrew.push(...able.slice(0, crew));
   }
 }
@@ -78,7 +80,7 @@ export function giveDuties(t: Tick): void {
         if (leadoutSlots[i] < 0) continue;
         const turnsAway = (leadoutSlots[i] - (chaseTurn % chaseCount) + chaseCount) % chaseCount;
         const isBehind = riders[i].distanceM < pelotonDist - 42;
-        const score = Math.round(riderEnergyPct(riders[i]) / 8) * 10 - turnsAway - (isBehind ? 1000 : 0);
+        const score = Math.round(riderEnergyPct(riders[i]) / 8) * 10 - turnsAway + chaseTurnChoice(riders[i]) - (isBehind ? 1000 : 0);
         if (score > scoreA) {
           idxB = idxA;
           scoreB = scoreA;

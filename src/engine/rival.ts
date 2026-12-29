@@ -1,6 +1,6 @@
 import { CareerState, ContractOffer, RaceResultEntry, RivalMeeting, RivalState } from '../types/game';
 import { buildStageFromCalendarEvent } from '../data/seasonCalendar';
-import { getRiderById, getRiderOverall, getRidersByTeam, getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
+import { getRiderById, getRiderOverall, getRidersByTeam, getTeamById, getTeamsByTier, isOnFirstTeam } from '../data/teamsAndRiders';
 import { selectStartListEntries } from './startList';
 import { careerCalendar } from './seasonRaces';
 
@@ -55,7 +55,7 @@ export function rivalAfterSigning(
   const role = getRiderById(rival.riderId)?.role;
   const [replaced] = getRidersByTeam(team.id)
     .slice(0, 5)
-    .filter((r) => !r.isStar && r.id !== rival.riderId)
+    .filter((r) => !r.isStar && r.id !== rival.riderId && isOnFirstTeam(r))
     .sort((a, b) => Number(b.role === role) - Number(a.role === role) || getRiderOverall(b) - getRiderOverall(a));
   if (!replaced) return isSameLevel ? withDuel(rival, signed) : null;
   return withDuel({ ...rival, teamId: team.id, transfer: { riderId: rival.riderId, teamId: team.id, replacesId: replaced.id } }, signed);

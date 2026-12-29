@@ -6,6 +6,7 @@ import {
   CareerState,
   CoachObjective,
   RaceResultEntry,
+  MateReport,
   RaceStory,
   StageDefinition,
   TeamOrder,
@@ -16,6 +17,7 @@ import { getIntervalTargetFtpPct, isWorkBlock, lastRoundIdx } from '../data/work
 import { BlockLog, RiddenBlock } from '../engine/blockLog';
 import { CourseSpline } from '../engine/CourseSpline';
 import { escortUntilM, paveRaceSectors, PelotonStepContext, PelotonStepMetrics, stepPelotonSimulation } from '../engine/pelotonAI';
+import { mateReports } from '../engine/peloton/mateDeeds';
 import { buildStartList, fieldProgressIn } from '../engine/startList';
 import { freeRideLive, getWorkoutPlannedSec, racePrep } from '../engine/career';
 import { FreeRideSegmentCompletion, FreeRideSegmentTracker, resolveCourseSegments } from '../engine/freeRideSegments';
@@ -137,7 +139,7 @@ interface RaceViewProps {
     results: RaceResultEntry[],
     objectives: CoachObjective[],
     maxWatts: number,
-    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; frontKm?: number; story?: RaceStory },
+    rideSummary?: { avgSpeedKmh: number; workKj: number; avgDraftPct: number; frontKm?: number; story?: RaceStory; crew?: MateReport[] },
     recorded?: RecordedRidePayload
   ) => void;
   onFinishWorkout: (
@@ -651,6 +653,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
         workKj: Math.round(totalWorkJ / 1000),
         avgDraftPct: Math.round(draftSumPct / Math.max(1, wattSamples)),
         frontKm: (playerObj.breakawayDistM ?? 0) / 1000,
+        crew: stage.format === 'tt' ? undefined : mateReports(activeRiders),
         story: story.finish(playerObj.position, {
           followed: director?.attacksFollowed ?? 0,
           launched: director?.attacksLaunched ?? 0,

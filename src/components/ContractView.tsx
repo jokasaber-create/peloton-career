@@ -14,6 +14,7 @@ import { loyaltyText, perkOf, PERK_TEXT } from '../engine/teamPerks';
 import { ProtegeActions, ProtegeCard } from './ProtegeCard';
 import { besideProject, isProjectOpen, projectChoices, projectFee, projectStatus, projectTitle } from '../engine/project';
 import { GoalList, goalRewardText, ProjectChoice, ProjectWorth } from './GoalList';
+import { CrewMoveNote, CrewPanel } from './CrewPanel';
 import { SetupSteps } from './SetupSteps';
 import { cx, formatEuro, letteringOn, Modal, Page, Panel, TeamBadge } from './ui';
 
@@ -47,13 +48,15 @@ function topRatings(r: ProRider): [string, number][] {
 interface ContractViewProps {
   protegeActions: ProtegeActions;
   career: CareerState;
+  /** Helpers taught, let go or picked to come along. */
+  onCrewChange: (next: CareerState) => void;
   /** An offer that was changed at the table, to be kept until one is signed. */
   onNegotiated: (offer: ContractOffer) => void;
   onSignContract: (offer: ContractOffer, projectId?: ProjectId) => void;
 }
 
-export const ContractView: React.FC<ContractViewProps> = ({ career, onNegotiated, onSignContract, protegeActions }) =>
-  career.contract ? <SignedContract protegeActions={protegeActions} career={career} contract={career.contract} /> : <Offers career={career} onNegotiated={onNegotiated} onSignContract={onSignContract} />;
+export const ContractView: React.FC<ContractViewProps> = ({ career, onNegotiated, onSignContract, protegeActions, onCrewChange }) =>
+  career.contract ? <SignedContract protegeActions={protegeActions} onCrewChange={onCrewChange} career={career} contract={career.contract} /> : <Offers career={career} onCrewChange={onCrewChange} onNegotiated={onNegotiated} onSignContract={onSignContract} />;
 
 const Squad: React.FC<{ teamId: string; protege?: Protege | null }> = ({ teamId, protege }) => (
   <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -102,7 +105,7 @@ const TeamPerk: React.FC<{ teamId: string; loyalty?: string | null }> = ({ teamI
   );
 };
 
-const SignedContract: React.FC<{ career: CareerState; contract: ContractOffer; protegeActions: ProtegeActions }> = ({ career, contract, protegeActions }) => {
+const SignedContract: React.FC<{ career: CareerState; contract: ContractOffer; protegeActions: ProtegeActions; onCrewChange: (next: CareerState) => void }> = ({ career, contract, protegeActions, onCrewChange }) => {
   const team = getTeamById(contract.teamId);
   return (
     <Page narrow>
@@ -120,6 +123,7 @@ const SignedContract: React.FC<{ career: CareerState; contract: ContractOffer; p
         <p className="text-mid">{ROLE_TEXT[career.role]}</p>
         <TeamPerk teamId={team.id} />
       </Panel>
+      <CrewPanel career={career} onChange={onCrewChange} />
       <ProtegeCard career={career} {...protegeActions} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <Panel title="Goals for the season" aside="Set by the manager when you signed">
@@ -233,9 +237,10 @@ const RoleTalks: React.FC<{
 
 const Offers: React.FC<{
   career: CareerState;
+  onCrewChange: (next: CareerState) => void;
   onNegotiated: (offer: ContractOffer) => void;
   onSignContract: (offer: ContractOffer, projectId?: ProjectId) => void;
-}> = ({ career, onNegotiated, onSignContract }) => {
+}> = ({ career, onCrewChange, onNegotiated, onSignContract }) => {
   const offers = useMemo(() => generateContractOffers(career), [career]);
   const termsRef = useRef<HTMLElement>(null);
   const [selectedId, setSelectedId] = useState(() => (offers.find((o) => career.reputation >= o.minReputation && !o.withdrawn) ?? offers[0]).id);
@@ -487,6 +492,7 @@ const Offers: React.FC<{
           </div>
 
           {/* Sticky Sign Footer */}
+          <div className="px-5 sm:px-6 pb-5 empty:hidden"><CrewMoveNote career={career} onChange={onCrewChange} teamId={team.id} teamName={team.shortName} /></div>
           <div className="sticky bottom-0 px-5 sm:px-6 py-4 bg-chrome border-t border-rule/60">
             <button
               type="button"

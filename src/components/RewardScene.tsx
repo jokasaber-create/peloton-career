@@ -13,6 +13,7 @@ import { sortStandings } from '../engine/seasonGoals';
 import { moneyTarget, nextPointsBuy } from '../engine/upgrades';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { getTeamById } from '../data/teamsAndRiders';
+import { nextTeaching } from '../engine/crew';
 import { firstName, nextProtegeStep, raiseProtege } from '../engine/protege';
 import { BIG_FIVE } from '../engine/trophies';
 import { TrophySvg } from './Trophy';
@@ -72,11 +73,12 @@ export const RewardScene: React.FC<{
   const bars = useMemo(() => {
     const out: Bar[] = [];
     const lesson = lessonCost(career.club);
-    const skill = nextPointsBuy(career) ?? (lesson === null ? undefined : { name: 'Youth team lessons,', level: career.club.youth.lessons + 1, cost: lesson });
+    const teaching = nextTeaching(career);
+    const skill = nextPointsBuy(career) ?? (teaching && { name: teaching.name, level: teaching.level, cost: teaching.points, done: `You can teach a teammate: ${teaching.name.toLowerCase()}, level ${teaching.level}` }) ?? (lesson === null ? undefined : { name: 'Youth team lessons,', level: career.club.youth.lessons + 1, cost: lesson });
     if (skill)
       out.push({
         kind: 'skill',
-        label: `${skill.name} level ${skill.level}`, done: `You can raise ${skill.name} to level ${skill.level}`,
+        label: `${skill.name} level ${skill.level}`, done: 'done' in skill ? skill.done : `You can raise ${skill.name} to level ${skill.level}`,
         from: career.skillPoints - total.sp, to: career.skillPoints, target: skill.cost, format: (v) => (v >= skill.cost ? `It costs ${skill.cost}, you have ${Math.floor(v)}` : `${Math.floor(v)} of ${skill.cost} skill points`),
       });
     const part = moneyTarget(career);

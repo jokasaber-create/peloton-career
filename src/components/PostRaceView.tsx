@@ -14,6 +14,7 @@ import { getChallenge } from '../engine/challenges';
 import { LEGACY_GOALS, legacyRewardText } from '../engine/legacy';
 import { earnings } from '../engine/rewardLines';
 import { RewardScene } from './RewardScene';
+import { CrewReport } from './CrewPanel';
 import { GoalList } from './GoalList';
 import { ActivitySyncBar } from './ActivitySyncBar';
 import { RideTelemetryPanel } from './RideTelemetryPanel';
@@ -399,6 +400,8 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
               </div>
             </Panel>
           )}
+
+          <CrewReport record={record} />
 
           <div className={cx('grid grid-cols-1 gap-5 items-start', !isExhibition && 'md:grid-cols-2 xl:grid-cols-3')}>
             <Panel title="What decided it">

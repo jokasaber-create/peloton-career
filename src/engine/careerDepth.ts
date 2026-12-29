@@ -20,6 +20,7 @@ import { defendingChampion, editionOf } from './champion';
 import { courseKind, EMPTY_TOTALS, unlockAchievements, updatePersonalBests } from './palmares';
 import { duelPay, isDuelRace, rivalForSeason, updateRival } from './rival';
 import { besideProject, closeProject, isProjectOpen } from './project';
+import { afterRace } from './crew';
 import { rideTogether } from './protege';
 import { LEGACY_GOALS, payLegacy, readLegacy, winWaysOf, wayOfWinning } from './legacy';
 import { fileTour, newTrophies, trophyPaints } from './trophies';
@@ -109,6 +110,7 @@ export function applyRaceDepth(
       terrainTop10s: record.position <= 10 && !terrain.includes(kind) ? [...terrain, kind] : terrain,
     },
   };
+  next = afterRace(next, results, record);
   const paintsBefore = next.ownedPaints.length;
   next = trophyPaints(next);
   const newPaints = next.ownedPaints.slice(paintsBefore);
