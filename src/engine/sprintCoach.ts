@@ -198,7 +198,9 @@ export function updateWheel(
   isTrainSprinter: (i: number) => boolean,
   isMoving: (i: number) => boolean,
   isOpen: boolean,
-  nowSec: number
+  nowSec: number,
+  /** False once there is no time left to get to another wheel; the one he has is kept. */
+  canPick = true
 ): boolean {
   if (!isOpen) {
     s.target = -1;
@@ -224,7 +226,7 @@ export function updateWheel(
     }
   }
   let isNew = false;
-  if (s.target < 0 && s.picks < MAX_WHEELS && nowSec - s.lostSec >= NEXT_WHEEL_SEC) {
+  if (canPick && s.target < 0 && s.picks < MAX_WHEELS && nowSec - s.lostSec >= NEXT_WHEEL_SEC) {
     let best = -1;
     let bestAheadM = Infinity;
     for (let i = 0; i < riders.length; i++) {

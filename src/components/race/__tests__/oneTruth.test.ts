@@ -46,7 +46,7 @@ describe('one truth about groups on the race screen', () => {
       elapsedSec: 100 - finishM / 5, finishM, intermediateM: Infinity, speedMs: 4.5, gradePct: 9, powerW: 380, ftp: 361, companyCount: 12, groupPlace: 14, hasWheelAhead: true, ...o,
     });
     expect(at(700)).toBe('move_up');
-    expect(at(500, { isFrontGone: true })).toBe('hold_wheel');
+    expect(at(500, { isFrontGone: true })).toBeNull(); // nobody to move up to, and no wheel worth looking for uphill
     expect(at(190)).toBe('wind_up');
     expect(at(60)).toBe('go');
   });

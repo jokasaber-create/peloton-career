@@ -76,6 +76,9 @@ it('gives up the wheel of a sprinter who is boxed in himself', () => {
   others.forEach((r, k) => { r.distanceM = 1005 + k; });
   look(11);
   expect(wheel.target).toBe(-1);
+  others.forEach((r, k) => { r.distanceM = 990 - k; });
+  updateWheel(wheel, riders, player, () => false, () => false, true, 30, false);
+  expect(wheel.target).toBe(-1); // too close to the GO for another one
 });
 
 describe('the job to catch the break', () => {

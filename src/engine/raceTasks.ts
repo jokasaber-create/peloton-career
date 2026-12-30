@@ -282,7 +282,7 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
       const sec = ground === 'summit' ? round5(raceSec * spanAt(SUMMIT_GAP_SHARE[tier], distanceFactor) * mountainSize(stage)) : ground === 'tt' ? round5(raceSec * TT_GAP_SHARE[tier]) : ground === 'hills' && stage.profile !== 'rolling' ? round5(spanAt(HILL_GAP[tier], distanceFactor)) : 10;
       return {
         type: 'finish_gap', title: `Finish within ${sec} s of the winner`, targetValue: sec, currentDisplay: `Target ${sec} s`,
-        description: ground === 'tt' ? `Lose no more than ${sec} seconds to the fastest rider.` : 'The place does not matter today. Be there when the race is decided and lose no time.',
+        description: ground === 'tt' ? `Lose no more than ${sec} seconds to the fastest rider.` : 'For this one any place will do: be there when the race is decided and lose no time.',
       };
     }
     case 'sprint': {

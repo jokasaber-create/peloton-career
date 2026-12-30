@@ -35,6 +35,9 @@ const TRAIN_WHEEL_M = 9;
 /** Seconds between two spoken words about wheels before a sprint. */
 const WAIT_CUE_VOICE_SEC = 30;
 
+/** Nobody is sent to another wheel this short before the GO. */
+const WHEEL_BEFORE_GO_SEC = 12;
+
 interface SprintCueDeps {
   session: RaceSession;
   radio: Pick<RaceRadio, 'say' | 'sayRadio'>;
@@ -119,9 +122,10 @@ export function createSprintCueReader({ session, radio, audio, scene, story, spl
       sprintCue !== 'wind_up' && sprintCue !== 'go' && sprintCue !== 'keep_pushing' && sprintCue !== 'to_the_line' &&
       !isDropped && !director.playerInBreak && !director.playerInMove && !stepMetrics.isPlayerInGutter &&
       groups.finishedCount === 0;
+    const canPickWheel = coachInput.finishM > sprintGoDistanceM(player.speedMs, player.gradePct) + player.speedMs * WHEEL_BEFORE_GO_SEC;
     // His own men first; once they are spent, the best wheel that is left
     const hasOwnTrain = isOpen && getOrder() === 'leadout' && followTrain(wheel, activeRiders, player, isOwnTrainMan);
-    if (!hasOwnTrain && updateWheel(wheel, activeRiders, player, isTrainSprinter, isMovingRider, isOpen, session.elapsedSec)) {
+    if (!hasOwnTrain && updateWheel(wheel, activeRiders, player, isTrainSprinter, isMovingRider, isOpen, session.elapsedSec, canPickWheel)) {
       say(spokenWheel(formatSurname(activeRiders[wheel.target].name)), 3);
     }
     scene.wheelRiderId = wheel.target >= 0 ? activeRiders[wheel.target].id : null;
