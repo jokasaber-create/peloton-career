@@ -200,7 +200,7 @@ export const WorkoutControls: React.FC<WorkoutControlsProps & { isPhone?: boolea
     : 'bg-sky-500/20 border-sky-400 text-sky-300';
 
   return (
-    <div className={isPhone ? `${isOnSide ? 'w-[calc(100%-280px)] self-end' : 'w-full'} rounded-xl pointer-events-auto bg-slate-950/92 border border-slate-800 px-2 py-1 flex items-center justify-between gap-1.5 text-sm` : 'mt-2 flex flex-wrap items-center justify-between gap-2 text-base'}>
+    <div className={isPhone ? `${isOnSide ? 'w-[42vw] self-end' : 'w-full'} rounded-xl pointer-events-auto bg-slate-950/92 border border-slate-800 px-2 py-1 flex items-center justify-between gap-1.5 text-sm` : 'mt-2 flex flex-wrap items-center justify-between gap-2 text-base'}>
       <div className="flex items-center gap-1.5 font-mono tabular-nums">
         <button
           type="button"
