@@ -1,20 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Bluetooth, Download, Home, Menu, RotateCcw, Upload } from 'lucide-react';
 import { CareerState } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
-import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
-import { canRaiseSkill } from '../engine/upgrades';
-import { partPrice } from '../engine/teamPerks';
+import { ABILITY_META } from '../data/equipmentAndSkills';
+import { bestPart, canRaiseSkill } from '../engine/upgrades';
 import type { AppView } from '../App';
 import { CareerSlotId, CareerSlotSummary, slotLabel } from '../storage/careerStorage';
 import { cx, formatEuro, formatEuroShort, TeamBadge } from './ui';
 
-/** Returns whether the player can afford at least one unowned bike upgrade or skill upgrade. */
+/** Whether there is a part to buy that makes the bike faster, and a skill to raise. */
 export function getUpgradeIndicators(career: CareerState): { bikeReady: boolean; skillReady: boolean } {
   const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
-  const bikeReady = EQUIPMENT_CATALOG.some(
-    (item) => !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item)
-  );
+  const bikeReady = bestPart(career) !== undefined;
   return { bikeReady, skillReady };
 }
 
@@ -70,7 +67,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   // Before the first contract there is nowhere else to go, and before the first race nothing to spend
   const isFirstRace = career.seasonNumber === 1 && career.totals.races === 0;
   const settingUp = !career.calibrated || (isFirstRace && (!career.contract || activeView === 'briefing'));
-  const { bikeReady, skillReady } = getUpgradeIndicators(career);
+  const { bikeReady, skillReady } = useMemo(() => getUpgradeIndicators(career), [career]);
   const raceLabel = career.contract && !career.seasonCompleted ? ` · R${Math.min(career.calendarIndex + 1, 5)}/5` : '';
 
   useEffect(() => {

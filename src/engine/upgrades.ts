@@ -4,7 +4,9 @@ import { signatureCost, skillCap, typeDef } from './riderType';
 import { firstName, nextProtegeStep, talentOf } from './protege';
 import { referenceTimes } from './courseInsight';
 import { partPrice } from './teamPerks';
-import { clubItem, nextClubItem, OWN_PAINT, readClub } from './club';
+import { clubItem, HOUSES, clubItems, OWN_PAINT, readClub } from './club';
+import { FAN_GEAR } from '../data/style';
+import { countFans } from './fans';
 
 /** Training that earns a free level. The higher the level, the longer it takes. */
 const XP_FOR_LEVEL = [100, 120, 160, 220, 280, 340, 400];
@@ -107,8 +109,29 @@ export function buyPaint(career: CareerState, id: string | null): CareerState {
   return { ...career, cash: career.cash - paint.price, ownedPaints: [...career.ownedPaints, id], framePaint: id, savingFor: career.savingFor?.id === id ? null : career.savingFor };
 }
 
+export interface Dream {
+  target: SavingTarget;
+  name: string;
+  price: number;
+}
+
+/** Signs and shirts are cheap, but the youth team comes before them. */
+const FAN_GEAR_WAITS = 4000;
+/** One house after another is no story, so each one owned puts the next further back. */
+const NEXT_HOUSE_WAITS = 7000;
+
+/** With the bike finished: things with his name on them, small steps and big ones in turn. Fan gear only once there are fans to use it. */
+export function nextDream(career: CareerState): Dream | undefined {
+  const isHouse = (id: string) => HOUSES.some((h) => h.id === id);
+  const club = clubItems(career).map(({ id, name, price }) => ({ target: { kind: 'club' as const, id }, name, price, at: price + (isHouse(id) ? career.club.houses.length * NEXT_HOUSE_WAITS : 0) }));
+  const fans = countFans(career);
+  const gear = FAN_GEAR.filter((g) => !career.fanGear.includes(g.id) && fans >= g.fans).map((g) => ({ target: { kind: 'fan' as const, id: g.id }, name: g.name, price: g.price, at: g.price + FAN_GEAR_WAITS }));
+  const [first] = [...club, ...gear].sort((a, b) => a.at - b.at);
+  return first && { target: first.target, name: first.name, price: first.price };
+}
+
 /** What the money is being saved for: the player's own pick, or what makes the bike faster next. */
-export function moneyTarget(career: CareerState): { name: string; price: number; isPicked: boolean; isClub?: boolean } | undefined {
+export function moneyTarget(career: CareerState): { name: string; price: number; isPicked: boolean; isDream?: boolean } | undefined {
   const s = career.savingFor;
   const step = nextProtegeStep(career);
   const picked =
@@ -116,14 +139,14 @@ export function moneyTarget(career: CareerState): { name: string; price: number;
       ? step && { name: `${firstName(talentOf(career.protege!).name)}, level ${step.level}`, price: step.price }
       : s && s.kind === 'paint' && FRAME_PAINTS.find((x) => x.id === s.id);
   if (picked) return { name: picked.name, price: picked.price, isPicked: true };
-  const own = s?.kind === 'club' ? clubItem(career, s.id) : undefined;
+  const own = s?.kind === 'club' ? clubItem(career, s.id) : s?.kind === 'fan' ? FAN_GEAR.find((g) => g.id === s.id) : undefined;
   if (own) return { name: own.name, price: own.price, isPicked: true };
   const pickedPart = s?.kind === 'part' ? EQUIPMENT_CATALOG.find((x) => x.id === s.id) : undefined;
   const part = pickedPart ?? nextPart(career);
   if (part) return { name: part.name, price: partPrice(career, part), isPicked: Boolean(pickedPart) };
   // With nothing left that makes the bike faster, the money can go to something with his name on it
-  const next = nextClubItem(career);
-  return next && { name: next.name, price: next.price, isPicked: false, isClub: true };
+  const next = nextDream(career);
+  return next && { name: next.name, price: next.price, isPicked: false, isDream: true };
 }
 
 export type SpendHint =
@@ -140,8 +163,8 @@ export function spendHint(career: CareerState): SpendHint {
   }
   const plan = spendPlan(career);
   if (plan.flatSec + plan.climbSec >= 5) return { kind: 'plan', plan };
-  const next = nextPart(career) ? undefined : nextClubItem(career);
-  return next && career.cash >= next.price ? { kind: 'buy', target: { kind: 'club', id: next.id }, name: next.name, price: next.price } : null;
+  const next = nextPart(career) ? undefined : nextDream(career);
+  return next && career.cash >= next.price ? { kind: 'buy', ...next } : null;
 }
 
 /** Picks the one thing to save for. Picking it again lets go of it. */
@@ -154,6 +177,7 @@ export function readSavingFor(saved: Partial<CareerState>): SavingTarget | null 
   const s = saved.savingFor;
   if (!s) return null;
   if (s.kind === 'club') return clubItem({ club: readClub(saved.club) }, s.id) ? { kind: 'club', id: s.id } : null;
+  if (s.kind === 'fan') return FAN_GEAR.some((g) => g.id === s.id) && !saved.fanGear?.some((id) => id === s.id) ? { kind: 'fan', id: s.id } : null;
   if (s.kind === 'teammate') return saved.protege ? { kind: 'teammate', id: 'protege' } : null;
   const [list, owned] = s.kind === 'part' ? [EQUIPMENT_CATALOG, saved.ownedEquipment] : [FRAME_PAINTS, saved.ownedPaints];
   return list.some((x) => x.id === s.id) && !owned?.includes(s.id) ? { kind: s.kind === 'part' ? 'part' : 'paint', id: s.id } : null;

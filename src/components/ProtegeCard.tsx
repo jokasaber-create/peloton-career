@@ -56,7 +56,7 @@ export const ProtegeCard: React.FC<{ career: CareerState } & ProtegeActions> = (
       {step && (
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
           <button type="button" className="btn btn-secondary" disabled={racesLeft > 0 || short > 0} onClick={onRaise}>
-            {racesLeft > 0 ? `${racesLeft} more ${racesLeft === 1 ? 'race' : 'races'} together first` : short > 0 ? `${formatEuro(short)} short` : `Level ${step.level} for ${formatEuro(step.price)}`}
+            {racesLeft > 0 || short > 0 ? `Level ${step.level}: ${[racesLeft > 0 && `${racesLeft} more ${racesLeft === 1 ? 'race' : 'races'} together`, short > 0 && `${formatEuro(short)} short`].filter(Boolean).join(', ')}` : `Level ${step.level} for ${formatEuro(step.price)}`}
           </button>
           <button type="button" aria-pressed={isTarget} aria-label={`Save for ${name}`} onClick={() => onSaveFor({ kind: 'teammate', id: 'protege' })}
             className={cx('min-h-9 text-meta underline-offset-4', isTarget ? 'text-maillot font-semibold' : 'text-mid underline hover:text-hi')}>

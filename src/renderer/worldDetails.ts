@@ -72,7 +72,7 @@ vec3 wdSurfgradBump(vec3 n, vec3 viewPos, float h, float strength) {
   return normalize(abs(det) * n - strength * grad);
 }`;
 
-function rand(n: number): number {
+export function rand(n: number): number {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
   return x - Math.floor(x);
 }

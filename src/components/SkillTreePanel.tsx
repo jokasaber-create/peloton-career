@@ -441,7 +441,7 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
                         ? `Full at ${OPEN_CAP}`
                         : 'Needs a type'
                     : short > 0
-                      ? `${short} SP short`
+                      ? `${cost} SP, ${short} short`
                       : `Raise · ${cost} SP`}
                 </button>
               </div>

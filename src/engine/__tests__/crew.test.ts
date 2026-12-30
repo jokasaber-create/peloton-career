@@ -10,7 +10,7 @@ import {
 } from '../crew';
 import { computeAbilityMultipliers, computeEquipmentStats } from '../physiology';
 import { noteMovedUp, mateReports } from '../peloton/mateDeeds';
-import { chaseChoice, newMate, savesNow } from '../peloton/mateJobs';
+import { captainExtraGainMs, chaseChoice, MATE_SAVES, newMate, savesNow } from '../peloton/mateJobs';
 import { stepPelotonSimulation } from '../pelotonAI';
 import { pickProtege, TALENTS } from '../protege';
 import { selectStartListEntries, buildStartList } from '../startList';
@@ -59,8 +59,11 @@ describe('teaching a teammate', () => {
     expect(c.cash - top.cash).toBe(all.cash);
     const gone = releaseMate(top, man.id);
     expect(gone.crew.mates).toHaveLength(0);
-    expect(gone.skillPoints).toBe(top.skillPoints + all.points / 2);
+    // The top level gives all of it back, the ones below it half
+    expect(gone.skillPoints).toBe(top.skillPoints + all.points);
     expect(gone.cash).toBe(top.cash);
+    const three = Array.from({ length: 3 }).reduce<CareerState>((s) => teachMate(s, 'climbs', man.id), c);
+    expect(releaseMate(three, man.id).skillPoints).toBe(three.skillPoints + three.crew.mates[0].paid / 2);
     const poor = base({ cash: MATE_STEPS[0].cash - 1 });
     expect(teachMate(poor, 'climbs', man.id)).toBe(poor);
   });
@@ -123,7 +126,9 @@ describe('saves', () => {
     delete inner.crew;
     expect(careerStorage.importJson(JSON.stringify(old)).crew).toEqual(NO_CREW);
     const m = { riderId: 'a', name: 'A', job: 'flat', level: 9, paid: 60, races: 1, wins: 0 };
-    expect(readCrew({ mates: [m, m, { ...m, riderId: 'b' }, { ...m, riderId: 'c', job: 'cook' }, null] }).mates).toEqual([{ ...m, level: 3 }]);
+    expect(readCrew({ mates: [m, m, { ...m, riderId: 'b' }, { ...m, riderId: 'c', job: 'cook' }, null] }).mates).toEqual([{ ...m, level: MAX_MATE_LEVEL }]);
+    // One who had learned all there was to learn keeps it, and can now go a step further
+    expect(readCrew({ mates: [{ ...m, level: 3, paid: 340 }] }).mates[0]).toMatchObject({ level: 3, paid: 340 });
   });
 });
 
@@ -161,6 +166,9 @@ describe('in the race', () => {
     expect(savesNow({ ...r, gradePct: 0 }, 'sit_in', false)).toBe(0);
     expect(savesNow({ ...r, isHelpingPlayer: false }, 'leadout', false)).toBe(0);
     expect(savesNow({ gradePct: 6, isHelpingPlayer: true } as LiveRiderSimState, 'sit_in', false)).toBe(0);
+    for (const job of JOB_IDS) for (let l = 1; l <= MAX_MATE_LEVEL; l++) expect(MATE_SAVES[job][l]).toBeGreaterThan(MATE_SAVES[job][l - 1]);
+    // The best road captain is no quicker than the one before him, so the player can still hold his wheel
+    expect(captainExtraGainMs({ mate: newMate('captain', 4) })).toBe(captainExtraGainMs({ mate: newMate('captain', 3) }));
     expect(chaseChoice({ mate: newMate('flat', 1) })).toBeGreaterThan(0);
     expect(chaseChoice({ mate: newMate('leadout', 1) })).toBeLessThan(0);
   });
@@ -168,6 +176,9 @@ describe('in the race', () => {
   it('lets a taught engine pull for more of the chase, at a lower price a minute', () => {
     const plain = chaseRace(0);
     const taught = chaseRace(3);
+    const best = chaseRace(4);
+    expect(best.perMin).toBeLessThan(taught.perMin);
+    expect(riderEnergyPct(best.helper)).toBeLessThan(100);
     expect(plain.pulledSec).toBeGreaterThan(20);
     expect(taught.pulledSec).toBeGreaterThan(plain.pulledSec);
     expect(taught.perMin).toBeLessThan(plain.perMin * 0.8);

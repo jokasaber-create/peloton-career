@@ -3,7 +3,7 @@ import { Award, BarChart3, Bike, Compass, MapPin, Sparkles, Trophy, User, Users 
 import { CampKind, CareerState, OffDayKind, SavingTarget, StageDefinition, WorkoutDefinition } from '../types/game';
 import { buildStageFromCalendarEvent } from '../data/seasonCalendar';
 import { getDistanceScaleFactor } from '../data/stages';
-import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
+import { ABILITY_META } from '../data/equipmentAndSkills';
 import { getTeamById } from '../data/teamsAndRiders';
 import { FREE_RIDE_CATALOG } from '../data/workouts';
 import { freeRideSpCap, getNextTierProgress, getSeasonYear, LEADER_TRUST, bigRaceChoices, bigRaceTip, CAMP_FORM, CAMP_RACES, CAMP_TRUST, campOffer, campTip, offDaysFor, offDaysUsed, isRoadbookTourDue, roadbookTip, seasonDecision } from '../engine/career';
@@ -14,8 +14,7 @@ import { editionMemory } from '../engine/champion';
 import { projectLastYear, projectStatus, projectTitle, seasonProject } from '../engine/project';
 import { selectStartListEntries } from '../engine/startList';
 import { planStageObjectives } from '../engine/objectives';
-import { partPrice } from '../engine/teamPerks';
-import { canRaiseSkill, spendHint } from '../engine/upgrades';
+import { bestPart, canRaiseSkill, spendHint } from '../engine/upgrades';
 import { hasOwnJob } from '../engine/roles';
 import { isGoalMet, leadGap, sortStandings } from '../engine/seasonGoals';
 import { nextTeaching } from '../engine/crew';
@@ -96,7 +95,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
   const skillReady = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
   const teaching = skillReady ? undefined : nextTeaching(career);
   const canTeachNow = teaching !== undefined && career.skillPoints >= teaching.points && career.cash >= teaching.cash;
-  const partReady = EQUIPMENT_CATALOG.some((item) => !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item));
+  const partReady = useMemo(() => bestPart(career) !== undefined, [career]);
   const hint = useMemo(() => spendHint(career), [career]);
   const decision = seasonDecision(career);
   const seasonEvent = decision === 'event' ? pendingSeasonEvent(career) : null;
@@ -438,7 +437,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           </div>
           <p className="text-[14px] text-mid leading-snug">
             {hint?.kind === 'buy'
-              ? `Open ${hint.target.kind === 'club' ? 'Your Name' : hint.target.kind === 'teammate' ? 'Team Bus' : 'Bike Garage'} · ${formatEuro(career.cash)} on hand`
+              ? `Open ${hint.target.kind === 'club' ? 'Your Name' : hint.target.kind === 'fan' ? 'Fan club' : hint.target.kind === 'teammate' ? 'Team Bus' : 'Bike Garage'} · ${formatEuro(career.cash)} on hand`
               : skillReady
                 ? `Open Skill Lab · ${formatEuro(career.cash)} on hand`
                 : partReady
@@ -678,13 +677,14 @@ const WinterCamp: React.FC<{ career: CareerState; onCamp: (kind: CampKind) => vo
   if (!offer) return null;
   const short = offer.price - career.cash;
   const mate = career.protege ? ` ${firstName(talentOf(career.protege).name)} gets ${CAMP_RACES} races of experience.` : '';
+  const priceText = offer.price === 0 ? 'Paid by the team' : formatEuro(offer.price);
   const camps: { kind: CampKind; title: string; text: string }[] = [
     { kind: 'form', title: 'Altitude camp', text: `Start the season at form ${CAMP_FORM}.` },
     { kind: 'skills', title: 'Skills camp', text: `${offer.points} skill points.` },
     { kind: 'team', title: 'Team camp', text: career.managerTrust < CAMP_TRUST ? `The manager’s trust starts at ${CAMP_TRUST}.${mate}` : mate.trim() || 'The manager already trusts you.' },
   ];
   return (
-    <Panel title="Winter camp" aside="One camp a year, before the first race">
+    <Panel title={offer.isSecond ? 'A second camp?' : 'Winter camp'} aside={offer.isSecond ? 'You have the money, and the winter is long' : 'Before the first race'}>
       <ul className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {camps.map((c) => (
           <li key={c.kind} className="rounded border-2 border-rule px-3.5 py-3 flex flex-col gap-3 justify-between">
@@ -693,13 +693,13 @@ const WinterCamp: React.FC<{ career: CareerState; onCamp: (kind: CampKind) => vo
               <p className="text-mid">{c.text}</p>
             </div>
             <button type="button" className="btn btn-secondary w-full" aria-label={`${c.title}, ${formatEuro(offer.price)}`} disabled={short > 0 || !offer.open[c.kind]} onClick={() => onCamp(c.kind)}>
-              {short > 0 ? `${formatEuro(short)} short` : offer.open[c.kind] ? (offer.price === 0 ? 'Paid by the team' : formatEuro(offer.price)) : 'Nothing to gain'}
+              {!offer.open[c.kind] ? (offer.isSecond && career.camp?.kind === c.kind ? 'You were there' : 'Nothing to gain') : short > 0 ? `${priceText}, ${formatEuro(short)} short` : priceText}
             </button>
           </li>
         ))}
       </ul>
       <button type="button" className="btn btn-secondary mt-4 w-full sm:w-auto" onClick={onStayHome}>
-        No camp, stay home
+        {offer.isSecond ? 'One camp is enough' : 'No camp, stay home'}
       </button>
     </Panel>
   );

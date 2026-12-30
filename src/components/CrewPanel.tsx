@@ -21,6 +21,8 @@ const percent = (job: HelperJob, level: number) => `${Math.round(MATE_SAVES[job]
 
 const together = (m: CrewMate) => (m.races === 0 ? 'New to the job.' : `${m.races} ${m.races === 1 ? 'race' : 'races'} in the job${m.wins > 0 ? `, ${m.wins} won` : ''}.`);
 
+const priceText = (step: { points: number; cash: number }) => `${step.points} points, ${formatEuro(step.cash)}`;
+
 /** What the career is short of for a step, or null when it can be paid. */
 function shortText(career: CareerState, step: { points: number; cash: number }): string | null {
   const points = step.points - career.skillPoints;
@@ -55,10 +57,10 @@ const Job: React.FC<Props & { job: HelperJob }> = ({ career, onChange, job }) =>
             {step ? (
               <button type="button" className="btn btn-secondary" disabled={short !== null} onClick={() => onChange(teachMate(career, job, mate.riderId))}
                 aria-label={`Teach ${mate.name} level ${mate.level + 1}`}>
-                {short ?? `Level ${mate.level + 1}: ${step.points} points, ${formatEuro(step.cash)}`}
+                <span>Level {mate.level + 1}: {priceText(step)}{short && <span className="block text-meta font-normal text-mid">{short}</span>}</span>
               </button>
             ) : (
-              <span className="text-good font-semibold">Knows all there is to know</span>
+              <span className="text-good font-semibold">Your right hand. All his points come back if you ever part</span>
             )}
             {isLetting ? (
               <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta">
@@ -81,7 +83,7 @@ const Job: React.FC<Props & { job: HelperJob }> = ({ career, onChange, job }) =>
                   <button type="button" className="btn btn-secondary w-full !justify-between gap-3 text-left" disabled={lacks !== null}
                     onClick={() => { setIsPicking(false); onChange(teachMate(career, job, r.id)); }}>
                     <span>{r.name}{i === 0 && <span className="block text-meta font-normal text-mid">Best suited</span>}</span>
-                    <span className="text-meta tabular-nums shrink-0 text-right">{lacks ?? `${cost.points} points, ${formatEuro(cost.cash)}`}</span>
+                    <span className="text-meta tabular-nums shrink-0 text-right">{priceText(cost)}{lacks && <span className="block font-normal text-mid">{lacks}</span>}</span>
                   </button>
                 </li>
               );
@@ -112,7 +114,7 @@ export const CrewPanel: React.FC<Props> = (props) => {
   }
   return (
     <Panel title="Your helpers" aside={`${career.skillPoints} points, ${formatEuro(career.cash)}`}>
-      <p className="text-mid max-w-[75ch]">Teach a teammate a job, one man for each. Nobody gets stronger, but the work costs him less, so he lasts longer.</p>
+      <p className="text-mid max-w-[75ch]">Teach a teammate a job, one man for each. Nobody gets stronger, but the work costs him less, so he lasts longer. If a helper leaves the job, half the points in him come back, and all of them from level {MAX_MATE_LEVEL}.</p>
       <ul className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
         {JOBS.map((j) => <Job key={`${j.id}-${mateFor(career, j.id)?.riderId}`} {...props} job={j.id} />)}
       </ul>
@@ -125,13 +127,16 @@ export const CrewMoveNote: React.FC<Props & { teamId: string; teamName: string }
   const move = crewMove(career, teamId);
   if (!move) return null;
   const isPick = move.choices.length > 1;
+  const atTop = move.stays.filter((m) => m.level >= MAX_MATE_LEVEL).length;
+  const isAllBack = atTop === move.stays.length;
+  const isMixed = atTop > 0 && !isAllBack;
   const name = (m: CrewMate) => `${m.name}, ${jobDef(m.job).as}`;
   return (
     <div className="rounded-lg bg-card border border-rule/50 px-4 py-3">
       <h3 className="font-display text-lead font-bold mb-1">Your helpers if you go to {teamName}</h3>
       <p className="text-meta">
         With you: {move.comes.map(name).join('; ')}.
-        {move.stays.length > 0 && ` Staying behind: ${move.stays.map(name).join('; ')}. You get ${move.points} points back for them, half of what you put in, and no money.`}
+        {move.stays.length > 0 && ` Staying behind: ${move.stays.map(name).join('; ')}. You get ${move.points} points back for them, ${isAllBack ? 'all' : 'half'} of what you put in${isMixed ? ' and all of it for those at level ' + MAX_MATE_LEVEL : ''}, and no money.`}
       </p>
       {isPick && (
         <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Who comes with you">

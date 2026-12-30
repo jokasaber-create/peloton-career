@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
-import { CareerState } from '../types/game';
+import { CareerState, SavingTarget } from '../types/game';
 import { DEFAULT_LOOK, EYE_COLORS, GEAR_COLORS, HAIR_COLORS, LENS_COLORS, RiderLook, SKIN_TONES } from '../data/riderLook';
 import { getTeamById } from '../data/teamsAndRiders';
 import { FAN_GEAR, FanGearId, RiderStyle, STYLE_ITEMS, STYLE_SLOTS, StyleItem, StyleSlot } from '../data/style';
-import { countFans, ownsStyle, styleLock } from '../engine/fans';
+import { countFans, isRoadFull, ownsStyle, styleLock } from '../engine/fans';
 import { uiSound } from '../renderer/uiSound';
 import { computeEquipmentStats } from '../engine/physiology';
 import { frameColor } from '../engine/upgrades';
@@ -177,7 +177,7 @@ const CelebrationsShop: React.FC<{
   </div>
 );
 
-const FanClub: React.FC<{ career: CareerState; onBuy: (id: FanGearId) => void }> = ({ career, onBuy }) => {
+const FanClub: React.FC<{ career: CareerState; onBuy: (id: FanGearId) => void; onSaveFor: (target: SavingTarget) => void }> = ({ career, onBuy, onSaveFor }) => {
   const fans = countFans(career);
   const next = FAN_GEAR.find((g) => g.fans > fans);
   return (
@@ -185,7 +185,7 @@ const FanClub: React.FC<{ career: CareerState; onBuy: (id: FanGearId) => void }>
       <div>
         <div className="font-display text-hero font-extrabold text-maillot mb-2 tabular-nums">{fans.toLocaleString('en-US')}</div>
         <p className="font-semibold">fans follow you</p>
-        <p className="text-mid mt-1">Reputation, wins, podiums and kilometres in front of the bunch bring more. The bigger the club, the more of the people along the road are there for you.</p>
+        <p className="text-mid mt-1">Reputation, wins, podiums and kilometres in front of the bunch bring more. {isRoadFull(career) ? 'As many people along the road are there for you as your name can bring.' : 'The bigger the club, the more of the people along the road are there for you.'}</p>
         {next && (
           <div className="mt-3">
             <ProgressLine pct={(fans / next.fans) * 100} label={`${fans} of ${next.fans} fans`} />
@@ -203,15 +203,21 @@ const FanClub: React.FC<{ career: CareerState; onBuy: (id: FanGearId) => void }>
             const isEarly = !owned && fans < g.fans;
             const short = g.price - career.cash;
             return (
-              <li key={g.id} className="py-3.5 flex items-center gap-4">
+              <li key={g.id} className="py-3.5 flex max-sm:flex-wrap items-center gap-x-4 gap-y-2">
                 {owned && <DoneMark done />}
-                <div className="flex-1 min-w-0">
+                <div className={cx('flex-1 min-w-0', !owned && 'max-sm:basis-full')}>
                   <div className="font-semibold">{g.name}</div>
-                  <p className="text-[14px] text-mid">{g.text}</p>
+                  <p className="text-[14px] text-mid">{g.text}{isEarly && ` ${formatEuro(g.price)}.`}</p>
+                  {!owned && !isEarly && short > 0 && (
+                    <button type="button" aria-pressed={career.savingFor?.id === g.id} aria-label={`Save for ${g.name}`} onClick={() => onSaveFor({ kind: 'fan', id: g.id })}
+                      className={cx('min-h-9 text-[14px] underline-offset-4 cursor-pointer', career.savingFor?.id === g.id ? 'text-maillot font-semibold' : 'text-mid underline hover:text-hi')}>
+                      {career.savingFor?.id === g.id ? 'Saving for this' : 'Save for this'}
+                    </button>
+                  )}
                 </div>
                 {!owned && (
                   <button type="button" className={cx('btn btn-sm shrink-0 min-w-32', isEarly || short > 0 ? 'btn-secondary' : 'bg-hi text-print hover:bg-maillot')} disabled={isEarly || short > 0} onClick={() => onBuy(g.id)}>
-                    {isEarly ? `${g.fans.toLocaleString('en-US')} fans` : short > 0 ? `${formatEuro(short)} short` : `Buy ${formatEuro(g.price)}`}
+                    {isEarly ? `At ${g.fans.toLocaleString('en-US')} fans` : short > 0 ? `${formatEuro(g.price)}, ${formatEuro(short)} short` : `Buy for ${formatEuro(g.price)}`}
                   </button>
                 )}
               </li>
@@ -224,10 +230,10 @@ const FanClub: React.FC<{ career: CareerState; onBuy: (id: FanGearId) => void }>
 };
 
 /** Where the player makes the rider his own. Every choice is saved at once and shows in the races. */
-export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: RiderLook) => void; onStyle: (item: StyleItem) => void; onFanGear: (id: FanGearId) => void; onOpenPower?: () => void }> = ({ career, onChange, onStyle, onFanGear, onOpenPower }) => {
+export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: RiderLook) => void; onStyle: (item: StyleItem) => void; onFanGear: (id: FanGearId) => void; onSaveFor: (target: SavingTarget) => void; startsAtFans?: boolean; onOpenPower?: () => void }> = ({ career, onChange, onStyle, onFanGear, onSaveFor, startsAtFans, onOpenPower }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const studioRef = useRef<RiderStudio | null>(null);
-  const [group, setGroup] = useState<Group>('face');
+  const [group, setGroup] = useState<Group>(startsAtFans ? 'fans' : 'face');
   const [view, setView] = useState<StudioView>('all');
   const [hasHelmet, setHasHelmet] = useState(true);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -469,6 +475,7 @@ export const RiderLookView: React.FC<{ career: CareerState; onChange: (look: Rid
             {group === 'fans' && (
               <FanClub
                 career={career}
+                onSaveFor={onSaveFor}
                 onBuy={(id) => {
                   uiSound.unlock();
                   onFanGear(id);

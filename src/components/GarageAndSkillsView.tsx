@@ -122,7 +122,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
       ...EQUIPMENT_SLOTS.map(({ slot, label }) => ({
         id: slot as GarageTab,
         label: slot === 'drivetrain' ? 'Drivetrain' : label,
-        canBuy: EQUIPMENT_CATALOG.some((item) => item.slot === slot && !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item)),
+        canBuy: EQUIPMENT_CATALOG.some((item) => item.slot === slot && !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item) && gains[item.id].flat + gains[item.id].climb < -1),
       })),
       {
         id: 'paint' as GarageTab,
@@ -130,7 +130,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
         canBuy: FRAME_PAINTS.some((p) => !career.ownedPaints.includes(p.id) && career.cash >= p.price),
       },
     ],
-    [career]
+    [career, gains]
   );
 
   const buy = (item: EquipmentItem) => {
@@ -274,7 +274,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                   )}
                 >
                   <span className="truncate">{t.label}</span>
-                  {t.canBuy && <span className={cx('w-2 h-2 rounded-full shrink-0', selected ? 'bg-good' : 'bg-good')} title="Affordable upgrade" aria-hidden />}
+                  {t.canBuy && <span className={cx('w-2 h-2 rounded-full shrink-0', selected ? 'bg-good' : 'bg-good')} title="Something here is within reach" aria-hidden />}
                 </button>
               );
             })}
@@ -308,7 +308,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
                         <span className="block h-11 rounded-md border border-hi/15" style={{ background: `linear-gradient(135deg, ${p.hex} 55%, color-mix(in srgb, ${p.hex} 65%, white) 56% 68%, ${p.hex} 69%)` }} />
                         <span className="block font-semibold text-hi mt-2 truncate">{p.name}</span>
                         <span className={cx('block text-[14px] font-mono tabular-nums', isOn ? 'text-good font-semibold' : isShort ? 'text-mid' : 'text-maillot')}>
-                          {isOn ? 'On bike' : owned ? 'Owned' : formatEuro(p.price)}
+                          {isOn ? 'On bike' : owned ? 'Owned' : isShort ? `${formatEuro(p.price)}, ${formatEuro(p.price - career.cash)} short` : formatEuro(p.price)}
                         </span>
                       </button>
                       {isShort && p.id !== null && (

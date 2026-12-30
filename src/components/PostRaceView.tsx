@@ -1,13 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CareerState, CoachObjective, RaceResultEntry, RaceResultRecord, RaceStory, RiderCalibration, StageDefinition } from '../types/game';
-import { ABILITY_META, EQUIPMENT_CATALOG } from '../data/equipmentAndSkills';
+import { ABILITY_META } from '../data/equipmentAndSkills';
 import { FORGIVEN_PLACE, getNextTierProgress, objectiveReward, rankTourGc } from '../engine/career';
 import { ACHIEVEMENTS, PERSONAL_BEST_META } from '../engine/palmares';
 import { adviseFtpAdjustment } from '../engine/ftpAdvisor';
 import { buildRaceStory, buildRideReport, RideMark } from '../engine/raceStory';
 import { RANKS } from '../engine/standing';
-import { partPrice } from '../engine/teamPerks';
-import { canRaiseSkill } from '../engine/upgrades';
+import { bestPart, canRaiseSkill } from '../engine/upgrades';
 import { getActivity, RecordedActivity } from '../storage/activityStorage';
 import { formatGap, formatOrdinal, formatTierTeam, formatTime, wholeGapSec } from '../utils/format';
 import { getChallenge } from '../engine/challenges';
@@ -193,7 +192,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
   }
 
   const canRaiseAnySkill = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
-  const hasAffordablePart = EQUIPMENT_CATALOG.some((item) => !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item));
+  const hasAffordablePart = bestPart(career) !== undefined;
   const showUpgradeStep = !isExhibition && !career.seasonCompleted && (canRaiseAnySkill || hasAffordablePart);
   const goUpgrades = () => {
     if (canRaiseAnySkill && onOpenSkills) onOpenSkills();
