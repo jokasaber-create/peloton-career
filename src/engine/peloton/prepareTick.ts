@@ -248,6 +248,10 @@ function readBreakAndTrain(t: Tick): void {
   t.trainLegs = trainLegs;
   t.playerHasJumped =
     playerRef !== null && ctx.playerRawWatts > calibration.ftp * 2.2 && playerRef.distanceM > pelotonDist - 5;
+  if (t.playerHasJumped && director && playerRef && director.day.sprintFromSec === 0) {
+    const toGoM = totalDist - playerRef.distanceM;
+    if (toGoM < SPRINT_WINDUP_M) director.day.sprintFromSec = toGoM / Math.max(5, playerRef.speedMs);
+  }
 }
 
 /** Everything the riders need to know before the first of them moves. The order is fixed: each step reads what the ones before it found. */

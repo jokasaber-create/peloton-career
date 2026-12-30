@@ -164,6 +164,7 @@ export function spokenSprintCue(cue: SprintCue, isFinish: boolean, roll = 0, isW
     case 'move_up': return isFinish ? at(['Get ready for the sprint. Move up now!', 'Move up, move up! You are too far back.'], roll) : at(['Intermediate sprint coming. Move up.', 'The sprint line is close. Get to the front.', 'Points ahead. Move up now if you want them.'], roll);
     case 'find_wheel': return at(['Find a good wheel.', 'Get behind somebody fast.', 'Do not ride in the wind. Look for a wheel.'], roll);
     case 'hold_wheel': return !isWellPlaced ? 'Stay on the wheel. Not yet.' : at(['Good position. Hold that wheel, and wait for it.', 'Stay on the wheel. Not yet.'], roll);
+    case 'get_ready': return at(['Get ready.', 'Ready, now.'], roll);
     case 'wind_up': return at(['Build it up now, all the way to the line.', 'No more waiting. Build to the line.'], roll);
     case 'go': return at(['Go! Go! Go!', 'Now! Sprint! Sprint!'], roll);
     default: return null;

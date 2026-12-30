@@ -1,4 +1,4 @@
-import { LiveRiderSimState } from '../../types/game';
+import { LiveRiderSimState, TeamTier } from '../../types/game';
 import { RaceDirector } from '../raceDirector';
 import { leadoutLegs, riderEnergyPct } from '../teamEnergy';
 import { laneHash } from './aiLateral';
@@ -18,6 +18,10 @@ const SPRINT_LAUNCH_SPREAD_SEC = 7;
 const SPRINT_WINDUP_SHARE = 0.54;
 /** Sprinters who see the player jump early open up to this much sooner themselves. */
 const SPRINT_REACT_SEC = 4;
+/** A jump from further out than this is seen by everybody, and each second earlier brings them out that much sooner as well. */
+const LONG_SPRINT_FROM_SEC = 18.5;
+const LONG_SPRINT_REACT = 2.6;
+const FOLLOWS_FROM_RATING: Record<TeamTier, number> = { continental: 66, proteam: 70, worldtour: 70 };
 const TOWED_SPRINT_GAIN = 0.16;
 const SPRINT_SIT_UP_MIN_SEC = 26;
 const SPRINT_SIT_UP_MAX_SEC = 45;
@@ -41,6 +45,9 @@ function teamWorkLoss(director: RaceDirector | undefined, teamId: string, elapse
     (team === director.playerTeamIdx ? 0 : FREE_RIDE_MAX_GAIN * Math.min(1, director.ownChaseSec / fullSec))
   );
 }
+
+/** How much sooner the sprinters open when the player goes this many seconds from the line. */
+export const longSprintReactSec = (fromSec: number): number => Math.max(0, fromSec - LONG_SPRINT_FROM_SEC) * LONG_SPRINT_REACT;
 
 /** The watts a rider of the field gives: his pace, and on top of it the sprint, from the wind-up to sitting up after the line. */
 export function aiWattsFor(t: Tick, r: LiveRiderSimState, ride: AiRide): number {
@@ -72,7 +79,8 @@ export function aiWattsFor(t: Tick, r: LiveRiderSimState, ride: AiRide): number 
       ? LEADOUT_LAUNCH_SEC + LEADOUT_FRESH_LAUNCH_SEC * (r.leadoutLegs ?? leadoutLegs(energy))
       : SPRINT_LAUNCH_MIN_SEC +
         laneHash(r.bibNumber + 31) * SPRINT_LAUNCH_SPREAD_SEC +
-        (playerHasJumped && r.ratings.sprint >= 70 ? SPRINT_REACT_SEC : 0);
+        (playerHasJumped && r.ratings.sprint >= 70 ? SPRINT_REACT_SEC : 0) +
+        (r.ratings.sprint >= FOLLOWS_FROM_RATING[stage.tier] ? longSprintReactSec(director?.day.sprintFromSec ?? 0) : 0);
     // If the player goes early, the train goes with them
     if (r.sprintLaunchSec === undefined && (sprintLineM < launchSec * r.speedMs || (inTrain && playerHasJumped))) {
       r.sprintLaunchSec = elapsedSec;

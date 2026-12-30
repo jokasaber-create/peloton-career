@@ -42,6 +42,8 @@ export interface SpecialDay {
   shedCount: number;
   nextShedSec: number;
   isHardHourTold: boolean;
+  /** Seconds from the line at which the player opened his last sprint, 0 before it. */
+  sprintFromSec: number;
 }
 
 export interface RaceDirector {
@@ -441,7 +443,7 @@ export function attachRaceDirector(
     opening: null as unknown as Opening,
     wind: null,
     lateAttacksDone: 0,
-    day: { isCounterDone: false, isCounterUp: false, markedMan: -1, markedTellSec: Infinity, isShed: new Uint8Array(riders.length), shedCount: 0, nextShedSec: 0, isHardHourTold: false },
+    day: { isCounterDone: false, isCounterUp: false, markedMan: -1, markedTellSec: Infinity, isShed: new Uint8Array(riders.length), shedCount: 0, nextShedSec: 0, isHardHourTold: false, sprintFromSec: 0 },
     chaseCrew: [],
     extraChasers: 0,
     trainLead: -1,

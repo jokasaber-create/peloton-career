@@ -10,7 +10,7 @@ import { createPunch, punchAccel, punchShelter, stepPunch } from './playerPunch'
 import { MOVE_ATTACK, MOVE_NONE, MOVE_SIT_UP } from './raceDirector';
 import { isInTrain, isMyWheel } from './rivalTrains';
 import { lookAround } from './roadSpace';
-import { sprintGoDistanceM } from './sprintCoach';
+import { sprintLaunchDistanceM } from './sprintCoach';
 import { ttPacingMult } from './startList';
 import { CHASE_DUTY_COST, helperDutyCost, kickLegs, LEADOUT_DUTY_COST, leadoutLegs, riderEnergyPct, settleReserve, workingLegs } from './teamEnergy';
 import { stepAiLateral } from './peloton/aiLateral';
@@ -592,7 +592,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
               if (riders[j].distanceM < r.distanceM || (riders[j].distanceM === r.distanceM && j < i)) menBehind++;
             }
             const peelM =
-              sprintGoDistanceM(playerRef.speedMs, playerRef.gradePct) +
+              sprintLaunchDistanceM(playerRef.speedMs, playerRef.gradePct) +
               LEADOUT_PEEL_LEAD_M +
               (menBehind > 0 ? LEADOUT_TIRED_PEEL_M * (1 - (r.leadoutLegs ?? leadoutLegs(riderEnergyPct(r)))) + menBehind * LEADOUT_PEEL_STEP_M : 0);
             if (myDistToFinish < peelM) {

@@ -27,10 +27,12 @@ const bunch: SprintCoachInput = {
 
 describe('sprint coach', () => {
   it('times the jump by speed and gradient', () => {
-    expect(sprintGoDistanceM(12.5, 0)).toBeGreaterThan(210);
-    expect(sprintGoDistanceM(12.5, 0)).toBeLessThan(230);
-    expect(sprintGoDistanceM(5, 8)).toBeLessThan(90);
-    expect(sprintGoDistanceM(30, -5)).toBeLessThanOrEqual(240);
+    expect(sprintGoDistanceM(12.5, 0)).toBeGreaterThan(240);
+    expect(sprintGoDistanceM(12.5, 0)).toBeLessThan(270);
+    expect(sprintGoDistanceM(5, 8)).toBeLessThan(130);
+    expect(sprintGoDistanceM(30, -5)).toBeLessThanOrEqual(450);
+    // A fast bunch covers more road in the same 15 s
+    expect(sprintGoDistanceM(17, 0)).toBeGreaterThan(sprintGoDistanceM(12.5, 0) + 60);
   });
 
   it('walks through the finish one cue at a time and never goes back after GO', () => {
@@ -46,6 +48,14 @@ describe('sprint coach', () => {
     expect(at({ elapsedSec: 61, finishM: 200, powerW: 850 })).toBe('keep_pushing');
     expect(at({ elapsedSec: 70, finishM: 40, powerW: 300 })).toBe('keep_pushing');
     expect(at({ elapsedSec: 75, finishM: 0 })).toBeNull();
+  });
+
+  it('warns a few seconds before the GO, also in the middle of another cue', () => {
+    const coach = createSprintCoach();
+    const at = (o: Partial<SprintCoachInput>) => updateSprintCoach(coach, { ...bunch, ...o });
+    expect(at({ elapsedSec: 50, finishM: 330 })).toBe('hold_wheel');
+    expect(at({ elapsedSec: 52, finishM: 300 })).toBe('get_ready');
+    expect(at({ elapsedSec: 56, finishM: 250 })).toBe('go');
   });
 
   it('holds a cue for a moment instead of flickering, but never delays the GO', () => {

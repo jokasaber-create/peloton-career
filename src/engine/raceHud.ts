@@ -301,6 +301,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
   if (i.breakCue === 'follow' && i.breakAttackerName) {
     return { text: `FOLLOW ${i.breakAttackerName.toUpperCase()}`, detail: metres(i.breakAttackerM), tone: 'push', isUrgent: true };
   }
+  if (i.sprintCue === 'get_ready') return { text: SPRINT_CUE_TEXT.get_ready, detail: '', tone: 'push', isUrgent: true };
   if (i.wheel && i.sprintCue !== 'wind_up') {
     const whose = `${possessive(i.wheel.name).toUpperCase()} WHEEL`;
     return i.wheel.isOn

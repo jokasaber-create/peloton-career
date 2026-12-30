@@ -4,12 +4,13 @@
  */
 import type { LiveRiderSimState } from '../types/game';
 
-export type SprintCue = 'move_up' | 'find_wheel' | 'hold_wheel' | 'wind_up' | 'go' | 'keep_pushing' | 'to_the_line';
+export type SprintCue = 'move_up' | 'find_wheel' | 'hold_wheel' | 'get_ready' | 'wind_up' | 'go' | 'keep_pushing' | 'to_the_line';
 
 export const SPRINT_CUE_TEXT: Record<SprintCue, string> = {
   move_up: 'MOVE UP · BE TOP 8',
   find_wheel: 'FIND A WHEEL',
   hold_wheel: 'HOLD THE WHEEL',
+  get_ready: 'GET READY…',
   wind_up: 'BUILD TO THE LINE',
   go: 'GO!',
   keep_pushing: 'KEEP PUSHING',
@@ -23,28 +24,35 @@ export const COACH_COMPANY_M = 30;
 /** Bunch speed on a flat run-in, for plans made before the race. */
 export const TYPICAL_RUN_IN_MS = 12.5;
 
-/** A maximal effort lasts 13-15 s, so the jump is timed in seconds and turned into metres by the speed. */
-const MAX_EFFORT_SEC = 14;
-/** Average speed gained over the effort on a flat road; a gradient eats most of it. */
+/** An effort of about 15 s wins most: later is too late to come round, earlier and the sprinters go along. */
+const MAX_EFFORT_SEC = 15;
+/** From the word to the watts, on a trainer. */
+const REACTION_SEC = 1.5;
+/** Warned this long before the GO. */
+const READY_SEC = 4;
+/** Average speed gained over the effort on a flat road. A bunch climbs slowly for its legs, so uphill the jump gains nearly as much. */
 const FLAT_GAIN_MS = 3.2;
 /** Uphill the all-out effort starts late, but from here on nobody gains by waiting: a wheel gives little at that speed. */
 const WIND_UP_M = 200;
 const GO_MIN_M = 60;
-const GO_MAX_M = 240;
+const GO_MAX_M = 400;
 const BUNCH_MIN_COMPANY = 5;
 /** Asked to move up beyond the first, satisfied at the second: the gap stops the cue from flickering. */
 const MOVE_UP_ABOVE_PLACE = 10;
 const MOVE_UP_DONE_PLACE = 8;
 const MIN_CUE_SEC = 5;
 /** An all-out effort this close to the line is the sprint itself, even if it came before the GO. */
-const EARLY_JUMP_FACTOR = 1.8;
+const EARLY_JUMP_FACTOR = 1.4;
 const SPRINTING_FTP = 1.9;
 
 /** Metres from the line where a maximal effort should start at this speed and gradient. */
-export function sprintGoDistanceM(speedMs: number, gradePct: number): number {
-  const gain = FLAT_GAIN_MS * Math.max(0.2, Math.min(1, 1 - (gradePct - 1) / 6));
+export function sprintLaunchDistanceM(speedMs: number, gradePct: number): number {
+  const gain = FLAT_GAIN_MS * Math.max(0.8, Math.min(1, 1 - (gradePct - 1) / 20));
   return Math.max(GO_MIN_M, Math.min(GO_MAX_M, (speedMs + gain) * MAX_EFFORT_SEC));
 }
+
+/** Metres from the line where the GO comes, with time to react to it. */
+export const sprintGoDistanceM = (speedMs: number, gradePct: number): number => sprintLaunchDistanceM(speedMs, gradePct) + speedMs * REACTION_SEC;
 
 export interface SprintCoachInput {
   elapsedSec: number;
@@ -96,7 +104,7 @@ export function updateSprintCoach(state: SprintCoachState, input: SprintCoachInp
 
   const next = pickCue(state.cue, target === 'finish' ? input.finishM : input.intermediateM, target, input);
   if (next !== state.cue) {
-    const urgent = input.isDropped || next === 'wind_up' || next === 'go' || next === 'keep_pushing' || next === 'to_the_line';
+    const urgent = input.isDropped || next === 'get_ready' || next === 'wind_up' || next === 'go' || next === 'keep_pushing' || next === 'to_the_line';
     if (urgent || state.cue === null || input.elapsedSec - state.cueSinceSec >= MIN_CUE_SEC) {
       state.cue = next;
       state.cueSinceSec = input.elapsedSec;
@@ -123,6 +131,7 @@ function pickCue(
   if (lineM <= goM) return 'go';
   if (sprinting && lineM <= goM * EARLY_JUMP_FACTOR) return 'keep_pushing';
   if (target === 'finish' && lineM <= WIND_UP_M) return 'wind_up';
+  if (lineM <= goM + input.speedMs * READY_SEC) return 'get_ready';
   if (input.isInTrain) return 'hold_wheel';
   if (input.companyCount < BUNCH_MIN_COMPANY) return input.hasWheelAhead ? 'hold_wheel' : null;
   if (!input.isFrontGone && input.groupPlace > (current === 'move_up' ? MOVE_UP_DONE_PLACE : MOVE_UP_ABOVE_PLACE)) return 'move_up';
