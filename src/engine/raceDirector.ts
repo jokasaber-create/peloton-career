@@ -265,7 +265,7 @@ const STAY_AWAY_SEC_PER_KM = 3.4;
 /** A gap judged closer to the line has to be this much bigger for every kilometre, as the finale takes a fixed bite out of it. */
 const STAY_AWAY_LATE_SEC = 0.9;
 /** From this share of it on, nobody can tell. */
-const CLOSE_CATCH_SHARE = 0.75;
+const CLOSE_CATCH_SHARE = 0.8;
 /** Hardest tempo of a team that closes an attack down. */
 const CLOSE_DOWN_MAX = 1.15;
 /** After the break of the player is caught, nobody attacks for this long. */
