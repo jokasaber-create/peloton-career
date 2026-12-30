@@ -57,7 +57,7 @@ const Countdown: React.FC<{ hud: HudState }> = ({ hud }) => {
   const isSprint = hud.nextLineType === 'sprint';
   return (
     <div className={`${PILL} text-base phone:text-sm ${isSprint ? 'bg-emerald-400 border-emerald-200 text-slate-950' : 'bg-rose-500 border-rose-200 text-white'}`}>
-      {isSprint ? 'SPRINT' : 'KOM'} · {hud.nextLineLabel} · {Math.round(hud.nextLineDistM)} m
+      {isSprint ? 'SPRINT' : 'TOP'} · {hud.nextLineLabel} · {Math.round(hud.nextLineDistM)} m
     </div>
   );
 };

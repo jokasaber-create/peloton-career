@@ -196,6 +196,7 @@ export function rideRaceScreen({ stage, career, scale, seed, style, maxPct, orde
     const readQuietRadio = createQuietRadio({
       session, radio, reader, messages, speaker, audio, story, startBox: { active: false }, spline, activeRiders: riders, stepMetrics: metrics, director,
       actionInput: actionReader.actionInput, breakTrend, role: career.role, tier: stage.tier, ftp, sprintMult: abilities.sprintPowerMult, isUphillFinish, findAdvicePlace, getOrder,
+      lessonsLeft: new Set(), onLesson: () => undefined,
     });
     const meters = new RideMeters();
     const cueHold = new CueHold();

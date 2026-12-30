@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   AbilityKey,
   CareerState,
@@ -36,12 +36,14 @@ import {
   createInitialCareer,
   fitToSetup,
   purchaseEquipment,
+  roadbookTip,
   startMiniTour,
   startNextSeason,
   switchLoadoutPreset,
   takeCamp,
   upgradeAbility,
 } from './engine/career';
+import { LessonId, lessonTip } from './engine/firstLessons';
 import { applyTransfersOf, getTeamById } from './data/teamsAndRiders';
 import { learnSprint } from './engine/physiology';
 import { getEquipmentById } from './data/equipmentAndSkills';
@@ -111,6 +113,8 @@ export function App() {
   const [hydrated, setHydrated] = useState(false);
   const [view, setView] = useState<AppView>('welcome');
   const [selectedStage, setSelectedStage] = useState<StageDefinition>(STAGES[0]);
+  /** Told to a new rider in the race that is on. Kept with the result. */
+  const lessonsGivenRef = useRef(new Set<LessonId>());
   const [raceMode, setRaceMode] = useState<'race' | 'workout' | 'calibration'>('race');
   const [activeWorkout, setActiveWorkout] = useState<WorkoutDefinition | undefined>(undefined);
   const [quickRace, setQuickRace] = useState<{ active: boolean; scale: DistanceScale; weather?: StageWeather }>({
@@ -239,7 +243,7 @@ export function App() {
       ...(distanceScale ? { distanceScale } : {}),
     };
     updateCareer(next);
-    notify(`Power profile saved. Your FTP is ${cal.ftp} W.`);
+    if (wasCalibrated) notify(`Power profile saved. Your FTP is ${cal.ftp} W.`);
     if (!wasCalibrated && !career.contract) {
       setView('contracts');
     } else {
@@ -248,10 +252,16 @@ export function App() {
   };
 
   const handleSignContract = (offer: ContractOffer, projectId?: ProjectId) => {
-    updateCareer(applyContract(career, offer, projectId));
+    const signed = applyContract(career, offer, projectId);
     uiSound.unlock();
     notify(`Signed with ${getTeamById(offer.teamId).shortName}.`);
-    setView('hub');
+    // A new rider goes straight to the first race. The calendar and the tour of it wait on Base.
+    const isFirstRace = signed.seasonNumber === 1 && signed.totals.races === 0;
+    updateCareer(isFirstRace ? { ...signed, seenTips: [...signed.seenTips, roadbookTip(signed)] } : signed);
+    if (isFirstRace) {
+      setSelectedStage(buildStageFromCalendarEvent(careerCalendar(signed)[0]));
+      setView('briefing');
+    } else setView('hub');
   };
 
   const handleBuy = (itemId: string) => {
@@ -469,7 +479,9 @@ export function App() {
         best20mW: ride && ride.best20mSec >= 1199 ? ride.best20mW : undefined,
       }
     );
-    if (!next.seenTips.includes('radio') && selectedStage.format !== 'tt') next.seenTips = [...next.seenTips, 'radio'];
+    const given = [...lessonsGivenRef.current].map(lessonTip);
+    lessonsGivenRef.current.clear();
+    if (selectedStage.format !== 'tt') next.seenTips = [...new Set([...next.seenTips, 'radio', ...given])];
     if (learned) next.calibration = learned;
     updateCareer(next);
     const activityId = persistRecordedRide('race', selectedStage, recorded, { record, objectives });
@@ -884,6 +896,7 @@ export function App() {
                 void ridesInProgress.clear();
                 setView(quickRace.active ? 'quickrace' : 'hub');
               }}
+              onLesson={quickRace.active ? undefined : (id) => lessonsGivenRef.current.add(id)}
               onKeepRide={(ride, freeRideExtras) => void ridesInProgress.keep({ slotId: activeSlotId, kind: raceMode, stage: selectedStage, workout: activeWorkout, ride, freeRideExtras } satisfies KeptRide)}
               onOpenTrainer={() => setTrainerModalOpen(true)}
               onFinishRace={handleFinishRace}

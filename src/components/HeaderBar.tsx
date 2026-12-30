@@ -67,8 +67,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  // Before the first contract there is nowhere else to go
-  const settingUp = !career.calibrated || (!career.contract && career.seasonNumber === 1);
+  // Before the first contract there is nowhere else to go, and before the first race nothing to spend
+  const isFirstRace = career.seasonNumber === 1 && career.totals.races === 0;
+  const settingUp = !career.calibrated || (isFirstRace && (!career.contract || activeView === 'briefing'));
   const { bikeReady, skillReady } = getUpgradeIndicators(career);
   const raceLabel = career.contract && !career.seasonCompleted ? ` · R${Math.min(career.calendarIndex + 1, 5)}/5` : '';
 

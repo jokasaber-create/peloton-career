@@ -28,6 +28,7 @@ import { GapClock } from '../engine/gapClock';
 import { GapTrend } from '../engine/gapTrend';
 import { isSoundMuted, setSoundMuted } from '../renderer/uiSound';
 import { fanSupport } from '../engine/fans';
+import { LessonId, lessonsDue } from '../engine/firstLessons';
 import { evaluateObjectives, planStageObjectives } from '../engine/objectives';
 import { buildRaceResults } from '../engine/raceResults';
 import { createSprintCoach, createWheelState, SprintCue } from '../engine/sprintCoach';
@@ -140,6 +141,8 @@ interface RaceViewProps {
   controlsDisabled?: boolean;
   onExit: () => void;
   /** Every half minute: the ride so far, in case it never gets to finish. */
+  /** A first-race lesson has been given. Left out where none should be. */
+  onLesson?: (id: LessonId) => void;
   onKeepRide: (ride: RecordedRidePayload, freeRideExtras?: FreeRideExtras) => void;
   onOpenTrainer: () => void;
   onFinishRace: (
@@ -188,6 +191,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
   useVirtualTrainer,
   controlsDisabled = false,
   onExit,
+  onLesson,
   onKeepRide,
   onOpenTrainer,
   onFinishRace,
@@ -196,8 +200,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // The race runs in one long effect, so it reaches the callbacks here: the ones it started with hold an old career
-  const callbacksRef = useRef({ onKeepRide, onFinishRace, onFinishWorkout, onFinishCalibration });
-  callbacksRef.current = { onKeepRide, onFinishRace, onFinishWorkout, onFinishCalibration };
+  const callbacksRef = useRef({ onLesson, onKeepRide, onFinishRace, onFinishWorkout, onFinishCalibration });
+  callbacksRef.current = { onLesson, onKeepRide, onFinishRace, onFinishWorkout, onFinishCalibration };
   const virtualRef = useRef(new VirtualTrainerState());
   const audioRef = useRef<AudioEngine | null>(null);
   const [tvShot, setTvShot] = useState<TvShot | null>(null);
@@ -780,6 +784,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
           session, radio, reader, messages, speaker, audio, story, startBox, spline, activeRiders, stepMetrics, director,
           actionInput: actionReader.actionInput, breakTrend, role: career.role, tier: stage.tier, ftp: career.calibration.ftp,
           sprintMult: abilitiesMult.sprintPowerMult, isUphillFinish, findAdvicePlace, getOrder,
+          lessonsLeft: onLesson ? lessonsDue(career) : new Set(), onLesson: (id) => callbacksRef.current.onLesson?.(id),
         })
       : null;
     const readMoments = director ? createMomentReader(session, director, story, groups) : null;
