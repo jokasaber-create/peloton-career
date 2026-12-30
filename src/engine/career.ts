@@ -1180,28 +1180,44 @@ export function startNextSeason(finished: CareerState): CareerState {
 }
 
 const CAMP_PRICE: Record<TeamTier, number> = { continental: 1000, proteam: 2500, worldtour: 6000 };
+/** A second camp in the same winter, for a rider at the top level who has the money for it. */
+const SECOND_CAMP_PRICE = 15000;
 const CAMP_POINTS: Record<TeamTier, number> = { continental: 20, proteam: 30, worldtour: 40 };
 export const CAMP_FORM = 90;
 export const CAMP_TRUST = 70;
 export const CAMP_RACES = 5;
 export const campTip = (career: Pick<CareerState, 'seasonNumber'>) => `camp-${career.seasonNumber}`;
 
+export interface CampOffer {
+  price: number;
+  points: number;
+  open: Record<CampKind, boolean>;
+  isSecond: boolean;
+}
+
 /** The winter camps on offer: one a year from the second season, before the first race. A camp that would change nothing is not open. */
-export function campOffer(career: CareerState): { price: number; points: number; open: Record<CampKind, boolean> } | null {
+export function campOffer(career: CareerState): CampOffer | null {
   const hasRaced = career.calendarIndex > 0 || Object.keys(career.calendarResults).length > 0 || career.seasonCompleted;
-  if (!career.contract || career.seasonNumber < 2 || hasRaced || career.camp?.seasonNumber === career.seasonNumber) return null;
+  if (!career.contract || career.seasonNumber < 2 || hasRaced) return null;
   if (career.seenTips.includes(campTip(career))) return null;
-  return {
-    price: hasFreeCamp(career) ? 0 : CAMP_PRICE[career.seasonTier],
+  const been = career.camp?.seasonNumber === career.seasonNumber ? career.camp : null;
+  const offer: CampOffer = {
+    price: been ? SECOND_CAMP_PRICE : hasFreeCamp(career) ? 0 : CAMP_PRICE[career.seasonTier],
     points: CAMP_POINTS[career.seasonTier],
     open: { form: career.fitness < CAMP_FORM, skills: true, team: career.managerTrust < CAMP_TRUST || career.protege !== null },
+    isSecond: been !== null,
   };
+  if (!been) return offer;
+  // Asked only of someone who can say yes
+  if (been.second || career.seasonTier !== 'worldtour' || career.cash < offer.price) return null;
+  offer.open[been.kind] = false;
+  return Object.values(offer.open).some(Boolean) ? offer : null;
 }
 
 export function takeCamp(career: CareerState, kind: CampKind): CareerState {
   const offer = campOffer(career);
   if (!offer || !offer.open[kind] || career.cash < offer.price) return career;
-  const next: CareerState = { ...career, cash: career.cash - offer.price, camp: { seasonNumber: career.seasonNumber, kind } };
+  const next: CareerState = { ...career, cash: career.cash - offer.price, camp: offer.isSecond ? { ...career.camp!, second: kind } : { seasonNumber: career.seasonNumber, kind } };
   if (kind === 'form') next.fitness = Math.max(career.fitness, CAMP_FORM);
   if (kind === 'skills') next.skillPoints += offer.points;
   if (kind === 'team') {
