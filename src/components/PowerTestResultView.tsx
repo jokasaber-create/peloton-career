@@ -41,7 +41,7 @@ export const PowerTestResultView: React.FC<PowerTestResultViewProps> = ({
   const changed = testRes.calibration !== null;
   const ftpDelta = after.ftp - before.ftp;
   const testBadge = BADGE_META[testRes.twentyMin];
-  const continueLabel = career.contract ? 'Back to season' : 'Continue to contracts';
+  const continueLabel = career.contract ? 'Back to season' : career.calibrated ? 'Choose a team' : 'Back to your power';
 
   const rows: Array<{
     label: string;

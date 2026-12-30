@@ -790,7 +790,8 @@ export function seasonDecision(career: CareerState): 'camp' | 'event' | 'bigrace
   if (career.seasonCompleted || career.leaderOffer === 'open') return null;
   if (campOffer(career)) return 'camp';
   if (pendingSeasonEvent(career)) return 'event';
-  const isAsked = career.totals.races === 0 || career.bigRaceId !== null || career.seenTips.includes(bigRaceTip(career));
+  // Nobody is asked in the first season: a new rider has races to learn first, and can pick one below the calendar
+  const isAsked = career.seasonNumber === 1 || career.bigRaceId !== null || career.seenTips.includes(bigRaceTip(career));
   return !isAsked && bigRaceChoices(career).length > 0 ? 'bigrace' : null;
 }
 

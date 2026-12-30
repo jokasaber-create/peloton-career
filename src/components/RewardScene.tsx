@@ -377,7 +377,7 @@ export const RewardScene: React.FC<{
                 </button>
                 {canUpgrade && (
                   <p className="text-center text-meta text-maillot font-semibold">
-                    {canRaiseMate ? 'Teammate upgrade ready next' : 'Upgrades & Skills ready after the report'}
+                    {canRaiseMate ? 'Teammate upgrade ready next' : 'You have enough for an upgrade, right after the report'}
                   </p>
                 )}
               </>

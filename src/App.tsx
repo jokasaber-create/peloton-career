@@ -334,7 +334,8 @@ export function App() {
     setView('briefing');
   };
 
-  const handleStartGuidedTest = () => {
+  const handleStartGuidedTest = (setup?: Pick<CareerState, 'calibration' | 'riderName' | 'nationality' | 'distanceScale'>) => {
+    if (setup) updateCareer({ ...career, ...setup });
     setActiveWorkout(undefined);
     setSelectedStage(getStageById('nordic-coastal-classic'));
     setQuickRace((prev) => (prev.active ? { ...prev, active: false } : prev));
@@ -894,7 +895,7 @@ export function App() {
               controlsDisabled={trainerModalOpen || stravaModalOpen}
               onExit={() => {
                 void ridesInProgress.clear();
-                setView(quickRace.active ? 'quickrace' : 'hub');
+                setView(quickRace.active ? 'quickrace' : career.calibrated ? 'hub' : 'calibration');
               }}
               onLesson={quickRace.active ? undefined : (id) => lessonsGivenRef.current.add(id)}
               onKeepRide={(ride, freeRideExtras) => void ridesInProgress.keep({ slotId: activeSlotId, kind: raceMode, stage: selectedStage, workout: activeWorkout, ride, freeRideExtras } satisfies KeptRide)}
@@ -922,7 +923,7 @@ export function App() {
           <PowerTestResultView
             result={calibrationResult}
             career={career}
-            onContinue={() => setView(career.contract ? 'hub' : 'contracts')}
+            onContinue={() => setView(career.contract ? 'hub' : career.calibrated ? 'contracts' : 'calibration')}
             onKeepOld={() => {
               updateCareer(applyCalibration(career, calibrationResult.before));
               notify(`Your FTP stays at ${calibrationResult.before.ftp} W.`);

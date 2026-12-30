@@ -9,7 +9,8 @@ import { cx, Page, Panel, useEnterKey } from './ui';
 interface CalibrationViewProps {
   career: CareerState;
   onSaveCalibration: (cal: RiderCalibration, riderName: string, nationality: string, distanceScale?: DistanceScale) => void;
-  onStartGuidedTest: () => void;
+  /** What a new rider has filled in goes along, so the test starts with their weight and keeps the rest. */
+  onStartGuidedTest: (setup?: Pick<CareerState, 'calibration' | 'riderName' | 'nationality' | 'distanceScale'>) => void;
   onOpenLook?: () => void;
   onBack?: () => void;
 }
@@ -234,7 +235,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
           </Panel>}
           <Panel title={isNew ? 'Rather measure it?' : "Don't know your FTP?"}>
             <p className="text-mid">Ride 3 minutes easy, then 8 minutes hard but not all out. You get a careful number from it.</p>
-            <button type="button" className="btn btn-secondary w-full mt-3" onClick={onStartGuidedTest}>
+            <button type="button" className="btn btn-secondary w-full mt-3" onClick={() => onStartGuidedTest(isNew ? { calibration: preview, riderName: riderName.trim() || 'Alex Mercer', nationality, distanceScale } : undefined)}>
               Ride the 11-minute test
             </button>
           </Panel>
