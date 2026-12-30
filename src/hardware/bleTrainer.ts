@@ -438,6 +438,12 @@ const STEER_STALE_MS = 6000;
 const RECONNECT_DELAYS_MS = [500, 1500, 3000, 5000, 8000, 10000, 15000, 20000];
 /** Steepest change per message, so the resistance swells into a climb instead of hitting a wall. */
 const MAX_GRADE_STEP_PCT = 1.2;
+const ERG_EASE_AFTER_MS = 1500;
+const SLOW_ERG_SHARE = 0.65;
+/** Load left on when the legs have stopped, and the watts below which they have on a trainer without cadence. */
+const STOPPED_ERG_W = 90;
+const STOPPED_W = 15;
+const WRITE_TRIES = 3;
 
 export type TrainerLink = 'none' | 'connected' | 'reconnecting';
 
@@ -479,6 +485,10 @@ export class BleTrainerManager {
   private lastSent = '';
   private sentGradePct: number | null = null;
   private lowCadenceSinceMs: number | null = null;
+  /** This trainer tells the cadence. Without it only the watts show that the legs have stopped. */
+  private hasCadence = false;
+  /** Share of the target held while the legs turn too slowly. */
+  private ergEase = 1;
   private ergRecoveryStartMs: number | null = null;
   private writing = false;
   private pending: { payload: Uint8Array; summary: string } | null = null;
@@ -645,6 +655,7 @@ export class BleTrainerManager {
     this.trainerHrAtMs = -Infinity;
     this.lowCadenceSinceMs = null;
     this.ergRecoveryStartMs = null;
+    this.hasCadence = false;
     if (link === 'none') this.connectedTrainerName = null;
     this.notify();
     this.notifyLink();
@@ -866,6 +877,9 @@ export class BleTrainerManager {
       await this.write(encodeFtmsRequestControl(), 'Request control');
       await this.write(encodeFtmsStart(), 'Start');
       this.hasControlPoint = true;
+      // It may still hold what it was told before it dropped out, and the ride can be over by now
+      this.sendSimGrade(0, 100, { immediate: true });
+      this.lastControlTxMs = -Infinity; // the ride may speak at once
     } catch (err) {
       this.controlPoint = null;
       this.hasControlPoint = false;
@@ -885,6 +899,7 @@ export class BleTrainerManager {
       if (parsed.cadenceRpm !== undefined) {
         this.rawCadenceRpm = parsed.cadenceRpm;
         this.cadenceAtMs = now;
+        this.hasCadence = true;
       }
       this.lastCrank = parsed.crank;
       if (this.loggingEnabled) {
@@ -904,6 +919,7 @@ export class BleTrainerManager {
     if (parsed.cadenceRpm !== undefined) {
       this.rawCadenceRpm = Math.round(parsed.cadenceRpm);
       this.cadenceAtMs = now;
+      this.hasCadence = true;
     }
     if (parsed.hrBpm !== undefined && parsed.hrBpm > 0) {
       this.trainerHrBpm = parsed.hrBpm;
@@ -1001,31 +1017,39 @@ export class BleTrainerManager {
     this.queue(encodeFtmsSimParameters(grade, windMs, crr, cw), `Road ${grade.toFixed(1)}%`);
   }
 
-  /** Workouts: holds target watts, easing to 65% only after sustained <45 rpm and ramping smoothly back. */
+  /**
+   * Workouts: holds target watts. After 1.5 s below 45 rpm it eases to 65%, and to a light load when the legs stand still,
+   * because full watts against a pedal that does not turn cannot be started again. Back above 58 rpm it builds up smoothly.
+   */
   sendErgTarget(targetWatts: number): void {
     if (!this.controlPoint) return;
     const now = performance.now();
     if (now - this.lastControlTxMs < 380) return;
     const cad = this.cadenceRpm;
+    const hasStopped = this.hasCadence ? cad <= 0 : this.powerW < STOPPED_W;
+    const isSlow = hasStopped || (this.hasCadence && cad < 45);
     let mult = 1.0;
 
-    if (cad > 0 && cad < 45) {
-      if (this.lowCadenceSinceMs === null) this.lowCadenceSinceMs = now;
-      if (now - this.lowCadenceSinceMs >= 1500) {
-        mult = 0.65;
+    if (isSlow) {
+      if (this.lowCadenceSinceMs === null) {
+        this.lowCadenceSinceMs = now;
+        this.ergEase = 1;
+      }
+      if (now - this.lowCadenceSinceMs >= ERG_EASE_AFTER_MS) {
+        this.ergEase = Math.min(this.ergEase, hasStopped ? STOPPED_ERG_W / Math.max(STOPPED_ERG_W, targetWatts) : 1, SLOW_ERG_SHARE);
         this.ergRecoveryStartMs = null;
       }
-    } else if (this.lowCadenceSinceMs !== null && now - this.lowCadenceSinceMs >= 1500) {
-      if (cad >= 58) {
+      mult = this.ergEase;
+    } else if (this.lowCadenceSinceMs !== null && this.ergEase < 1) {
+      mult = this.ergEase;
+      if (!this.hasCadence || cad >= 58) {
         if (this.ergRecoveryStartMs === null) this.ergRecoveryStartMs = now;
-        const frac = Math.min(1, (now - this.ergRecoveryStartMs) / 2500);
-        mult = 0.65 + 0.35 * frac;
+        const frac = Math.min(1, (now - this.ergRecoveryStartMs) / (this.ergEase < SLOW_ERG_SHARE ? 5000 : 2500));
+        mult = this.ergEase + (1 - this.ergEase) * frac;
         if (frac >= 1) {
           this.lowCadenceSinceMs = null;
           this.ergRecoveryStartMs = null;
         }
-      } else {
-        mult = 0.65;
       }
     } else {
       this.lowCadenceSinceMs = null;
@@ -1049,14 +1073,21 @@ export class BleTrainerManager {
 
   private async flush() {
     this.writing = true;
+    let fails = 0;
     while (this.pending) {
       const next = this.pending;
       this.pending = null;
       try {
         await this.write(next.payload, next.summary);
+        fails = 0;
       } catch (err) {
         this.lastSent = ''; // send it again on the next round
         this.pushLog('SYS', 'FTMS 2AD9', '-', `Command lost: ${err instanceof Error ? err.message : String(err)}`);
+        // After the ride there is no next round, and the last word is the one that takes the load off
+        if (++fails < WRITE_TRIES) {
+          await new Promise((r) => setTimeout(r, 250));
+          if (this.controlPoint) this.pending ??= next;
+        }
       }
     }
     this.writing = false;

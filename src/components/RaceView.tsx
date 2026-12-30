@@ -108,6 +108,8 @@ import { defendingChampion } from '../engine/champion';
 import { buildStartBoxBriefing, createStartBox, START_BOX_COUNTDOWN_SEC } from '../engine/startBox';
 import { formatFinishMargin, formatSurname, formatOrdinal, formatSegmentTime, formatTime, sentenceCase } from '../utils/format';
 
+/** Longer than this without a frame means the tab was away, not that the computer is slow. */
+const HIDDEN_TAB_MS = 2000;
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
 const isCapturedRaceKey = (key: string) => key === ' ' || key.startsWith('Arrow');
 
@@ -820,7 +822,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const handleCompleteWorkout = () => {
       if (ended) return;
       ended = true;
-      bleTrainer.sendSimGrade(0, 100, { immediate: true }); // never leave the rider against the last target
       const avg = wattSamples > 0 ? wattSum / wattSamples : career.calibration.ftp * 0.7;
       callbacksRef.current.onFinishWorkout(avg, getCompliancePct(), session.elapsedSec, buildRecordedPayload(), inZoneSamples * FIXED_DT, blockLog.ridden(), getFreeRideExtras());
     };
@@ -871,6 +872,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
         if (!alive) return;
         raf = requestAnimationFrame(loop);
         const frameDt = Math.min(0.1, (now - lastTime) / 1000);
+        // Back from a hidden tab: the load comes in as it does after a pause
+        if (now - lastTime > HIDDEN_TAB_MS) session.ergResumeSec = session.elapsedSec;
         lastTime = now;
 
         const player = activeRiders.find((x) => x.isPlayer)!;
