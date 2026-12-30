@@ -15,7 +15,15 @@ export interface ChaseJudge {
   push: number;
   closingMs: number;
   lastGapM: number;
+  /** Closing speed the bunch does not mind while nobody chases, m/s. */
+  driftMs: number;
+  /** What it takes off its tempo so as not to ride the break down by accident. */
+  ease: number;
 }
+
+/** With a sharper eye than this the finale is ridden without looking round. */
+const DOUBT_BELOW_EYE = 0.85;
+const DOUBT_PER_EYE = 2.2;
 
 /** They want him back this far from the line, in time to line up for the sprint. */
 const CATCH_AT_M = 1100;
@@ -23,6 +31,13 @@ const CLOSING_TAU_SEC = 8;
 const BASE_TEMPO = 0.9;
 const PUSH_PER_SEC = 0.012;
 const PUSH_BACK_PER_SEC = 0.02;
+/** A full bunch is faster than a few men at the same effort, so it sits up when the gap falls before anybody chases. */
+const EASE_PER_SEC = 0.006;
+/** Some bunches keep it on a short string, others let it hang. */
+const DRIFT_LEAST_MS = -0.1;
+const DRIFT_SPAN_MS = 0.4;
+const EASE_BACK_PER_SEC = 0.01;
+const EASE_MAX = 0.16;
 
 /** A strong group with favourites is up the road: their teams stop working, and those who are left misjudge it more often. */
 export function weakenChase(j: ChaseJudge): void {
@@ -43,6 +58,8 @@ export function drawChaseJudge(will: number, hunt: number, raceM: number, rng: (
     push: 0,
     closingMs: 0,
     lastGapM: -1,
+    driftMs: DRIFT_LEAST_MS + rng() * DRIFT_SPAN_MS + Math.max(0, will) * 0.15,
+    ease: 0,
   };
 }
 
@@ -60,9 +77,16 @@ export function stepChaseJudge(j: ChaseJudge, gapM: number, toGoM: number, bunch
   }
   j.lastGapM = gapM;
   const wantMs = neededClosingMs(gapM, toGoM, bunchMs) * j.eye;
-  if (!j.isOn && wantMs < j.startMs) return null;
+  if (!j.isOn && wantMs < j.startMs) {
+    j.ease = Math.max(0, Math.min(EASE_MAX, j.ease + (j.closingMs - j.driftMs) * EASE_PER_SEC * dtSec));
+    return null;
+  }
   j.isOn = true;
+  j.ease = Math.max(0, j.ease - EASE_BACK_PER_SEC * dtSec);
   const missMs = wantMs - j.closingMs;
   j.push = Math.max(0, Math.min(j.hardest - BASE_TEMPO, j.push + missMs * (missMs > 0 ? PUSH_PER_SEC : PUSH_BACK_PER_SEC) * dtSec));
   return BASE_TEMPO + j.push;
 }
+
+/** The same poor eye shows in the finale: sprint teams that still believe in the catch wait for each other. 0 none, 1 a lot. */
+export const finaleDoubt = (j: ChaseJudge): number => Math.max(0, Math.min(1, (DOUBT_BELOW_EYE - j.eye) * DOUBT_PER_EYE));

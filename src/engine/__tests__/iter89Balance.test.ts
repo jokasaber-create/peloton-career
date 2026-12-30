@@ -77,11 +77,12 @@ describe('Iteration 89 — balance from the pro season notes', () => {
   }, 60_000);
 
   it('lets the energy of a helper decide how hard and how long he pulls', () => {
+    // Dropped for long enough that he is a long way back: a bunch that sits up behind a break is easier to catch
     const pullSec = new Map<string, number>();
     const energy = new Map<string, { first: number; last: number }>();
     let hardest = 0;
     let hardestWhenTired = 0;
-    ride({ event: 0, isCalm: true, power: (sec) => (sec < 60 ? 0.62 : sec < 110 ? 0.2 : 0.85), untilSec: 700 }, (_, riders) => {
+    ride({ event: 0, isCalm: true, power: (sec) => (sec < 60 ? 0.62 : sec < 125 ? 0.2 : 0.85), untilSec: 700 }, (_, riders) => {
       const player = riders.find((r) => r.isPlayer)!;
       for (const r of riders) {
         if (!r.isHelpingPlayer) continue;

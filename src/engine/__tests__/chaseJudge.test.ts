@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ChaseJudge, drawChaseJudge, neededClosingMs, stepChaseJudge } from '../chaseJudge';
+import { ChaseJudge, drawChaseJudge, finaleDoubt, neededClosingMs, stepChaseJudge } from '../chaseJudge';
 
 const DT = 0.05;
 /** Close enough to be back in the bunch. */
@@ -48,5 +48,34 @@ describe('how the bunch judges a chase', () => {
     const shy = drawChaseJudge(-1, 0, 14000, middling);
     expect(ride(keen, 250, 9000).startedAtM).toBeGreaterThan(ride(shy, 250, 9000).startedAtM);
     expect(keen.hardest).toBeGreaterThan(shy.hardest);
+  });
+});
+
+describe('a bunch that is not chasing', () => {
+  it('sits up when the gap falls by itself, and stops doing so once the chase is on', () => {
+    const judge = drawChaseJudge(0, 0, 14000, middling);
+    let gapM = 200;
+    for (let t = 0; t < 40; t += DT) {
+      expect(stepChaseJudge(judge, gapM, 12000, 11.5, DT)).toBeNull();
+      gapM -= 1 * DT;
+    }
+    expect(judge.ease).toBeGreaterThan(0.05);
+    const eased = judge.ease;
+    for (let t = 0; t < 40; t += DT) stepChaseJudge(judge, gapM, 1600, 11.5, DT);
+    expect(judge.isOn).toBe(true);
+    expect(judge.ease).toBeLessThan(eased);
+  });
+
+  it('keeps its tempo when the gap grows', () => {
+    const judge = drawChaseJudge(0, 0, 14000, middling);
+    for (let t = 0; t < 40; t += DT) stepChaseJudge(judge, 80 + t, 12000, 11.5, DT);
+    expect(judge.ease).toBe(0);
+  });
+
+  it('looks round in the finale when its eye is poor', () => {
+    const judge = drawChaseJudge(0, 0, 14000, middling);
+    expect(finaleDoubt({ ...judge, eye: 0.95 })).toBe(0);
+    expect(finaleDoubt({ ...judge, eye: 0.55 })).toBeGreaterThan(finaleDoubt({ ...judge, eye: 0.75 }));
+    expect(finaleDoubt({ ...judge, eye: 0.1 })).toBe(1);
   });
 });

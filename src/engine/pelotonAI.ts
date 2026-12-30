@@ -155,6 +155,8 @@ const BREAK_START_BOOST = 0.4;
 const BREAK_START_BOOST_HILLS = 0.18;
 const BREAK_START_SEC = 170;
 const BREAK_FINALE_BOOST = 0.19;
+/** Men who ride for the win on a flat road have no use for legs left at the line. The young teams spend them earlier on a long race. */
+const BREAK_SPEND_BOOST: Record<TeamTier, number> = { continental: 0.36, proteam: 0.18, worldtour: 0.22 };
 /** With the player in the break: how much willing or unwilling company changes its pace. */
 const BREAK_COOPERATION_PCT = 0.16;
 /** They have stopped working because the player never does. */
@@ -297,7 +299,7 @@ export function stepPelotonSimulation(ctx: PelotonStepContext): void {
             const phaseBoost =
               sinceSettledSec < BREAK_START_SEC
                 ? (isHills ? BREAK_START_BOOST_HILLS : BREAK_START_BOOST) * (1 - sinceSettledSec / BREAK_START_SEC)
-                : BREAK_FINALE_BOOST * Math.max(0, Math.min(1, (raceProgress - 0.7) / 0.15)) * legs;
+                : (BREAK_FINALE_BOOST + (director?.isFlat && !director.playerInBreak && !isPlayerOrderedChase ? BREAK_SPEND_BOOST[stage.tier] * (stage.tier === 'continental' ? 1 - Math.max(0, Math.min(1, (totalDist - 8000) / 6000)) : 1) : 0)) * Math.max(0, Math.min(1, (raceProgress - 0.7) / 0.15)) * legs;
             const chaseResponse = isPlayerOrderedChase
               ? BREAK_CHASE_RESPONSE * Math.max(0, Math.min(1, (200 - gapAhead) / 80))
               : 0;

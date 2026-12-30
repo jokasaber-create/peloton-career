@@ -1,4 +1,5 @@
 import { StageDefinition, TeamTier } from '../../types/game';
+import { finaleDoubt } from '../chaseJudge';
 import { riderEnergyPct, workingLegs } from '../teamEnergy';
 import { CLIMB_FIELD } from './climbPace';
 import {
@@ -134,7 +135,7 @@ export function setBunchTempo(t: Tick): void {
   if (isFinale) {
     const finT = Math.max(0, Math.min(1, 1 - distToFinish / finaleM));
     // With the break still away, a badly organised bunch looks at each other instead of riding flat out
-    const hesitation = director && director.phase === 'settled' && !isPlayerOrderedChase ? Math.max(0, -director.chaseWill, director.plot.kind === 'nobody_chases' ? 1.6 : 0) : 0;
+    const hesitation = director && director.phase === 'settled' && !isPlayerOrderedChase ? Math.max(0, -director.chaseWill, director.isFlat ? finaleDoubt(director.judge) : 0, director.plot.kind === 'nobody_chases' ? 1.6 : 0) : 0;
     pelotonTempoMult = Math.max(pelotonTempoMult, 1.02 - hesitation * 0.05 + finT * 0.16 * (1 - hesitation * 0.5));
   }
 
@@ -165,6 +166,8 @@ export function setBunchTempo(t: Tick): void {
   ) {
     pelotonTempoMult = Math.max(pelotonTempoMult, 0.87);
   }
+  // Nobody chases yet: the bunch sits up rather than swallow the break by accident
+  if (director && !isTT && !isFinale && !isChasing && !playerIsAway && director.phase === 'settled') pelotonTempoMult -= director.judge.ease;
 
   if (
     !isTT &&
