@@ -523,6 +523,16 @@ export async function buildRaceWorld(
     texs: new Set<THREE.Texture>(),
   };
 
+  // Everything that comes over the network is asked for at once, and only what this course shows
+  const hasCobbles = stage.waypoints.some((w) => w.surface === 'cobbles');
+  const surfaces = Promise.all([
+    assetManager.loadPbrSet('asphalt', 1, 1, maxAniso),
+    hasCobbles ? assetManager.loadPbrSet('cobble', 1, 1, maxAniso) : null,
+    assetManager.loadPbrSet('grass', 1, 1, maxAniso),
+    assetManager.loadColorMap('cliff', maxAniso),
+  ]);
+  void loadCrowdModel();
+
   onProgress?.(10, 'Loading HDRI sky & atmosphere...');
   const hdri = await assetManager.loadHdri(renderer, stage.hdri);
   scene.environment = hdri.envMap;
@@ -564,12 +574,7 @@ export async function buildRaceWorld(
   root.add(sunLight.target);
 
   onProgress?.(28, 'Loading PBR asphalt, cobbles & terrain textures...');
-  const [asphaltTex, cobbleTex, grassTex, cliffTex] = await Promise.all([
-    assetManager.loadPbrSet('asphalt', 1, 1, maxAniso),
-    assetManager.loadPbrSet('cobble', 1, 1, maxAniso),
-    assetManager.loadPbrSet('grass', 1, 1, maxAniso),
-    assetManager.loadPbrSet('cliff', 1, 1, maxAniso),
-  ]);
+  const [asphaltTex, cobbleTex, grassTex, cliffTex] = await surfaces;
 
   // Road and ground carry on past the finish so riders can roll out
   // A landscape keeps its own villages to the end instead of the big city
@@ -802,7 +807,7 @@ export async function buildRaceWorld(
   const roadMats = [roadMat];
   track.texs.add(roadLineTex);
 
-  if (cobblePositions.length > 0) {
+  if (cobbleTex && cobblePositions.length > 0) {
     const cobGeo = new THREE.BufferGeometry();
     cobGeo.setAttribute('position', new THREE.Float32BufferAttribute(cobblePositions, 3));
     cobGeo.setAttribute('normal', new THREE.Float32BufferAttribute(cobbleNormals, 3));

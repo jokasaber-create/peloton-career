@@ -265,7 +265,8 @@ function styleLens(mat: THREE.MeshStandardMaterial, look: RiderLook) {
 }
 
 function createLensMaterial(look: RiderLook): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, envMapIntensity: 1.4 });
+  // In two passes three.js would look its shader up again twice a frame, for every rider
+  const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, forceSinglePass: true, envMapIntensity: 1.4 });
   styleLens(mat, look);
   return mat;
 }
@@ -614,7 +615,7 @@ export class CyclistRig {
     this.showHeadwear();
 
     if (isPlayer) {
-      const markerMat = new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false });
+      const markerMat = new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false, forceSinglePass: true });
       const marker = new THREE.Mesh(haloGeo, markerMat);
       marker.rotation.x = -Math.PI / 2;
       marker.position.y = 0.032;

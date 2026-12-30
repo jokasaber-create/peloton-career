@@ -87,6 +87,7 @@ class AssetManagerImpl {
   private skyCache = new Map<string, THREE.Texture>();
   /** Filtered sky light lives on one renderer's GPU context, and every race and garage visit makes a new renderer. */
   private envCache = new WeakMap<THREE.WebGLRenderer, Map<string, THREE.Texture>>();
+  private colorCache = new Map<string, THREE.Texture>();
   private pbrCache = new Map<string, PbrTextureSet>();
   private modelCache = new Map<string, LoadedModelAsset>();
 
@@ -199,8 +200,27 @@ class AssetManagerImpl {
     return { map: diff, normalMap: nor, roughnessMap: rough };
   }
 
+  /** The colours of a surface alone, for shaders that make its bumps themselves. */
+  async loadColorMap(name: 'cliff', maxAniso = 8): Promise<{ map: THREE.Texture }> {
+    const key = `${name}:color`;
+    let map = this.colorCache.get(key);
+    if (!map) {
+      try {
+        map = await this.texLoader.loadAsync(assetUrl(`assets/textures/${name}_diff.jpg`));
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.anisotropy = Math.min(8, maxAniso);
+        map.colorSpace = THREE.SRGBColorSpace;
+      } catch (err) {
+        console.warn('Texture fallback for', name, err);
+        map = this.createProceduralPbrFallback(name).map;
+      }
+      this.colorCache.set(key, map);
+    }
+    return { map };
+  }
+
   async loadPbrSet(
-    name: 'asphalt' | 'cobble' | 'grass' | 'cliff',
+    name: 'asphalt' | 'cobble' | 'grass',
     repeatX = 1,
     repeatY = 1,
     maxAniso = 8

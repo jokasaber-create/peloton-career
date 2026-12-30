@@ -516,6 +516,8 @@ export class RaceSceneController {
     this.smoothSpeedFocus = 0;
     this.sunOffset.copy(getSunOffset(weather));
     this.postProcess?.setWeather(weather);
+    // Under way while the world is built; a failure is dealt with where it is waited for
+    loadRiderAssets().catch(() => {});
     this.world = await buildRaceWorld(this.renderer, this.scene, stage, spline, onProgress, weather, opts.fan, Boolean(opts.isFreeRide));
     this.world.sunLight.castShadow = this.renderer.shadowMap.enabled;
     this.world.setShadowMapSize(this.quality === 'high' ? 1536 : 1024);

@@ -339,7 +339,7 @@ const WATER_DEPTH_M = 2.2;
 const mist: Extra = (ctx) => {
   const { spline } = ctx;
   const tex = softTexture();
-  const mat = new THREE.MeshBasicMaterial({ map: tex, color: '#f1ebe0', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, color: '#f1ebe0', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   ctx.track.texs.add(tex);
   ctx.track.mats.add(mat);
   mat.onBeforeCompile = (shader) => {
