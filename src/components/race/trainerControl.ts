@@ -85,7 +85,7 @@ export function createTrainerControl({ session, trainer, mode, isFreeRide, start
     }
   };
 
-  /** Every physics step. `selfPacedKind` is the block of the power test that the rider paces alone, else null. */
+  /** Every physics step. A hill that comes back after a pause or a dropout swells like any other. `selfPacedKind` is the block of the power test that the rider paces alone, else null. */
   const load = (player: LiveRiderSimState, targetErgWatts: number, activeIvMode: 'erg' | 'free', selfPacedKind: PowerTestPhase['kind'] | null) => {
     if (!useVirtualRef.current && trainer.hasControlPoint) {
       if (mode === 'race' || isFreeRide) {
@@ -96,25 +96,19 @@ export function createTrainerControl({ session, trainer, mode, isFreeRide, start
           crr: player.surface === 'cobbles' ? 0.0115 : crr,
           draftFactor: player.draftFactor,
           headwindMs,
-          immediate: session.justResumedBle,
         });
-        session.justResumedBle = false;
       } else if (mode === 'workout') {
         const isErg = activeIvMode !== 'free' && ergFollowRef.current && targetErgWatts > 0;
         if (!isErg) heldW = null;
         if (activeIvMode === 'free') {
-          trainer.sendSimGrade(2.5, 100, { immediate: session.justResumedBle });
+          trainer.sendSimGrade(2.5, 100);
         } else if (isErg) {
           sendErg(targetErgWatts);
         } else {
-          trainer.sendSimGrade(0.8, 100, { immediate: session.justResumedBle });
+          trainer.sendSimGrade(0.8, 100);
         }
-        session.justResumedBle = false;
       } else if (selfPacedKind) {
-        trainer.sendSimGrade(selfPacedKind === 'sprint' ? 2.5 : 1.5, 100, {
-          immediate: session.justResumedBle,
-        });
-        session.justResumedBle = false;
+        trainer.sendSimGrade(selfPacedKind === 'sprint' ? 2.5 : 1.5, 100);
       } else if (targetErgWatts > 0) {
         sendErg(targetErgWatts);
       }

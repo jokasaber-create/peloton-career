@@ -65,6 +65,9 @@ const SHELTER_BOX_CLS: Record<Shelter, string> = {
   none: 'bg-slate-950/92 border-slate-500',
 };
 
+/** A tall phone has room for numbers that can be read from the saddle. */
+const TALL_NUMBER = '[@media(min-height:761px)]:max-sm:text-2xl';
+
 const SteerButton: React.FC<{ dir: -1 | 1; disabled: boolean; onSteer: (dir: number) => void }> = ({ dir, disabled, onSteer }) => (
   <button
     type="button"
@@ -75,7 +78,7 @@ const SteerButton: React.FC<{ dir: -1 | 1; disabled: boolean; onSteer: (dir: num
     onPointerUp={() => onSteer(0)}
     onPointerLeave={() => onSteer(0)}
     onPointerCancel={() => onSteer(0)}
-    className="w-8 h-7 rounded-md bg-slate-950/92 border border-slate-700 hover:bg-slate-700 active:bg-sky-400 active:text-slate-950 disabled:opacity-40 text-xs font-bold text-slate-200 select-none touch-none shrink-0 cursor-pointer"
+    className="w-8 h-7 phone:w-11 phone:h-11 rounded-md bg-slate-950/92 border border-slate-700 hover:bg-slate-700 active:bg-sky-400 active:text-slate-950 disabled:opacity-40 text-xs font-bold text-slate-200 select-none touch-none shrink-0 cursor-pointer"
   >
     {dir < 0 ? '◀' : '▶'}
   </button>
@@ -157,30 +160,30 @@ const PowerBox: React.FC<{
         {/* Compact 2x2 metrics grid */}
         <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-slate-200">
           <div className="flex items-baseline justify-between gap-1">
-            <span className="font-mono text-lg font-bold leading-none text-white">
+            <span className={`font-mono text-lg ${TALL_NUMBER} font-bold leading-none text-white`}>
               {hud.isWaiting ? '–' : Math.round(hud.player.cadenceRpm)}
             </span>
-            <span className="text-[11.5px] font-bold uppercase text-slate-300">RPM</span>
+            <span className="text-[11.5px] phone:text-[12px] font-bold uppercase text-slate-300">RPM</span>
           </div>
           <div className="flex items-baseline justify-between gap-1">
-            <span className="font-mono text-lg font-bold leading-none text-rose-400">
+            <span className={`font-mono text-lg ${TALL_NUMBER} font-bold leading-none text-rose-400`}>
               {formatHrDisplay(hud.player.hrBpm, hud.isWaiting)}
             </span>
-            <span className="text-[11.5px] font-bold uppercase text-slate-300">BPM</span>
+            <span className="text-[11.5px] phone:text-[12px] font-bold uppercase text-slate-300">BPM</span>
           </div>
           <div className="flex items-baseline justify-between gap-1" title={hud.liveNpW !== null ? `NP ${hud.liveNpW} W` : undefined}>
-            <span className="font-mono text-base font-bold leading-none text-slate-200">
+            <span className={`font-mono text-base ${TALL_NUMBER} font-bold leading-none text-slate-200`}>
               {hud.isWaiting && hud.avgPowerW === 0 ? '–' : hud.avgPowerW}
             </span>
-            <span className="text-[11.5px] font-bold uppercase text-slate-300">
+            <span className="text-[11.5px] phone:text-[12px] font-bold uppercase text-slate-300">
               {isFull && hud.liveNpW !== null ? `AVG/${hud.liveNpW}` : 'AVG W'}
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-1">
-            <span className="font-mono text-base font-bold leading-none text-sky-300">
+            <span className={`font-mono text-base ${TALL_NUMBER} font-bold leading-none text-sky-300`}>
               {hud.isWaiting ? '–' : (hud.power3sW / Math.max(1, weightKg)).toFixed(1)}
             </span>
-            <span className="text-[11.5px] font-bold uppercase text-slate-300">W/KG</span>
+            <span className="text-[11.5px] phone:text-[12px] font-bold uppercase text-slate-300">W/KG</span>
           </div>
         </div>
 
@@ -312,18 +315,18 @@ const TeamPanel: React.FC<{
   const idle = !isCompact || (isUpright && rows.length > 0) ? [] : mates.filter((m) => !ACTIVE_JOBS.has(m.job));
   return (
     <div className="rounded-xl bg-slate-950/92 border border-slate-800 p-1.5 shadow-lg space-y-1.5 tabular-nums w-full">
-      <div className={`grid gap-1 ${isUpright ? 'grid-cols-4' : 'grid-cols-2'}`}>
+      <div className={`grid gap-1 ${isUpright ? 'grid-cols-4' : 'grid-cols-2 phone:grid-cols-4'}`}>
         {ORDERS.map(([ord, label, altKey, activeCls], i) => (
           <button
             key={ord}
             type="button"
             title={`${ord === 'leadout' && isMoveUp ? 'Move up' : label} (${i + 1} or ${altKey})`}
             onClick={() => onOrder(ord)}
-            className={`min-h-7 px-2 py-0.5 rounded-md text-[13px] font-bold whitespace-nowrap flex items-center gap-1 cursor-pointer ${
+            className={`min-h-7 phone:min-h-11 px-2 phone:px-1 phone:justify-center py-0.5 rounded-md text-[13px] font-bold whitespace-nowrap flex items-center gap-1 cursor-pointer ${
               order === ord ? activeCls : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
             } ${pendingOrder === ord ? 'outline-2 outline-white animate-pulse' : ''}`}
           >
-            <span className={`font-mono text-[10px] max-sm:hidden ${order === ord ? 'text-slate-900/75' : 'text-slate-400'}`}>
+            <span className={`font-mono text-[10px] phone:hidden ${order === ord ? 'text-slate-900/75' : 'text-slate-400'}`}>
               {altKey}
             </span>
             <span className="truncate">{ord === 'leadout' && isMoveUp ? 'Move up' : label}</span>
@@ -432,7 +435,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
             const barPct = isTuck ? 100 : Math.min(100, Math.round((hud.player.draftFactor / 0.49) * 100));
             return (
               <div
-                className={`relative overflow-hidden flex-1 min-w-0 text-center px-2 py-1 pb-1.5 rounded-md border text-[13px] font-mono font-extrabold shadow-md truncate tabular-nums ${
+                className={`relative overflow-hidden flex-1 min-w-0 text-center px-2 py-1 pb-1.5 phone:min-h-11 phone:leading-8 rounded-md border text-[13px] font-mono font-extrabold shadow-md truncate tabular-nums ${
                   isTuck
                     ? 'bg-indigo-500/92 border-indigo-200 text-white'
                     : isFullDraft

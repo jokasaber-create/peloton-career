@@ -208,7 +208,7 @@ export const WorkoutResultView: React.FC<{
               <ProgressLine pct={compliancePct} done={compliancePct >= 85} label={`${Math.round(compliancePct)}% on target`} />
             </div>
             <p className="text-meta text-mid">
-              {formatTime(inZoneSec ?? (durationSec * compliancePct) / 100)} of {formatTime(durationSec)}. You averaged {Math.round(result.avgWatts)} W.
+              {inZoneSec === undefined ? '' : `${formatTime(inZoneSec)} of ${formatTime(durationSec)}. The hard blocks count for at least half. `}You averaged {Math.round(result.avgWatts)} W.
             </p>
           </Panel>
         )}

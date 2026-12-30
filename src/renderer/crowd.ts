@@ -32,19 +32,22 @@ interface PartIndex {
   arm: number;
 }
 
-let loading: Promise<ArrayBuffer | null> | null = null;
+function modelFile(name: string): () => Promise<ArrayBuffer | null> {
+  let loading: Promise<ArrayBuffer | null> | null = null;
+  return () =>
+    (loading ??= fetch(assetUrl(`assets/models/${name}`))
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .catch(() => null)
+      .then((data) => {
+        if (!data) loading = null;
+        return data;
+      }));
+}
 
 /** The spectators are a separate file. Without it the race goes on, with empty roadsides. */
-export function loadCrowdModel(): Promise<ArrayBuffer | null> {
-  loading ??= fetch(assetUrl('assets/models/people.bin'))
-    .then((r) => (r.ok ? r.arrayBuffer() : null))
-    .catch(() => null)
-    .then((data) => {
-      if (!data) loading = null;
-      return data;
-    });
-  return loading;
-}
+export const loadCrowdModel = modelFile('people.bin');
+/** The larger half: faces and hands for the few beside the finish camera, so the start does not wait for them. */
+const loadCloseModel = modelFile('people-close.bin');
 
 function unpack(data: ArrayBuffer, m: PartIndex): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
@@ -405,8 +408,8 @@ export function buildCrowd(
     }
     return g;
   };
-  const make = (pose: Pose, level: Level, list: Dressed[]) => {
-    const inst = new THREE.InstancedMesh(geoFor(pose, level), matFor(pose, level === 'close'), list.length);
+  const make = (pose: Pose, level: Level, list: Dressed[], hasFace = false) => {
+    const inst = new THREE.InstancedMesh(geoFor(pose, level), matFor(pose, hasFace), list.length);
     list.forEach((p, i) => {
       inst.setMatrixAt(i, p.matrix);
       inst.setColorAt(i, p.color);
@@ -441,7 +444,20 @@ export function buildCrowd(
     };
   });
 
-  const closeMeshes = [...close].map(([pose, list]) => make(pose, 'close', list));
+  // They stand in with the ordinary shape, so that everything is compiled before the start, until their own has come
+  const closeMeshes = [...close].map(([pose, list]) => make(pose, 'near', list, true));
+  let hasCloseShapes = false;
+  if (closeMeshes.length) {
+    void loadCloseModel().then((shapes) => {
+      if (!shapes) return;
+      [...close.keys()].forEach((pose, i) => {
+        const g = unpack(shapes, PEOPLE_MESHES.close[pose]);
+        closeMeshes[i].geometry = g;
+        ctx.track.geos.add(g);
+      });
+      hasCloseShapes = true;
+    });
+  }
   let isCloseShown = false;
 
   const boardAt = lift.makeTranslation(0, RIGHT_HAND.sign[1] + 0.2, RIGHT_HAND.sign[2] + 0.045);
@@ -481,7 +497,7 @@ export function buildCrowd(
     ctx.spline.sampleAtDistanceInto(Math.min(L, playerDistM + 3), scratch);
     rider.value.copy(scratch.position);
     rider.value.y += 1;
-    const wantsClose = playerDistM > L - CLOSE_WHEN_M;
+    const wantsClose = hasCloseShapes && playerDistM > L - CLOSE_WHEN_M;
     if (wantsClose !== isCloseShown) {
       isCloseShown = wantsClose;
       for (let i = 0; i < closeMeshes.length; i++) closeMeshes[i].visible = wantsClose;

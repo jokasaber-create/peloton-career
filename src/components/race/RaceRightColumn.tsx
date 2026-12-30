@@ -16,6 +16,8 @@ interface RaceRightColumnProps {
   isFreeRide?: boolean;
   freeRideSegments?: ReadonlyArray<ResolvedFreeRideSegment>;
   showNearby: boolean;
+  /** Training on an upright phone, where the top bar would push the numbers down on to the player. */
+  showsRideLine?: boolean;
   isFull: boolean;
   cameraMode: CameraMode;
   muted: boolean;
@@ -91,6 +93,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
   isFreeRide = false,
   freeRideSegments,
   showNearby,
+  showsRideLine = false,
   cameraMode,
   muted,
   coachVoice,
@@ -130,13 +133,13 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
 
   return (
     <>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 max-[389px]:gap-1.5">
       {/* No room for the nearby list means a low screen, where the dock is full too: the top edge is free. */}
-      {isRace && !showNearby && !hud.isWaiting && !hud.startBox && <RideLine hud={hud} />}
+      {(isRace || showsRideLine) && !showNearby && !hud.isWaiting && !hud.startBox && <RideLine hud={hud} showsDistance={isRace} />}
       <div
         ref={menuRef}
-        className={`relative flex items-center gap-1.5 transition-opacity duration-200 ${
-          toolsOpen || paused ? 'opacity-100' : 'opacity-45 hover:opacity-100 focus-within:opacity-100'
+        className={`relative flex items-center gap-1.5 max-[389px]:gap-1 transition-opacity duration-200 ${
+          toolsOpen || paused ? 'opacity-100' : 'opacity-45 pointer-coarse:opacity-90 hover:opacity-100 focus-within:opacity-100'
         }`}
       >
         {showLiveFps && (
@@ -151,7 +154,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
         <button
           type="button"
           onClick={onPause}
-          className="p-2 rounded-lg bg-slate-950/90 border border-slate-700 text-slate-200 hover:border-yellow-400 cursor-pointer"
+          className="p-2 pointer-coarse:p-3.5 rounded-lg bg-slate-950/90 border border-slate-700 text-slate-200 hover:border-yellow-400 cursor-pointer"
           title="Pause (P)"
           aria-label={paused ? 'Resume' : 'Pause'}
         >
@@ -162,7 +165,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
           aria-expanded={toolsOpen}
           aria-label="Race controls menu"
           onClick={() => setToolsOpen((o) => !o)}
-          className={`p-2 rounded-lg bg-slate-950/90 border text-slate-200 cursor-pointer ${
+          className={`p-2 pointer-coarse:p-3.5 rounded-lg bg-slate-950/90 border text-slate-200 cursor-pointer ${
             toolsOpen ? 'border-yellow-400 text-yellow-300' : 'border-slate-700 hover:border-yellow-400'
           }`}
           title="Race controls (Camera, Audio, Trainer, Exit)"
@@ -175,7 +178,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
             <button
               type="button"
               onClick={onCamera}
-              className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-800 text-[13px] font-semibold text-white flex items-center justify-between gap-2 cursor-pointer"
+              className="w-full px-2.5 py-2 pointer-coarse:min-h-11 rounded-lg hover:bg-slate-800 text-[13px] font-semibold text-white flex items-center justify-between gap-2 cursor-pointer"
               title="Switch Camera (C)"
             >
               <span className="flex items-center gap-2">
@@ -187,7 +190,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
             <button
               type="button"
               onClick={onMute}
-              className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-800 text-[13px] font-semibold text-slate-200 flex items-center justify-between gap-2 cursor-pointer"
+              className="w-full px-2.5 py-2 pointer-coarse:min-h-11 rounded-lg hover:bg-slate-800 text-[13px] font-semibold text-slate-200 flex items-center justify-between gap-2 cursor-pointer"
             >
               <span className="flex items-center gap-2">
                 {muted ? <VolumeX className="w-3.5 h-3.5 text-slate-400" /> : <Volume2 className="w-3.5 h-3.5 text-emerald-400" />}
@@ -199,7 +202,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
               type="button"
               onClick={onCoachVoice}
               aria-pressed={coachVoice}
-              className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-800 text-[13px] font-semibold text-slate-200 flex items-center justify-between gap-2 cursor-pointer"
+              className="w-full px-2.5 py-2 pointer-coarse:min-h-11 rounded-lg hover:bg-slate-800 text-[13px] font-semibold text-slate-200 flex items-center justify-between gap-2 cursor-pointer"
               title="Coach voice (V)"
             >
               <span className="flex items-center gap-2">
@@ -216,7 +219,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
                 setToolsOpen(false);
                 onOpenTrainer();
               }}
-              className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-800 text-[13px] font-semibold text-slate-200 flex items-center gap-2 cursor-pointer"
+              className="w-full px-2.5 py-2 pointer-coarse:min-h-11 rounded-lg hover:bg-slate-800 text-[13px] font-semibold text-slate-200 flex items-center gap-2 cursor-pointer"
             >
               <Sliders className="w-3.5 h-3.5 text-sky-400" />
               Trainer settings
@@ -228,7 +231,7 @@ export const RaceRightColumn: React.FC<RaceRightColumnProps> = ({
                   setToolsOpen(false);
                   onExit();
                 }}
-                className="w-full px-2.5 py-2 rounded-lg hover:bg-rose-500/20 text-[13px] font-semibold text-rose-300 flex items-center gap-2 cursor-pointer"
+                className="w-full px-2.5 py-2 pointer-coarse:min-h-11 rounded-lg hover:bg-rose-500/20 text-[13px] font-semibold text-rose-300 flex items-center gap-2 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
                 Exit stage

@@ -1,4 +1,4 @@
-"""Sculpts the spectators with the toolbox from bake.py. Writes public/assets/models/people.bin and src/renderer/peopleMeshes.ts.
+"""Sculpts the spectators with the toolbox from bake.py. Writes public/assets/models/people.bin, people-close.bin and src/renderer/peopleMeshes.ts.
 
     python3 tools/bake-rider/people.py
 
@@ -166,23 +166,24 @@ def person(name, po):
         out.append([np.concatenate(x) for x in (P, N, K, A, O, I)])
     return out, [round(float(x), 4) for x in limbs[0][2]]
 
-blob = bytearray(); meta = {'near': {}, 'far': {}, 'close': {}}; hands = {}
-def put(a):
+blobs = {'people': bytearray(), 'people-close': bytearray()}; meta = {'near': {}, 'far': {}, 'close': {}}; hands = {}
+def put(blob, a):
     while len(blob) % 4: blob.append(0)
     o = len(blob); blob.extend(a.tobytes()); return o
 for name, po in POSES.items():
     levels, hands[name] = person(name, po)
     for lv, (p, n, k, a, o, i) in zip(('near', 'far', 'close'), levels):
+        blob = blobs['people-close' if lv == 'close' else 'people']
         lo = p.min(0); size = float((p.max(0) - lo).max())
         meta[lv][name] = dict(n=len(p), lo=[round(float(x), 5) for x in lo], size=round(size, 5), tris=len(i),
-            pos=put(np.round((p - lo) / size * 65535).astype(np.uint16)),
-            nor=put(np.round(np.clip(np.concatenate([n, o[:, None] * 2 - 1], 1), -1, 1) * 127).astype(np.int8)),
-            index=put(i.astype(np.uint16)), kind=put(k), arm=put(np.round(a * 127).astype(np.int8)))
+            pos=put(blob, np.round((p - lo) / size * 65535).astype(np.uint16)),
+            nor=put(blob, np.round(np.clip(np.concatenate([n, o[:, None] * 2 - 1], 1), -1, 1) * 127).astype(np.int8)),
+            index=put(blob, i.astype(np.uint16)), kind=put(blob, k), arm=put(blob, np.round(a * 127).astype(np.int8)))
     print(name, meta['near'][name]['tris'], meta['far'][name]['tris'], meta['close'][name]['tris'])
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..')
-open(os.path.join(root, 'public/assets/models/people.bin'), 'wb').write(bytes(blob))
+for file, blob in blobs.items(): open(os.path.join(root, 'public/assets/models/%s.bin' % file), 'wb').write(bytes(blob))
 with open(os.path.join(root, 'src/renderer/peopleMeshes.ts'), 'w') as f:
     f.write('// Made by tools/bake-rider/people.py. Do not edit by hand.\n')
     f.write('export const PEOPLE_MESHES = %s;\n' % json.dumps(meta, separators=(',', ':')))
     f.write('/** Where the right hand of each pose is, for whatever it holds. */\nexport const RIGHT_HAND = %s as const;\n' % json.dumps(hands))
-print(len(blob) // 1024, 'KB')
+print({k: len(b) // 1024 for k, b in blobs.items()}, 'KB')

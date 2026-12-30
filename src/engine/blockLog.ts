@@ -13,6 +13,8 @@ export interface RiddenBlock {
 
 /** On target for this share of the block earns the tick. */
 const ON_TARGET_SHARE = 0.8;
+/** The hard blocks count for at least this much of the score. */
+const HARD_SHARE = 0.5;
 /** Shorter than this was skipped, not ridden. */
 const LEAST_SEC = 5;
 
@@ -36,6 +38,28 @@ export class BlockLog {
     this.wattSec[idx] += watts * dtSec;
     this.targetSec[idx] += targetW * dtSec;
     if (isHit) this.hitSec[idx] += dtSec;
+  }
+
+  /**
+   * How well the ride kept to the plan, in percent. The hard blocks are half of it however short they are:
+   * by the clock alone somebody who missed every 15 s sprint was still told he had been on target.
+   */
+  score(): number {
+    let hardSec = 0, hardHit = 0, easySec = 0, easyHit = 0;
+    this.intervals.forEach((iv, i) => {
+      if (isWorkBlock(iv)) {
+        hardSec += this.sec[i];
+        hardHit += this.hitSec[i];
+      } else {
+        easySec += this.sec[i];
+        easyHit += this.hitSec[i];
+      }
+    });
+    if (hardSec + easySec === 0) return 100;
+    const byClock = (hardHit + easyHit) / (hardSec + easySec);
+    if (hardSec === 0 || easySec === 0) return Math.round(byClock * 100);
+    const hardShare = Math.max(HARD_SHARE, hardSec / (hardSec + easySec));
+    return Math.round(((hardHit / hardSec) * hardShare + (easyHit / easySec) * (1 - hardShare)) * 100);
   }
 
   /** The hard blocks that were ridden. A block cut short never gets the tick. */

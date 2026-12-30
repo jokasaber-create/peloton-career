@@ -130,7 +130,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <>
               <TeamBadge team={team} />
               <div className="leading-tight whitespace-nowrap min-w-0">
-                <div className={cx('font-display font-bold leading-none max-w-36 min-[1400px]:max-w-44', career.riderName.length > 14 ? 'text-[15px] max-sm:text-[13px] whitespace-normal line-clamp-2' : 'text-lead truncate')}>{career.riderName}</div>
+                <div className={cx('font-display font-bold leading-none max-w-36 min-[1400px]:max-w-44', career.riderName.length > 14 ? 'text-[15px] max-sm:text-[13px] whitespace-normal line-clamp-2' : 'text-lead truncate max-[389px]:text-[14px] max-[389px]:whitespace-normal max-[389px]:line-clamp-2')}>{career.riderName}</div>
                 <div className="text-[14px] text-mid max-w-40 min-[1400px]:max-w-48 truncate tabular-nums">
                   {career.contract ? <><span className="max-sm:hidden">{team.shortName}{raceLabel}</span><span className="sm:hidden">{raceLabel ? raceLabel.replace(' · R', 'Race ') : team.code}</span></> : 'No contract'}
                 </div>

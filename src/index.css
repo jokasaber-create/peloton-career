@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Room for two columns side by side: a wide screen, or a phone on its side, where one column would hide the second */
+@custom-variant split {
+  @media (width >= 1024px), (height <= 480px) and (width >= 640px) {
+    @slot;
+  }
+}
+
 /* A phone, upright or on its side. The same limits as getHudLayout in utils/hudLayout.ts. */
 @custom-variant phone {
   @media (width < 640px), (height <= 480px) {
@@ -329,7 +336,11 @@
 
 /* Big enough for a thumb */
 @media (pointer: coarse) {
-  .menus button:not(.btn) {
+  .menus button:not(.btn),
+  .btn-sm {
     min-height: 2.75rem;
+  }
+  .menus input[type='range'] {
+    height: 2.75rem;
   }
 }

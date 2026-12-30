@@ -223,8 +223,8 @@ export const RewardScene: React.FC<{
       }}
     >
       {t > 0.4 && power > 0 && <ConfettiCanvas power={power} colors={[team.kit.primary, team.kit.accent, team.kit.secondary, '#ffd21a', '#f1f4ea']} />}
-      <div className="min-h-full grid grid-cols-1 lg:grid-cols-[minmax(20rem,2fr)_3fr]">
-        <section className="relative overflow-hidden lg:sticky lg:top-0 lg:h-screen px-7 sm:px-10 py-8 flex flex-col justify-between gap-6" style={{ backgroundColor: team.kit.primary, color: ink }}>
+      <div className="min-h-full grid grid-cols-1 split:grid-cols-[minmax(20rem,2fr)_3fr]">
+        <section className="relative overflow-hidden split:sticky split:top-0 split:h-screen px-7 sm:px-10 py-8 [@media(max-height:480px)]:py-4 flex flex-col justify-between gap-6 [@media(max-height:480px)]:gap-3" style={{ backgroundColor: team.kit.primary, color: ink }}>
           <div aria-hidden className="absolute inset-y-0 -right-6 w-28 flex -skew-x-12" style={{ transform: `skewX(-12deg) translateY(${(1 - slam) * 100}%)` }}>
             <span className="flex-1" style={{ backgroundColor: team.kit.secondary }} />
             <span className="flex-1" style={{ backgroundColor: team.kit.accent }} />
@@ -232,7 +232,7 @@ export const RewardScene: React.FC<{
           <p className="relative font-semibold text-lead max-w-[80%]">{stage.name}</p>
           <div className="relative">
             <h1
-              className="font-display font-extrabold leading-[0.8] text-[clamp(8rem,19vw,17rem)] -ml-1 origin-bottom-left"
+              className="font-display font-extrabold leading-[0.8] text-[clamp(8rem,19vw,17rem)] [@media(max-height:480px)]:text-[6.5rem] -ml-1 origin-bottom-left"
               style={{ transform: `scale(${1 + (1 - slam) * 1.6})`, opacity: slam }}
               aria-label={`${formatOrdinal(record.position)} of ${record.totalRiders}`}
             >
@@ -280,7 +280,7 @@ export const RewardScene: React.FC<{
             );
           })}
 
-          <dl className="flex flex-wrap justify-between gap-x-10 gap-y-3 lg:mt-auto">
+          <dl className="flex flex-wrap justify-between gap-x-10 gap-y-3 split:mt-auto">
             {(
               [
                 [formatEuro(running.cash), 'Earned'],

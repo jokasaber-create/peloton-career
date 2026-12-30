@@ -77,12 +77,11 @@ describe('trainer control', () => {
     expect(take()).toEqual(['erg 90', 'erg 70', 'grade 0 100']);
   });
 
-  it('follows the road in a race, at once after a pause', () => {
-    const { session, control, take } = setup('race');
-    session.justResumedBle = true;
+  it('follows the road in a race, and leaves the swelling into a hill to the trainer after a pause too', () => {
+    const { control, take } = setup('race');
     control.load(player, 0, 'erg', null);
     control.load(player, 0, 'erg', null);
-    expect(take()).toEqual(['grade 4 50 now', 'grade 4 50']);
+    expect(take()).toEqual(['grade 4 50', 'grade 4 50']);
   });
 
   it('holds the target in a workout, or a set slope when ERG is off', () => {
@@ -91,9 +90,8 @@ describe('trainer control', () => {
     control.load(player, 250, 'erg', null);
     control.load(player, 250, 'free', null);
     refs.ergFollowRef.current = false;
-    session.justResumedBle = true;
     control.load(player, 250, 'erg', null);
-    expect(take()).toEqual(['erg 250', 'grade 2.5 100', 'grade 0.8 100 now']);
+    expect(take()).toEqual(['erg 250', 'grade 2.5 100', 'grade 0.8 100']);
     trainer.hasControlPoint = false;
     control.load(player, 250, 'erg', null);
     expect(take()).toEqual([]);

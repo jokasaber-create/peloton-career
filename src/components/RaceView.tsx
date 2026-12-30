@@ -59,7 +59,7 @@ import { createTrainerControl, TrainerHold } from './race/trainerControl';
 import { createRaceSession } from './race/raceSession';
 import { readGroupLabel, readSituation } from './race/roadSituation';
 import { useRaceShell } from './race/useRaceShell';
-import { linesToShow, RaceCenter, StartBoxCard } from './race/RaceCenter';
+import { linesToShow, RaceCenter, StartBoxCard, WorkoutControls } from './race/RaceCenter';
 import { RaceDock } from './race/RaceDock';
 import { RaceLeftColumn } from './race/RaceLeftColumn';
 import { RaceRightColumn } from './race/RaceRightColumn';
@@ -489,12 +489,12 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let virtualSampleTicks = 0;
     let wasPausedOrHeld = false;
     let lastKeptSec = 0;
-    const buildRecordedPayload = (isSoFar = false): RecordedRidePayload => {
+    const buildRecordedPayload = (isSoFar = false, ftpW?: number): RecordedRidePayload => {
       const totalTicks = bleSampleTicks + virtualSampleTicks;
       const source: 'ble' | 'virtual' =
         bleSampleTicks > 0 && virtualSampleTicks / Math.max(1, totalTicks) < 0.05 ? 'ble' : 'virtual';
       return {
-        data: isSoFar ? activityRecorder.snapshot() : activityRecorder.finish(Date.now()),
+        data: isSoFar ? activityRecorder.snapshot() : activityRecorder.finish(Date.now(), ftpW),
         source,
         trainerName: bleTrainer.connectedTrainerName ?? undefined,
       };
@@ -804,7 +804,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let announcedBlockIdx = -1;
     let hasSaidDone = false;
     let isChallengeHit = false;
-    const getCompliancePct = () => (wattSamples > 0 ? Math.round((inZoneSamples / wattSamples) * 100) : 100);
+    const getCompliancePct = () => blockLog.score();
 
     const freeRideTracker = isFreeRide
       ? new FreeRideSegmentTracker(stage.id, spline.totalLengthM, career.freeRideSegmentPrs, route ? career.distanceScale : 'full')
@@ -846,7 +846,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
       if (ended) return;
       ended = true;
       const res = powerTestResult(powerTest, career.calibration);
-      callbacksRef.current.onFinishCalibration(res, buildRecordedPayload());
+      // The ride is read against the FTP it has just measured
+      callbacksRef.current.onFinishCalibration(res, buildRecordedPayload(false, res.calibration?.ftp));
     };
 
     finishWorkoutNowRef.current = handleCompleteWorkout;
@@ -887,6 +888,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
       const loop = (now: number) => {
         if (!alive) return;
         raf = requestAnimationFrame(loop);
+        // One last frame after the tab was hidden would bring back the sound and the load that were just taken away
+        if (document.visibilityState === 'hidden') return;
         const frameDt = Math.min(0.1, (now - lastTime) / 1000);
         // Back from a hidden tab: the load comes in as it does after a pause
         if (now - lastTime > HIDDEN_TAB_MS) session.ergResumeSec = session.elapsedSec;
@@ -900,7 +903,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
         const isPausedOrHeld = pausedRef.current || holdRef.current !== null;
         if (!ended && isPausedOrHeld !== wasPausedOrHeld) {
           if (!isPausedOrHeld && wasPausedOrHeld) {
-            session.justResumedBle = true;
             session.ergResumeSec = session.elapsedSec;
           }
           wasPausedOrHeld = isPausedOrHeld;
@@ -1059,7 +1061,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
 
             if (mode === 'workout' && targetErgWatts > 0) {
-              const inGrace = session.elapsedSec - blockStartSec < 5.0 || session.elapsedSec - session.ergResumeSec < 10;
+              // A sprint has no target to settle on, and five free seconds would be a third of it
+              const inGrace = (activeIvMode !== 'free' && session.elapsedSec - blockStartSec < 5.0) || session.elapsedSec - session.ergResumeSec < 10;
               const hit =
                 inGrace ||
                 (activeIvMode === 'free'
@@ -1514,10 +1517,14 @@ export const RaceView: React.FC<RaceViewProps> = ({
     : new Set<PhoneLine>(['message']);
   // An upright phone has room above the player for the start box, and none below
   const isStartBoxOnTop = hudLayout.phone === 'upright' && Boolean(hud?.startBox);
+  // Training on a phone: the line beside the pause button does for the top bar, except on a route, which has a finish and a best time
+  const isPhoneTraining = hudLayout.phone !== null && mode !== 'race' && !route;
+  const isSideCard = hudLayout.phone === 'side' && mode !== 'race' && !isFreeRide;
   const centerColumn = (
     <RaceCenter
       hud={hud}
       showStartBox={!isStartBoxOnTop}
+      isPhone={hudLayout.phone !== null}
       lines={lines}
       message={message}
       onFinishWorkout={() => finishWorkoutNowRef.current?.()}
@@ -1594,18 +1601,18 @@ export const RaceView: React.FC<RaceViewProps> = ({
             ref={(el) => {
               nameplateElsRef.current[i] = el;
             }}
-            style={{ display: 'none', fontSize: 11 * hudLayout.scale }}
+            style={{ display: 'none', fontSize: (hudLayout.phone ? 13 : 11) * hudLayout.scale }}
             className="fixed top-0 left-0 pointer-events-none px-2 py-0.5 rounded-md font-bold tracking-wide shadow-md whitespace-nowrap items-center gap-1 will-change-transform data-[tone=rival]:bg-rose-500/90 data-[tone=rival]:text-white data-[tone=rival]:border data-[tone=rival]:border-rose-200 data-[tone=wheel]:bg-yellow-400 data-[tone=wheel]:text-slate-950 data-[tone=attack]:bg-orange-400/95 data-[tone=attack]:text-slate-950 data-[tone=attack]:border data-[tone=attack]:border-orange-100 data-[tone=mate]:bg-sky-500/85 data-[tone=mate]:text-slate-950 data-[tone=star]:bg-slate-900/92 data-[tone=star]:text-amber-300 data-[tone=star]:border data-[tone=star]:border-amber-400/75 data-[tone=pack]:bg-slate-950/75 data-[tone=pack]:text-slate-100 data-[tone=pack]:border data-[tone=pack]:border-slate-700/70"
           />
         ))}
 
       {!loading && hold && !paused && finishPlace === null && (
-        <div role="status" className="absolute inset-x-0 top-[32%] z-30 flex justify-center px-4 pointer-events-none">
-          <div className="bg-slate-950 border-2 border-yellow-400 rounded-xl px-10 py-6 text-center max-w-2xl shadow-2xl">
-            <div className="font-display font-extrabold text-white text-5xl leading-tight">
+        <div role="status" className="absolute inset-x-0 top-[32%] [@media(max-height:480px)]:top-[14%] z-30 flex justify-center px-4 pointer-events-none">
+          <div className="bg-slate-950 border-2 border-yellow-400 rounded-xl px-10 py-6 phone:px-5 phone:py-4 text-center max-w-2xl shadow-2xl">
+            <div className="font-display font-extrabold text-white text-5xl phone:text-3xl leading-tight">
               {hold === 'pedal' ? 'Start pedalling' : bleTrainer.link === 'reconnecting' ? 'Trainer lost, reconnecting' : 'No trainer connected'}
             </div>
-            <p className="mt-2 text-xl text-slate-200">
+            <p className="mt-2 text-xl phone:text-base text-slate-200">
               {hold === 'pedal'
                 ? 'You roll out when your power comes in.'
                 : 'Your ride waits here and goes on where you left it. Keep pedalling so the trainer stays awake.'}
@@ -1637,11 +1644,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
             ref={(el) => {
               hudPanelElsRef.current[1] = el;
             }}
-            className={`absolute left-1/2 -translate-x-1/2 z-20 w-full flex flex-col items-center gap-1.5 px-3 ${
-              mode === 'race' ? 'top-3 max-w-[min(560px,calc(100%-640px))]' : `max-w-[540px] ${hudLayout.narrow ? 'top-24 max-sm:top-58' : 'top-3'}`
+            className={`absolute z-20 flex flex-col items-center gap-1.5 ${isSideCard ? 'left-[56vw] right-3' : 'left-1/2 -translate-x-1/2 w-full px-3'} ${
+              isSideCard ? 'top-17' : mode === 'race' ? 'top-3 max-w-[min(560px,calc(100%-640px))]' : `max-w-[540px] ${hudLayout.narrow ? 'top-24 max-sm:top-60 [@media(max-height:760px)]:max-sm:top-51' : 'top-3'}`
             }`}
           >
-            {hud && !hud.startBox && (
+            {hud && !hud.startBox && !isPhoneTraining && (
               <RaceTopBar
                 hud={hud}
                 mode={mode}
@@ -1708,6 +1715,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               freeRideSegments={freeRideSegments}
               isFull={isFull}
               showNearby={!(hudLayout.narrow && hudLayout.short) && !hudLayout.phone}
+              showsRideLine={isPhoneTraining}
               cameraMode={cameraMode}
               muted={muted}
               coachVoice={coachVoice}
@@ -1743,9 +1751,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
             ref={(el) => {
               hudPanelElsRef.current[3] = el;
             }}
-            className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 w-[96%] max-w-5xl flex flex-col items-center gap-1.5 pointer-events-auto"
+            className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 w-[96%] max-w-5xl flex flex-col items-center gap-1.5 pointer-events-none"
           >
-            {/* On a low screen the left panel reaches down to here, so the messages keep to its right */}
+            {/* It lies over the team orders on a phone on its side, so only the bar itself takes a tap. On a low screen the left panel reaches down to here, so the messages keep to its right */}
             {centerInDock && (
               <div
                 className={hudLayout.phone === 'side' || (hudLayout.short && stage.format === 'road') ? `w-full flex flex-col items-center gap-1.5 ${hudLayout.phone ? '' : 'sm:pl-[345px]'}` : 'contents'}
@@ -1753,6 +1761,17 @@ export const RaceView: React.FC<RaceViewProps> = ({
               >
                 {centerColumn}
               </div>
+            )}
+            {hudLayout.phone && hud.woInfo && (
+              <WorkoutControls
+                wo={hud.woInfo}
+                isPhone
+                isOnSide={hudLayout.phone === 'side'}
+                onFinish={() => finishWorkoutNowRef.current?.()}
+                onBias={adjustWorkoutBias}
+                onSkip={() => skipWorkoutBlockRef.current?.()}
+                onToggleErg={() => setErgFollow((f) => !f)}
+              />
             )}
             <RaceDock
               hud={hud}
