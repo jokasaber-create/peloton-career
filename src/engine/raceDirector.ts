@@ -253,6 +253,7 @@ const YOUNG_TEAMS_CHASE_LOSS = 0.03;
 const PULL_TURN_SEC = 14;
 /** Rating points of chance in who takes charge behind a break, or the best sprinter's team would do it every time. */
 const CONTROL_WHIM = 14;
+const CONTROL_WHIM_HILLS = 3;
 /** How long an attack is left alone before a team takes it on. */
 const CHASE_REACT_SEC = 11;
 /** The last kilometre belongs to the sprint trains. */
@@ -570,7 +571,7 @@ function pickControlTeam(d: RaceDirector, riders: LiveRiderSimState[], canUseOwn
       const skill = d.isFlat ? r.ratings.sprint : (r.ratings.mountain + r.ratings.hills) / 2 + (r.isStar ? 3 : 0);
       if (skill > score) score = skill;
     }
-    score += d.rng() * CONTROL_WHIM + (d.plans[t].wish === 'finish' ? 5 : 0) + (d.tour && d.tour.leader >= 0 && riders[d.tour.leader].teamId === d.teamIds[t] ? 6 : 0);
+    score += d.rng() * (d.isFlat ? CONTROL_WHIM : CONTROL_WHIM_HILLS) + (d.plans[t].wish === 'finish' ? 5 : 0) + (d.tour && d.tour.leader >= 0 && riders[d.tour.leader].teamId === d.teamIds[t] ? 6 : 0);
     if (score > bestScore) {
       bestScore = score;
       best = t;

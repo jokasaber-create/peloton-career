@@ -33,7 +33,7 @@ const PUSH_PER_SEC = 0.012;
 const PUSH_BACK_PER_SEC = 0.02;
 /** A full bunch is faster than a few men at the same effort, so it sits up when the gap falls before anybody chases. */
 const EASE_PER_SEC = 0.006;
-/** Some bunches keep it on a short string, others let it hang. */
+/** Some bunches keep it on a short string, others let it hang. Read from the day already drawn, so hill races keep theirs. */
 const DRIFT_LEAST_MS = -0.1;
 const DRIFT_SPAN_MS = 0.4;
 const EASE_BACK_PER_SEC = 0.01;
@@ -58,7 +58,7 @@ export function drawChaseJudge(will: number, hunt: number, raceM: number, rng: (
     push: 0,
     closingMs: 0,
     lastGapM: -1,
-    driftMs: DRIFT_LEAST_MS + rng() * DRIFT_SPAN_MS + Math.max(0, will) * 0.15,
+    driftMs: DRIFT_LEAST_MS + ((Math.abs(day) * 7) % 1) * DRIFT_SPAN_MS + Math.max(0, will) * 0.15,
     ease: 0,
   };
 }
