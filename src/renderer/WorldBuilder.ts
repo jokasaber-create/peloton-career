@@ -31,6 +31,7 @@ import {
   addRoadFurniture,
   addSkyBirds,
   addVerge,
+  barriersFromM,
   createGantry,
   createTerrainMaterial,
   CrowdZone,
@@ -1353,7 +1354,7 @@ export async function buildRaceWorld(
 
   // Spectators: packed behind the finish barriers, thick on the climbs, scattered groups elsewhere
   const L = spline.totalLengthM;
-  const barrierFromM = L - Math.min(420, L * 0.12);
+  const barrierFromM = barriersFromM(L);
   const zones: CrowdZone[] = [
     { fromM: 2, toM: 46, density: 0.7, lat: 6.6, rows: 1 },
     { fromM: barrierFromM, toM: L - 62, density: 1.15, lat: 5.7, rows: 2 },

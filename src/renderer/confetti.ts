@@ -19,6 +19,8 @@ export class Confetti {
         vec3 q = transformed;
         q.yz = mat2(cos(a), -sin(a), sin(a), cos(a)) * q.yz;
         q.xy = mat2(cos(a * 0.7), -sin(a * 0.7), sin(a * 0.7), cos(a * 0.7)) * q.xy;
+        // Paper right in front of the lens would hide the winner's face
+        q *= smoothstep(1.1, 2.6, distance(cameraPosition, instanceMatrix[3].xyz - vec3(0.0, uT * (0.9 + fract(seed * 1.7) * 0.6), 0.0)));
         vec4 wp = instanceMatrix * vec4(q, 1.0);
         wp.y -= uT * (0.9 + fract(seed * 1.7) * 0.6);
         wp.x += sin(uT * 1.8 + seed) * 0.25;

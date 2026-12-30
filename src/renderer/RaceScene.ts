@@ -33,7 +33,7 @@ import { releaseRenderer } from './releaseRenderer';
 import { formatSurname } from '../utils/format';
 import { isUnderHud } from '../utils/hudLayout';
 import { computeStartBoxCameraPose } from '../engine/startBox';
-import { computeFinishCameraOrbit, finishCameraOffset } from '../engine/finishCamera';
+import { clearFinishView, computeFinishCameraOrbit, finishCameraOffset, FinishNeighbour, FinishView } from '../engine/finishCamera';
 export { computeFinishCameraOrbit };
 
 export type GraphicsQuality = 'auto' | 'high' | 'balanced' | 'performance';
@@ -168,7 +168,7 @@ export class RaceSceneController {
   private tapeSec = 0;
   private replaySec: number | null = null;
 
-  private finish: { t: number; won: boolean; celebrate: boolean; confetti: Confetti | null } | null = null;
+  private finish: { t: number; won: boolean; celebrate: boolean; confetti: Confetti | null; view: FinishView | null; wanted: FinishView; lookAgainAt: number } | null = null;
 
   /** The first man over the line gets a moment with his arms in the air, when it is not the player. */
   private winnerRig: CyclistRig | null = null;
@@ -317,7 +317,7 @@ export class RaceSceneController {
   }
 
   startFinishMoment(won: boolean, celebrate = won) {
-    this.finish = { t: 0, won, celebrate, confetti: null };
+    this.finish = { t: 0, won, celebrate, confetti: null, view: null, wanted: { turnRad: 0, liftM: 0 }, lookAgainAt: 0 };
   }
 
   /** Fast enough to draw a second picture. */
@@ -387,6 +387,26 @@ export class RaceSceneController {
   }
 
   /** Within six metres of the player, where every rider shows at least the middle level of detail. */
+  /** Steps round the riders who stand between the camera and the player: at once on the cut to the line, then gently. */
+  private finishView(f: NonNullable<typeof this.finish>, orbit: { angRad: number; radM: number; upM: number }, at: THREE.Vector3, lateralM: number, dt: number): FinishView {
+    if (f.t >= f.lookAgainAt) {
+      f.lookAgainAt = f.t + 0.2;
+      const neighbours: FinishNeighbour[] = [];
+      for (const rig of this.rigs.values()) {
+        if (!rig.root.visible) continue;
+        this.projScratch.subVectors(rig.root.position, at);
+        const forwardM = this.projScratch.dot(this.smoothTangent);
+        if (forwardM > -1.5 && forwardM < 7 && this.projScratch.lengthSq() > 0.01) neighbours.push({ forwardM, rightM: this.projScratch.dot(this.smoothRight) });
+      }
+      f.wanted = clearFinishView(orbit, lateralM, neighbours, f.wanted);
+    }
+    f.view ??= { ...f.wanted };
+    const ease = 1 - Math.exp(-2.2 * dt);
+    f.view.turnRad += (f.wanted.turnRad - f.view.turnRad) * ease;
+    f.view.liftM += (f.wanted.liftM - f.view.liftM) * ease;
+    return f.view;
+  }
+
   private isClose(rig: CyclistRig): boolean {
     return rig.root.position.distanceToSquared(this.pPos) < 36;
   }
@@ -717,7 +737,8 @@ export class RaceSceneController {
         rig.setDetailLevel('near');
         rig.setFirstPerson(this.cameraMode === 'fpv' && !this.finish && this.modeBlend > 0.6);
       } else {
-        const distToPlayer = Math.hypot(rDist - playerDist, rLat - playerLat);
+        // On the line the camera looks from the front, so the riders nearest to it are the ones to draw in full
+        const distToPlayer = this.finish ? rig.root.position.distanceTo(this.camera.position) : Math.hypot(rDist - playerDist, rLat - playerLat);
         // The very nearest get the full model further down
         if (distToPlayer > 6) rig.setDetailLevel(distToPlayer <= 16 || isOnTv || replaySec !== null ? 'mid' : 'far');
         if (distToPlayer <= 14 && distToPlayer < this.shadowCandidateDists[7]) {
@@ -1049,13 +1070,14 @@ export class RaceSceneController {
         f.confetti.update(f.t);
       }
       const orbit = computeFinishCameraOrbit(f.t, f.celebrate);
-      const offset = finishCameraOffset(orbit, player?.lateralOffsetM ?? 0);
       const at = playerRig.root.position;
+      const view = this.finishView(f, orbit, at, player?.lateralOffsetM ?? 0, realDt);
+      const offset = finishCameraOffset({ angRad: orbit.angRad + view.turnRad, radM: orbit.radM }, player?.lateralOffsetM ?? 0);
       this.camera.position
         .copy(at)
         .addScaledVector(this.smoothTangent, offset.forwardM)
         .addScaledVector(this.smoothRight, offset.rightM);
-      this.camera.position.y += orbit.upM;
+      this.camera.position.y += orbit.upM + view.liftM;
       this.camLook.copy(at);
       this.camLook.y += f.won && !f.celebrate ? 1.35 : orbit.lookUpM;
       this.camera.lookAt(this.camLook);
