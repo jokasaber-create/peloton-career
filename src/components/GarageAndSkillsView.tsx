@@ -59,7 +59,7 @@ export const GarageAndSkillsView: React.FC<GarageAndSkillsViewProps> = ({ career
   /** A part or paint under the pointer, shown on the bike before it is bought. */
   const [tryOn, setTryOn] = useState<{ item?: EquipmentItem; paint?: string | null } | null>(null);
   const [upgrade, setUpgrade] = useState<{ title: string; text: string; seq: number; skill?: AbilityKey } | null>(null);
-  const [activeTab, setActiveTab] = useState<GarageTab>('frame');
+  const [activeTab, setActiveTab] = useState<GarageTab>(() => bestPart(career, partGains(career))?.slot ?? 'frame'); // where the money is best spent
   const [lastBoughtId, setLastBoughtId] = useState<string | null>(null);
   const [showOlder, setShowOlder] = useState(false);
 

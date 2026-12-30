@@ -247,6 +247,10 @@ const Offers: React.FC<{
   const [tab, setTab] = useState<OfferTab>('terms');
   const [answers, setAnswers] = useState<Record<string, { accepted: boolean; message: string }>>({});
 
+  /** The very first team: a pick between four, with the talks a tap away for who wants them. */
+  const isFirst = career.seasonNumber === 1 && career.totals.races === 0;
+  const [isTalking, setIsTalking] = useState(!isFirst);
+
   const isOpen = (o: ContractOffer) => career.reputation >= o.minReputation;
   const open = offers.filter(isOpen);
   const closed = offers.filter((o) => !isOpen(o));
@@ -280,7 +284,7 @@ const Offers: React.FC<{
         <h1 className="font-display text-hero font-extrabold">Choose your team for {year}</h1>
         <p className="text-lead text-mid mt-2 max-w-[75ch]">
           {career.seasonNumber === 1
-            ? `You are ${career.age} and new to the sport. A Continental team gives you five races to show what you can do.`
+            ? 'Four small teams want you for five races. Each gives you something else. You can change team after the season.'
             : outlook.text ?? `Your reputation is ${career.reputation}. The calendar opens when you sign.`}
         </p>
       </div>
@@ -323,10 +327,10 @@ const Offers: React.FC<{
                       {formatTierLabel(t.tier)}, {t.country}
                       {career.seasonNumber > 1 && t.id === career.teamId ? ', your team last season' : ''}
                     </span>
-                    <span className="block text-[13.5px] text-mid/90 mt-0.5">
+                    {!isFirst && <span className="block text-[13.5px] text-mid/90 mt-0.5">
                       {o.role === 'leader' ? 'Wants you as leader' : o.hasCaptain ? 'Wants you as a helper, for the most money' : null}
                       {o.role !== 'leader' && !o.hasCaptain && openRoles.map((r) => formatRole(r)).join(' · ')}
-                    </span>
+                    </span>}
                     {perkOf(t.id) && <span className="block text-[13.5px] text-maillot font-semibold">{PERK_TEXT[perkOf(t.id)!].short}</span>}
                   </span>
                   <span className={cx('font-mono font-bold tabular-nums', o.withdrawn ? 'line-through text-mid' : 'text-hi')}>{formatEuro(o.salaryPerRace)}</span>
@@ -334,7 +338,7 @@ const Offers: React.FC<{
               );
             })}
           </div>
-          {closed.length > 0 && (
+          {closed.length > 0 && !isFirst && (
             <div>
               <h2 className="font-semibold mb-1.5">Not within reach yet</h2>
               <ul className="space-y-1 text-mid">
@@ -377,8 +381,18 @@ const Offers: React.FC<{
               </div>
             )}
 
+            {!isTalking && (
+              <div className="space-y-4">
+                <p>{ROLE_TEXT[offer.role]} The team pays you {formatEuro(offer.salaryPerRace)} for each race.</p>
+                <TeamPerk teamId={team.id} />
+                <button type="button" className="font-semibold min-h-11 underline underline-offset-4 decoration-2 cursor-pointer" onClick={() => setIsTalking(true)}>
+                  Ask for another role or more pay
+                </button>
+              </div>
+            )}
+
             {/* 3 Segmented Tabs */}
-            <div role="tablist" aria-label="Contract offer details" className="grid grid-cols-3 gap-1 rounded-lg bg-well border border-rule/50 p-1">
+            {isTalking && <div role="tablist" aria-label="Contract offer details" className="grid grid-cols-3 gap-1 rounded-lg bg-well border border-rule/50 p-1">
               {OFFER_TABS.map((t) => (
                 <button
                   key={t.id}
@@ -394,9 +408,9 @@ const Offers: React.FC<{
                   {t.label}
                 </button>
               ))}
-            </div>
+            </div>}
 
-            {tab === 'terms' && (
+            {isTalking && tab === 'terms' && (
               <div className="space-y-5" role="tabpanel">
                 <Terms role={offer.role} fee={offer.salaryPerRace} bonus={offer.winBonusPct} />
                 {rank && (
@@ -453,13 +467,13 @@ const Offers: React.FC<{
               </div>
             )}
 
-            {tab === 'roles' && (
+            {isTalking && tab === 'roles' && (
               <div role="tabpanel">
                 <RoleTalks career={career} offer={offer} answer={roleAnswer} onAsk={(role) => settle('role', requestRole(career, offer, role))} />
               </div>
             )}
 
-            {tab === 'goals' && (
+            {isTalking && tab === 'goals' && (
               <div className="space-y-5" role="tabpanel">
                 <div>
                   <h3 className="font-display text-lead font-bold mb-2">The manager’s goals for you {asRole(offer.role)}</h3>
@@ -500,7 +514,7 @@ const Offers: React.FC<{
               className="btn btn-primary w-full disabled:opacity-45 disabled:cursor-not-allowed"
               onClick={() => (aims.length > 0 ? setIsPicking(true) : onSignContract(offer))}
             >
-              {offer.withdrawn ? 'Offer withdrawn. Choose another team' : `Sign with ${team.shortName} ${asRole(offer.role)}`}
+              {offer.withdrawn ? 'Offer withdrawn. Choose another team' : isFirst && !isTalking ? `Sign with ${team.shortName}` : `Sign with ${team.shortName} ${asRole(offer.role)}`}
             </button>
           </div>
         </section>

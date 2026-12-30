@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Award, Bluetooth, Play, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { CareerState } from '../types/game';
-import { STAGES } from '../data/stages';
 import { getTeamById } from '../data/teamsAndRiders';
 import { getSeasonYear } from '../engine/career';
 import { computeEquipmentStats } from '../engine/physiology';
@@ -148,11 +147,16 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               PELOTON <span className="text-maillot">CAREER</span>
             </h1>
             <p className="text-body text-mid mt-2 max-w-[52ch]">
-              Sign with a Continental squad, ride real races on your trainer, earn upgrades, and climb to the Tour de France.
+              Ride bike races on your home trainer. Start on a small team and work your way up to the Tour de France.
             </p>
           </div>
 
-          {/* 4-Slot Career Saves Selector */}
+          {/* With nothing saved there is one thing to do, and no slots to choose between */}
+          {occupiedCount === 0 ? (
+            <button type="button" onClick={() => onStartCareer(activeSlotId)} className="btn btn-primary btn-hero w-full sm:w-auto sm:!px-12">
+              Start your career
+            </button>
+          ) : (
           <div className="rounded-xl bg-well border border-rule/60 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_14px_30px_-18px_rgba(0,0,0,0.75)]">
             <div className="flex items-center justify-between gap-2 mb-2.5 px-0.5">
               <div className="flex items-center gap-2">
@@ -329,6 +333,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               })}
             </div>
           </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-2.5">
             {onQuickRace && (
@@ -347,7 +352,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             </button>
             <button type="button" onClick={() => fileRef.current?.click()} className="btn btn-secondary btn-md">
               <Upload className="w-4 h-4" aria-hidden />
-              <span>{firstEmptySlot ? `Import to ${slotLabel(firstEmptySlot.slotId)}` : 'Import save'}</span>
+              <span>{occupiedCount > 0 && firstEmptySlot ? `Import to ${slotLabel(firstEmptySlot.slotId)}` : 'Import a save'}</span>
             </button>
             {hasSave && (
               confirmReset ? (
@@ -389,20 +394,21 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             />
           </div>
 
-          <p className="pt-2.5 border-t border-rule/45 text-meta text-mid">
-            {STAGES.length} courses · Continental to WorldTour · Smart Trainer &amp; .FIT
-          </p>
         </section>
 
         {/* Interactive 3D Hero Turntable */}
         <section className="panel !p-0 overflow-hidden relative border border-rule">
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-rule/50 bg-chrome gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="px-2 py-0.5 rounded bg-maillot/15 border border-maillot/40 text-maillot font-mono text-[13px] font-bold uppercase tracking-wider shrink-0">
-                {activeLabel}
-              </span>
-              <TeamBadge team={team} />
-              <span className="font-semibold truncate">{hasSave ? team.name : 'New rider'}</span>
+              {hasSave && (
+                <>
+                  <span className="px-2 py-0.5 rounded bg-maillot/15 border border-maillot/40 text-maillot font-mono text-[13px] font-bold uppercase tracking-wider shrink-0">
+                    {activeLabel}
+                  </span>
+                  <TeamBadge team={team} />
+                </>
+              )}
+              <span className="font-semibold truncate">{hasSave ? team.name : 'You'}</span>
             </div>
             <span className="text-[14px] text-mid whitespace-nowrap">Drag to rotate</span>
           </div>
@@ -413,14 +419,14 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               className="w-full h-[min(56vh,460px)] min-h-[320px] cursor-grab active:cursor-grabbing block touch-none"
             />
           </div>
-          <div className="px-4 py-2.5 border-t border-rule/50 bg-chrome flex flex-wrap items-center justify-between gap-2 text-meta tabular-nums">
+          {hasSave && <div className="px-4 py-2.5 border-t border-rule/50 bg-chrome flex flex-wrap items-center justify-between gap-2 text-meta tabular-nums">
             <span className="text-mid">
               {eqStats.bikeWeightKg.toFixed(2)} kg bike · {eqStats.rimDepthMm} mm wheels
             </span>
             <span className="font-semibold text-hi">
-              {hasSave ? `FTP ${career.calibration.ftp} W · ${wkg} W/kg` : 'Your first bike'}
+              FTP {career.calibration.ftp} W · {wkg} W/kg
             </span>
-          </div>
+          </div>}
         </section>
       </div>
     </div>

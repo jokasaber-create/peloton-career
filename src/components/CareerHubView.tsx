@@ -280,7 +280,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
               <div className="space-y-1.5">
                 <ConditionBar label="Form" value={career.fitness} />
                 <p className="text-meta text-mid">
-                  {formatFormEffect(formEffectPct(career.fitness))}. Free rides add cash, XP, and form.
+                  {formatFormEffect(formEffectPct(career.fitness))}. Free rides add money and form.
                 </p>
               </div>
               {offDays.length > 0 && (
@@ -335,7 +335,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                   <Bike className="w-4 h-4 text-maillot" aria-hidden />
                   <span>Free Ride</span>
                   <span className="ml-auto text-[13.5px] font-mono text-mid tabular-nums">
-                    {freeRideSpLeft > 0 ? `+${freeRideSpLeft} SP` : 'cash and form'}
+                    {freeRideSpLeft > 0 ? `+${freeRideSpLeft} skill points` : 'cash and form'}
                   </span>
                 </button>
               )}
@@ -353,8 +353,8 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
         </div>
       )}
 
-      {/* 3-Column Live Career Pulse Strip */}
-      <section aria-label="Career pulse" className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+      {/* 3-Column Live Career Pulse Strip. Before the first race it has nothing to tell */}
+      {!firstRace && <section aria-label="Career pulse" className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
         <button
           type="button"
           onClick={() => setSeasonModalOpen(true)}
@@ -429,7 +429,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             {hint?.kind === 'buy'
               ? `Buy ${hint.name}`
               : skillReady
-                ? `${career.skillPoints} SP ready to invest`
+                ? `${career.skillPoints} skill points to spend`
                 : partReady
                   ? 'Bike upgrade affordable'
                   : topNews
@@ -446,7 +446,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                   : topNews?.body ?? 'Race headlines appear after every finish.'}
           </p>
         </button>
-      </section>
+      </section>}
 
       {project && (
         <button
@@ -561,7 +561,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-meta text-mid">Ride at any power. It never costs a prep day.</p>
               <span className="px-2.5 py-1 rounded-full bg-raised border border-rule/60 text-[13.5px] font-mono font-semibold text-maillot tabular-nums">
-                {freeRideSpLeft} / {freeRideSp} bonus SP left before next race
+                {freeRideSpLeft} / {freeRideSp} skill points left before the next race
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -604,7 +604,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
           </section>
 
           <p className="border-t border-rule/45 pt-3.5 text-meta text-mid">
-            No power targets and no prep days used. Ride at your own pace and stop when you like. You earn money, skill XP and up to {freeRideSp} bonus SP per race block.
+            No power targets and no prep days used. Ride at your own pace and stop when you like. You earn money, practice for a skill, and up to {freeRideSp} skill points before each race.
           </p>
         </Modal>
       )}

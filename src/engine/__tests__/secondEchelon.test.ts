@@ -71,7 +71,7 @@ describe('the second echelon', () => {
       seq = d.radioSeq;
       return false;
     });
-    expect(said.filter((s) => s.startsWith('Second echelon, ')).length).toBeGreaterThan(0);
+    expect(said.filter((s) => s.startsWith('Second group, ')).length).toBeGreaterThan(0);
     expect(said.filter((s) => s.startsWith('Good turn')).length).toBeLessThan(6);
   });
 });

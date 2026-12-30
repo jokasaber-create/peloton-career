@@ -194,9 +194,9 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
 
   const canRaiseAnySkill = ABILITY_META.some((a) => canRaiseSkill(career, a.key));
   const hasAffordablePart = EQUIPMENT_CATALOG.some((item) => !career.ownedEquipment.includes(item.id) && career.cash >= partPrice(career, item));
-  const showUpgradeStep = !isExhibition && !career.seasonCompleted && (canRaiseAnySkill || record.earnedSp > 0 || hasAffordablePart);
+  const showUpgradeStep = !isExhibition && !career.seasonCompleted && (canRaiseAnySkill || hasAffordablePart);
   const goUpgrades = () => {
-    if ((canRaiseAnySkill || record.earnedSp > 0) && onOpenSkills) onOpenSkills();
+    if (canRaiseAnySkill && onOpenSkills) onOpenSkills();
     else onOpenGarage();
   };
 
@@ -213,9 +213,9 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
           {showUpgradeStep ? (
             <>
               <button type="button" onClick={goUpgrades} className="btn btn-primary w-full !min-h-16 border-2 border-print flex-col !gap-0.5 py-2">
-                <span>Next: Upgrades &amp; Skills</span>
+                <span>{canRaiseAnySkill ? 'Next: raise a skill' : 'Next: a better bike'}</span>
                 <span className="font-mono text-[13.5px] font-semibold opacity-85">
-                  {career.skillPoints} SP · {formatEuro(career.cash)}
+                  {career.skillPoints} skill points · {formatEuro(career.cash)}
                 </span>
               </button>
               <button type="button" onClick={onNext} className="btn btn-on-paper btn-md w-full">

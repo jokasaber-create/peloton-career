@@ -199,8 +199,8 @@ function draw(weights: Weights, roll: number): TaskKey | null {
   return keys[keys.length - 1];
 }
 
-/** Nobody starts a career with a job that works against the plan for the race: the first one is ridden for a place. */
-const FIRST_MAIN: TaskKey[] = ['finish', 'sprint'];
+/** Nobody starts a career with a job that works against the plan for the race: the first one is ridden for a place at the finish. */
+const FIRST_MAIN: TaskKey[] = ['finish'];
 const NOT_FIRST: TaskKey[] = ['away', 'join', 'pull', 'chase'];
 
 function pickTasks(stage: StageDefinition, career: TaskCareer, seed: string, recent: TaskKey[][], isFirstRace: boolean): [TaskKey, TaskKey] {
@@ -276,7 +276,7 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
           : ground === 'hills' ? 'Get over the climbs with the best'
           : isSprinter ? 'This is your kind of finish. Save your legs in the draft'
           : 'Stay sheltered and be in place for the sprint';
-      return top('finish_top', n, `Finish Top ${n}`, `${how} and finish in the first ${n}.`);
+      return top('finish_top', n, `Finish Top ${n}`, `${how}, and finish in the first ${n}.`);
     }
     case 'gap': {
       const sec = ground === 'summit' ? round5(raceSec * spanAt(SUMMIT_GAP_SHARE[tier], distanceFactor) * mountainSize(stage)) : ground === 'tt' ? round5(raceSec * TT_GAP_SHARE[tier]) : ground === 'hills' && stage.profile !== 'rolling' ? round5(spanAt(HILL_GAP[tier], distanceFactor)) : 10;
@@ -294,7 +294,7 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
       const l = line('kom')!;
       const isBest = career.role === 'climber' || career.role === 'breakaway' || isLeader;
       const n = komTarget(stage, isBest, distanceFactor);
-      return top('kom_top', n, `Top ${n} at ${l.label}`, stage.lines.filter((x) => x.type === 'kom').length > 1 ? `Be among the first ${n} over ${l.label}. If it goes wrong there, the next KOM counts too.` : `Be among the first ${n} over ${l.label}.`);
+      return top('kom_top', n, `Top ${n} at ${l.label}`, stage.lines.filter((x) => x.type === 'kom').length > 1 ? `Be among the first ${n} over ${l.label}. If it goes wrong there, the next climb counts too.` : `Be among the first ${n} over ${l.label}.`);
     }
     case 'rival': {
       const others = starters.filter((r) => !r.isTeammate && !r.isPlayer).sort((a, b) => b.ratings[terrain] - a.ratings[terrain]);
@@ -343,7 +343,7 @@ function buildTask(key: TaskKey, stage: StageDefinition, career: TaskCareer, sta
       const n = 12;
       return {
         type: 'place_at', title: `Top ${n} with ${toGoM / 1000} km to go`, targetValue: n, atPct: (1 - toGoM / totalM) * 100, currentDisplay: `Target Top ${n}`,
-        description: `The fight for position starts early. Be in the first ${n} when there are ${toGoM / 1000} km left.`,
+        description: `The fight for position starts early. Be in the first ${n} with ${toGoM / 1000} km left.`,
       };
     }
     case 'save':

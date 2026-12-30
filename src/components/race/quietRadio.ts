@@ -1,6 +1,7 @@
 import { coachRead, crackLine, isResultFocusedRace } from '../../engine/coachVoice';
 import { CourseSpline } from '../../engine/CourseSpline';
 import { CrackWatch } from '../../engine/crackWatch';
+import { FirstLessons, LessonId, lessonsDue } from '../../engine/firstLessons';
 import { GapTrend } from '../../engine/gapTrend';
 import { MessageQueue, RaceMessage } from '../../engine/messageQueue';
 import { AdvicePlace, OrderAdvisor } from '../../engine/orderAdvice';
@@ -40,7 +41,13 @@ interface QuietRadioDeps {
   isUphillFinish: boolean;
   findAdvicePlace: (playerM: number) => AdvicePlace | null;
   getOrder: () => TeamOrder;
+  /** Empty for a rider who knows the game. */
+  lessonsLeft: ReturnType<typeof lessonsDue>;
+  onLesson: (id: LessonId) => void;
 }
+
+/** Long enough to read two short sentences on the bike. */
+const LESSON_SHOW_SEC = 8;
 
 /** How things stand on the screen right now. */
 interface ScreenRead {
@@ -55,11 +62,12 @@ interface ScreenRead {
 }
 
 /** The coach between the big moments: reads the race, names riders who crack and advises an order. Returns the wind cue, if any. */
-export function createQuietRadio({ session, radio, reader, messages, speaker, audio, story, startBox, spline, activeRiders, stepMetrics, director, actionInput, breakTrend, role, tier, ftp, sprintMult, isUphillFinish, findAdvicePlace, getOrder }: QuietRadioDeps) {
+export function createQuietRadio({ session, radio, reader, messages, speaker, audio, story, startBox, spline, activeRiders, stepMetrics, director, actionInput, breakTrend, role, tier, ftp, sprintMult, isUphillFinish, findAdvicePlace, getOrder, lessonsLeft, onLesson }: QuietRadioDeps) {
   const { say } = radio;
   const readerInput = createReaderInput();
   const crackWatch = new CrackWatch(director, activeRiders, spline.totalLengthM);
   const advisor = new OrderAdvisor();
+  const lessons = new FirstLessons(lessonsLeft);
   const advisedEscort = (player: LiveRiderSimState, leftM: number): string | null => {
     const i = leftM > escortUntilM(spline.totalLengthM) ? findEscort(director, activeRiders, player) : -1;
     return i >= 0 ? formatSurname(activeRiders[i].name) : null;
@@ -101,6 +109,27 @@ export function createQuietRadio({ session, radio, reader, messages, speaker, au
         ? stepMetrics.breakawayGapSec
         : null;
     const windCue = startBox.active ? null : reader.windCue(readerInput);
+    const isUrgent = nextAction?.isUrgent === true || (shownMessage !== null && shownMessage.priority >= 3);
+    const lesson = startBox.active ? null : lessons.update({
+      nowSec: session.elapsedSec,
+      leftM,
+      isInBunch: player.groupLabel === 'Peloton' && !isDropped && !stepMetrics.isPlayerInBreak,
+      isUrgent,
+      draft: player.draftFactor,
+      draftSavedW: player.draftWattsSaved ?? 0,
+      place: player.position,
+      gradePct: player.gradePct,
+      breakGapSec: readerInput.breakGapSec,
+      hasMateInBreak: activeRiders.some((r) => r.isTeammate && r.isBreakawayRider && !r.finished),
+      isSprintFinish: director.isFlat && !isUphillFinish,
+    });
+    if (lesson) {
+      messages.push(lesson.screen, 'radio', session.elapsedSec, 2, 10, LESSON_SHOW_SEC);
+      audio.playRadio('info');
+      say(lesson.spoken, 3);
+      onLesson(lesson.id);
+      return windCue; // nothing else is said on top of it
+    }
     const read = startBox.active ? null : reader.read(readerInput);
     if (read) {
       const line = coachRead(read);
@@ -130,7 +159,7 @@ export function createQuietRadio({ session, radio, reader, messages, speaker, au
           leftM,
           isInBunch: isInBunch && !isDropped,
           isQuiet: nextAction === null && windCue === null && shownMessage === null && !read && !crack && isOffClimb && power3sW < ftp * 1.15,
-          isUrgent: nextAction?.isUrgent === true || (shownMessage !== null && shownMessage.priority >= 3),
+          isUrgent,
           breakGapSec: readerInput.breakGapSec,
           closingSecPerKm: breakTrend.closingSecPerKm(),
           isSprintFinish: director.isFlat && !isUphillFinish,

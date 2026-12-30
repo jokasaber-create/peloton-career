@@ -61,7 +61,7 @@ export const SEASON_CALENDARS: Record<TeamTier, CalendarEvent[]> = {
       format: 'road',
       dailyObjectiveTheme: 'sprint_chase',
       description:
-        'Exposed Danish coastal dykes where crosswinds split the Continental bunch. Surf wheels near the front, survive the echelons, and contest the sprint.',
+        'Open roads along the Danish coast. The wind from the side splits the bunch, so stay near the front and be there for the sprint.',
       featuredRivals: ['bpc-1', 'acr-1', 'rnb-2', 'vld-3', 'ldd-2', 'cop-3'],
     },
     {

@@ -57,7 +57,7 @@ const Countdown: React.FC<{ hud: HudState }> = ({ hud }) => {
   const isSprint = hud.nextLineType === 'sprint';
   return (
     <div className={`${PILL} text-base phone:text-sm ${isSprint ? 'bg-emerald-400 border-emerald-200 text-slate-950' : 'bg-rose-500 border-rose-200 text-white'}`}>
-      {isSprint ? 'SPRINT' : 'KOM'} · {hud.nextLineLabel} · {Math.round(hud.nextLineDistM)} m
+      {isSprint ? 'SPRINT' : 'TOP'} · {hud.nextLineLabel} · {Math.round(hud.nextLineDistM)} m
     </div>
   );
 };
@@ -329,7 +329,7 @@ export const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> =
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className={`text-[12px] font-bold uppercase tracking-widest text-yellow-400 ${SHORT_UPRIGHT_HIDDEN}`}>
-            Start box · Rolling neutral
+            Easy roll-out
           </div>
           <div className="font-display text-2xl sm:text-3xl phone:text-xl font-extrabold text-white leading-tight mt-0.5">
             {sb.stageName}

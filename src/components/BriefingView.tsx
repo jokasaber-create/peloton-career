@@ -23,7 +23,7 @@ import { CrewPlan } from './CrewPanel';
 import { RidersToWatch } from './RidersToWatch';
 import { getStageWeather, WEATHER_LABEL } from '../data/weather';
 import { BikeButtonHint } from './bikeButtons';
-import { cx, formatEuro, Page, Panel, Tip, useEnterKey, useEscapeKey } from './ui';
+import { cx, formatEuro, Page, Panel, useEnterKey, useEscapeKey } from './ui';
 
 /** Steeper than this over the last kilometre, and a lead-out is worth little. */
 const UPHILL_FINISH_PCT = 2.5;
@@ -104,6 +104,8 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
   const est = estimateMinutes(stage, career.distanceScale, career);
 
   const aim = projectChance(career, stage);
+  // For a first race the job is enough. The coach tells the rest on the road, when it matters
+  const isFirstRace = career.totals.races === 0;
 
   // A phone shows only the accented ones up here, the others are with the riders to watch
   const intelChips: { text: string; accent?: boolean }[] = [
@@ -156,7 +158,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
             </button>
 
             {/* Promoted Aero vs Climbing Bike Setup selector right under launch CTA */}
-            <div className="rounded-lg border border-print/20 bg-paper-2/75 p-3 max-sm:p-2 space-y-2 max-sm:space-y-0 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-2">
+            {(!isFirstRace || wrongSetup) && <div className="rounded-lg border border-print/20 bg-paper-2/75 p-3 max-sm:p-2 space-y-2 max-sm:space-y-0 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-2">
               <div className="flex items-center justify-between gap-2 text-[14px]">
                 <span className="font-bold text-print">Bike setup</span>
                 <span className="max-sm:hidden text-print-mid tabular-nums">Form {Math.round(career.fitness)}</span>
@@ -196,15 +198,15 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
                   );
                 })}
               </div>
-            </div>
+            </div>}
 
             <p className="text-[14px] text-print-mid max-sm:-my-2">
               {trainerName ? (
                 <>Riding with <b className="text-print">{trainerName}</b>.</>
               ) : (
                 <>
-                  Keyboard mode.{' '}
-                  <button type="button" className="font-semibold text-print underline underline-offset-2 cursor-pointer" onClick={onOpenTrainer}>
+                  <span className="pointer-coarse:hidden">Riding with the keyboard.</span><span className="hidden pointer-coarse:inline">Riding with the slider on the screen.</span>{' '}
+                  <button type="button" className="font-semibold min-h-11 text-print underline underline-offset-2 cursor-pointer" onClick={onOpenTrainer}>
                     Connect a trainer
                   </button>
                 </>
@@ -244,17 +246,8 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
         </div>
       </section>
 
-      {!career.seenTips.includes('radio') && stage.format !== 'tt' && (
-        <Tip title="You can call your team on the radio">
-          <p>
-            For a first race, stay on <b className="text-hi">Sit In</b> (Q) and keep close to a wheel. <b className="text-hi">Chase</b> (W) has teammates chase a
-            breakaway, <b className="text-hi">Move up</b> (E) brings you to the front, or leads you out in the finale, and <b className="text-hi">Attack</b> (R) sends one of them up the road.
-          </p>
-        </Tip>
-      )}
-
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 max-sm:gap-3 items-start">
-        <Panel title="Your plan" compact>
+        {!isFirstRace && <Panel title="Your plan" compact>
           <ol className="space-y-4 max-sm:space-y-2">
             {plan.map((p, i) => (
               <li key={p.when} className="flex gap-3.5 max-sm:gap-2.5">
@@ -266,7 +259,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
               </li>
             ))}
           </ol>
-        </Panel>
+        </Panel>}
 
         <Panel title="What the coach wants" compact className="max-sm:order-first">
           <ul className="space-y-4 max-sm:space-y-2.5">
@@ -278,7 +271,7 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
                 </div>
                 <p className="text-mid max-sm:text-meta">{o.description}</p>
                 <p className="text-meta mt-0.5 tabular-nums">
-                  {formatEuro(objectiveReward(o).cash)}, {objectiveReward(o).sp} skill points, {objectiveReward(o).rep} reputation
+                  Pays {formatEuro(objectiveReward(o).cash)}, {objectiveReward(o).sp} skill points, {objectiveReward(o).rep} reputation
                 </p>
               </li>
             ))}
@@ -286,16 +279,16 @@ export const BriefingView: React.FC<BriefingViewProps> = ({
         </Panel>
       </div>
 
-      {stage.format !== 'tt' && <CrewPlan career={career} hasClimbs={course.climbs.length > 0} isUphillFinish={course.finalKmGradePct >= UPHILL_FINISH_PCT} />}
+      {!isFirstRace && stage.format !== 'tt' && <CrewPlan career={career} hasClimbs={course.climbs.length > 0} isUphillFinish={course.finalKmGradePct >= UPHILL_FINISH_PCT} />}
 
-      <RidersToWatch
+      {!isFirstRace && <RidersToWatch
         riders={watchList}
         badgesOf={(r) => rivalStatBadges(stage, r)}
         champion={champion}
         rival={rivalStarts}
         starters={starters.length + 1}
         notes={intelChips.filter((c) => !c.accent).map((c) => c.text)}
-      />
+      />}
 
       {/* The start is always at hand on a phone, however far down one reads */}
       <div className="sm:hidden sticky bottom-3 z-20">

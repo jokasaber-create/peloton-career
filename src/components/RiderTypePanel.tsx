@@ -38,34 +38,13 @@ const TypeCard: React.FC<{ def: RiderTypeDef; note?: string; isCurrent?: boolean
   </li>
 );
 
-/** Specialty preview in Season 1, picker from winter before Season 2, then dark-pro signature banner. */
+/** Nothing in Season 1, picker from winter before Season 2, then dark-pro signature banner. */
 export const RiderTypePanel: React.FC<{ career: CareerState; onChoose: (type: RiderTypeId) => void; onRaiseSignature: () => void }> = ({ career, onChoose, onRaiseSignature }) => {
   const [isChanging, setIsChanging] = useState(false);
   const { specialty } = career;
 
   if (!specialty) {
-    if (!canChooseType(career)) {
-      return (
-        <section className="rounded-xl border border-rule/60 bg-card p-4" aria-label="Pro specialization preview">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-            <h3 className="font-display text-lead font-bold text-hi">Pro Specialization</h3>
-            <span className="text-[13.5px] font-semibold uppercase tracking-wide text-maillot">After Season 1</span>
-          </div>
-          <p className="text-[14px] text-mid mb-3">
-            Every skill reaches level 5 now. After Season 1, pick one archetype to push two branches to level 8.
-          </p>
-          <ul className="grid grid-cols-2 gap-2">
-            {RIDER_TYPES.map((d) => (
-              <li key={d.id} className="rounded-lg border border-rule/45 bg-well px-2.5 py-2 flex flex-col">
-                <Profile type={d.id} className="h-7 w-full" />
-                <div className="font-display text-[17px] font-bold leading-tight mt-1 text-hi">{d.name}</div>
-                <div className="text-[13.5px] text-mid leading-snug mt-0.5">{d.skills.map(skillName).join(' · ')}</div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      );
-    }
+    if (!canChooseType(career)) return null; // the line under the skills says when it opens
     return (
       <section className="space-y-3" aria-labelledby="rider-type">
         <div>

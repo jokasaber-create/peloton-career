@@ -205,18 +205,18 @@ export function stepSecondEchelon(
         e.spirit = Math.min(1, e.spirit + 0.5);
         if (nowSec - e.toldSec > WORDS_SEC) {
           e.toldSec = nowSec;
-          say(d, nowSec, `Good turn. ${Math.max(1, Math.round(e.gapSec))} s to the first echelon`);
+          say(d, nowSec, `Good turn. ${Math.max(1, Math.round(e.gapSec))} s to the front group`);
         }
       }
     } else e.pullSec = 0;
     if (!e.isGapTold && nowSec - e.sinceSec > 3 && e.gapSec >= 2) {
       e.isGapTold = true;
       e.toldSec = nowSec;
-      say(d, nowSec, `Second echelon, ${Math.round(e.gapSec)} s back. ${e.will > 0.5 ? 'Work with them' : 'Few here want to work, so take your turns'}`, true);
+      say(d, nowSec, `Second group, ${Math.round(e.gapSec)} s back. ${e.will > 0.5 ? 'Work with them' : 'Few here want to work, so take your turns'}`, true);
     } else if (!e.isBridgeTold && e.isGapTold && nowSec - e.toldSec > 15 && e.gapSec < BRIDGE_SEC) {
       e.isBridgeTold = true;
       e.toldSec = nowSec;
-      say(d, nowSec, `The first echelon is ${Math.max(1, Math.round(e.gapSec))} s ahead. One hard effort takes you across`, true);
+      say(d, nowSec, `The front group is ${Math.max(1, Math.round(e.gapSec))} s ahead. One hard effort takes you across`, true);
     }
   } else if (e.wasIn && player && player.distanceM > e.leadM + GONE_M - 2) e.isPlayerAcross = true;
   if (!isPlayerIn && !e.isFrontTold && nowSec - e.sinceSec > FRONT_SEC && player && player.distanceM >= e.firstTailM - 2 && !d.playerInBreak) {
@@ -227,7 +227,7 @@ export function stepSecondEchelon(
   if (isPlayerIn) e.wasIn = true;
   else if (e.wasIn && e.isPlayerAcross && player && player.distanceM > e.firstTailM - 3) {
     e.wasIn = false;
-    say(d, nowSec, 'You are across to the first echelon. Take a wheel and recover', true);
+    say(d, nowSec, 'You are across to the front group. Take a wheel and recover', true);
   }
   e.spirit = Math.max(0, e.spirit - dtSec / 60);
 
@@ -236,7 +236,7 @@ export function stepSecondEchelon(
     e.turnEndSec = nowSec + TURN_SEC;
   }
   if (!isWindy && e.gapSec * riders[lead].speedMs < 9) {
-    if (isPlayerIn || (player && player.distanceM > e.leadM)) say(d, nowSec, 'The echelons come back together', true);
+    if (isPlayerIn || (player && player.distanceM > e.leadM)) say(d, nowSec, 'The groups come back together', true);
     dissolve(e);
   } else if (e.gapSec > LOST_SEC) dissolve(e);
 }

@@ -9,16 +9,25 @@ import { cx, Page, Panel, useEnterKey } from './ui';
 interface CalibrationViewProps {
   career: CareerState;
   onSaveCalibration: (cal: RiderCalibration, riderName: string, nationality: string, distanceScale?: DistanceScale) => void;
-  onStartGuidedTest: () => void;
+  /** What a new rider has filled in goes along, so the test starts with their weight and keeps the rest. */
+  onStartGuidedTest: (setup?: Pick<CareerState, 'calibration' | 'riderName' | 'nationality' | 'distanceScale'>) => void;
   onOpenLook?: () => void;
   onBack?: () => void;
 }
 
 const NATIONS = ['DEN', 'NOR', 'SWE', 'BEL', 'NED', 'FRA', 'GBR', 'GER', 'ESP', 'ITA', 'SLO', 'USA'];
 
-const LENGTH_OPTIONS: ReadonlyArray<{ id: DistanceScale; title: string; detail: string }> = [
-  { id: 'short', title: 'Short', detail: 'Punchy, high-tempo stages ideal for busy evenings.' },
-  { id: 'long', title: 'Long', detail: 'Fuller race arcs with more room for breaks and tactics.' },
+const LENGTH_OPTIONS: ReadonlyArray<{ id: DistanceScale; title: string }> = [
+  { id: 'short', title: 'Short' },
+  { id: 'long', title: 'Long' },
+];
+
+/** A first guess in watts per kilo for a rider who has never measured it. On the low side: the game moves it up after races. */
+const LEVELS: ReadonlyArray<{ label: string; wkg: number }> = [
+  { label: 'New to cycling', wkg: 2 },
+  { label: 'I ride now and then', wkg: 2.6 },
+  { label: 'I ride every week', wkg: 3.2 },
+  { label: 'I race', wkg: 4 },
 ];
 
 const PowerInput: React.FC<{
@@ -78,7 +87,10 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
   const [nationality, setNationality] = useState(career.nationality);
   const [ftp, setFtp] = useState(career.calibration.ftp);
   const [weightKg, setWeightKg] = useState(career.calibration.weightKg);
-  const [distanceScale, setDistanceScale] = useState<DistanceScale>(career.distanceScale);
+  const [distanceScale, setDistanceScale] = useState<DistanceScale>(isNew ? 'short' : career.distanceScale);
+  /** The picked level, until a real number is typed. The estimate then follows the weight. */
+  const [level, setLevel] = useState<number | null>(null);
+  const estimate = (wkg: number, kg: number) => Math.max(75, Math.min(550, Math.round((wkg * kg) / 5) * 5));
 
   const preview = useMemo(() => buildCalibrationFromFtp(ftp, weightKg, career.calibration), [ftp, weightKg, career.calibration]);
   const ref = useMemo(() => referenceTimes(preview, career.equipped, career.abilities), [preview, career.equipped, career.abilities]);
@@ -115,7 +127,9 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
       <div>
         <h1 className="font-display text-hero font-extrabold">{isNew ? 'How strong are you on the bike?' : 'Your power profile'}</h1>
         <p className="text-lead text-mid mt-1.5 max-w-[70ch]">
-          The race field scales to your FTP so every climb and finish stays competitive. {isNew ? 'You can change it at any time, and the game suggests a new value after races.' : 'Update it whenever your fitness changes.'}
+          {isNew
+            ? 'The other riders are set to your level, so a guess is fine. After a race the game tells you if it was wrong.'
+            : 'The race field scales to your FTP so every climb and finish stays competitive. Update it whenever your fitness changes.'}
         </p>
       </div>
 
@@ -134,15 +148,48 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
             </div>
           </div>
 
-          <PowerInput id="weight" label="Weight" help="Decides how fast you climb." unit="kg" value={weightKg} min={42} max={130} step={0.5} onChange={setWeightKg} />
+          <PowerInput id="weight" label="Weight" help="Decides how fast you climb." unit="kg" value={weightKg} min={42} max={130} step={0.5}
+            onChange={(kg) => {
+              setWeightKg(kg);
+              if (level !== null) setFtp(estimate(LEVELS[level].wkg, kg));
+            }} />
 
-          <PowerInput id="ftp" label="FTP" help="Your sustainable 1-hour power. Sets the race field to your level." unit="W" value={ftp} min={75} max={550} onChange={setFtp} />
+          <PowerInput id="ftp" label="Power (FTP)" help="The watts you can hold for one hour." unit="W" value={ftp} min={75} max={550}
+            onChange={(w) => {
+              setLevel(null);
+              setFtp(w);
+            }} />
+
+          {isNew && (
+            <div>
+              <p className="text-meta text-mid mb-2">Not sure? Pick the line that fits you.</p>
+              <div className="grid grid-cols-2 gap-2">
+                {LEVELS.map((l, i) => (
+                  <button
+                    key={l.label}
+                    type="button"
+                    aria-pressed={level === i}
+                    onClick={() => {
+                      setLevel(i);
+                      setFtp(estimate(l.wkg, weightKg));
+                    }}
+                    className={cx(
+                      'min-h-11 rounded-lg border-2 px-2 py-1.5 text-[14px] font-semibold cursor-pointer transition-colors',
+                      level === i ? 'border-maillot bg-maillot/15 text-hi' : 'border-rule/60 bg-road/50 text-mid hover:border-rule hover:text-hi'
+                    )}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {lengths && (
             <fieldset className="pt-2 border-t border-rule/50">
-              <legend className="font-display text-lead font-bold mb-1">Career race length</legend>
-              <p className="text-meta text-mid mb-2.5">Locked during each season so your roadbook stays true. You can change it between seasons.</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <legend className="font-display text-lead font-bold mb-1">How long should a race be?</legend>
+              <p className="text-meta text-mid mb-2.5">For the whole first season.</p>
+              <div className="grid grid-cols-2 gap-2.5">
                 {LENGTH_OPTIONS.map((opt) => {
                   const active = distanceScale === opt.id;
                   return (
@@ -156,8 +203,8 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
                         active ? 'border-maillot bg-maillot/15 text-hi' : 'border-rule/60 bg-road/50 text-mid hover:border-rule hover:text-hi'
                       )}
                     >
-                      <div className="font-display text-body font-bold text-hi">{opt.title} · {lengths[opt.id]}</div>
-                      <div className="text-[12px] text-mid mt-0.5">{opt.detail}</div>
+                      <div className="font-display text-body font-bold text-hi">{opt.title}</div>
+                      <div className="text-[14px] text-mid mt-0.5">{lengths[opt.id]}</div>
                     </button>
                   );
                 })}
@@ -171,7 +218,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
         </Panel>
 
         <div className="space-y-4">
-          <Panel title="Your riding profile">
+          {!isNew && <Panel title="Your riding profile">
             <dl className="space-y-2.5">
               {[
                 ['FTP', `${preview.ftp} W`],
@@ -185,13 +232,11 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({ career, onSave
                 </div>
               ))}
             </dl>
-          </Panel>
-          <Panel title="Don't know your FTP?">
-            <p className="text-mid">
-              Ride a gentle 11-minute calibration: 3 minutes easy warm-up, then 8 minutes comfortably hard (7 out of 10, not all out). We estimate your FTP conservatively so your first race feels great.
-            </p>
-            <button type="button" className="btn btn-secondary w-full mt-3" onClick={onStartGuidedTest}>
-              Take 11-min calibration ride
+          </Panel>}
+          <Panel title={isNew ? 'Rather measure it?' : "Don't know your FTP?"}>
+            <p className="text-mid">Ride 3 minutes easy, then 8 minutes hard but not all out. You get a careful number from it.</p>
+            <button type="button" className="btn btn-secondary w-full mt-3" onClick={() => onStartGuidedTest(isNew ? { calibration: preview, riderName: riderName.trim() || 'Alex Mercer', nationality, distanceScale } : undefined)}>
+              Ride the 11-minute test
             </button>
           </Panel>
         </div>

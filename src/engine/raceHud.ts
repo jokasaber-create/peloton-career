@@ -157,6 +157,7 @@ export function spotPlayer(
   bunchMiddleM: number,
   wasOnBridge: boolean
 ): RoadSpot {
+  if (d.bunchFrontM <= 0) return { kind: 'bunch' }; // the flag has just dropped and nobody has looked for the front yet
   return locateRider({
     playerM: player.distanceM,
     speedMs: player.speedMs,
@@ -379,7 +380,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
       isBunchCue: true,
     };
   }
-  if (i.secondEchelonSec !== null) return { text: 'SHARE THE WORK', detail: `second echelon, ${sec(i.secondEchelonSec)} back`, tone: 'work', isUrgent: false };
+  if (i.secondEchelonSec !== null) return { text: 'SHARE THE WORK', detail: `second group, ${sec(i.secondEchelonSec)} back`, tone: 'work', isUrgent: false };
   if (i.isInGutter) return { text: 'MOVE UP', detail: 'no shelter this far back', tone: 'warn', isUrgent: true };
   if (i.openMove) {
     if (i.openMove.hasMate) return { text: 'LET HIM GO · SIT ON', detail: '', tone: 'calm', isUrgent: false };

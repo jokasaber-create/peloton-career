@@ -48,7 +48,7 @@ export function createLineCalls({ session, radio, audio, story, activityRecorder
     if (type === 'kom') {
       activityRecorder.markLap(`KOM ${label}`, session.simWallMs);
       session.komBestRank = session.komBestRank === null ? rank : Math.min(session.komBestRank, rank);
-      showToast(`KOM ${label}: P${rank}`, 'race', 3);
+      showToast(`Top of ${label}: P${rank}`, 'race', 3);
       story.moment(rider.distanceM, `${formatOrdinal(rank)} over ${label}`, rank <= 6 ? 3 : 1);
       audio.playBeep(920, 0.2, 0.22);
     } else if (type === 'sprint') {
