@@ -904,6 +904,7 @@ export async function buildRaceWorld(
       polygonOffset: true,
       polygonOffsetFactor: -1,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       // Not lit by the sun, so the hour and the weather have to be told
       color: SHALLOWS_TINT[weather],
     });
