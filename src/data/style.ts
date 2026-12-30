@@ -82,7 +82,7 @@ export const STYLE_SLOTS: { slot: StyleSlot; label: string; group: 'rider' | 'bi
   { slot: 'chain', label: 'Chain', group: 'bike' },
 ];
 
-export type FanGearId = 'signs' | 'shirts' | 'road' | 'flags' | 'smoke';
+export type FanGearId = 'signs' | 'shirts' | 'road' | 'flags' | 'smoke' | 'stand';
 
 export interface FanGear {
   id: FanGearId;
@@ -99,6 +99,7 @@ export const FAN_GEAR: FanGear[] = [
   { id: 'road', name: 'Road paint', text: 'Your name on the climbs and before the finish.', price: 3000, fans: 4000 },
   { id: 'flags', name: 'Flags', text: 'Big flags with your name wave at the finish.', price: 5000, fans: 8000 },
   { id: 'smoke', name: 'Coloured smoke', text: 'Smoke in your team’s colour on the last stretch.', price: 9000, fans: 14000 },
+  { id: 'stand', name: 'Your own grandstand', text: 'A stand near every finish, in your team’s colours and full of your fans, with your name on the roof.', price: 30000, fans: 25000 },
 ];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

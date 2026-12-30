@@ -88,10 +88,11 @@ export function clubItem({ club }: Owner, id: string): ClubItem | undefined {
   return house && !club.houses.includes(id) ? { id, name: house.name, price: HOUSE_PRICE } : undefined;
 }
 
-/** The cheapest thing still to have. */
-export function nextClubItem(owner: Owner): ClubItem | undefined {
-  return itemIds.flatMap((id) => clubItem(owner, id) ?? []).sort((a, b) => a.price - b.price)[0];
-}
+/** Everything still to have. */
+export const clubItems = (owner: Owner): ClubItem[] => itemIds.flatMap((id) => clubItem(owner, id) ?? []);
+
+/** The cheapest of it. */
+export const nextClubItem = (owner: Owner): ClubItem | undefined => clubItems(owner).sort((a, b) => a.price - b.price)[0];
 
 const FIRST_COLOUR = '#0fa3b1';
 

@@ -8,8 +8,15 @@ type Known = Pick<CareerState, 'reputation' | 'wins' | 'podiums' | 'totals'> & {
 
 /** A legend draws more than the usual share of the crowd. */
 const LEGEND_SHARE = 0.5;
-const FAN_DAY_FANS = 900;
+export const FAN_DAY_FANS = 900;
 const YOUTH_FANS = 600;
+
+/** Share of the crowd that is there for him, and the most it can be. */
+const FIRST_SHARE = 0.015;
+const FANS_FOR_ALL = 60000;
+const mostOfCrowd = (c: Pick<CareerState, 'reputation'>) => (isTrustedAtOnce(c) ? LEGEND_SHARE : 0.4);
+/** More fans than this change nothing along the road. */
+export const isRoadFull = (c: Known): boolean => FIRST_SHARE + countFans(c) / FANS_FOR_ALL >= mostOfCrowd(c);
 
 /** Everyone who turns up for the rider. Grows with the name he makes, never falls. */
 export function countFans(c: Known): number {
@@ -31,7 +38,7 @@ export function fanSupport(c: Known & Pick<CareerState, 'riderName' | 'teamId' |
   const { kit } = getTeamById(c.teamId);
   return {
     name: words[words.length - 1].toUpperCase().slice(0, 14),
-    share: Math.min(isTrustedAtOnce(c) ? LEGEND_SHARE : 0.4, 0.015 + countFans(c) / 60000),
+    share: Math.min(mostOfCrowd(c), FIRST_SHARE + countFans(c) / FANS_FOR_ALL),
     shirt: kit.primary,
     accent: kit.accent,
     gear: c.fanGear,
@@ -41,7 +48,7 @@ export function fanSupport(c: Known & Pick<CareerState, 'riderName' | 'teamId' |
 export function buyFanGear(career: CareerState, id: FanGearId): CareerState {
   const gear = FAN_GEAR.find((g) => g.id === id);
   if (!gear || career.fanGear.includes(id) || career.cash < gear.price || countFans(career) < gear.fans) return career;
-  return { ...career, cash: career.cash - gear.price, fanGear: [...career.fanGear, id] };
+  return { ...career, cash: career.cash - gear.price, fanGear: [...career.fanGear, id], savingFor: career.savingFor?.id === id ? null : career.savingFor };
 }
 
 export const styleKey = (i: Pick<StyleItem, 'slot' | 'id'>) => `${i.slot}:${i.id}`;

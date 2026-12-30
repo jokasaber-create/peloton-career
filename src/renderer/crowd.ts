@@ -16,6 +16,8 @@ export interface Spectator {
   luck: number;
   /** Close enough to the road to hold something up. */
   isFront: boolean;
+  /** On the player's own stand, where everyone is there for him. */
+  isFan?: boolean;
 }
 
 interface PartIndex {
@@ -358,7 +360,7 @@ export function buildCrowd(
       const x = Math.sin(p.luck * 917.3 + n * 71.9) * 43758.5453;
       return x - Math.floor(x);
     };
-    const isFan = pick(1) < fan.share;
+    const isFan = p.isFan || pick(1) < fan.share;
     let pose: Pose = 'watch';
     let r = pick(2) * RANDOM_POSES.reduce((s, q) => s + POSES[q].weight, 0);
     for (const q of RANDOM_POSES) {

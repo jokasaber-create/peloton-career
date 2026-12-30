@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { FanSupport } from '../engine/fans';
 import { buildCrowd, loadCrowdModel } from './crowd';
+import { addFanStand } from './fanStand';
 import { StageBiome, StageDefinition } from '../types/game';
 import { CourseSpline } from '../engine/CourseSpline';
 import { assetManager, LoadedModelAsset } from './AssetManager';
@@ -1375,7 +1376,7 @@ export async function buildRaceWorld(
     zones.push({ fromM: at, toM: at + len, density: 0.5, lat: 6.2 });
   }
   addBarriers(detail, barrierFromM, L + 45, stage.name);
-  const people = [...crowdInZones(detail, zones), ...addFinishVillage(detail)];
+  const people = [...crowdInZones(detail, zones), ...addFinishVillage(detail), ...(fan.gear.includes('stand') ? addFanStand(detail, fan) : [])];
   const komDists = planKomSmokeSpots(stage.lines, spline.scaleFactor, L);
   addRaceBunting(detail, komDists);
   spectatorAnimators.push((_t, playerDistM) => showSmall(detail.small!, playerDistM));

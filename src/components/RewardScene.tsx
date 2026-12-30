@@ -85,7 +85,7 @@ export const RewardScene: React.FC<{
     if (part)
       out.push({
         kind: 'part',
-        label: part.isPicked ? `Saving for: ${part.name}` : part.name, done: part.isPicked || part.isClub ? `You have saved enough: ${part.name}` : `You can buy the ${part.name}`,
+        label: part.isPicked ? `Saving for: ${part.name}` : part.name, done: part.isPicked || part.isDream ? `You have saved enough: ${part.name}` : `You can buy the ${part.name}`,
         from: career.cash - total.cash, to: career.cash, target: part.price, format: (v) => (v >= part.price ? `It costs ${formatEuro(part.price)}, you have ${formatEuro(v)}` : `${formatEuro(v)} of ${formatEuro(part.price)}`),
       });
     const { nextTier, nextReq } = getNextTierProgress(career);

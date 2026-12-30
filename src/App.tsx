@@ -769,6 +769,11 @@ export function App() {
                 setView('rider');
                 return;
               }
+              if (target?.kind === 'fan') {
+                setGarageFocus('fans');
+                setView('look');
+                return;
+              }
               setGarageFocus(target?.id ?? null);
               setView(target?.kind === 'teammate' ? 'contracts' : 'garage');
             }}
@@ -793,7 +798,7 @@ export function App() {
             career={career}
             onSaveCalibration={handleSaveCalibration}
             onStartGuidedTest={handleStartGuidedTest}
-            onOpenLook={() => setView('look')}
+            onOpenLook={() => handleNavigate('look')}
             onBack={() => setView('welcome')}
           />
         )}
@@ -857,6 +862,8 @@ export function App() {
               onChange={(look) => updateCareer({ ...career, look })}
               onStyle={(i) => updateCareer(wearStyle(career, i.slot, i.id))}
               onFanGear={(id) => updateCareer(buyFanGear(career, id))}
+              onSaveFor={(target) => updateCareer(saveFor(career, target))}
+              startsAtFans={garageFocus === 'fans'}
               onOpenPower={() => setView('calibration')}
             />
           )}
