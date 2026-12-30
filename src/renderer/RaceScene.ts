@@ -754,12 +754,14 @@ export class RaceSceneController {
       }
     }
 
+    // The spectators beside the finish camera are drawn in full too, so there one rider has to do
+    const fullDetailRiders = this.finish ? Math.min(1, this.fullDetailRiders) : this.fullDetailRiders;
     for (let i = 0; i < riders.length; i++) {
       const rig = this.rigs.get(riders[i].id);
       if (!rig || !rig.root.visible || riders[i].isPlayer) continue;
       let rank = 8;
       for (let k = 0; k < 8; k++) if (this.shadowCandidateRigs[k] === rig) rank = k;
-      if (rank < this.fullDetailRiders && this.shadowCandidateDists[rank] <= 6) rig.setDetailLevel('near');
+      if (rank < fullDetailRiders && this.shadowCandidateDists[rank] <= 6) rig.setDetailLevel('near');
       else if (rank < 8 || this.isClose(rig)) rig.setDetailLevel('mid');
     }
 

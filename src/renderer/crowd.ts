@@ -85,8 +85,8 @@ const CROWD_CHUNK_M = 60;
 const NEAR_M = 48;
 const VISIBLE_M = 620;
 /** Those on this stretch round the line stand beside the finish camera, and get real faces and hands. */
-const CLOSE_FROM_M = -4;
-const CLOSE_TO_M = 11;
+const CLOSE_FROM_M = 2;
+const CLOSE_TO_M = 6;
 /** Shown once the player is this close to the line. */
 const CLOSE_WHEN_M = 14;
 
