@@ -367,7 +367,7 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
                                 'w-7 h-7 sm:w-8 sm:h-8 rounded-full shrink-0 inline-flex items-center justify-center text-[13px] font-mono font-extrabold border transition-transform',
                                 unlocked && 'text-print border-transparent',
                                 isNext && !canBuy && 'border-2 border-mid/55 text-hi bg-raised/70',
-                                !unlocked && !isNext && !isLockedMastery && 'border-rule/70 bg-well text-mid/70',
+                                !unlocked && !isNext && !isLockedMastery && 'border-rule/70 bg-well text-mid',
                                 isLockedMastery && 'border-dashed border-rule/55 bg-well/50 text-mid/45',
                                 isJustUnlocked && 'pip-new'
                               )}

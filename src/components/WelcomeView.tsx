@@ -101,6 +101,12 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
     return () => window.clearTimeout(t);
   }, [confirmDeleteSlot]);
 
+  // The question stays until the slot is empty. If the card came back first, it would sit under
+  // the mouse and pick the career that is being deleted.
+  useEffect(() => {
+    if (confirmDeleteSlot && !slots.find((s) => s.slotId === confirmDeleteSlot)?.occupied) setConfirmDeleteSlot(null);
+  }, [slots, confirmDeleteSlot]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -235,10 +241,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                setConfirmDeleteSlot(null);
-                                onDeleteSlot(slot.slotId);
-                              }}
+                              onClick={() => onDeleteSlot(slot.slotId)}
                               className="btn btn-secondary btn-sm flex-1 border-bad text-bad hover:bg-bad/15"
                             >
                               Delete
