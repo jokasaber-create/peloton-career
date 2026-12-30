@@ -115,6 +115,37 @@ describe('block by block', () => {
   });
 });
 
+describe('the score of a workout', () => {
+  const intervals = [
+    { id: 'e', label: 'Easy', durationSec: 285, targetFtpPct: 0.6, targetCadence: 85, cue: '' },
+    { id: 's', label: 'Sprint', durationSec: 15, targetFtpPct: 1.8, targetCadence: 110, cue: '', mode: 'free' as const },
+  ];
+  const scoreOf = (easyHit: boolean, sprintHit: boolean) => {
+    const log = new BlockLog(intervals);
+    for (let i = 0; i < 285; i++) log.tick(0, 150, 150, easyHit, 1);
+    for (let i = 0; i < 15; i++) log.tick(1, 150, 450, sprintHit, 1);
+    return log.score();
+  };
+
+  it('halves for somebody who misses every short sprint', () => {
+    expect(scoreOf(true, true)).toBe(100);
+    expect(scoreOf(true, false)).toBe(50);
+    expect(scoreOf(false, true)).toBe(50);
+  });
+
+  it('goes by the clock where most of the ride is hard, or nothing is', () => {
+    const log = new BlockLog([{ ...intervals[0], targetFtpPct: 0.95 }, intervals[0]]);
+    for (let i = 0; i < 90; i++) log.tick(0, 240, 240, i < 45, 1);
+    for (let i = 0; i < 10; i++) log.tick(1, 150, 150, true, 1);
+    expect(log.score()).toBe(55);
+    const easy = new BlockLog([intervals[0]]);
+    expect(easy.score()).toBe(100);
+    easy.tick(0, 150, 150, true, 1);
+    easy.tick(0, 0, 150, false, 1);
+    expect(easy.score()).toBe(50);
+  });
+});
+
 describe('one next thing', () => {
   it('starts the plan of a bunch sprint at the start', () => {
     const flat = getStageById('nordic-coastal-classic');

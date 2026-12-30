@@ -57,7 +57,7 @@ export const FreeRideCard: React.FC<{ ride: NonNullable<HudState['freeRide']>; o
           setConfirmFinish(false);
           onFinish();
         }}
-        className={`w-full py-1 rounded-md font-bold text-[13px] cursor-pointer ${
+        className={`w-full py-1 pointer-coarse:min-h-11 rounded-md font-bold text-[13px] cursor-pointer ${
           confirmFinish ? 'bg-yellow-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
         }`}
       >

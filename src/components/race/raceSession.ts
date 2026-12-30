@@ -33,7 +33,6 @@ export interface RaceSession {
   lastTargetErgWatts: number;
   lastActiveIvMode: 'erg' | 'free';
   lastSelfPaced: boolean;
-  justResumedBle: boolean;
   /** After a pause the load comes back over a few seconds, not all at once on cold legs. */
   ergResumeSec: number;
   // What the coach has said
@@ -60,7 +59,6 @@ export function createRaceSession(objectives: CoachObjective[], gapClock: GapClo
     lastTargetErgWatts: 0,
     lastActiveIvMode: 'erg',
     lastSelfPaced: false,
-    justResumedBle: false,
     ergResumeSec: -Infinity,
     hasBriefed: false,
     calledThreeKm: false,

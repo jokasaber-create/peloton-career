@@ -329,7 +329,11 @@
 
 /* Big enough for a thumb */
 @media (pointer: coarse) {
-  .menus button:not(.btn) {
+  .menus button:not(.btn),
+  .btn-sm {
     min-height: 2.75rem;
+  }
+  .menus input[type='range'] {
+    height: 2.75rem;
   }
 }

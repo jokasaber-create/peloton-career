@@ -88,64 +88,65 @@ const BreakPill: React.FC<{ hud: HudState }> = ({ hud }) => {
 const PowerTestCard: React.FC<{ cal: NonNullable<HudState['calInfo']>; onFinish: () => void }> = ({ cal, onFinish }) => {
   const isCounting = cal.countdown !== null;
   return (
-    <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-yellow-400/50 p-3.5 shadow-2xl">
+    <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-yellow-400/50 p-3.5 phone:py-2.5 shadow-2xl">
       <div className="flex items-center justify-between gap-4">
         <div>
           <div className="text-[13px] font-bold text-yellow-400">
             Part {cal.phaseIdx + 1} of {cal.phaseCount} · {cal.label}
           </div>
-          <div className={isCounting ? 'text-2xl font-bold text-white' : 'text-sm text-slate-200'}>
+          <div className={isCounting ? 'text-2xl font-bold text-white' : 'text-sm phone:leading-snug text-slate-200'}>
             {isCounting ? `${cal.nextLabel} starts in` : cal.cue}
           </div>
           {cal.kind === 'easy' && !isCounting && cal.nextLabel && (
-            <div className="mt-1 text-xl text-slate-200">
+            <div className="mt-1 text-xl phone:text-base phone:leading-snug text-slate-200">
               Next: <b className="text-white">{cal.nextLabel}</b>, {formatTime(cal.nextSec)}. You set the power
             </div>
           )}
         </div>
         <div className="text-right font-mono tabular-nums shrink-0">
           {isCounting ? (
-            <div className="text-8xl leading-none font-extrabold text-yellow-400">{cal.countdown}</div>
+            <div className="text-8xl phone:text-7xl leading-none font-extrabold text-yellow-400">{cal.countdown}</div>
           ) : cal.kind === 'steady' ? (
             <>
               <div className="text-[13px] font-sans text-slate-300">Your average</div>
-              <div className="text-6xl leading-none font-extrabold text-orange-400">
+              <div className="text-6xl phone:text-5xl leading-none font-extrabold text-orange-400">
                 {cal.blockAvgW}
                 <span className="text-2xl ml-1">W</span>
               </div>
-              <div className="mt-1 text-3xl font-bold text-white">{formatTime(cal.leftSec)} left</div>
+              <div className="mt-1 text-3xl phone:text-2xl font-bold text-white">{formatTime(cal.leftSec)} left</div>
             </>
           ) : (
             <>
-              <div className="text-5xl leading-none font-extrabold text-yellow-400">{cal.targetWatts} W</div>
-              <div className="mt-1 text-3xl font-bold text-white">{formatTime(cal.leftSec)} left</div>
+              <div className="text-5xl phone:text-4xl leading-none font-extrabold text-yellow-400">{cal.targetWatts} W</div>
+              <div className="mt-1 text-3xl phone:text-2xl font-bold text-white">{formatTime(cal.leftSec)} left</div>
             </>
           )}
         </div>
       </div>
-      <div className="mt-2 flex items-center justify-end gap-3 text-[13px]">
+      <div className="mt-2 phone:mt-0 flex items-center justify-end gap-3 text-[13px]">
         {cal.finishText && !isCounting && (
-          <button onClick={onFinish} className="text-yellow-300 hover:underline font-semibold text-right">
+          <button onClick={onFinish} className="pointer-coarse:min-h-11 text-yellow-300 hover:underline font-semibold text-right">
             {cal.finishText}
           </button>
         )}
       </div>
       {cal.kind === 'steady' && cal.blockSec < ESTIMATE_FROM_SEC && (
-        <div className="mt-1 text-[13px] text-slate-400 text-right">From {ESTIMATE_FROM_SEC / 60} minutes on you can stop early and save a conservative estimate.</div>
+        <div className="mt-1 text-[13px] text-slate-400 text-right phone:hidden">From {ESTIMATE_FROM_SEC / 60} minutes on you can stop early and save a conservative estimate.</div>
       )}
     </div>
   );
 };
 
-const WorkoutCard: React.FC<{
+interface WorkoutControlsProps {
   wo: NonNullable<HudState['woInfo']>;
-  cadenceRpm: number;
-  isWaiting: boolean;
   onFinish: () => void;
   onBias?: (deltaPct: number) => void;
   onSkip?: () => void;
   onToggleErg?: () => void;
-}> = ({ wo, cadenceRpm, isWaiting, onFinish, onBias, onSkip, onToggleErg }) => {
+}
+
+/** ERG, easier and harder, the next block and the end: under the numbers, and on a phone in a bar of their own. */
+export const WorkoutControls: React.FC<WorkoutControlsProps & { isPhone?: boolean }> = ({ wo, isPhone = false, onFinish, onBias, onSkip, onToggleErg }) => {
   const [confirmFinish, setConfirmFinish] = React.useState(false);
 
   React.useEffect(() => {
@@ -155,7 +156,6 @@ const WorkoutCard: React.FC<{
   }, [confirmFinish]);
 
   const isFree = wo.mode === 'free';
-  const cadMatch = !isWaiting && cadenceRpm > 0 && Math.abs(cadenceRpm - wo.targetCadence) <= 8;
   const modeLabel = isFree ? 'FREE' : wo.ergEnabled ? 'ERG' : 'SLOPE';
   const modeCls = isFree
     ? 'bg-amber-500/20 border-amber-400 text-amber-300'
@@ -164,7 +164,98 @@ const WorkoutCard: React.FC<{
     : 'bg-sky-500/20 border-sky-400 text-sky-300';
 
   return (
-    <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-emerald-500/40 p-3.5 shadow-2xl">
+    <div className={isPhone ? 'w-full rounded-xl pointer-events-auto bg-slate-950/92 border border-slate-800 px-2 py-1 flex items-center justify-between gap-1.5 text-sm' : 'mt-2 flex flex-wrap items-center justify-between gap-2 text-base'}>
+      <div className="flex items-center gap-1.5 font-mono tabular-nums">
+        <button
+          type="button"
+          onClick={onToggleErg}
+          disabled={isFree}
+          title="Toggle ERG / Slope mode (E)"
+          className={`px-2 py-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded border font-bold transition ${modeCls} disabled:cursor-default`}
+        >
+          {modeLabel}
+        </button>
+        <div className="flex items-center rounded border border-slate-700 bg-slate-900 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => onBias?.(-5)}
+            disabled={wo.biasPct <= 85}
+            title="5% easier ([)"
+            className="px-1.5 py-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-slate-300 hover:bg-slate-700 disabled:opacity-40 font-bold"
+          >
+            -5%
+          </button>
+          <span className="px-1.5 py-0.5 text-white font-bold border-x border-slate-700 min-w-[42px] text-center">
+            {wo.biasPct}%
+          </span>
+          <button
+            type="button"
+            onClick={() => onBias?.(5)}
+            disabled={wo.biasPct >= 115}
+            title="5% harder (])"
+            className="px-1.5 py-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-slate-300 hover:bg-slate-700 disabled:opacity-40 font-bold"
+          >
+            +5%
+          </button>
+        </div>
+        {wo.idx < wo.count - 1 && (
+          <button
+            type="button"
+            onClick={onSkip}
+            title="Go to the next block"
+            className="px-2 py-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded border border-slate-700 bg-slate-900 hover:bg-slate-700 text-slate-200 font-semibold"
+          >
+            Skip →
+          </button>
+        )}
+      </div>
+      <div className="flex items-center gap-3">
+        <span className="phone:hidden text-slate-300 whitespace-nowrap">On target: {wo.compliancePct}%</span>
+        {confirmFinish ? (
+          <span className="flex items-center gap-2 whitespace-nowrap">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmFinish(false);
+                onFinish();
+              }}
+              className="px-2 py-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded bg-emerald-400 text-slate-950 font-bold"
+            >
+              Stop now?
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmFinish(false)}
+              className="pointer-coarse:min-h-11 text-slate-400 hover:text-slate-200 font-semibold"
+            >
+              Cancel
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmFinish(true)}
+            className="pointer-coarse:min-h-11 text-emerald-300 hover:underline font-semibold text-right whitespace-nowrap"
+          >
+            Stop here
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const WorkoutCard: React.FC<WorkoutControlsProps & {
+  cadenceRpm: number;
+  isWaiting: boolean;
+  /** A phone has the controls at its lower edge, so the card ends above the player. */
+  isPhone: boolean;
+}> = ({ wo, cadenceRpm, isWaiting, isPhone, onFinish, onBias, onSkip, onToggleErg }) => {
+  const isFree = wo.mode === 'free';
+  const cadMatch = !isWaiting && cadenceRpm > 0 && Math.abs(cadenceRpm - wo.targetCadence) <= 8;
+
+  return (
+    <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-emerald-500/40 p-3.5 phone:py-2.5 shadow-2xl">
       <div className="flex items-baseline justify-between gap-4">
         <span className="text-xl font-bold text-emerald-300 truncate">{wo.label}</span>
         <span className={`text-lg whitespace-nowrap tabular-nums ${cadMatch ? 'text-emerald-300 font-bold' : 'text-slate-300'}`}>{wo.targetCadence} rpm</span>
@@ -187,7 +278,7 @@ const WorkoutCard: React.FC<{
       </div>
 
       {/* Colored SVG interval profile + playhead */}
-      <div className="mt-2.5 w-full rounded-lg bg-slate-900/90 border border-slate-800 px-1 py-0.5 relative overflow-hidden">
+      <div className={`mt-2.5 w-full rounded-lg bg-slate-900/90 border border-slate-800 px-1 py-0.5 relative overflow-hidden ${SHORT_UPRIGHT_HIDDEN} [@media(max-height:480px)]:hidden`}>
         <WorkoutProfileSvg
           intervals={wo.intervals}
           activeIdx={wo.idx}
@@ -197,85 +288,7 @@ const WorkoutCard: React.FC<{
         />
       </div>
 
-      {/* Controls & Compliance */}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-base">
-        <div className="flex items-center gap-1.5 font-mono tabular-nums">
-          <button
-            type="button"
-            onClick={onToggleErg}
-            disabled={isFree}
-            title="Toggle ERG / Slope mode (E)"
-            className={`px-2 py-0.5 rounded border font-bold transition ${modeCls} disabled:cursor-default`}
-          >
-            {modeLabel}
-          </button>
-          <div className="flex items-center rounded border border-slate-700 bg-slate-900 overflow-hidden">
-            <button
-              type="button"
-              onClick={() => onBias?.(-5)}
-              disabled={wo.biasPct <= 85}
-              title="5% easier ([)"
-              className="px-1.5 py-0.5 text-slate-300 hover:bg-slate-700 disabled:opacity-40 font-bold"
-            >
-              -5%
-            </button>
-            <span className="px-1.5 py-0.5 text-white font-bold border-x border-slate-700 min-w-[42px] text-center">
-              {wo.biasPct}%
-            </span>
-            <button
-              type="button"
-              onClick={() => onBias?.(5)}
-              disabled={wo.biasPct >= 115}
-              title="5% harder (])"
-              className="px-1.5 py-0.5 text-slate-300 hover:bg-slate-700 disabled:opacity-40 font-bold"
-            >
-              +5%
-            </button>
-          </div>
-          {wo.idx < wo.count - 1 && (
-            <button
-              type="button"
-              onClick={onSkip}
-              title="Go to the next block"
-              className="px-2 py-0.5 rounded border border-slate-700 bg-slate-900 hover:bg-slate-700 text-slate-200 font-semibold"
-            >
-              Skip →
-            </button>
-          )}
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="text-slate-300 whitespace-nowrap">On target: {wo.compliancePct}%</span>
-          {confirmFinish ? (
-            <span className="flex items-center gap-2 whitespace-nowrap">
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmFinish(false);
-                  onFinish();
-                }}
-                className="px-2 py-0.5 rounded bg-emerald-400 text-slate-950 font-bold"
-              >
-                Stop now?
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmFinish(false)}
-                className="text-slate-400 hover:text-slate-200 font-semibold"
-              >
-                Cancel
-              </button>
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmFinish(true)}
-              className="text-emerald-300 hover:underline font-semibold text-right whitespace-nowrap"
-            >
-              Stop here
-            </button>
-          )}
-        </div>
-      </div>
+      {!isPhone && <WorkoutControls wo={wo} onFinish={onFinish} onBias={onBias} onSkip={onSkip} onToggleErg={onToggleErg} />}
     </div>
   );
 };
@@ -378,6 +391,7 @@ export const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> =
 interface RaceCenterProps {
   hud: HudState | null;
   showStartBox: boolean;
+  isPhone: boolean;
   /** From `linesToShow`. */
   lines: ReadonlySet<PhoneLine>;
   message: RaceMessage | null;
@@ -390,7 +404,7 @@ interface RaceCenterProps {
 
 /** Broadcast pills, the next action and messages share one column, so they stack instead of covering each other. */
 export const RaceCenter: React.FC<RaceCenterProps> = ({
-  hud, showStartBox, lines, message, onFinishWorkout, onFinishCalibration, onWorkoutBias, onWorkoutSkip, onToggleErg,
+  hud, showStartBox, isPhone, lines, message, onFinishWorkout, onFinishCalibration, onWorkoutBias, onWorkoutSkip, onToggleErg,
 }) => (
   <>
     {showStartBox && hud?.startBox && <StartBoxCard sb={hud.startBox} />}
@@ -399,6 +413,7 @@ export const RaceCenter: React.FC<RaceCenterProps> = ({
         wo={hud.woInfo}
         cadenceRpm={hud.player.cadenceRpm}
         isWaiting={hud.isWaiting}
+        isPhone={isPhone}
         onFinish={onFinishWorkout}
         onBias={onWorkoutBias}
         onSkip={onWorkoutSkip}

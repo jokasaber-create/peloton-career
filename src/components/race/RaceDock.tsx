@@ -81,8 +81,8 @@ export const RaceDock: React.FC<RaceDockProps> = ({
       )}
 
       {isVirtual && (
-        <div className={`${phone === 'side' ? 'w-[calc(100%-280px)] self-end' : 'w-full'} rounded-xl bg-slate-950/90 border border-slate-800 px-2.5 py-1 flex flex-wrap items-center gap-x-2 gap-y-1`}>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-yellow-400 shrink-0 whitespace-nowrap">
+        <div className={`${phone === 'side' ? 'w-[calc(100%-280px)] self-end' : 'w-full'} pointer-events-auto rounded-xl bg-slate-950/90 border border-slate-800 px-2.5 py-1 flex flex-wrap items-center gap-x-2 gap-y-1 pointer-coarse:gap-y-0`}>
+          <span className="text-[11px] phone:text-[15px] font-bold uppercase tracking-wider phone:tracking-normal tabular-nums text-yellow-400 shrink-0 whitespace-nowrap">
             {simWatts} W
           </span>
           {showSimBar ? (
@@ -93,9 +93,9 @@ export const RaceDock: React.FC<RaceDockProps> = ({
                 max={Math.max(1000, Math.round(peakW * 1.05))}
                 value={simWatts}
                 onChange={(e) => onWatts(Number(e.target.value))}
-                className="flex-1 min-w-[90px] accent-yellow-400 h-1.5"
+                className="flex-1 min-w-[90px] accent-yellow-400 h-1.5 pointer-coarse:h-9"
               />
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="max-sm:order-2 flex items-center gap-1 shrink-0">
                 {([
                   ['Easy', 0.65],
                   ['Steady', 0.85],
@@ -106,7 +106,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
                     key={lbl}
                     type="button"
                     onClick={() => onWatts(Math.round(ftp * pct))}
-                    className="py-0.5 px-1.5 rounded bg-slate-800 hover:bg-slate-700 text-[12px] font-bold text-slate-200 border border-slate-700 cursor-pointer"
+                    className="py-0.5 px-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded bg-slate-800 hover:bg-slate-700 text-[12px] phone:text-[13px] font-bold text-slate-200 border border-slate-700 cursor-pointer"
                   >
                     {lbl}
                   </button>
@@ -114,7 +114,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
                 <button
                   type="button"
                   onClick={onSprint}
-                  className="px-2 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[12px] font-extrabold whitespace-nowrap cursor-pointer"
+                  className="px-2 py-0.5 pointer-coarse:min-h-11 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[12px] font-extrabold whitespace-nowrap cursor-pointer"
                 >
                   SPRINT
                 </button>
@@ -122,7 +122,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
                   <button
                     type="button"
                     onClick={onToggleErg}
-                    className={`px-1.5 py-0.5 rounded text-[12px] font-bold border cursor-pointer ${
+                    className={`px-1.5 py-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded text-[12px] font-bold border cursor-pointer ${
                       ergFollow
                         ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
                         : 'bg-slate-800 border-slate-700 text-slate-400'
@@ -139,7 +139,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
           <button
             type="button"
             onClick={() => setShowSimBar((v) => !v)}
-            className="text-slate-400 hover:text-white text-[12px] shrink-0 whitespace-nowrap cursor-pointer"
+            className="max-sm:order-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-slate-400 hover:text-white text-[12px] shrink-0 whitespace-nowrap cursor-pointer"
           >
             {showSimBar ? 'Hide ▾' : 'Show ▴'}
           </button>
