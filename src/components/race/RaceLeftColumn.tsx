@@ -323,7 +323,7 @@ const TeamPanel: React.FC<{
               order === ord ? activeCls : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
             } ${pendingOrder === ord ? 'outline-2 outline-white animate-pulse' : ''}`}
           >
-            <span className={`font-mono text-[10px] ${order === ord ? 'text-slate-900/75' : 'text-slate-400'}`}>
+            <span className={`font-mono text-[10px] max-sm:hidden ${order === ord ? 'text-slate-900/75' : 'text-slate-400'}`}>
               {altKey}
             </span>
             <span className="truncate">{ord === 'leadout' && isMoveUp ? 'Move up' : label}</span>
@@ -331,22 +331,22 @@ const TeamPanel: React.FC<{
         ))}
       </div>
       <div className={isUpright ? 'grid grid-cols-2 gap-x-2' : 'contents'}>
-      {rows.map((m) => (
-        <div key={m.id} className={`flex items-center gap-1.5 whitespace-nowrap text-[13px] leading-tight px-0.5 ${ACTIVE_JOBS.has(m.job) ? '' : 'opacity-65'}`}>
-          <span className="w-[94px] max-sm:w-[80px] truncate font-menu text-[13.5px] font-semibold text-sky-200">{m.lastName}</span>
-          <span className="flex-1 min-w-[44px] max-sm:min-w-[8px] space-y-[2px]" title={`Engine ${m.enginePct}%, punch ${m.punchPct}%`}>
-            <span className="block h-[5px] rounded-full bg-slate-800 overflow-hidden">
-              <span className={`block h-full rounded-full ${ENERGY_BAR_CLS[m.state]}`} style={{ width: `${m.enginePct}%` }} />
+        {rows.map((m) => (
+          <div key={m.id} className={`flex items-center gap-1.5 whitespace-nowrap text-[13px] leading-tight px-0.5 ${ACTIVE_JOBS.has(m.job) ? '' : 'opacity-65'}`}>
+            <span className="w-[94px] max-sm:w-[80px] truncate font-menu text-[13.5px] font-semibold text-sky-200">{m.lastName}</span>
+            <span className="flex-1 min-w-[44px] max-sm:min-w-[8px] space-y-[2px]" title={`Engine ${m.enginePct}%, punch ${m.punchPct}%`}>
+              <span className="block h-[5px] rounded-full bg-slate-800 overflow-hidden">
+                <span className={`block h-full rounded-full ${ENERGY_BAR_CLS[m.state]}`} style={{ width: `${m.enginePct}%` }} />
+              </span>
+              <span className="block h-[3px] rounded-full bg-slate-800 overflow-hidden">
+                <span className={`block h-full rounded-full ${m.punchPct < 25 ? 'bg-rose-400' : 'bg-violet-400'}`} style={{ width: `${m.punchPct}%` }} />
+              </span>
             </span>
-            <span className="block h-[3px] rounded-full bg-slate-800 overflow-hidden">
-              <span className={`block h-full rounded-full ${m.punchPct < 25 ? 'bg-rose-400' : 'bg-violet-400'}`} style={{ width: `${m.punchPct}%` }} />
+            <span className={`text-right text-[11.5px] font-bold ${ACTIVE_JOBS.has(m.job) ? 'text-white' : 'text-slate-400'}`}>
+              {jobText(m)}
             </span>
-          </span>
-          <span className={`text-right text-[11.5px] font-bold ${ACTIVE_JOBS.has(m.job) ? 'text-white' : 'text-slate-400'}`}>
-            {jobText(m)}
-          </span>
-        </div>
-      ))}
+          </div>
+        ))}
       </div>
       {idle.length > 0 && (
         <div className="flex items-center gap-1 text-[12px] text-slate-300 px-0.5">
