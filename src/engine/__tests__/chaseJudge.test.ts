@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { stayAwaySecPerKm } from '../raceDirector';
 import { ChaseJudge, drawChaseJudge, finaleDoubt, neededClosingMs, stepChaseJudge } from '../chaseJudge';
 
 const DT = 0.05;
@@ -78,4 +79,9 @@ describe('a bunch that is not chasing', () => {
     expect(finaleDoubt({ ...judge, eye: 0.55 })).toBeGreaterThan(finaleDoubt({ ...judge, eye: 0.75 }));
     expect(finaleDoubt({ ...judge, eye: 0.1 })).toBe(1);
   });
+});
+
+it('asks for more seconds per kilometre the closer to the line the gap is judged', () => {
+  expect(stayAwaySecPerKm(5000)).toBeCloseTo(3.4);
+  expect(stayAwaySecPerKm(3000)).toBeGreaterThan(5);
 });

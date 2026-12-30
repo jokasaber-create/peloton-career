@@ -31,7 +31,7 @@ const seconds = (n: string) => `${n} ${n === '1' ? 'second' : 'seconds'}`;
 
 /** News about the bunch and the break, of no use to a rider who has lost them. */
 export const isBunchNews = (text: string) =>
-  (/^(BREAK ESTABLISHED|The break is caught)/.test(text) && !text.includes('You are in it')) || /^(Our team|\w+) (closes it down|drives the chase|sets a hard pace|controls|lines up)/.test(text) || text.endsWith('It could stay away');
+  (/^(BREAK ESTABLISHED|The break is caught)/.test(text) && !text.includes('You are in it')) || /^(Our team|\w+) (closes it down|drives the chase|sets a hard pace|controls|lines up)/.test(text) || /(It could stay away|It will be close)$/.test(text);
 
 /** Turns a radio text on the screen into something a person would say. Null when it is not worth interrupting for. */
 export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridging = false, wantsAway = false, isResultFocused = false): string | null {
@@ -73,6 +73,7 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridg
       : wantsAway ? at(['The break is gone without you. Be ready for the next move, or make your own.', 'You missed that one. There will be another, so stay near the front.', 'They are away, and you are not in it. Pick your moment and go across.'], roll)
       : text.includes('We have a man') ? at(['The break is gone, and we have a man in it. We can sit back.', 'We have a man up the road. Let the others do the chasing.', 'Good, one of ours is in the break. No work for us now.'], roll)
       : at(['The break is gone. Stay calm, there is time to bring it back.', 'That is the break of the day. Let them go and save your legs.', 'They have their gap now. No panic, we sit in and wait.', 'The bunch lets them go. Drink, breathe, and stay out of the wind.'], roll);
+  if (text.endsWith('It will be close')) return at(['This catch will be close. Stay near the front.', 'It is on a knife edge. One team has to ride now.'], roll);
   if (text.endsWith('It could stay away')) return at(['The break could stay away today. If we want them back, we have to ride now.', 'I do not like that gap. If nobody chases, they win.', 'They have a real chance in front. Now is the time to chase.'], roll);
   if (text.startsWith('You are across')) return 'You made it across! Now share the work.';
   if ((m = text.match(/^The break is caught with ([\d.]+) km/)) && Number(m[1]) <= 2) return at(['The break is caught. Now it is all about the finish.', 'They are back. It will be decided at the line.', 'Everybody is together, so think of the finish now.'], roll);

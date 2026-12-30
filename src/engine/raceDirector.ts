@@ -251,6 +251,8 @@ const ROLLING_CHASE_LOSS = 0.7;
 /** The young teams of the first level judge a chase less well when the race is long. */
 const YOUNG_TEAMS_CHASE_LOSS = 0.03;
 const PULL_TURN_SEC = 14;
+/** Rating points of chance in who takes charge behind a break, or the best sprinter's team would do it every time. */
+const CONTROL_WHIM = 14;
 /** How long an attack is left alone before a team takes it on. */
 const CHASE_REACT_SEC = 11;
 /** The last kilometre belongs to the sprint trains. */
@@ -259,6 +261,10 @@ const LATE_GAP_FROM_M = 5000;
 const LATE_GAP_SHARE = 0.5;
 /** With more than this for every kilometre left, the break is about as likely to win as to be caught. */
 const STAY_AWAY_SEC_PER_KM = 3.4;
+/** A gap judged closer to the line has to be this much bigger for every kilometre, as the finale takes a fixed bite out of it. */
+const STAY_AWAY_LATE_SEC = 0.9;
+/** From this share of it on, nobody can tell. */
+const CLOSE_CATCH_SHARE = 0.75;
 /** Hardest tempo of a team that closes an attack down. */
 const CLOSE_DOWN_MAX = 1.15;
 /** After the break of the player is caught, nobody attacks for this long. */
@@ -564,7 +570,7 @@ function pickControlTeam(d: RaceDirector, riders: LiveRiderSimState[], canUseOwn
       const skill = d.isFlat ? r.ratings.sprint : (r.ratings.mountain + r.ratings.hills) / 2 + (r.isStar ? 3 : 0);
       if (skill > score) score = skill;
     }
-    score += d.rng() * 3 + (d.plans[t].wish === 'finish' ? 5 : 0) + (d.tour && d.tour.leader >= 0 && riders[d.tour.leader].teamId === d.teamIds[t] ? 6 : 0);
+    score += d.rng() * CONTROL_WHIM + (d.plans[t].wish === 'finish' ? 5 : 0) + (d.tour && d.tour.leader >= 0 && riders[d.tour.leader].teamId === d.teamIds[t] ? 6 : 0);
     if (score > bestScore) {
       bestScore = score;
       best = t;
@@ -1360,6 +1366,9 @@ function pickPullers(d: RaceDirector, riders: LiveRiderSimState[], team: number,
   d.pullerB = b;
 }
 
+/** Seconds for every kilometre left with which a break wins about as often as not. */
+export const stayAwaySecPerKm = (toGoM: number): number => STAY_AWAY_SEC_PER_KM + STAY_AWAY_LATE_SEC * Math.max(0, (LATE_GAP_FROM_M - toGoM) / 1000);
+
 /** Gap the teams in control are willing to give, falling towards the finish. */
 export function allowedGapSec(d: RaceDirector, progress: number, totalDistM: number): number {
   const maxGap = Math.min(130, (17 + 0.024 * (totalDistM / BUNCH_MS)) * (d.plot?.leash ?? 1));
@@ -1550,8 +1559,9 @@ export function directRace(
     } else {
       if (!d.isLateGapTold && !d.playerInBreak && toGoM < Math.min(LATE_GAP_FROM_M, totalDistM * LATE_GAP_SHARE)) {
         d.isLateGapTold = true;
-        if (d.isBreakAnnounced && breakGapSec > (toGoM / 1000) * STAY_AWAY_SEC_PER_KM)
-          say(d, nowSec, `${(toGoM / 1000).toFixed(1)} km to go and the break has ${Math.round(breakGapSec)} s. It could stay away`, true);
+        const chance = breakGapSec / ((toGoM / 1000) * stayAwaySecPerKm(toGoM));
+        if (d.isBreakAnnounced && chance > CLOSE_CATCH_SHARE)
+          say(d, nowSec, `${(toGoM / 1000).toFixed(1)} km to go and the break has ${Math.round(breakGapSec)} s. ${chance > 1 ? 'It could stay away' : 'It will be close'}`, true);
       }
       const isSolo = d.playerInBreak && d.breakCompany === 0;
       const allowed = allowedGapSec(d, progress, totalDistM) * (isSolo ? SOLO_LEASH : d.playerInBreak ? PLAYER_LEASH : 1);
