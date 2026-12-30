@@ -121,6 +121,11 @@ describe('the turning point of a season', () => {
     expect(lost.contract!.salaryPerRace).toBe(c.contract!.salaryPerRace);
     const help = answerSeasonEvent(c, 1);
     expect(help.role).toBe('domestique');
+    // A leader who helps for a day is not told that the team offers him the leader place
+    const trusted = race({ ...help, managerTrust: 95 }, 4);
+    expect(trusted.record.leaderOffered).toBe(false);
+    expect(trusted.career.leaderOffer).toBe('none');
+    expect(trusted.career.news.some((n) => /leader place/.test(n.headline))).toBe(false);
     expect(race(help, 25, { done: true }).record.turningPoint).toMatchObject({ done: true, trust: 8 });
     expect(race(help, 25).record.turningPoint!.done).toBe(false);
   });

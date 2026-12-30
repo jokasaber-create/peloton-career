@@ -5,7 +5,7 @@ import { EQUIPMENT_CATALOG } from '../../data/equipmentAndSkills';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
 import { careerStorage } from '../../storage/careerStorage';
 import { createInitialCareer, startNextSeason } from '../career';
-import { buyClubItem, clubItem, fanDay, giveLesson, holdFanDay, houseOfRoute, HOUSES, isClubOpen, mixColour, nameYouthRider, nextClubItem, turnPro, turnProBlock, YOUTH_NAMES, youthNames, youthPlace } from '../club';
+import { buyClubItem, clubItem, clubItems, fanDay, giveLesson, holdFanDay, houseOfRoute, HOUSES, isClubOpen, mixColour, nameYouthRider, turnPro, turnProBlock, YOUTH_NAMES, youthNames, youthPlace } from '../club';
 import { countFans } from '../fans';
 import { asRider, talentOf } from '../protege';
 import { selectStartListEntries } from '../startList';
@@ -19,7 +19,7 @@ describe('things with his name on them', () => {
   it('sells everything once and then has nothing more to sell', () => {
     let c = base();
     let spent = 0;
-    for (let item = nextClubItem(c); item; item = nextClubItem(c)) {
+    for (let [item] = clubItems(c); item; [item] = clubItems(c)) {
       const after = buyClubItem(c, item.id);
       expect(c.cash - after.cash).toBe(item.price);
       spent += item.price;

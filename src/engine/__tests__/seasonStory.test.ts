@@ -3,6 +3,7 @@ import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seaso
 import { CareerState, RaceResultEntry } from '../../types/game';
 import * as Career from '../career';
 import { buildSeasonReview } from '../careerDepth';
+import { addNews } from '../news';
 import * as Texts from '../newsText';
 import { planStageObjectives } from '../objectives';
 import { seasonHeadline, seasonStory } from '../seasonStory';
@@ -51,6 +52,22 @@ describe('news and season review', () => {
       expect(last).not.toContain(head);
       last = [...story, head];
     });
+  });
+
+  it('says only what is true of a run of wins and of an old team, and starts every line with a capital', () => {
+    const headlines: string[] = [];
+    career(riders.wins, 3, (c) => headlines.push(...c.news.map((n) => n.headline)));
+    // Wins all the time: only the second one ever is two in a row
+    expect(new Set(headlines.filter((h) => h.startsWith('Two in a row'))).size).toBeLessThanOrEqual(1);
+    expect(addNews(Career.createInitialCareer(), [{ kind: 'race', headline: 'van Aert wins' }]).news[0].headline).toBe('Van Aert wins');
+
+    let done: CareerState | undefined;
+    career(riders.varied, 4, (c) => { done = c; });
+    const other = { ...done!.seasonHistory[0], teamId: 'cofidis' };
+    const back = { ...done!, history: [], seasonHistory: [other, { ...other, teamId: done!.teamId!, seasonNumber: 1 }] };
+    const story = seasonStory(back, buildSeasonReview(back).entry).join(' ');
+    expect(story).toMatch(/You were back with|Old friends again/);
+    expect(story).not.toMatch(/first year with|New colours/);
   });
 
   it('has enough texts that always fit for five races', () => {

@@ -442,7 +442,7 @@ export const CareerHubView: React.FC<CareerHubViewProps> = ({
                 ? `Open Skill Lab · ${formatEuro(career.cash)} on hand`
                 : partReady
                   ? `Open Bike Garage · ${formatEuro(career.cash)} on hand`
-                  : topNews?.body ?? 'Race headlines appear after every finish.'}
+                  : topNews ? topNews.body ?? 'Read all the news' : 'Race headlines appear after every finish.'}
           </p>
         </button>
       </section>}
@@ -692,7 +692,7 @@ const WinterCamp: React.FC<{ career: CareerState; onCamp: (kind: CampKind) => vo
               <h3 className="font-display text-lead font-bold">{c.title}</h3>
               <p className="text-mid">{c.text}</p>
             </div>
-            <button type="button" className="btn btn-secondary w-full" aria-label={`${c.title}, ${formatEuro(offer.price)}`} disabled={short > 0 || !offer.open[c.kind]} onClick={() => onCamp(c.kind)}>
+            <button type="button" className="btn btn-secondary w-full" aria-label={`${c.title}, ${priceText}`} disabled={short > 0 || !offer.open[c.kind]} onClick={() => onCamp(c.kind)}>
               {!offer.open[c.kind] ? (offer.isSecond && career.camp?.kind === c.kind ? 'You were there' : 'Nothing to gain') : short > 0 ? `${priceText}, ${formatEuro(short)} short` : priceText}
             </button>
           </li>

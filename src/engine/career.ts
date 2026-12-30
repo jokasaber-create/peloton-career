@@ -35,7 +35,7 @@ import { moveCrew, NO_CREW } from './crew';
 import { addNews, previewNews, transferNews } from './news';
 import { EMPTY_TOTALS } from './palmares';
 import { rivalAfterSigning, rivalForSeason } from './rival';
-import { pendingSeasonEvent, settleSeasonEvent } from './seasonEvents';
+import { eventInRace, pendingSeasonEvent, settleSeasonEvent } from './seasonEvents';
 import { demandFor, leaderGoal, seasonLeadChange, seasonLeaderId, sortStandings } from './seasonGoals';
 import { hasPerk, partPrice, perkOf, TRAINERS_GAIN } from './teamPerks';
 import { hasDrilledMates, hasFreeCamp, isTrustedAtOnce } from './standing';
@@ -190,7 +190,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
   };
 }
 
-export function getUnlockedTier(reputation: number): TeamTier {
+function getUnlockedTier(reputation: number): TeamTier {
   if (reputation >= TIER_THRESHOLDS.worldtour) return 'worldtour';
   if (reputation >= TIER_THRESHOLDS.proteam) return 'proteam';
   return 'continental';
@@ -329,7 +329,7 @@ export function fitToSetup(career: CareerState, itemId: string, setup: BikeSetup
   };
 }
 
-export function equipItem(career: CareerState, itemId: string): CareerState {
+function equipItem(career: CareerState, itemId: string): CareerState {
   if (!career.ownedEquipment.includes(itemId)) return career;
   const item = getEquipmentById(itemId);
   const equipped = { ...career.equipped, [item.slot]: itemId };
@@ -606,8 +606,8 @@ export function computeFreeRideRewards(
 }
 
 /** Road for each skill point, and the most one ride can give. */
-export const FREE_RIDE_KM_PER_SP = 5;
-export const FREE_RIDE_SP_RIDE_CAP = 3;
+const FREE_RIDE_KM_PER_SP = 5;
+const FREE_RIDE_SP_RIDE_CAP = 3;
 
 /** Good trainers get more out of the same road, so the limits move with it. */
 const trainersGain = (career: Pick<CareerState, 'teamId'>) => (hasPerk(career, 'trainers') ? TRAINERS_GAIN : 1);
@@ -799,7 +799,7 @@ export function pickBigRace(career: CareerState, eventId: string): CareerState {
   return bigRaceChoices(career).some((e) => e.id === eventId) ? { ...career, bigRaceId: eventId } : career;
 }
 
-export function computeRaceRewards(
+function computeRaceRewards(
   stage: StageDefinition,
   position: number,
   objectives: CoachObjective[],
@@ -835,7 +835,7 @@ export function computeRaceRewards(
 }
 
 /** Seconds off the overall time for the first three of a road stage. */
-export const TOUR_BONUS_SEC = [10, 6, 4];
+const TOUR_BONUS_SEC = [10, 6, 4];
 
 /** Overall time of a road stage: everyone in one group gets the time of its first man, and the first three win bonus seconds. */
 export function stageGcTimes(
@@ -1001,8 +1001,8 @@ export function applyRaceCompletion(
   let leaderOffer = career.leaderOffer;
   const isLastRace = career.calendarIndex + 1 >= careerCalendar(career).length;
   if (nextTrust >= LEADER_TRUST && player.position <= 10 && hasOwnJob(career.role)) {
-    // Someone who picked his job is asked first, and only once a season
-    if (leaderOffer === 'none' && !isLastRace) leaderOffer = 'open';
+    // Someone who picked his job is asked first, and only once a season. A job lent for the day says nothing
+    if (leaderOffer === 'none' && !isLastRace && !eventInRace(career, stage.id)?.lentFrom) leaderOffer = 'open';
   } else if (
     nextTrust >= LEADER_TRUST &&
     player.position <= 10 && // trust opens the door, a result takes the rider through it

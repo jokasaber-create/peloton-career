@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FanSupport } from '../engine/fans';
-import type { Spectator } from './crowd';
+import { inkOn, type Spectator } from './crowd';
 import { box, DetailContext, merge, placeChunked, rand, standAt, standOnSlope, tinted } from './worldDetails';
 
 /** Between the marquees and the team buses, on the side that has room on every course. */
@@ -22,10 +22,7 @@ function nameBoard(fan: FanSupport): THREE.CanvasTexture {
   g.font = 'italic 900 88px "Barlow Condensed", Arial, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.lineWidth = 10;
-  g.strokeStyle = '#0b0d12';
-  g.strokeText(fan.name, c.width / 2, 68, 960);
-  g.fillStyle = '#ffffff';
+  g.fillStyle = inkOn(fan.shirt);
   g.fillText(fan.name, c.width / 2, 68, 960);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

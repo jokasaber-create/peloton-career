@@ -1,6 +1,6 @@
 import { CareerState, RaceResultRecord, SeasonHistoryEntry } from '../types/game';
 import { getTeamById } from '../data/teamsAndRiders';
-import { formatOrdinal, formatSurname, listNames as list } from '../utils/format';
+import { formatOrdinal, formatSurname, listNames as list, startLine } from '../utils/format';
 import { talentOf } from './protege';
 import { terrainOf } from './raceCatalog';
 import { yearsWith } from './teamPerks';
@@ -64,7 +64,8 @@ function moments(career: CareerState, e: SeasonHistoryEntry, races: RaceResultRe
   const wasBig = races.find((r) => r.isBigRace);
   if (wasBig) out.push(wasBig.position <= 3 ? turn(n, [`Your big race, ${wasBig.stageName}, gave you ${formatOrdinal(wasBig.position)}.`, `You had picked ${wasBig.stageName}, and were ${formatOrdinal(wasBig.position)}.`]) : turn(n, [`${wasBig.stageName}, your big race, ended in ${formatOrdinal(wasBig.position)}.`, `You had hoped for more than ${formatOrdinal(wasBig.position)} in ${wasBig.stageName}.`]));
   const years = yearsWith(career, e.teamId);
-  if (years === 0 && career.seasonHistory.length > 0) out.push(turn(n, [`It was your first year with ${team}.`, `New colours, those of ${team}.`]));
+  if (years === 0 && career.seasonHistory.some((s) => s.teamId === e.teamId)) out.push(turn(n, [`You were back with ${team}.`, `Old friends again: this year you rode for ${team}, as you did before.`]));
+  else if (years === 0 && career.seasonHistory.length > 0) out.push(turn(n, [`It was your first year with ${team}.`, `New colours, those of ${team}.`]));
   else if (years >= 2) out.push(turn(n, [`${team} have had you for ${years + 1} years now.`, `That makes ${years + 1} seasons in a row with ${team}.`]));
   if (club.youth.stage > 0) out.push(turn(n, ['Your youth team finished its season too.', 'Six young riders wore your name all year.']));
   const front = races.reduce((s, r) => s + (r.frontKm ?? 0), 0);
@@ -78,5 +79,5 @@ export function seasonStory(career: CareerState, entry: SeasonHistoryEntry): str
   const all = moments(career, entry, races);
   // The two rarest always, and one more from the rest
   const rest = all.slice(2);
-  return [opening(entry, races, career.seasonHistory[0]), ...all.slice(0, 2), ...(rest.length > 0 ? [rest[entry.seasonNumber % rest.length]] : [])];
+  return [opening(entry, races, career.seasonHistory[0]), ...all.slice(0, 2), ...(rest.length > 0 ? [rest[entry.seasonNumber % rest.length]] : [])].map(startLine);
 }

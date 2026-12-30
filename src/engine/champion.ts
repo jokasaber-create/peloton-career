@@ -1,7 +1,7 @@
 import { getSeasonCalendar } from '../data/seasonCalendar';
 import { RIDERS_2026 } from '../data/teamsAndRiders';
 import { CareerState, LastEdition, LiveRiderSimState, RaceRecord, RaceResultEntry, StageDefinition, TourRecord, WinWay } from '../types/game';
-import { formatOrdinal, formatSeconds, formatSurname, wholeGapSec } from '../utils/format';
+import { formatOrdinal, formatSeconds, formatSurname, startLine, wholeGapSec } from '../utils/format';
 import { careerCalendar } from './seasonRaces';
 
 /** The winner of a race comes back as champion, with number 1, the next time it is on the calendar. */
@@ -62,7 +62,7 @@ export function dealRaceNumbers(riders: LiveRiderSimState[], championId: string 
 const isLevel = (r: RaceRecord) => r.last!.gapSec < 1;
 
 /** A surname at the start of a sentence: "Van der Poel". */
-const surnameFirst = (name: string) => formatSurname(name).replace(/^./, (l) => l.toUpperCase());
+const surnameFirst = (name: string) => startLine(formatSurname(name));
 
 /** The last time the player rode this race, in one sentence. */
 function lastTime(r: RaceRecord, isLatest: boolean): string {

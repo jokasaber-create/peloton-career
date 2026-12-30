@@ -17,7 +17,7 @@ import { textRoll } from '../utils/textRoll';
  * picked takes the place of a goal for the season. How much is asked follows from the rider's own results, so that it
  * is about as likely to work out as not, whoever he is.
  */
-export const PROJECT_FROM_SEASON = 3;
+const PROJECT_FROM_SEASON = 3;
 const PROJECT_SEASONS = 2;
 const OFFERED = 3;
 /** Which of the three yearly goals makes room: the second is always the big result. */
@@ -26,7 +26,7 @@ const REPLACED_GOAL = 1;
 const PAY_WEIGHT = 5;
 export const PROJECT_TRUST = 15;
 /** On top of the fee in the next contract with the team it was reached with. */
-export const PROJECT_FEE = 1.1;
+const PROJECT_FEE = 1.1;
 
 type Land = StageDefinition['biome'];
 const LANDS: Record<Land, string> = { coastal: 'the coast', hills: 'the hills', boulevard: 'the boulevards', alpine: 'the high mountains' };

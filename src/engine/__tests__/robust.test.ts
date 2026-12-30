@@ -123,6 +123,15 @@ describe('career save slots', () => {
     expect(await storage.getActiveSlotId()).toBe('slot-1');
   });
 
+  it('says so when there is no room to save at all', async () => {
+    const storage = new LocalCareerStorage();
+    const { setItem } = globalThis.localStorage;
+    globalThis.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    await expect(storage.saveSlot('slot-1', createInitialCareer('No Room', 'DEN'))).rejects.toThrow(/room/);
+    globalThis.localStorage.setItem = setItem;
+    await expect(storage.saveSlot('slot-1', createInitialCareer('Room', 'DEN'))).resolves.toMatchObject({ occupied: true });
+  });
+
   it('persists active slot selection and serves it from load()', async () => {
     const storage = new LocalCareerStorage();
     await storage.saveSlot('slot-1', { ...createInitialCareer('Alpha', 'DEN'), calibrated: true });

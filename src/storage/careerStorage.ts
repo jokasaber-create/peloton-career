@@ -219,19 +219,20 @@ async function readRecord<T>(key: string): Promise<T | null> {
   });
 }
 
-async function writeRecord(key: string, value: unknown): Promise<void> {
+/** Tells whether the record is really stored. */
+async function writeRecord(key: string, value: unknown): Promise<boolean> {
   const db = await openDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
+  if (!db) return false;
+  return new Promise((resolve) => {
     try {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       if (value === null) tx.objectStore(STORE_NAME).delete(key);
       else tx.objectStore(STORE_NAME).put(value, key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
     } catch {
-      resolve();
+      resolve(false);
     }
   });
 }
@@ -252,12 +253,14 @@ function readLsRaw(key: string): string | null {
   }
 }
 
-function writeLsRaw(key: string, value: string): void {
-  if (typeof localStorage === 'undefined') return;
+/** False when the browser has no room, or does not let the page store anything. */
+function writeLsRaw(key: string, value: string): boolean {
+  if (typeof localStorage === 'undefined') return false;
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch {
-    // ignore quota or privacy-mode errors
+    return false;
   }
 }
 
@@ -389,8 +392,10 @@ export class LocalCareerStorage implements CareerStorageAdapter {
   async saveSlot(slotId: CareerSlotId, state: CareerState): Promise<CareerSlotSummary> {
     const savedAtMs = Date.now();
     const stored: StoredCareer = { ...state, savedAtMs };
-    writeLsRaw(slotLsKey(slotId), JSON.stringify(stored));
-    await writeRecord(slotIdbKey(slotId), stored);
+    const isInLocal = writeLsRaw(slotLsKey(slotId), JSON.stringify(stored));
+    const isInDb = await writeRecord(slotIdbKey(slotId), stored);
+    // One of the two is enough. With neither, the player has to know before he closes the tab
+    if (!isInLocal && !isInDb) throw new Error('No room to save the career.');
     const backup = await readRecord<StoredCareer>(slotBackupIdbKey(slotId));
     if (savedAtMs - (backup?.savedAtMs ?? 0) > BACKUP_EVERY_MS) {
       void writeRecord(slotBackupIdbKey(slotId), stored);
@@ -459,6 +464,19 @@ export class LocalCareerStorage implements CareerStorageAdapter {
     }
     return mergeWithDefaults(data as Partial<CareerState>);
   }
+}
+
+/**
+ * Tells when another tab has saved or cleared a career. Two tabs that each go on from what they read at the start
+ * would write over each other's races.
+ */
+export function onSavedElsewhere(tell: (slotId: CareerSlotId) => void): () => void {
+  const hear = (e: StorageEvent) => {
+    const slotId = CAREER_SLOT_IDS.find((id) => slotLsKey(id) === e.key);
+    if (slotId) tell(slotId);
+  };
+  window.addEventListener('storage', hear);
+  return () => window.removeEventListener('storage', hear);
 }
 
 export const careerStorage: CareerStorageAdapter = new LocalCareerStorage();

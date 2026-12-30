@@ -18,7 +18,7 @@ import { firstName, nextProtegeStep, raiseProtege } from '../engine/protege';
 import { BIG_FIVE } from '../engine/trophies';
 import { TrophySvg } from './Trophy';
 import { uiSound } from '../renderer/uiSound';
-import { formatGap, formatOrdinal, formatSurname, formatTierTeam, formatTime } from '../utils/format';
+import { formatGap, formatOrdinal, formatSurname, startLine, formatTierTeam, formatTime } from '../utils/format';
 import { ConfettiCanvas } from './ConfettiCanvas';
 import { ChallengeStone } from './ChallengeStone';
 import { AFTER_RIDE_GUARD_MS, BikeButtonHint, useBikeButtons } from './bikeButtons';
@@ -61,7 +61,7 @@ export const RewardScene: React.FC<{
     [steps]
   );
   const extras = [
-    ...(record.seasonLead ? [record.seasonLead === 'lost' ? `${formatSurname(sortStandings(career)[0].name)} takes the leader’s jersey from you` : `You ${record.seasonLead === 'taken' ? 'take' : 'keep'} the leader’s jersey`] : []),
+    ...(record.seasonLead ? [record.seasonLead === 'lost' ? `${startLine(formatSurname(sortStandings(career)[0].name))} takes the leader’s jersey from you` : `You ${record.seasonLead === 'taken' ? 'take' : 'keep'} the leader’s jersey`] : []),
     ...(record.protege ? [`${firstName(record.protege.name)} was ${formatOrdinal(record.protege.position)}${record.protege.isBest ? ', his best yet' : ''}`] : []),
     ...(record.newBests ?? []).map((b) => `Personal best: ${b.value} W, ${PERSONAL_BEST_META.find((m) => m.key === b.key)!.label.toLowerCase()}`),
     ...newInShop(steps).map((i) => `New in the shop: ${i.name}, ${STYLE_SLOTS.find((s) => s.slot === i.slot)!.label.toLowerCase()}`),

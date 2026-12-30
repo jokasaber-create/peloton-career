@@ -172,6 +172,9 @@ const SURNAME_PREFIXES = new Set([
   'del',
 ]);
 
+/** A line may begin with a surname like “van Aert”. */
+export const startLine = (text: string): string => text.replace(/^./, (l) => l.toUpperCase());
+
 export function formatSurname(fullName: string): string {
   const parts = fullName.trim().split(/\s+/);
   if (parts.length <= 1) return fullName.trim();

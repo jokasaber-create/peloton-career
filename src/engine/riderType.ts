@@ -7,7 +7,7 @@ export const OPEN_CAP = 5;
 export const LEVELS_IN_REACH = 2 * MAX_ABILITY + (ABILITY_META.length - 2) * OPEN_CAP;
 export const SIGNATURE_BONUS = [0, 0.02, 0.03, 0.04] as const;
 /** Price of each signature level; the first comes with the choice. */
-export const SIGNATURE_COST = [0, 0, 150, 300] as const;
+const SIGNATURE_COST = [0, 0, 150, 300] as const;
 export const MAX_SIGNATURE = 3;
 
 export interface RiderTypeDef {

@@ -12,7 +12,7 @@ export interface ChallengeDef {
 }
 
 /** What each of the four levels is worth, in skill points or in euros. */
-export const CHALLENGE_PAY = { sp: [3, 5, 9, 15], cash: [150, 500, 1500, 4000] } as const;
+const CHALLENGE_PAY = { sp: [3, 5, 9, 15], cash: [150, 500, 1500, 4000] } as const;
 
 const n = (v: number) => v.toLocaleString('en-US');
 

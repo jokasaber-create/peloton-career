@@ -13,7 +13,7 @@ import { careerCalendar } from './seasonRaces';
 import { fineTextRoll } from '../utils/textRoll';
 
 /** The turning point of a season comes when this many races are done, with races left to feel the choice in. */
-export const EVENT_AFTER_RACES = 3;
+const EVENT_AFTER_RACES = 3;
 /** A team this far above the rider's reputation is not one he reaches this season by racing alone. */
 const OUT_OF_REACH_REP = 50;
 /** Metres in front of the bunch, as a share of the race, that pay a sponsor's bet in full. */
@@ -486,8 +486,8 @@ export function settleSeasonEvent(
   }
   const { done, text, gain } = judge(e, after, stage, results, objectives, record);
   let career = withGain(after, gain);
-  if (e.lentFrom) career = { ...career, role: e.lentFrom, contract: before.contract, leaderOffer: before.leaderOffer };
-  const told: RaceResultRecord = { ...record, leaderOffered: e.lentFrom ? false : record.leaderOffered, turningPoint: { title: e.title, choice: e.label, done, text, cash: gain.cash ?? 0, rep: gain.rep ?? 0, sp: gain.sp ?? 0, trust: career.managerTrust - after.managerTrust } };
+  if (e.lentFrom) career = { ...career, role: e.lentFrom, contract: before.contract };
+  const told: RaceResultRecord = { ...record, turningPoint: { title: e.title, choice: e.label, done, text, cash: gain.cash ?? 0, rep: gain.rep ?? 0, sp: gain.sp ?? 0, trust: career.managerTrust - after.managerTrust } };
   return {
     record: told,
     career: addNews(

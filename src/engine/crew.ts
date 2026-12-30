@@ -28,7 +28,7 @@ export const MATE_STEPS: { points: number; cash: number }[] = [
 /** The young rider the player brings up learns fast. */
 const YOUNG_SHARE = 0.5;
 /** What comes back when a helper is lost to a move, or gives his job to another. Money does not. */
-export const POINTS_BACK = 0.5;
+const POINTS_BACK = 0.5;
 /** The last level is a big step, so nothing of what is in him is lost when he goes. */
 const backShare = (m: CrewMate, share: number) => (m.level >= MAX_MATE_LEVEL ? 1 : share);
 /** Riders of a team that start next to the player, the last of them replaced by the young rider. */

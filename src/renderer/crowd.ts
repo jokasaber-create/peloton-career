@@ -246,7 +246,7 @@ function atlas(draw: (g: CanvasRenderingContext2D, i: number, w: number, h: numb
   return t;
 }
 
-const inkOn = (hex: string) => {
+export const inkOn = (hex: string) => {
   const n = parseInt(hex.slice(1), 16);
   return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 140 ? '#14181d' : '#ffffff';
 };

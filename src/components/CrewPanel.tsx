@@ -136,7 +136,7 @@ export const CrewMoveNote: React.FC<Props & { teamId: string; teamName: string }
       <h3 className="font-display text-lead font-bold mb-1">Your helpers if you go to {teamName}</h3>
       <p className="text-meta">
         With you: {move.comes.map(name).join('; ')}.
-        {move.stays.length > 0 && ` Staying behind: ${move.stays.map(name).join('; ')}. You get ${move.points} points back for them, ${isAllBack ? 'all' : 'half'} of what you put in${isMixed ? ' and all of it for those at level ' + MAX_MATE_LEVEL : ''}, and no money.`}
+        {move.stays.length > 0 && ` Staying behind: ${move.stays.map(name).join('; ')}. You get ${move.points} points back for ${move.stays.length === 1 ? 'him' : 'them'}, ${isAllBack ? 'all' : 'half'} of what you put in${isMixed ? ' and all of it for those at level ' + MAX_MATE_LEVEL : ''}, and no money.`}
       </p>
       {isPick && (
         <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Who comes with you">
