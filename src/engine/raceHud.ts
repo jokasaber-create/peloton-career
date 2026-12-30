@@ -270,6 +270,8 @@ export interface NextActionInput {
   secondEchelonSec: number | null;
   /** The wheel to follow into a bunch sprint. */
   wheel: { name: string; aheadM: number; sideM: number; isOn: boolean } | null;
+  /** The sprint cue is about a line on the way, not the finish. */
+  isForPoints: boolean;
 }
 
 export function createNextActionInput(): NextActionInput {
@@ -277,7 +279,7 @@ export function createNextActionInput(): NextActionInput {
     sprintCue: null, breakCue: null, breakTurnSec: 0, isPaced: false, pullLowW: 0, pullHighW: 0, breakAttackerName: null, breakAttackerM: 0,
     sitLowW: 0, sitHighW: 0, easeW: 0, toWheelM: Infinity, soloW: null, spot: { kind: 'bunch' }, isGapShown: false, openMove: null,
     groupAheadSec: null, groupAheadSize: 0, canCallHelp: false, crosswindInM: null, cobblesInM: null, isOnCobbles: false, gapAheadM: Infinity, linePlace: 1, leftM: Infinity,
-    isSurging: false, helperName: null, helperAheadM: 0, escort: null, canBringUp: false, isInGutter: false, secondEchelonSec: null, wheel: null,
+    isSurging: false, helperName: null, helperAheadM: 0, escort: null, canBringUp: false, isInGutter: false, secondEchelonSec: null, wheel: null, isForPoints: false,
   };
 }
 
@@ -295,14 +297,16 @@ const COBBLES_GAP_TO_M = 40;
 
 /** The one thing to do now, or nothing. */
 export function pickNextAction(i: NextActionInput): NextAction | null {
-  if (i.sprintCue === 'go') return { text: SPRINT_CUE_TEXT.go, detail: '', tone: 'go', isUrgent: true };
+  // Kilometres from the finish a bare GO reads as the end of the race
+  const forWhat = i.isForPoints ? 'for sprint points' : '';
+  if (i.sprintCue === 'go') return { text: SPRINT_CUE_TEXT.go, detail: forWhat, tone: 'go', isUrgent: true };
   if (i.sprintCue === 'keep_pushing' || i.sprintCue === 'to_the_line') {
     return { text: SPRINT_CUE_TEXT[i.sprintCue], detail: '', tone: 'go', isUrgent: false, isInstant: true };
   }
   if (i.breakCue === 'follow' && i.breakAttackerName) {
     return { text: `FOLLOW ${i.breakAttackerName.toUpperCase()}`, detail: metres(i.breakAttackerM), tone: 'push', isUrgent: true };
   }
-  if (i.sprintCue === 'get_ready') return { text: SPRINT_CUE_TEXT.get_ready, detail: '', tone: 'push', isUrgent: true };
+  if (i.sprintCue === 'get_ready') return { text: SPRINT_CUE_TEXT.get_ready, detail: forWhat, tone: 'push', isUrgent: true };
   if (i.wheel && i.sprintCue !== 'wind_up') {
     const whose = `${possessive(i.wheel.name).toUpperCase()} WHEEL`;
     return i.wheel.isOn
@@ -311,7 +315,7 @@ export function pickNextAction(i: NextActionInput): NextAction | null {
   }
   if (i.sprintCue === 'wind_up') return { text: SPRINT_CUE_TEXT.wind_up, detail: '', tone: 'push', isUrgent: true };
   if (i.sprintCue) {
-    return { text: SPRINT_CUE_TEXT[i.sprintCue], detail: '', tone: i.sprintCue === 'move_up' ? 'push' : 'calm', isUrgent: false, isBunchCue: true };
+    return { text: SPRINT_CUE_TEXT[i.sprintCue], detail: forWhat, tone: i.sprintCue === 'move_up' ? 'push' : 'calm', isUrgent: false, isBunchCue: true };
   }
   const turnSec = Math.max(1, Math.round(i.breakTurnSec));
   switch (i.breakCue) {

@@ -775,7 +775,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     });
     const actionReader = director
       ? createActionReader({
-          session, director, activeRiders, spline, stepMetrics, groups, wheel, cobbles, roughWord: stage.roughWord,
+          session, director, activeRiders, spline, stepMetrics, groups, wheel, sprintCoach, cobbles, roughWord: stage.roughWord,
           ftp: career.calibration.ftp, getOrder, wantsAway,
         })
       : null;

@@ -546,9 +546,9 @@ export function surname(name: string): string {
   return cut < 0 ? name : name.slice(cut + 1);
 }
 
-/** "Milan (LTK)", or "Your rival Milan (LTK)" for the one man the player looks out for. */
+/** "Milan (LTK)", or "Your rival Milan (LTK)" for the one man the player looks out for, and our own by what they are. */
 function nameOf(d: RaceDirector, riders: LiveRiderSimState[], i: number): string {
-  return `${i === d.rivalIdx ? 'Your rival ' : ''}${surname(riders[i].name)} (${riders[i].teamCode})`;
+  return `${i === d.rivalIdx ? 'Your rival ' : riders[i].isTeammate ? 'Your teammate ' : ''}${surname(riders[i].name)} (${riders[i].teamCode})`;
 }
 
 /** " for Milan" when the whole bunch knows who they ride for. */

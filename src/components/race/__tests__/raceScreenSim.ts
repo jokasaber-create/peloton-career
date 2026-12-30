@@ -189,7 +189,7 @@ export function rideRaceScreen({ stage, career, scale, seed, style, maxPct, orde
     const breakaway = createBreakawayLog(session, metrics, director, 0);
     const readPace = createPaceReader(planCoursePacing(stage, spline, career.calibration, equipment.bikeWeightKg), false, spline.totalLengthM);
     const readSprintCue = createSprintCueReader({ session, radio, audio, scene: { wheelRiderId: null }, story, spline, activeRiders: riders, stepMetrics: metrics, director, sprintCoach, groups, wheel, ftp, getOrder });
-    const actionReader = createActionReader({ session, director, activeRiders: riders, spline, stepMetrics: metrics, groups, wheel, cobbles, roughWord: stage.roughWord, ftp, getOrder, wantsAway: radio.wantsAway });
+    const actionReader = createActionReader({ session, director, activeRiders: riders, spline, stepMetrics: metrics, groups, wheel, sprintCoach, cobbles, roughWord: stage.roughWord, ftp, getOrder, wantsAway: radio.wantsAway });
     const breakTrend = GapTrend.forBreak();
     const lastM = 500 * scale;
     const isUphillFinish = ((spline.sampleAtDistance(spline.totalLengthM).position.y - spline.sampleAtDistance(spline.totalLengthM - lastM).position.y) / lastM) * 100 > 3;

@@ -13,12 +13,13 @@ import { RaceSession } from './raceSession';
 /** A job to be well placed at a point: said this far before it, while there is still time to move up. */
 const PLACE_WARN_M = 700;
 export const CROSSWIND_WARN_M = 400;
+const SAME_ATTACK_SEC = 8;
 
 interface CallDeps {
   session: RaceSession;
   radio: RaceRadio;
   audio: Pick<AudioEngine, 'playBell' | 'playObjectiveChime'>;
-  career: Pick<CareerState, 'riderName' | 'role' | 'seasonNumber' | 'calendarIndex'>;
+  career: Pick<CareerState, 'riderName' | 'role' | 'seasonNumber' | 'calendarIndex' | 'rival'>;
   stage: StageDefinition;
   spline: CourseSpline;
   activeRiders: LiveRiderSimState[];
@@ -41,6 +42,8 @@ export function createRaceCalls({ session, radio, audio, career, stage, spline, 
   let ordersDone = 0;
   let escortsDone = 0;
   let attackRadioSec = -Infinity;
+  let starRadioSec = -Infinity;
+  const rivalId = career.rival?.riderId;
   let announcedBreakClosing = false;
   let announcedFlamme = false;
   let hasReminded = false;
@@ -110,8 +113,12 @@ export function createRaceCalls({ session, radio, audio, career, stage, spline, 
         const aheadM = star ? star.distanceM - player.distanceM : 0;
         // The radio may have named him a moment ago
         const isNamed = session.elapsedSec - attackRadioSec < 10 && director?.radio.includes(formatSurname(stepMetrics.activeAttackerName));
-        if (!isNamed && spline.totalLengthM - player.distanceM > 400 && !isAttackOutOfReach(session.isPlayerDropped, aheadM))
+        // Three stars who go together are one attack, not three
+        const isSameAttack = session.elapsedSec - starRadioSec < SAME_ATTACK_SEC && star?.id !== rivalId;
+        if (!isNamed && !isSameAttack && spline.totalLengthM - player.distanceM > 400 && !isAttackOutOfReach(session.isPlayerDropped, aheadM)) {
+          starRadioSec = session.elapsedSec;
           sayRadio(attackText(stepMetrics.activeAttackerName, aheadM) + (star && director ? overallNote(director.tour, activeRiders.indexOf(star)) : ''), 'alert', 3);
+        }
       }
     },
 

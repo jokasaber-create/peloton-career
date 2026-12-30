@@ -37,6 +37,7 @@ const WIND_UP_M = 200;
 const GO_MIN_M = 60;
 const GO_MAX_M = 400;
 const BUNCH_MIN_COMPANY = 5;
+const NO_WHEELS_PCT = 4;
 /** Asked to move up beyond the first, satisfied at the second: the gap stops the cue from flickering. */
 const MOVE_UP_ABOVE_PLACE = 10;
 const MOVE_UP_DONE_PLACE = 8;
@@ -135,6 +136,8 @@ function pickCue(
   if (input.isInTrain) return 'hold_wheel';
   if (input.companyCount < BUNCH_MIN_COMPANY) return input.hasWheelAhead ? 'hold_wheel' : null;
   if (!input.isFrontGone && input.groupPlace > (current === 'move_up' ? MOVE_UP_DONE_PLACE : MOVE_UP_ABOVE_PLACE)) return 'move_up';
+  // Uphill a wheel saves next to nothing, and the climb target says what to do
+  if (input.gradePct >= NO_WHEELS_PCT) return null;
   return input.hasWheelAhead ? 'hold_wheel' : 'find_wheel';
 }
 

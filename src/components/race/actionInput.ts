@@ -1,5 +1,5 @@
 import { escortUntilM, findEscort, PelotonStepMetrics } from '../../engine/pelotonAI';
-import { ContactHold } from '../../engine/cueHold';
+import { ContactHold, MoveQuestion } from '../../engine/cueHold';
 import { CourseSpline } from '../../engine/CourseSpline';
 import { PlayerGroups } from '../../engine/groups';
 import { planSolo } from '../../engine/pacing';
@@ -14,7 +14,7 @@ import {
   RoadSpot,
   spotPlayer,
 } from '../../engine/raceHud';
-import { SprintCue, WheelState } from '../../engine/sprintCoach';
+import { SprintCoachState, SprintCue, WheelState } from '../../engine/sprintCoach';
 import { LiveRiderSimState, TeamOrder } from '../../types/game';
 import { formatSurname } from '../../utils/format';
 import { PaceHud } from './hudState';
@@ -37,6 +37,7 @@ interface ActionInputDeps {
   stepMetrics: PelotonStepMetrics;
   groups: PlayerGroups;
   wheel: WheelState;
+  sprintCoach: Pick<SprintCoachState, 'target'>;
   cobbles: Array<{ startM: number; endM: number }>;
   roughWord: string | undefined;
   ftp: number;
@@ -45,7 +46,7 @@ interface ActionInputDeps {
 }
 
 /** Collects what the next action is picked from. One input object is filled in again and again. */
-export function createActionReader({ session, director, activeRiders, spline, stepMetrics, groups, wheel, cobbles, roughWord, ftp, getOrder, wantsAway }: ActionInputDeps) {
+export function createActionReader({ session, director, activeRiders, spline, stepMetrics, groups, wheel, sprintCoach, cobbles, roughWord, ftp, getOrder, wantsAway }: ActionInputDeps) {
   const actionInput: NextActionInput = { ...createNextActionInput(), roughWord };
   /** Where the player stands, for the rest of the race screen too. */
   const place = { isLoose: false, isBridgingOver: false };
@@ -53,11 +54,13 @@ export function createActionReader({ session, director, activeRiders, spline, st
   let wasInGutter = false;
   // One hard turn of the pedals to keep a wheel is not a wish to go with an attack
   const surge = new ContactHold(SURGE_SEC);
+  const question = new MoveQuestion();
 
   const update = (player: LiveRiderSimState, power3sW: number, pace: PaceHud | null, sprintCue: SprintCue | null, isGapShown: boolean) => {
     const leftM = spline.totalLengthM - player.distanceM;
     // With riders home already there is no front to move up to
     actionInput.sprintCue = groups.finishedCount > 0 && sprintCue === 'move_up' ? null : sprintCue;
+    actionInput.isForPoints = sprintCoach.target === 'intermediate';
     actionInput.leftM = leftM;
     actionInput.isGapShown = isGapShown;
     actionInput.breakCue = director.isPlayerBreakAnnounced ? director.playerCue : null;
@@ -98,6 +101,7 @@ export function createActionReader({ session, director, activeRiders, spline, st
     if (actionInput.openMove?.hasMate && wantsAway()) actionInput.openMove.hasMate = false;
     // Once a team closes it down the coach says sit still, and with the train out there is another job
     if (getOrder() === 'leadout' || (director.chaseTeamIdx >= 0 && !wantsAway() && !isSurging)) actionInput.openMove = null;
+    actionInput.openMove = question.update(actionInput.openMove, director.moveStartSec, isSurging, session.elapsedSec);
     actionInput.groupAheadSec = groups.aheadSec;
     actionInput.groupAheadSize = groups.aheadSize;
     actionInput.canCallHelp = director.canCallHelp;

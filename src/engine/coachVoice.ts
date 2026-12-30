@@ -44,6 +44,11 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridg
     if (text.includes(' tries to ')) return `Your rival ${m[1]} is trying to get across.`;
     return at([`Your rival attacks! ${m[1]} is going.`, `There goes ${m[1]}, your rival. Do you let that happen?`], roll);
   }
+  if ((m = text.match(/your teammate (.+?) \(\w+\)/i))) {
+    if (text.includes('jumps after')) return `${m[1]} jumps after them. He is one of ours.`;
+    if (text.includes(' tries to ')) return `${m[1]} is trying to get across. He is one of ours.`;
+    return at([`${m[1]} is going for us. Let him go, and stay on the wheels.`, `That is our man. ${m[1]} attacks, so the others have to chase.`], roll);
+  }
   if ((m = text.match(/^(?:You attack! )?(.+?) is on your wheel$/)))
     return text.startsWith('You attack') ? `You are clear, but ${m[1]} is on your wheel.` : `Careful, ${m[1]} is on your wheel.`;
   if ((m = text.match(/^You are (\d+\w\w) overall(?:\. Next is (.+?), (?:(\d+) s ahead|on the same time))?$/)))
@@ -164,10 +169,10 @@ export function spokenSprintCue(cue: SprintCue, isFinish: boolean, roll = 0, isW
   switch (cue) {
     case 'move_up': return isFinish ? at(['Get ready for the sprint. Move up now!', 'Move up, move up! You are too far back.'], roll) : at(['Intermediate sprint coming. Move up.', 'The sprint line is close. Get to the front.', 'Points ahead. Move up now if you want them.'], roll);
     case 'find_wheel': return at(['Find a good wheel.', 'Get behind somebody fast.', 'Do not ride in the wind. Look for a wheel.'], roll);
-    case 'hold_wheel': return !isWellPlaced ? 'Stay on the wheel. Not yet.' : at(['Good position. Hold that wheel, and wait for it.', 'Stay on the wheel. Not yet.'], roll);
-    case 'get_ready': return at(['Get ready.', 'Ready, now.'], roll);
+    case 'hold_wheel': return !isFinish ? 'Stay on the wheel for the points sprint. Not yet.' : !isWellPlaced ? 'Stay on the wheel. Not yet.' : at(['Good position. Hold that wheel, and wait for it.', 'Stay on the wheel. Not yet.'], roll);
+    case 'get_ready': return isFinish ? at(['Get ready.', 'Ready, now.'], roll) : 'Get ready for the points sprint.';
     case 'wind_up': return at(['Build it up now, all the way to the line.', 'No more waiting. Build to the line.'], roll);
-    case 'go': return at(['Go! Go! Go!', 'Now! Sprint! Sprint!'], roll);
+    case 'go': return isFinish ? at(['Go! Go! Go!', 'Now! Sprint! Sprint!'], roll) : at(['Go for the points!', 'Now! Sprint for the points!'], roll);
     default: return null;
   }
 }

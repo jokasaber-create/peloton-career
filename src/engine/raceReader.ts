@@ -97,6 +97,11 @@ export class RaceReader {
     this.quietFromSec = nowSec;
   }
 
+  /** Something was said less than this many seconds ago. */
+  isJustSaid(nowSec: number, sec: number): boolean {
+    return nowSec - this.quietFromSec < sec;
+  }
+
   /** The cue to give the front to somebody else, or null. Call every time, also when something else is on screen. */
   windCue(i: ReaderInput): NextAction | null {
     const isOpen = i.isQuiet && !i.isWorking && i.leftM > FINALE_M;

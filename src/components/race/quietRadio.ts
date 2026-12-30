@@ -49,6 +49,9 @@ interface QuietRadioDeps {
 /** Long enough to read two short sentences on the bike. */
 const LESSON_SHOW_SEC = 8;
 
+/** The line before it has to be read and heard first. */
+const LESSON_AFTER_SEC = 6;
+
 /** How things stand on the screen right now. */
 interface ScreenRead {
   power3sW: number;
@@ -114,7 +117,7 @@ export function createQuietRadio({ session, radio, reader, messages, speaker, au
       nowSec: session.elapsedSec,
       leftM,
       isInBunch: player.groupLabel === 'Peloton' && !isDropped && !stepMetrics.isPlayerInBreak,
-      isUrgent,
+      isUrgent: isUrgent || reader.isJustSaid(session.elapsedSec, LESSON_AFTER_SEC),
       draft: player.draftFactor,
       draftSavedW: player.draftWattsSaved ?? 0,
       place: player.position,

@@ -1,4 +1,4 @@
-import { NextAction, Situation } from './raceHud';
+import { NextAction, OpenMove, Situation } from './raceHud';
 
 /** Calm instructions stay at least this long, so there is time to read them and act. */
 export const CUE_HOLD_SEC = 4;
@@ -34,6 +34,36 @@ export class CueHold {
     this.shown = next;
     this.sinceSec = nowSec;
     return next;
+  }
+}
+
+/** An attack is a question for this long. Who has not gone by then does not want to. */
+const ASK_SEC = 9;
+/** A man who drifts in and out of reach is not asked about before he has been away for this long. */
+const ASK_AFTER_SEC = 1.5;
+
+/** Each attack is asked about once, or the question comes and goes with every metre the gap changes. */
+export class MoveQuestion {
+  private moveSec = NaN;
+  private openSec = Infinity;
+  private askedSec = Infinity;
+
+  /** `moveStartSec` tells one attack from the next. A rider who goes for it hears about it for as long as it lasts. */
+  update(move: OpenMove | null, moveStartSec: number, isSurging: boolean, nowSec: number): OpenMove | null {
+    if (moveStartSec !== this.moveSec) {
+      this.moveSec = moveStartSec;
+      this.openSec = Infinity;
+      this.askedSec = Infinity;
+    }
+    if (move === null) {
+      this.openSec = Infinity;
+      return null;
+    }
+    this.openSec = Math.min(this.openSec, nowSec);
+    if (isSurging) return move;
+    if (nowSec - this.openSec < ASK_AFTER_SEC) return null;
+    this.askedSec = Math.min(this.askedSec, nowSec);
+    return nowSec - this.askedSec < ASK_SEC ? move : null;
   }
 }
 
