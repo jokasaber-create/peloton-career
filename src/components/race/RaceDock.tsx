@@ -3,13 +3,15 @@ import { RiderAbilities, StageDefinition } from '../../types/game';
 import { HudState } from './hudState';
 import { PaceStrip } from './PaceStrip';
 import { RideLine } from './RideLine';
-import { getHudLayout } from '../../utils/hudLayout';
+import { getHudLayout, PhoneLine, ROAD_LINES_STYLE } from '../../utils/hudLayout';
 
 interface RaceDockProps {
   hud: HudState;
   stage: StageDefinition;
   isRace: boolean;
   isFull: boolean;
+  /** From `linesToShow`. */
+  lines: ReadonlySet<PhoneLine>;
   ftp: number;
   peakW: number;
   weightKg: number;
@@ -42,6 +44,7 @@ function useHudLayout() {
 export const RaceDock: React.FC<RaceDockProps> = ({
   hud,
   isRace,
+  lines,
   ftp,
   peakW,
   isVirtual,
@@ -52,26 +55,33 @@ export const RaceDock: React.FC<RaceDockProps> = ({
   onToggleErg,
 }) => {
   const [showSimBar, setShowSimBar] = React.useState(true);
-  const { narrow, short } = useHudLayout();
+  const { narrow, short, phone } = useHudLayout();
   // The top bar is left out on narrow screens, so speed and distance to go live down here.
-  // Low screens show them beside the pause button (RaceRightColumn).
-  const showRideLine = isRace && narrow && !short && !hud.isWaiting && !hud.startBox;
+  // Phones and low screens show them beside the pause button (RaceRightColumn).
+  const showRideLine = isRace && narrow && !short && !phone && !hud.isWaiting && !hud.startBox;
 
-  if (!hud.pace && !hud.signature && !isVirtual && !showRideLine) return null;
+  const pace = lines.has('pace') ? hud.pace : null;
+  // One more line, so on a phone it takes the place of one
+  const signature = !hud.isWaiting && (!phone || lines.size < 2) ? hud.signature : null;
+  if (!pace && !signature && !isVirtual && !showRideLine) return null;
 
   return (
     // On a phone on its side the left panel reaches the bottom edge, so the dock starts to the right of it.
-    <div className={`w-full flex flex-col items-center gap-1.5 ${narrow && short ? 'sm:pl-[280px]' : 'max-w-3xl'}`}>
+    <div className={`w-full flex flex-col items-center gap-1.5 ${phone === 'side' ? '' : narrow && short ? 'sm:pl-[280px]' : 'max-w-3xl'}`}>
       {showRideLine && <RideLine hud={hud} />}
-      {hud.pace && !hud.isWaiting && <PaceStrip pace={hud.pace} />}
-      {hud.signature && !hud.isWaiting && (
-        <div className="px-3.5 py-0.5 rounded-full bg-yellow-400 text-slate-950 text-sm font-extrabold tracking-wide shadow-md whitespace-nowrap">
-          {hud.signature}
+      {(pace || signature) && (
+        <div className="w-full flex flex-col items-center gap-1.5" style={phone === 'side' ? ROAD_LINES_STYLE : undefined}>
+          {pace && <PaceStrip pace={pace} />}
+          {signature && (
+            <div className="px-3.5 py-0.5 rounded-full bg-yellow-400 text-slate-950 text-sm font-extrabold tracking-wide shadow-md whitespace-nowrap">
+              {signature}
+            </div>
+          )}
         </div>
       )}
 
       {isVirtual && (
-        <div className="w-full rounded-xl bg-slate-950/90 border border-slate-800 px-2.5 py-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className={`${phone === 'side' ? 'w-[calc(100%-280px)] self-end' : 'w-full'} rounded-xl bg-slate-950/90 border border-slate-800 px-2.5 py-1 flex flex-wrap items-center gap-x-2 gap-y-1`}>
           <span className="text-[11px] font-bold uppercase tracking-wider text-yellow-400 shrink-0 whitespace-nowrap">
             Sim {simWatts}W
           </span>

@@ -8,7 +8,7 @@ export const RideLine: React.FC<{ hud: HudState }> = ({ hud }) => {
   const isMetres = leftM < 999.5;
   const grade = Math.round(hud.player.gradePct * 10) / 10 || 0;
   return (
-    <div className="px-4 py-1 rounded-xl bg-slate-950/92 border border-slate-700/80 flex items-baseline gap-5 font-mono tabular-nums whitespace-nowrap text-xl font-extrabold text-white leading-tight">
+    <div className="px-4 max-sm:px-3 py-1 rounded-xl bg-slate-950/92 border border-slate-700/80 flex items-baseline gap-5 max-sm:gap-3 font-mono tabular-nums whitespace-nowrap text-xl max-sm:text-lg font-extrabold text-white leading-tight">
       <span>
         {Math.round(hud.player.speedMs * 3.6)}
         <span className="ml-1 text-[12px] font-bold text-slate-400">km/h</span>
