@@ -301,6 +301,8 @@ const BRIDGE_FROM_M = 6;
 /** A break is news once it has been this far clear of the first rider of the bunch for this long. */
 const NEWS_CLEAR_M = 10;
 const NEWS_CLEAR_SEC = 5;
+/** With less than this to go there is no time left to let a break go and bring it back. */
+const LATE_BREAK_M = 3500;
 /** By now only a rider or two dangling between the groups can still blur the picture. */
 const NEWS_LATEST_SEC = 25;
 /** A move the player is part of is let go once it has this lead and age. */
@@ -1236,7 +1238,8 @@ function tellBreakNews(
   nowSec: number,
   pelotonDistM: number,
   bunchFrontM: number,
-  isPlayerClear: boolean
+  isPlayerClear: boolean,
+  toGoM: number
 ) {
   const isSettled = d.phase === 'settled';
   let rear = Infinity;
@@ -1281,7 +1284,7 @@ function tellBreakNews(
       ? 'You are alone in front! Our team sits on, now it is a time trial'
       : `BREAK ESTABLISHED: ${size} ${size === 1 ? 'rider' : 'riders'}, ${Math.min(teams, size)} ${Math.min(teams, size) === 1 ? 'team' : 'teams'}${
           isPlayerReal ? '. You are in it, our team stops chasing' : d.teamInFront[d.playerTeamIdx] ? '. We have a man in front' : ''
-        }`,
+        }${!isPlayerReal && toGoM < LATE_BREAK_M ? `. ${(toGoM / 1000).toFixed(1)} km to go` : ''}`,
     true
   );
   if (d.day.markedMan >= 0 && riders[d.day.markedMan].isBreakawayRider && !d.playerInBreak) d.day.markedTellSec = nowSec + 7;
@@ -1732,5 +1735,5 @@ export function directRace(
       d.tempo = 0.93 + (d.tempo - 0.93) * legs;
     }
   }
-  tellBreakNews(d, riders, nowSec, pelotonDistM, bunchFront, playerAheadM > 22 && strays <= 2);
+  tellBreakNews(d, riders, nowSec, pelotonDistM, bunchFront, playerAheadM > 22 && strays <= 2, toGoM);
 }

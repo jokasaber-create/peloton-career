@@ -235,7 +235,7 @@ function launch(p: ClimbPlay, riders: LiveRiderSimState[], headM: number, isMoun
     p.reactAtSec[i] = nowSec + 1.2 + random(p) * 3;
     followers++;
   }
-  say(`${best === p.rivalIdx ? 'Your rival ' : ''}${surname(a.name)} (${a.teamCode}) attacks on the climb!${overallNote(p.tour, best)}`);
+  say(`${best === p.rivalIdx ? 'Your rival ' : a.isTeammate ? 'Your teammate ' : ''}${surname(a.name)} (${a.teamCode}) attacks on the climb!${overallNote(p.tour, best)}`);
 }
 
 /** What the race on this climb does to a rider's own climbing pace, as a share of FTP to add. */

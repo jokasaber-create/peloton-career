@@ -9,6 +9,7 @@ export function createBreakawayLog(session: RaceSession, stepMetrics: PelotonSte
   let playerInBreakSec = 0;
   let chaseWorkSec = 0;
   let prevFrontSec = 0;
+  let hasBeenTold = false;
 
   /** Every physics step of a road race. */
   const tick = (player: LiveRiderSimState, dtSec: number) => {
@@ -16,6 +17,7 @@ export function createBreakawayLog(session: RaceSession, stepMetrics: PelotonSte
     if (stepMetrics.isBreakEstablished) chaseWorkSec += frontSec - prevFrontSec;
     prevFrontSec = frontSec;
     if (stepMetrics.isPlayerInBreak) playerInBreakSec += dtSec;
+    if (stepMetrics.isBreakEstablished && director?.isBreakAnnounced) hasBeenTold = true;
   };
   const readBreakaway = () => {
     const isCaught = session.breakawayFormed && !stepMetrics.isBreakEstablished;
@@ -46,6 +48,7 @@ export function createBreakawayLog(session: RaceSession, stepMetrics: PelotonSte
   };
   const context = (avgPowerPct: number, behindBunchM: number) => ({
     ...readBreakaway(),
+    hasBeenTold,
     movesJoined: (director?.attacksFollowed ?? 0) + (director?.attacksLaunched ?? 0),
     chaseWorkSec,
     avgPowerPct,

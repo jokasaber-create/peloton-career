@@ -19,7 +19,7 @@ const SPRINT_WINDUP_SHARE = 0.54;
 /** Sprinters who see the player jump early open up to this much sooner themselves. */
 const SPRINT_REACT_SEC = 4;
 /** A jump from further out than this is seen by everybody, and each second earlier brings them out that much sooner as well. */
-const LONG_SPRINT_FROM_SEC = 18.5;
+const LONG_SPRINT_FROM_SEC = 20;
 const LONG_SPRINT_REACT = 2.6;
 const FOLLOWS_FROM_RATING: Record<TeamTier, number> = { continental: 66, proteam: 70, worldtour: 70 };
 const TOWED_SPRINT_GAIN = 0.16;

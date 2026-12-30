@@ -40,7 +40,7 @@ export function createRaceRadio({ session, reader, messages, speaker, audio, spr
     if (session.isPlayerDropped && isBunchNews(text)) return;
     // In the sprint only the sprint counts
     if (priority < 5 && (sprintCoach.cue === 'go' || sprintCoach.cue === 'keep_pushing' || sprintCoach.cue === 'to_the_line')) return;
-    say(spokenRadio(text, (code) => teamNames.get(code), Math.random(), session.wasOnBridge, wantsAway(), isResultFocusedRace(session.objectives, role)), priority >= 5 ? 5 : kind === 'info' && priority < 3 && !isPersonalNews(text) ? 2 : 3);
+    say(spokenRadio(text, (code) => teamNames.get(code), Math.random(), session.wasOnBridge, wantsAway(), isResultFocusedRace(session.objectives, role), session.objectives.some((o) => o.type === 'chase_breakaway' && !o.completed)), priority >= 5 ? 5 : kind === 'info' && priority < 3 && !isPersonalNews(text) ? 2 : 3);
   };
   return { say, showToast, sayRadio, wantsAway };
 }

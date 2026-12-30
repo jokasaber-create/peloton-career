@@ -9,6 +9,7 @@ export function createMomentReader(session: RaceSession, director: RaceDirector,
   let wasInBreak = false;
   let wasLost = false;
   let contactSec = 0;
+  let contactM = 0;
   let movesLaunched = 0;
   let movesFollowed = 0;
 
@@ -30,10 +31,12 @@ export function createMomentReader(session: RaceSession, director: RaceDirector,
       story.moment(player.distanceM, director.phase === 'settled' ? 'You left the break' : 'The break was caught', 4);
     }
     wasInBreak = isInBreakNow;
-    if (isDropped === wasLost) contactSec = session.elapsedSec;
-    else if (session.elapsedSec - contactSec > 5 && groups.finishedCount === 0) {
+    if (isDropped === wasLost) {
+      contactSec = session.elapsedSec;
+      contactM = player.distanceM;
+    } else if (session.elapsedSec - contactSec > 5 && groups.finishedCount === 0) {
       wasLost = isDropped;
-      story.moment(player.distanceM, isDropped ? 'You lost the bunch' : 'You got back to the bunch', 4);
+      story.moment(contactM, isDropped ? 'You lost the bunch' : 'You got back to the bunch', 4);
     }
   };
 }

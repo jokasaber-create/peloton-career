@@ -34,7 +34,7 @@ export const isBunchNews = (text: string) =>
   (/^(BREAK ESTABLISHED|The break is caught)/.test(text) && !text.includes('You are in it')) || /^(Our team|\w+) (closes it down|drives the chase|sets a hard pace|controls|lines up)/.test(text) || /(It could stay away|It will be close)$/.test(text);
 
 /** Turns a radio text on the screen into something a person would say. Null when it is not worth interrupting for. */
-export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridging = false, wantsAway = false, isResultFocused = false): string | null {
+export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridging = false, wantsAway = false, isResultFocused = false, hasToCatch = false): string | null {
   const team = (code: string) => teamName(code) ?? 'another team';
   let m: RegExpMatchArray | null;
   if ((m = text.match(/^(.+!) He (?:is (\d+) s (ahead of|behind)|has the same time as) you overall$/)))
@@ -76,7 +76,10 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridg
     return text.includes('You are in it') ? 'You are in the break! We stop chasing. Take your turns and save something for the finish.'
       : isBridging ? 'The break is going, and you are close. Get across now, or sit up.'
       : wantsAway ? at(['The break is gone without you. Be ready for the next move, or make your own.', 'You missed that one. There will be another, so stay near the front.', 'They are away, and you are not in it. Pick your moment and go across.'], roll)
+      : text.includes('We have a man') && hasToCatch ? 'We have a man in the break. Go across to him if you can, that is your job done too.'
       : text.includes('We have a man') ? at(['The break is gone, and we have a man in it. We can sit back.', 'We have a man up the road. Let the others do the chasing.', 'Good, one of ours is in the break. No work for us now.'], roll)
+      : / km to go$/.test(text) ? at(['They go late, and they have a gap. Stay near the front now.', 'That is a dangerous move, this close to the finish. Be ready at the front.'], roll)
+      : hasToCatch ? at(['There goes the break. We want them back today, so call the chase when you are ready.', 'They have a gap. Go across, or call the team to chase.'], roll)
       : at(['The break is gone. Stay calm, there is time to bring it back.', 'That is the break of the day. Let them go and save your legs.', 'They have their gap now. No panic, we sit in and wait.', 'The bunch lets them go. Drink, breathe, and stay out of the wind.'], roll);
   if (text.endsWith('It will be close')) return at(['This catch will be close. Stay near the front.', 'It is on a knife edge. One team has to ride now.'], roll);
   if (text.endsWith('It could stay away')) return at(['The break could stay away today. If we want them back, we have to ride now.', 'I do not like that gap. If nobody chases, they win.', 'They have a real chance in front. Now is the time to chase.'], roll);
@@ -92,6 +95,7 @@ export function spokenRadio(text: string, teamName: TeamNames, roll = 0, isBridg
       ? 'They are looking at you in the break, but save your legs if you can.'
       : 'They want you to pull through.';
   }
+  if (/^Crosswind on the .+ You are well placed/.test(text)) return at(['Crosswind coming up. You are well placed, so hold that wheel.', 'The wind comes from the side now. Good position, stay there.'], roll);
   if ((m = text.match(/^Crosswind on the (.+?)\./))) return at(['Crosswind coming up. Move to the front now, before it splits.', 'Open road ahead, and the wind is from the side. Get to the front.', 'The wind will split this bunch. Be in the first fifteen.'], roll);
   if (text.startsWith('Your turn')) return 'Now! Go, go, go!';
   if (/joins the break$/.test(text)) return null;

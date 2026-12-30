@@ -361,6 +361,8 @@ export function evaluateObjectives(
     minGapAfterFormedSec: number;
     /** The bunch has let them go and the coach has said so, even if the gap is still small */
     isAnnounced?: boolean;
+    /** The rider was told of a break today, however small its lead stayed. */
+    hasBeenTold?: boolean;
     playerInBreakSec?: number;
     /** The break is back in the bunch, as opposed to close to it. */
     isCaught?: boolean;
@@ -422,7 +424,7 @@ export function evaluateObjectives(
       } else if (inBreakSec > 0 && !breakawayContext?.isCaught) {
         next.progress = inBreakSec / BREAK_RIDE_SEC;
         next.currentDisplay = 'In the break';
-      } else if (!breakawayContext || !breakawayContext.formed) {
+      } else if (!breakawayContext || !(breakawayContext.formed || (breakawayContext.hasBeenTold && obj.workSec))) {
         // No break ever got clear, so there was nothing to bring back
         next.completed = finished;
         next.progress = finished ? 1 : 0;

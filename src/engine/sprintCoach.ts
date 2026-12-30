@@ -171,6 +171,8 @@ const OFF_WHEEL_SIDE_M = 1.3;
 /** The first choice and two changes; after that the ordinary cues are clearer than one more name. */
 const MAX_WHEELS = 3;
 const NEXT_WHEEL_SEC = 6;
+const SAME_GROUP_M = 60;
+const MAX_AHEAD_OF_WHEEL = 12;
 
 export interface WheelState {
   /** Index into the start list, -1 for none. */
@@ -203,7 +205,16 @@ export function updateWheel(
     s.isOn = false;
     return false;
   }
-  const canServe = (i: number) => !riders[i].isPlayer && !riders[i].finished && !riders[i].isSpent && riders[i].leadoutPeelSide === undefined;
+  /** A good sprinter with a dozen men in front of him is boxed in, and so is who follows him. */
+  const isBoxedIn = (i: number) => {
+    let ahead = 0;
+    for (let j = 0; j < riders.length; j++) {
+      const m = riders[j].distanceM - riders[i].distanceM;
+      if (m > 0 && m < SAME_GROUP_M) ahead++;
+    }
+    return ahead > MAX_AHEAD_OF_WHEEL;
+  };
+  const canServe = (i: number) => !riders[i].isPlayer && !riders[i].finished && !riders[i].isSpent && riders[i].leadoutPeelSide === undefined && !isBoxedIn(i);
   if (s.target >= 0) {
     const aheadM = riders[s.target].distanceM - player.distanceM;
     if (!canServe(s.target) || aheadM > WHEEL_LOST_M || aheadM < WHEEL_PASSED_M) {

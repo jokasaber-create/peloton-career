@@ -143,7 +143,7 @@ export function rideRaceScreen({ stage, career, scale, seed, style, maxPct, orde
       playerToBreakM: null, playerToBreakSec: null, isBreakEstablished: false, isPlayerInBreak: false,
     };
     const windStage = stageNow(riders, stage);
-    const startWind = windStage.crosswindSectors;
+    let wind = windStage.crosswindSectors;
     const readCrosswinds = () => (windStage.crosswindSectors ?? []).map((c) => ({ label: c.label, startM: c.fromKm * 1000 * scale, isAnnounced: false }));
     session.crosswinds = readCrosswinds();
     const climbs = findClimbs(spline).map((c) => ({ ...c, isCalled: false }));
@@ -257,7 +257,11 @@ export function rideRaceScreen({ stage, career, scale, seed, style, maxPct, orde
       breakaway.tick(player, DT);
       calls.road(player);
       calls.distance(player, isTenth);
-      if (windStage.crosswindSectors !== startWind && session.crosswinds.length === 0) session.crosswinds = readCrosswinds();
+      if (windStage.crosswindSectors !== wind) {
+        wind = windStage.crosswindSectors;
+        const told = new Set(session.crosswinds.filter((c) => c.isAnnounced).map((c) => c.label));
+        session.crosswinds = readCrosswinds().map((c) => ({ ...c, isAnnounced: told.has(c.label) }));
+      }
       calls.crosswinds(player);
       if (step % HUD_STEPS !== 0) continue;
 

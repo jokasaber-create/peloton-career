@@ -184,7 +184,7 @@ export function buildRaceStory(
         : `You beat ${second.name} on the line, in the same time.`
       : `You finished ${stage.name} first.`;
   } else {
-    summary = `${winner.name} won. You finished ${gapToWinner > 0 ? `${secs(gapToWinner)} behind` : 'in the same time'}`;
+    summary = `${winner.isTeammate ? 'Your teammate ' : ''}${winner.name} won. You finished ${gapToWinner > 0 ? `${secs(gapToWinner)} behind` : 'in the same time'}`;
     summary += toTop10 >= 1 ? `, ${secs(toTop10)} short of the top 10.` : '.';
   }
 

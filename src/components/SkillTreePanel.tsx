@@ -212,6 +212,9 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
     [career.abilities]
   );
   const maxTotal = LEVELS_IN_REACH;
+  /** Short of the cheapest next level; 0 when one can be bought, or none is left. */
+  const nextCosts = ABILITY_META.filter((ab) => career.abilities[ab.key] < skillCap(career, ab.key)).map((ab) => ab.costs[career.abilities[ab.key] - 1]);
+  const savingFor = nextCosts.length > 0 ? Math.max(0, Math.min(...nextCosts) - career.skillPoints) : 0;
   const canPickType = canChooseType(career);
   const activeType = career.specialty ? typeDef(career.specialty.type) : null;
   const sigPct = career.specialty ? Math.round(SIGNATURE_BONUS[career.specialty.signature] * 100) : 0;
@@ -240,6 +243,11 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
             </div>
           </dl>
 
+          {savingFor > 0 && (
+            <p className="text-[13.5px] text-hi leading-snug mt-3">
+              {savingFor} more {savingFor === 1 ? 'point' : 'points'} for the next level. Points add up, so nothing is lost by saving.
+            </p>
+          )}
           <p className="text-[13.5px] text-mid leading-snug mt-3">
             Every skill goes to level {OPEN_CAP}. {activeType || canPickType ? `The two of your rider type go to ${MAX_ABILITY}.` : `After season 1 you pick a rider type, and its two skills go to ${MAX_ABILITY}.`}
           </p>

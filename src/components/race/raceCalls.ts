@@ -13,6 +13,8 @@ import { RaceSession } from './raceSession';
 /** A job to be well placed at a point: said this far before it, while there is still time to move up. */
 const PLACE_WARN_M = 700;
 export const CROSSWIND_WARN_M = 400;
+/** Shelter for everybody from here to the front. */
+const WELL_PLACED = 12;
 const SAME_ATTACK_SEC = 8;
 
 interface CallDeps {
@@ -165,7 +167,7 @@ export function createRaceCalls({ session, radio, audio, career, stage, spline, 
         const c = session.crosswinds[ci];
         if (c.isAnnounced || c.startM - player.distanceM > CROSSWIND_WARN_M) continue;
         c.isAnnounced = true;
-        if (!session.isPlayerDropped) sayRadio(`Crosswind on the ${c.label}. The bunch will split, so be in the first 15`, 'alert', 3);
+        if (!session.isPlayerDropped) sayRadio(`Crosswind on the ${c.label}. ${(player.linePlace ?? player.position) <= WELL_PLACED ? 'You are well placed, stay there' : 'The bunch will split, so be in the first 15'}`, 'alert', 3);
       }
     },
   };
