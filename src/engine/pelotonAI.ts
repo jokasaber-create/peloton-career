@@ -140,7 +140,7 @@ const BREAK_FRONT_PCT = 0.9;
  * A break without the player works harder on flat roads, or the bunch would ride it down by accident. Not on
  * Continental, where the harder race cost a rider with an ordinary sprint too many places.
  */
-const BREAK_AI_PCT: Record<TeamTier, number> = { continental: 0, proteam: 0.085, worldtour: 0.067 };
+const BREAK_AI_PCT: Record<TeamTier, number> = { continental: 0, proteam: 0.085, worldtour: 0.095 };
 /** What the young teams get instead: only on longer races, and not against a chase that the player has ordered. */
 const BREAK_YOUNG_LONG_PCT = 0.15;
 /** More on a rolling course with an open stretch, where the attacks on the hills and the pace in the wind eat up its lead. */
@@ -156,7 +156,7 @@ const BREAK_START_BOOST_HILLS = 0.18;
 const BREAK_START_SEC = 170;
 const BREAK_FINALE_BOOST = 0.19;
 /** Men who ride for the win on a flat road have no use for legs left at the line. The young teams spend them earlier on a long race. */
-const BREAK_SPEND_BOOST: Record<TeamTier, number> = { continental: 0.36, proteam: 0.18, worldtour: 0.22 };
+const BREAK_SPEND_BOOST: Record<TeamTier, number> = { continental: 0.36, proteam: 0.18, worldtour: 0.34 };
 /** With the player in the break: how much willing or unwilling company changes its pace. */
 const BREAK_COOPERATION_PCT = 0.16;
 /** They have stopped working because the player never does. */
