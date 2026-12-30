@@ -300,7 +300,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
             <div className="rounded-xl px-5 py-4 bg-card border border-rule/60 border-l-4 border-l-good text-hi">
               <div className="font-display text-title font-bold text-good">You are now protected leader</div>
               <div className="text-mid">
-                Teammates ride for you, and your race fee is 15% higher.
+                {career.seasonCompleted ? 'You end the season as the first man of the team.' : 'Teammates ride for you, and your race fee is 15% higher.'}
                 {extraGoal && ` New goal: ${extraGoal.title.toLowerCase()}.`}
               </div>
             </div>

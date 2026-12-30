@@ -115,7 +115,7 @@ export function raceNews(
     items.push({
       kind: 'team',
       headline: `${team.shortName} make ${you} protected leader`,
-      body: 'Teammates now ride for you, and your race fee goes up 15%.',
+      body: after.seasonCompleted ? 'You end the season as the first man of the team.' : 'Teammates now ride for you, and your race fee goes up 15%.',
     });
   }
 

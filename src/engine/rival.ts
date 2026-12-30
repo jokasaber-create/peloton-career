@@ -100,7 +100,7 @@ function distance(career: CareerState, results: RaceResultEntry[], riderId: stri
 }
 
 /** The opponent closest to the player in results and points who lines up for nearly every race of the season. */
-export function pickRival(career: CareerState, results: RaceResultEntry[], notRiderId?: string): RivalState | null {
+function pickRival(career: CareerState, results: RaceResultEntry[], notRiderId?: string): RivalState | null {
   const player = results.find((r) => r.isPlayer);
   if (!player || Object.keys(career.calendarResults).length < RACES_BEFORE_PICK) return null;
   const starts = new Map<string, number>();

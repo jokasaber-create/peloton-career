@@ -91,9 +91,6 @@ export function clubItem({ club }: Owner, id: string): ClubItem | undefined {
 /** Everything still to have. */
 export const clubItems = (owner: Owner): ClubItem[] => itemIds.flatMap((id) => clubItem(owner, id) ?? []);
 
-/** The cheapest of it. */
-export const nextClubItem = (owner: Owner): ClubItem | undefined => clubItems(owner).sort((a, b) => a.price - b.price)[0];
-
 const FIRST_COLOUR = '#0fa3b1';
 
 export function buyClubItem(career: CareerState, id: string): CareerState {
@@ -189,7 +186,7 @@ export function youthPlace(career: Pick<CareerState, 'club' | 'seasonNumber' | '
   return Math.max(1, Math.round(23 - stage * 3 - lessons * 1.1 + (textRoll(`${career.riderName}|${career.seasonNumber}|youth`) - 0.5) * 9));
 }
 
-export function youthLine(club: ClubState, place: number): string {
+function youthLine(club: ClubState, place: number): string {
   const who = club.youth.rider ? `${club.youth.rider} was` : 'Your best rider was';
   return place === 1 ? `${club.youth.rider ?? 'One of your riders'} won the Junior Cup for your youth team.` : `${who} ${formatOrdinal(place)} in the Junior Cup for your youth team.`;
 }

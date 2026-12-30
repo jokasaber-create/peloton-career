@@ -52,9 +52,11 @@ import {
   CareerSlotId,
   CareerSlotSummary,
   careerStorage,
+  onSavedElsewhere,
   ridesInProgress,
   slotLabel,
 } from './storage/careerStorage';
+import { holdRide, isRidingElsewhere } from './storage/rideLock';
 import { RecordedActivity, saveActivity } from './storage/activityStorage';
 import { encodeFitActivity } from './engine/fitEncoder';
 import { formatRideForStrava, stravaClient } from './integrations/strava';
@@ -169,8 +171,8 @@ export function App() {
   // A ride that never reached its end, because the tab was closed or the computer stopped
   useEffect(() => {
     if (!hydrated) return;
-    void ridesInProgress.read<KeptRide>().then((kept) => {
-      if (!kept?.ride?.data || !kept.stage) return;
+    void ridesInProgress.read<KeptRide>().then(async (kept) => {
+      if (!kept?.ride?.data || !kept.stage || (await isRidingElsewhere())) return;
       const { data } = kept.ride;
       persistRecordedRide(kept.kind, kept.stage, kept.ride, { workout: kept.workout, ftp: data.ftpW, isCutShort: true });
       // A Free Ride may stop anywhere, so what was ridden still pays
@@ -183,6 +185,23 @@ export function App() {
       notify(`Your ride on ${kept.stage.name} was cut short. The ${Math.round(kept.ride.data.elapsedSec / 60)} minutes are saved in your rides.`);
     });
   }, [hydrated]);
+
+  const isRiding = view === 'race';
+  useEffect(() => (isRiding ? holdRide() : undefined), [isRiding]);
+
+  // The game is open in a second tab: go on from what was done there
+  useEffect(() => {
+    if (!hydrated) return;
+    return onSavedElsewhere((slotId) => {
+      void careerStorage.listSlots().then((next) => {
+        setSlots(next);
+        if (slotId !== activeSlotId) return;
+        const summary = next.find((s) => s.slotId === slotId);
+        setCareer(summary?.career ?? createInitialCareer());
+        if (!summary?.occupied) setView('welcome');
+      });
+    });
+  }, [hydrated, activeSlotId]);
 
   useEffect(() => bleTrainer.subscribeLink(() => setBleName(bleTrainer.connectedTrainerName)), []);
 
@@ -226,7 +245,7 @@ export function App() {
     setSlots((prev) =>
       prev.map((s) => (s.slotId === targetSlotId ? { ...s, occupied: true, savedAtMs, career: next } : s))
     );
-    careerStorage.saveSlot(targetSlotId, next).catch(() => {});
+    careerStorage.saveSlot(targetSlotId, next).catch(() => notify('This browser has no room to save. Open the menu and save a copy of your career to a file.'));
   };
 
   const handleSaveCalibration = (

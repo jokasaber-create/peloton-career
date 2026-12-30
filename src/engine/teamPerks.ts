@@ -11,7 +11,7 @@ const PERK_OF: Record<string, PerkId> = {
   'lidl-trek': 'drilled', soudal: 'drilled', alpecin: 'scouts', 'redbull-bora': 'workshop', visma: 'trainers', ineos: 'trainers', unox: 'time', uae: 'budget',
 };
 
-export const WORKSHOP_PRICE = 0.8;
+const WORKSHOP_PRICE = 0.8;
 export const TRAINERS_GAIN = 1.5;
 export const BUDGET_FEE = 1.35;
 
