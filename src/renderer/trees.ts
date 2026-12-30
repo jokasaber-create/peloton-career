@@ -3,7 +3,7 @@ import { landRand as rand, Stretch } from '../engine/landscape';
 import { alphaTexture } from './alphaTexture';
 import { plantLandscape, PutTree } from './landscapePlanting';
 import { buildTree, Foliage, foliageOf, isLow, Species } from './treeShapes';
-import { acrossSun, LEAF_CUT, shadowCards, ShadowPart } from './treeShadowCards';
+import { acrossSun, LEAF_CUT, shadowCard, ShadowPart } from './treeShadowCards';
 import { TreeShadows } from './treeShadows';
 import { animate, DetailContext, NOISE_GLSL, Placed, placeChunked, standAt } from './worldDetails';
 
@@ -70,7 +70,7 @@ function leafTexture(kind: Foliage): THREE.DataTexture {
   return alphaTexture(g, S, kind === 'sprays' ? [106, 110, 98] : [176, 184, 164]);
 }
 
-/** Where a tree's shadow cards go: its place and size without its turn, every other one mirrored. */
+/** Where a tree's shadow card goes: its place and size without its turn, every other one mirrored. */
 function facingSun(tree: THREE.Matrix4, sunDir: THREE.Vector3, isMirrored: boolean): THREE.Matrix4 {
   const size = new THREE.Vector3().setFromMatrixScale(tree);
   const m = new THREE.Matrix4().makeScale(size.x, size.y, size.z).setPosition(new THREE.Vector3().setFromMatrixPosition(tree));
@@ -252,9 +252,9 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
   ctx.aimShadows = (camera) => shadows.update(camera);
   const castShadows = (leaves: THREE.BufferGeometry | undefined, wood: THREE.BufferGeometry | undefined, kind: Foliage, items: Placed[]) => {
     const parts: ShadowPart[] = [];
-    if (wood) parts.push({ geo: wood });
     if (leaves) parts.push({ geo: leaves, map: { data: leafMat(kind).map!.image.data, size: leafMat(kind).map!.image.width } });
-    const { geo, map } = shadowCards(parts, sunDir);
+    if (wood) parts.push({ geo: wood });
+    const { geo, map } = shadowCard(parts, sunDir);
     const mat = new THREE.MeshBasicMaterial({ map, alphaTest: LEAF_CUT, side: THREE.DoubleSide });
     ctx.track.geos.add(geo);
     ctx.track.texs.add(map);

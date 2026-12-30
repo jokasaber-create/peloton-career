@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { setLeanness } from '../../renderer/leanShading';
 import { skyHarmonics } from '../../renderer/skyLight';
 import { prepareLoops, takeLoop } from '../../renderer/soundShelf';
+import { edgeOfLight } from '../../renderer/treeShadowCards';
 import { TreeShadows } from '../../renderer/treeShadows';
 
 describe('lean materials', () => {
@@ -81,6 +82,17 @@ describe('tree shadows', () => {
     const held = new THREE.Matrix4();
     mesh.getMatrixAt(0, held);
     expect([mesh.count, held.elements[14]]).toEqual([1, -470]);
+  });
+});
+
+describe('the edge of the light on a crown', () => {
+  it('is slanted on a round crown and nearly upright on a poplar', () => {
+    const sun = new THREE.Vector3(0.6, 0.8, 0);
+    const crown = (wide: number, high: number) => new THREE.Box3(new THREE.Vector3(-wide, 0, -wide), new THREE.Vector3(wide, high * 2, wide));
+    const round = edgeOfLight(crown(3, 3), sun);
+    expect(round.normal.dot(sun)).toBeCloseTo(1);
+    expect(round.distanceToPoint(new THREE.Vector3(0, 3, 0))).toBeCloseTo(0);
+    expect(edgeOfLight(crown(1.5, 6), sun).normal.x).toBeGreaterThan(0.99);
   });
 });
 
