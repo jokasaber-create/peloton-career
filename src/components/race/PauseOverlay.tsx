@@ -106,7 +106,7 @@ export const PauseOverlay: React.FC<{
                   type="button"
                   onClick={() => onGraphicsQuality(q)}
                   aria-pressed={graphicsQuality === q}
-                  className={`min-h-[38px] px-2.5 rounded-lg text-[14px] font-semibold border cursor-pointer ${graphicsQuality === q ? 'bg-yellow-400 text-slate-950 border-yellow-400' : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'}`}
+                  className={`min-h-[38px] px-2 sm:px-2.5 rounded-lg text-[14px] font-semibold border cursor-pointer ${graphicsQuality === q ? 'bg-yellow-400 text-slate-950 border-yellow-400' : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'}`}
                 >
                   {name}
                 </button>

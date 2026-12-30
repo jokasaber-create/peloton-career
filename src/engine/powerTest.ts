@@ -18,11 +18,11 @@ export const POWER_TEST_PHASES: readonly PowerTestPhase[] = [
     cue: 'Spin smoothly at an easy conversational pace.',
   },
   {
-    label: 'Steady RPE 7 effort',
+    label: 'Steady effort',
     kind: 'steady',
     durationSec: 480,
     targetPct: 0.88,
-    cue: 'Comfortably hard, 7 out of 10. You can still speak in short sentences.',
+    cue: 'Comfortably hard, 7 out of 10. You set the power, and you can still speak in short sentences.',
   },
 ];
 

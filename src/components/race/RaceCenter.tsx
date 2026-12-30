@@ -79,8 +79,10 @@ const PowerTestCard: React.FC<{ cal: NonNullable<HudState['calInfo']>; onFinish:
           <div className={isCounting ? 'text-2xl font-bold text-white' : 'text-sm text-slate-200'}>
             {isCounting ? `${cal.nextLabel} starts in` : cal.cue}
           </div>
-          {cal.kind === 'steady' && (
-            <div className="mt-1 text-[13px] text-slate-400">How it should feel: 7 out of 10. Hard, but you could go on.</div>
+          {cal.kind === 'easy' && !isCounting && cal.nextLabel && (
+            <div className="mt-1 text-xl text-slate-200">
+              Next: <b className="text-white">{cal.nextLabel}</b>, {formatTime(cal.nextSec)}. You set the power
+            </div>
           )}
         </div>
         <div className="text-right font-mono tabular-nums shrink-0">
@@ -98,7 +100,7 @@ const PowerTestCard: React.FC<{ cal: NonNullable<HudState['calInfo']>; onFinish:
           ) : (
             <>
               <div className="text-5xl leading-none font-extrabold text-yellow-400">{cal.targetWatts} W</div>
-              <div className="mt-1 text-[13px] text-slate-300">{formatTime(cal.leftSec)} left</div>
+              <div className="mt-1 text-3xl font-bold text-white">{formatTime(cal.leftSec)} left</div>
             </>
           )}
         </div>
@@ -267,7 +269,10 @@ const FreeRideCue: React.FC<{ ride: NonNullable<HudState['freeRide']> }> = ({ ri
     const isDone = segment.state === 'done';
     return (
       <div className={`${PILL} text-sm sm:text-base flex items-center gap-3 bg-slate-950/92 text-white tabular-nums ${isDone ? 'border-emerald-400/60' : 'border-amber-400/60'}`}>
-        <span className={isDone ? 'text-emerald-300' : 'text-amber-300'}>{segment.kind === 'kom' ? 'KOM' : 'SPRINT'}</span>
+        <span className={isDone ? 'text-emerald-300' : 'text-amber-300'}>
+          <span className="max-sm:hidden">{segment.name}</span>
+          <span className="sm:hidden">{segment.kind === 'kom' ? 'KOM' : 'SPRINT'}</span>
+        </span>
         <span>{formatSegmentTime(segment.elapsedSec)}</span>
         <span className="text-slate-300">{segment.avgWatts} W</span>
         {isDone ? (

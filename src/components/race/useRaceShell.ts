@@ -80,10 +80,11 @@ export function useRaceShell({ canvasRef, virtualRef, audioRef, speakerRef, paus
     }
   }, [paused]);
 
-  // A hidden tab stands still, so the wind and the voice must not go on without it; the next frame brings the sound back
+  // A hidden tab stands still, so the load, the wind and the voice must not go on without it; the next frame brings them back
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState !== 'hidden') return;
+      bleTrainer.sendSimGrade(0, 100, { immediate: true });
       audioRef.current?.fadeAmbient();
       speakerRef.current?.stop();
     };

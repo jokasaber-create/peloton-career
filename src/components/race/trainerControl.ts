@@ -28,13 +28,34 @@ interface TrainerControlDeps {
   setHold: Dispatch<SetStateAction<TrainerHold>>;
 }
 
+/** A harder target is reached over a few seconds, not in one jerk on the pedals. */
+const ERG_RISE_W_PER_SEC = 60;
+
 /** What a real trainer is told: nothing heavy while the ride stands still, else the road or the target watts. */
 export function createTrainerControl({ session, trainer, mode, isFreeRide, startBox, spline, windStage, crr, useVirtualRef, pausedRef, ergFollowRef, trainerDifficultyRef, holdRef, setHold }: TrainerControlDeps) {
   let hasPedalled = false;
+  let hasReleased = false;
+  /** Watts the trainer holds now; null when the last command was a slope. */
+  let heldW: number | null = null;
+  let heldAtSec = 0;
   const roadScratch = spline.sampleAtDistance(0);
+
+  const sendErg = (targetW: number) => {
+    const { elapsedSec, lastRawWatts } = session;
+    const from = heldW ?? (lastRawWatts > 0 ? lastRawWatts : targetW);
+    const riseSec = heldW === null ? 0 : Math.max(0, elapsedSec - heldAtSec);
+    heldW = Math.min(targetW, from + ERG_RISE_W_PER_SEC * riseSec);
+    heldAtSec = elapsedSec;
+    trainer.sendErgTarget(Math.round(heldW * ergResumeFactor(elapsedSec - session.ergResumeSec)));
+  };
 
   /** Every frame. A real rider needs a moment to clip in, and must never be moved by watts nobody pushes. */
   const hold = (hasEnded: boolean) => {
+    // The results come a few seconds after the line, and nobody should climb or hold watts until then
+    if (hasEnded && !hasReleased) {
+      hasReleased = true;
+      trainer.sendSimGrade(0, 100, { immediate: true });
+    }
     if (!useVirtualRef.current && !hasEnded) {
       if (trainer.powerW >= 25) hasPedalled = true;
       const next: TrainerHold =
@@ -79,10 +100,12 @@ export function createTrainerControl({ session, trainer, mode, isFreeRide, start
         });
         session.justResumedBle = false;
       } else if (mode === 'workout') {
+        const isErg = activeIvMode !== 'free' && ergFollowRef.current && targetErgWatts > 0;
+        if (!isErg) heldW = null;
         if (activeIvMode === 'free') {
           trainer.sendSimGrade(2.5, 100, { immediate: session.justResumedBle });
-        } else if (ergFollowRef.current && targetErgWatts > 0) {
-          trainer.sendErgTarget(Math.round(targetErgWatts * ergResumeFactor(session.elapsedSec - session.ergResumeSec)));
+        } else if (isErg) {
+          sendErg(targetErgWatts);
         } else {
           trainer.sendSimGrade(0.8, 100, { immediate: session.justResumedBle });
         }
@@ -93,7 +116,7 @@ export function createTrainerControl({ session, trainer, mode, isFreeRide, start
         });
         session.justResumedBle = false;
       } else if (targetErgWatts > 0) {
-        trainer.sendErgTarget(Math.round(targetErgWatts * ergResumeFactor(session.elapsedSec - session.ergResumeSec)));
+        sendErg(targetErgWatts);
       }
     }
   };

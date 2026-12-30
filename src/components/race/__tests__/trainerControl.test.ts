@@ -99,6 +99,41 @@ describe('trainer control', () => {
     expect(take()).toEqual([]);
   });
 
+  it('goes up to a harder block over a few seconds, and down at once', () => {
+    const { session, control, take } = setup('workout');
+    session.elapsedSec = 100;
+    control.load(player, 190, 'erg', null);
+    session.elapsedSec = 101;
+    control.load(player, 400, 'erg', null);
+    session.elapsedSec = 105;
+    control.load(player, 400, 'erg', null);
+    control.load(player, 190, 'erg', null);
+    expect(take()).toEqual(['erg 190', 'erg 250', 'erg 400', 'erg 190']);
+  });
+
+  it('starts from the watts being pushed when ERG comes back on', () => {
+    const { session, refs, control, take } = setup('workout');
+    session.elapsedSec = 100;
+    session.lastRawWatts = 240;
+    refs.ergFollowRef.current = false;
+    control.load(player, 400, 'erg', null);
+    refs.ergFollowRef.current = true;
+    control.load(player, 400, 'erg', null);
+    session.elapsedSec = 101;
+    control.load(player, 400, 'erg', null);
+    expect(take()).toEqual(['grade 0.8 100', 'erg 240', 'erg 300']);
+  });
+
+  it('goes flat once when any ride ends', () => {
+    for (const mode of ['race', 'workout', 'calibration'] as const) {
+      const { session, control, take } = setup(mode);
+      session.lastTargetErgWatts = 300;
+      control.hold(true);
+      control.hold(true);
+      expect(take()).toEqual(['grade 0 100 now']);
+    }
+  });
+
   it('gives the self-paced blocks of the power test a slope and the others their watts', () => {
     const { session, control, take } = setup('calibration');
     control.load(player, 150, 'erg', null);

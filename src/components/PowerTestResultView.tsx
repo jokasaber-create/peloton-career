@@ -16,6 +16,8 @@ interface PowerTestResultViewProps {
   result: PowerTestSummary;
   career: CareerState;
   onContinue: () => void;
+  /** Goes back to the FTP from before the test. */
+  onKeepOld: () => void;
   onOpenStrava: () => void;
 }
 
@@ -29,6 +31,7 @@ export const PowerTestResultView: React.FC<PowerTestResultViewProps> = ({
   result,
   career,
   onContinue,
+  onKeepOld,
   onOpenStrava,
 }) => {
   useEnterKey(onContinue);
@@ -76,17 +79,25 @@ export const PowerTestResultView: React.FC<PowerTestResultViewProps> = ({
           </div>
           <p className="text-lead mt-3 max-w-[60ch]">
             {changed
-              ? 'Worked out from your steady effort, a little on the careful side. You can change it at any time under Rider, Power & FTP.'
+              ? 'Worked out from your steady effort, a little on the careful side. Every race field is now set to this number, so races ask the same share of your legs as before.'
               : 'You stopped before 5 minutes of the steady effort, so your FTP stays as it was. The ride itself is saved below.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onContinue}
-          className="btn btn-primary btn-hero w-full border-2 border-print"
-        >
-          {continueLabel}
-        </button>
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={onContinue}
+            className="btn btn-primary btn-hero w-full border-2 border-print"
+          >
+            {continueLabel}
+          </button>
+          {/* The test is careful by design, so it must not take away a number the rider knows to be right */}
+          {changed && ftpDelta < 0 && career.contract && (
+            <button type="button" onClick={onKeepOld} className="btn btn-on-paper w-full">
+              Keep {before.ftp} W instead
+            </button>
+          )}
+        </div>
       </section>
 
       {changed && (

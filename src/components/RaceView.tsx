@@ -21,6 +21,7 @@ import { mateReports } from '../engine/peloton/mateDeeds';
 import { buildStartList, fieldProgressIn } from '../engine/startList';
 import { freeRideLive, getWorkoutPlannedSec, racePrep } from '../engine/career';
 import { FreeRideSegmentCompletion, FreeRideSegmentTracker, resolveCourseSegments } from '../engine/freeRideSegments';
+import { RouteBest, routeBestOf, RouteClock } from '../engine/routeBest';
 import { ROUTE_END_M } from '../engine/trainingRoutes';
 import { hasGoldCuffs } from '../engine/seasonGoals';
 import { GapClock } from '../engine/gapClock';
@@ -46,6 +47,7 @@ import { createActionReader } from './race/actionInput';
 import { createMomentReader } from './race/raceMoments';
 import { createPaceReader } from './race/racePace';
 import { createSprintCueReader } from './race/sprintCue';
+import { FreeRideCard } from './race/FreeRideCard';
 import { readPowerTestInfo } from './race/powerTestInfo';
 import { createQuietRadio } from './race/quietRadio';
 import { createBreakawayLog } from './race/breakawayLog';
@@ -94,7 +96,7 @@ import { RaceStoryRecorder } from '../engine/raceTracker';
 import { RaceReader, RoadFeature } from '../engine/raceReader';
 import { sectorText, TT_ORDER_FROM_SEC, TtDuel } from '../engine/ttDuel';
 import { ActivityRecorder, DEFAULT_GEO_ANCHOR, RecordedActivityData } from '../engine/activityRecorder';
-import { SESSION_DONE, spokenBlock, spokenTtPlace } from '../engine/coachVoice';
+import { POWER_TEST_LINES, SESSION_DONE, spokenBlock, spokenTtPlace } from '../engine/coachVoice';
 import { placeLine, welcomeLine, winnerLine } from '../engine/announcer';
 import { getStageWeather, StageWeather } from '../data/weather';
 import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
@@ -106,8 +108,10 @@ import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
 import { defendingChampion } from '../engine/champion';
 import { buildStartBoxBriefing, createStartBox, START_BOX_COUNTDOWN_SEC } from '../engine/startBox';
-import { formatFinishMargin, formatSurname, formatOrdinal, formatSegmentTime, formatTime, sentenceCase } from '../utils/format';
+import { formatFinishMargin, formatSurname, formatOrdinal, formatTime, sentenceCase } from '../utils/format';
 
+/** Longer than this without a frame means the tab was away, not that the computer is slow. */
+const HIDDEN_TAB_MS = 2000;
 // Keys the browser would otherwise use to re-click a focused button, nudge the slider or scroll
 const isCapturedRaceKey = (key: string) => key === ' ' || key.startsWith('Arrow');
 
@@ -122,6 +126,8 @@ export interface FreeRideExtras {
   segmentBonusCash: number;
   segmentPrs: Record<string, number>;
   segmentCompletions?: FreeRideSegmentCompletion[];
+  /** The whole route, once it has been ridden to the end. */
+  routeRide?: RouteBest | null;
 }
 
 interface RaceViewProps {
@@ -390,6 +396,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
     let lastFpsPush = 0;
     let lastPhaseIdx = -1;
     let lastCountdown: number | null = null;
+    let testLineIdx = 0;
     let lastWorkoutCountdown: number | null = null;
     let blockStartSec = 0;
     let skipWorkoutPending = false;
@@ -798,12 +805,18 @@ export const RaceView: React.FC<RaceViewProps> = ({
       ? new FreeRideSegmentTracker(stage.id, spline.totalLengthM, career.freeRideSegmentPrs, route ? career.distanceScale : 'full')
       : null;
 
+    const routeClock = route
+      ? new RouteClock(activeRiders.find((r) => r.isPlayer)!.distanceM, spline.totalLengthM - ROUTE_END_M, routeBestOf(career, route.id))
+      : null;
+    let routeRide: RouteBest | null = null;
+
     const getFreeRideExtras = (): FreeRideExtras | undefined =>
       freeRideTracker
         ? {
             segmentBonusCash: freeRideTracker.getSessionBonusCash(),
             segmentPrs: freeRideTracker.getUpdatedPrs(),
             segmentCompletions: freeRideTracker.getSessionCompletions(),
+            routeRide,
           }
         : undefined;
 
@@ -820,7 +833,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
     const handleCompleteWorkout = () => {
       if (ended) return;
       ended = true;
-      bleTrainer.sendSimGrade(0, 100, { immediate: true }); // never leave the rider against the last target
       const avg = wattSamples > 0 ? wattSum / wattSamples : career.calibration.ftp * 0.7;
       callbacksRef.current.onFinishWorkout(avg, getCompliancePct(), session.elapsedSec, buildRecordedPayload(), inZoneSamples * FIXED_DT, blockLog.ridden(), getFreeRideExtras());
     };
@@ -871,6 +883,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
         if (!alive) return;
         raf = requestAnimationFrame(loop);
         const frameDt = Math.min(0.1, (now - lastTime) / 1000);
+        // Back from a hidden tab: the load comes in as it does after a pause
+        if (now - lastTime > HIDDEN_TAB_MS) session.ergResumeSec = session.elapsedSec;
         lastTime = now;
 
         const player = activeRiders.find((x) => x.isPlayer)!;
@@ -983,7 +997,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               session.lastTargetErgWatts = targetErgWatts;
               session.lastSelfPaced = selfPaced;
               if (testMoment.idx !== lastPhaseIdx) {
-                if (lastPhaseIdx >= 0) activityRecorder.markLap(testMoment.phase.label, session.simWallMs, selfPaced ? 0 : targetErgWatts);
+                activityRecorder.markLap(testMoment.phase.label, session.simWallMs, selfPaced ? 0 : targetErgWatts);
                 lastPhaseIdx = testMoment.idx;
                 const isHard = testMoment.phase.kind !== 'easy';
                 audio.playBeep(isHard ? 1180 : 740, isHard ? 0.5 : 0.16, isHard ? 0.3 : 0.2);
@@ -991,6 +1005,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
               if (testMoment.countdown !== lastCountdown) {
                 lastCountdown = testMoment.countdown;
                 if (lastCountdown !== null) audio.playBeep(740, 0.14, 0.24);
+              }
+              const line = POWER_TEST_LINES[testLineIdx];
+              if (line && session.elapsedSec >= line.atSec) {
+                testLineIdx++;
+                say(line.text, 3);
               }
               if (session.elapsedSec >= POWER_TEST_SEC) {
                 handleCompleteCalibration();
@@ -1088,12 +1107,6 @@ export const RaceView: React.FC<RaceViewProps> = ({
               lastActiveSegmentId = activeSegId;
               if (segDone) {
                 audio.playBeep(segDone.isNewPr ? 1320 : 1040, 0.25, 0.24);
-                const bonusTxt = segDone.bonusCash > 0 ? ` +€${segDone.bonusCash}` : '';
-                showToast(
-                  `${segDone.name}: ${formatSegmentTime(segDone.timeSec)}${segDone.isNewPr ? ' · NEW PR!' : ''}${bonusTxt}`,
-                  'good',
-                  4
-                );
                 if (segDone.isNewPr) {
                   say(`New personal record on ${segDone.name}.`, 3);
                 }
@@ -1101,8 +1114,10 @@ export const RaceView: React.FC<RaceViewProps> = ({
             }
 
             // Loop scenic road smoothly during Workouts / Calibration
-            if (route) {
+            if (routeClock) {
+              routeClock.tick(player.distanceM, session.elapsedSec);
               if (player.distanceM >= spline.totalLengthM - ROUTE_END_M) {
+                routeRide = routeClock.finish(session.elapsedSec);
                 handleCompleteWorkout();
                 break;
               }
@@ -1315,6 +1330,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
               ...readFreeRideCue(workout, workoutCursorSec),
               segment: freeRideTracker?.getHudSnapshot() ?? null,
               nextSegment: freeRideTracker?.getNextSegment(player.distanceM) ?? null,
+              routeGapSec: routeClock?.gapSec() ?? null,
+              routeBestDistM: routeClock?.bestDistM() ?? null,
             };
           } else if (mode === 'workout' && workout) {
             woInfo = readWorkoutInfo({
@@ -1622,6 +1639,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 isTT={stage.format === 'tt' && mode === 'race'}
                 isRoute={Boolean(route)}
               />
+            )}
+            {hud?.freeRide && (
+              <div className="sm:hidden w-full pointer-events-auto">
+                <FreeRideCard ride={hud.freeRide} onFinish={() => finishWorkoutNowRef.current?.()} />
+              </div>
             )}
             {centerColumn}
           </div>

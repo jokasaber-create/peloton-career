@@ -276,4 +276,11 @@ export function spokenBlock(sec: number, targetWatts: number | null, isLastRound
   return `${isLastRound ? 'Last one. ' : ''}Next: ${what}.`;
 }
 
+/** The few things said in the power test, each at its second of the ride. */
+export const POWER_TEST_LINES: ReadonlyArray<{ atSec: number; text: string }> = [
+  { atSec: 170, text: 'Next: eight minutes, comfortably hard. You set the power.' },
+  { atSec: 420, text: 'Halfway. Keep it even.' },
+  { atSec: 600, text: 'One minute left. Stay steady, no sprint.' },
+];
+
 export const SESSION_DONE = 'Good work. That is the session.';

@@ -192,6 +192,50 @@ describe('smart trainer connection', () => {
     expect(ergLogs.some((w) => w > 163 && w < 250)).toBe(true);
   });
 
+  it('takes the load off when the legs stand still, and builds up again when they turn', async () => {
+    const hold = async (watts: number, rpm: number, ms: number) => {
+      for (let at = 0; at < ms; at += 400) {
+        t.ride(watts, rpm);
+        m.sendErgTarget(400);
+        await vi.advanceTimersByTimeAsync(400);
+      }
+    };
+    await hold(400, 90, 800);
+    t.log.length = 0;
+    await hold(0, 0, 3000);
+    expect(t.log).toEqual(['erg 90']);
+    t.log.length = 0;
+    await hold(150, 75, 6000);
+    const watts = t.log.map((l) => Number(l.slice(4)));
+    expect(watts[watts.length - 1]).toBe(400);
+    watts.forEach((w, i) => expect(w - (watts[i - 1] ?? 90)).toBeLessThanOrEqual(30));
+  });
+
+  it('comes back flat after a dropout, also when the ride has ended meanwhile', async () => {
+    m.sendErgTarget(380);
+    await vi.advanceTimersByTimeAsync(100);
+    t.drop(1);
+    m.sendSimGrade(0, 100, { immediate: true }); // the ride ends, and nobody hears it
+    t.log.length = 0;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(m.link).toBe('connected');
+    expect(t.log[t.log.length - 1]).toBe('grade 0');
+  });
+
+  it('says the last word again when it gets lost', async () => {
+    m.sendErgTarget(380);
+    await vi.advanceTimersByTimeAsync(100);
+    const cp = t.chars[BLE_UUIDS.FTMS_CONTROL_POINT];
+    const write = cp.writeValue;
+    cp.writeValue = async () => {
+      cp.writeValue = write;
+      throw new Error('GATT error');
+    };
+    m.sendSimGrade(0, 100, { immediate: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(t.log[t.log.length - 1]).toBe('grade 0');
+  });
+
   it('encodes cobbles crr, draft-scaled cw, and wind in FTMS 0x11 packets', async () => {
     const rawWrites: Uint8Array[] = [];
     const origWrite = t.chars[BLE_UUIDS.FTMS_CONTROL_POINT].writeValue;
