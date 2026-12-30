@@ -114,7 +114,7 @@ const SignedContract: React.FC<{ career: CareerState; contract: ContractOffer; p
         <div>
           <h1 className="font-display text-hero font-extrabold">{team.name}</h1>
           <p className="text-mid text-lead">
-            Signed for {getSeasonYear(career.seasonNumber)}, {formatTierLabel(team.tier)}. New offers come when the season is over.
+            Signed for {getSeasonYear(career.seasonNumber)}, {formatTierLabel(team.tier)}. {career.seasonCompleted ? 'New offers come after the season review.' : 'New offers come when the season is over.'}
           </p>
         </div>
       </div>

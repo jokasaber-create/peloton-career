@@ -188,8 +188,10 @@ export const SeasonReviewView: React.FC<{
               ? `You need ${Math.max(0, progress.nextReq - entry.reputation)} more reputation for a ${formatTierTeam(progress.nextTier)} contract.`
               : rank
               ? `${rank.next.from - entry.reputation} more reputation makes you ${rank.next.as}. The calendar is new, and so is the winter.`
-              : review.nextDemand > career.demandLevel || review.nextDemand === MAX_DEMAND
+              : review.nextDemand > career.demandLevel
               ? 'Next year: a new calendar, and a team that expects more.'
+              : review.nextDemand === MAX_DEMAND
+              ? 'Next year: a new calendar, and a team that still asks for the most.'
               : 'Next year: a new calendar.'}
           </p>
           {outlook.text && <p className="mt-3">{outlook.text.replace('last season', 'this season')}</p>}

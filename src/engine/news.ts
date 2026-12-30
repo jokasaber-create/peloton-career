@@ -8,7 +8,7 @@ import {
 } from '../types/game';
 import { buildStageFromCalendarEvent } from '../data/seasonCalendar';
 import { getRiderById, getTeamById, getTeamsByTier } from '../data/teamsAndRiders';
-import { formatOrdinal, formatSeconds, formatSurname, wholeGapSec } from '../utils/format';
+import { formatOrdinal, formatSeconds, formatSurname, startLine, wholeGapSec } from '../utils/format';
 import { selectStartListEntries } from './startList';
 import { generateContractOffers } from './career';
 import { DUEL_WON, MATE_BEST, MATE_WINS, MOVES_UP, NewsDraft, OTHER_WINS, PREVIEW, raceScene, RIVAL_AHEAD, RIVAL_BEHIND, TAKES_LEAD, tell, usedThisSeason, YOU_WIN } from './newsText';
@@ -26,7 +26,7 @@ export function addNews(
   if (items.length === 0) return career;
   const first = (career.news[0] ? Number(career.news[0].id.slice(2)) || 0 : 0) + 1;
   const fresh: NewsItem[] = items
-    .map((it, i) => ({ ...it, id: `n-${first + i}`, seasonNumber: career.seasonNumber, day: career.seasonDay }))
+    .map((it, i) => ({ ...it, headline: startLine(it.headline), id: `n-${first + i}`, seasonNumber: career.seasonNumber, day: career.seasonDay }))
     .reverse();
   const texts = items.flatMap((it) => it.tpl ?? []);
   return {
