@@ -80,7 +80,12 @@ float rNoise(vec3 x) {
              mix(mix(rHash(i + vec3(0,0,1)), rHash(i + vec3(1,0,1)), w.x), mix(rHash(i + vec3(0,1,1)), rHash(i + vec3(1,1,1)), w.x), w.y), w.z);
 }`;
 
-const { hip, knee, head, wrist, ankle, shoulder, lean } = RIDER_REST;
+const { hip, knee, head, elbow, wrist, ankle, shoulder, lean } = RIDER_REST;
+/** From the wrist towards the elbow, and how far up it a glove reaches. */
+const foreDir = [0, 1, 2].map((i) => (elbow[i] - wrist[i]) / Math.hypot(...elbow.map((e, k) => e - wrist[k])));
+const CUFF_M = 0.026;
+/** GLSL: how far a point is back along the forearm from the wrist. */
+const pastWrist = (p: string) => `dot(${p} - vec3(sign(${p}.x) * ${f(wrist[0])}, ${f(wrist[1])}, ${f(wrist[2])}), vec3(sign(${p}.x) * ${f(foreDir[0])}, ${f(foreDir[1])}, ${f(foreDir[2])}))`;
 
 /**
  * One material for skin, face, jersey, shorts, socks, gloves and shoes. What a point is made of is worked out from
@@ -96,7 +101,7 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
         '#include <common>',
         `#include <common>
         attribute float aOpen; attribute float aKind; attribute vec3 aLimb;
-        uniform float uBuild;
+        uniform float uBuild, uGloves;
         varying vec3 vRest; varying vec3 vLimb; varying float vOpen; varying float vKind;`
       )
       .replace(
@@ -111,6 +116,9 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
           flesh *= 1.0 - 0.7 * smoothstep(0.8, 1.0, vLimb.y) * smoothstep(1.25, 1.0, vLimb.y);
           flesh *= 1.0 - smoothstep(0.46, 0.52, vLimb.z);
           transformed += objectNormal * uBuild * flesh;
+        } else if (aKind > 1.5 && aKind < 2.5 && uGloves < 0.5) {
+          // A bare wrist runs on into the forearm
+          transformed -= objectNormal * 0.005 * smoothstep(-0.005, 0.02, ${pastWrist('position')});
         }`
       );
     s.fragmentShader = s.fragmentShader
@@ -148,9 +156,11 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
           float jersey = rEdge(min(min(hem, collar), sleeve * 0.29));
           float shorts = rEdge(min(0.7 - vLimb.y, collar)) * step(vLimb.x, 0.05);
           // The jersey hangs open from the collar, over a bare chest
-          float zip = uZip * 0.05 * clamp((along - 0.2) / 0.2, 0.0, 1.0) - abs(q.x) - step(0.0, back) * 9.0;
-          jersey *= 1.0 - rEdge(zip);
-          shorts *= 1.0 - rEdge(zip);
+          // (switched per point and not inside rEdge, where a jump draws a dotted line of skin down the flank)
+          float zip = uZip * 0.05 * clamp((along - 0.2) / 0.2, 0.0, 1.0) - abs(q.x);
+          float isOpen = step(0.001, uZip) * step(back, 0.0);
+          jersey *= 1.0 - rEdge(zip) * isOpen;
+          shorts *= 1.0 - rEdge(zip) * isOpen;
           // Front and back of the print meet under the chest: take the derivatives from whichever side is continuous
           float ang = atan(q.x, back - 0.015) / 6.2831853;
           vec2 uvA = vec2(fract(ang + 0.5), along / 0.5);
@@ -159,7 +169,7 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
           if (vLimb.x > 0.07) { uvA = vec2(0.42 + (vRest.z - ${f(shoulder[2])}) * 0.7, 0.86 - vLimb.x * 0.32); d = fwidth(uvA); }
           vec3 print = textureGrad(uJersey, vec2(uvA.x, min(uvA.y, 0.985)), vec2(d.x * 0.6, 0.0), vec2(0.0, d.y * 0.6)).rgb;
           print = mix(print, uSleeve, uSleeveAmt * rEdge(vLimb.x - 0.11));
-          print = mix(print, uTrim, max(rEdge(vLimb.x - 0.5), max(rEdge(0.016 - collar), rEdge(zip + 0.006) * step(0.02, uZip))));
+          print = mix(print, uTrim, max(rEdge(vLimb.x - 0.5), max(rEdge(0.016 - collar), rEdge(zip + 0.006) * step(0.02, uZip) * isOpen)));
           vec3 lycra = uShorts;
           // A broad band of the second colour above the knee, with a slim edge that rises towards the outside
           float band = vLimb.y - 0.47 + (abs(vRest.x) - ${f(hip[0])}) * 0.9;
@@ -232,10 +242,12 @@ export function createBodyMaterial(uniforms: BodyUniforms): THREE.MeshStandardMa
           rCol *= 1.0 - 0.6 * smoothstep(0.0011, 0.0002, abs(gap)) * step(0.0, e.y) * step(length(e), 0.0145);
           rCol = mix(rCol, eye, ball); rRough = mix(rRough, 0.12, ball); rSkinAmt = 1.0 - ball;
         } else if (vKind < 2.5) {
-          float cuff = vRest.z - ${f(wrist[2] + 0.012)};
+          // Back along the forearm from the wrist
+          float cuff = ${pastWrist('vRest')} - ${f(CUFF_M)};
+          if (cuff > 0.0 && uGloves > 0.5) discard;
           float tips = vRest.z - ${f(wrist[2] - 0.079)};
-          float cloth = uGloves < 0.5 ? 0.0 : rEdge(-cuff) * (uGloves < 1.5 ? rEdge(tips) * rEdge(abs(vRest.x) - ${f(wrist[0] - 0.012)}) : 1.0);
-          rCol = mix(rSkin * vec3(1.0, 0.93, 0.9), uGlove * (0.9 + 0.2 * rGrain * rNear), cloth);
+          float cloth = uGloves < 0.5 ? 0.0 : uGloves < 1.5 ? rEdge(tips) * max(rEdge(abs(vRest.x) - ${f(wrist[0] - 0.012)}), rEdge(cuff + 0.042)) : 1.0;
+          rCol = mix(rSkin * mix(vec3(1.0, 0.93, 0.9), vec3(1.0), smoothstep(-0.03, 0.0, cuff)), uGlove * (0.9 + 0.2 * rGrain * rNear), cloth);
           rRough = mix(0.52, 0.8, cloth); rSkinAmt = 1.0 - cloth;
         } else {
           float sole = ${f(ankle[1] - 0.0695)} - (vRest.z - ${f(ankle[2])}) * 0.06 - vRest.y;

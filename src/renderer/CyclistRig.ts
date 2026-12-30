@@ -195,14 +195,12 @@ const WHEELS = ['black', 'tan', 'letters', 'colour'];
 const CHAINS = ['steel', 'gold', 'oil'];
 const SOCKS = ['plain', 'hoops', 'dots', 'argyle'];
 
-/** Where the hands go when he wins, from the shoulder: out, up, forward. Then elbow pole, hand turn, lean & head motion. */
+/** Where the hands go when he wins, from the shoulder: out, up, forward. Then elbow pole, lean & head motion. */
 interface VictoryPose {
   toR: [number, number, number];
   toL?: [number, number, number];
   poleR: [number, number, number];
   poleL?: [number, number, number];
-  turnR: number;
-  turnL?: number;
   rightOnly?: boolean;
   lean: number;
   headPitch?: number;
@@ -212,17 +210,15 @@ interface VictoryPose {
 }
 
 const VICTORY: Record<RiderStyle['victory'], VictoryPose> = {
-  arms: { toR: [0.23, 0.42, -0.12], poleR: [1.05, -0.6, 0.2], turnR: 1.5, lean: 0.22 },
-  wide: { toR: [0.54, 0.14, -0.05], poleR: [0.3, -1, 0.2], turnR: 0.2, lean: 0.18, headPitch: 0.18 },
-  fist: { toR: [0.06, 0.5, -0.2], poleR: [1, -0.3, 0.1], turnR: 1.5, rightOnly: true, lean: 0.55, pumpFreq: 10, pumpAmp: 0.045 },
-  point: { toR: [-0.1, 0.56, -0.1], poleR: [1, -0.2, 0], turnR: 1.65, lean: 0.16, headPitch: 0.24 },
+  arms: { toR: [0.23, 0.42, -0.12], poleR: [1.05, -0.6, 0.2], lean: 0.22 },
+  wide: { toR: [0.54, 0.14, -0.05], poleR: [0.3, -1, 0.2], lean: 0.18, headPitch: 0.18 },
+  fist: { toR: [0.06, 0.5, -0.2], poleR: [1, -0.3, 0.1], rightOnly: true, lean: 0.55, pumpFreq: 10, pumpAmp: 0.045 },
+  point: { toR: [-0.1, 0.56, -0.1], poleR: [1, -0.2, 0], lean: 0.16, headPitch: 0.24 },
   shush: {
-    toR: [-0.14, 0.17, -0.24],
+    toR: [-0.09, 0.06, -0.21],
     toL: [0.36, -0.16, -0.12],
     poleR: [0.95, -0.35, -0.2],
     poleL: [0.7, -0.8, 0.1],
-    turnR: 1.15,
-    turnL: -0.2,
     lean: 0.3,
     headPitch: -0.04,
     headYaw: 0.22,
@@ -232,7 +228,6 @@ const VICTORY: Record<RiderStyle['victory'], VictoryPose> = {
   bow: {
     toR: [0.46, -0.05, -0.08],
     poleR: [0.65, -0.85, 0.2],
-    turnR: 0.4,
     lean: 0.88,
     headPitch: -0.34,
     pumpFreq: 3.2,
@@ -241,7 +236,6 @@ const VICTORY: Record<RiderStyle['victory'], VictoryPose> = {
   flex: {
     toR: [0.22, 0.28, -0.12],
     poleR: [1.15, 0.05, 0.08],
-    turnR: 1.75,
     lean: 0.2,
     headPitch: 0.12,
     pumpFreq: 6,
@@ -252,8 +246,6 @@ const VICTORY: Record<RiderStyle['victory'], VictoryPose> = {
     toL: [0.48, 0.08, -0.05],
     poleR: [1.05, -0.1, 0.05],
     poleL: [0.45, -0.9, 0.2],
-    turnR: 1.25,
-    turnL: 0.3,
     lean: 0.18,
     headPitch: 0.1,
     headYaw: -0.12,
@@ -506,6 +498,10 @@ export class CyclistRig {
   private pole = new THREE.Vector3();
   private side = new THREE.Vector3();
   private raised = new THREE.Vector3();
+  private turned = new THREE.Quaternion();
+  /** Undoes the way the forearms lie in the rest pose. */
+  private foreRestR = new THREE.Quaternion();
+  private foreRestL = new THREE.Quaternion();
 
   constructor({ kit, bibNumber, raceNumber = bibNumber, jersey = 'none', bikeColor, rimDepthMm, helmetColor, look, style = DEFAULT_STYLE, cuffs = false, label = '', isPlayer = false, isTimeTrial = false, isShowpiece = false }: RigOptions) {
     const parts = riderParts().near;
@@ -737,6 +733,8 @@ export class CyclistRig {
       aim(b[`shin${R}`], at(knee), at(ankle), X_AXIS);
       b[`foot${R}`].position.copy(at(ankle));
     }
+    this.foreRestR.copy(b.foreR.quaternion).invert();
+    this.foreRestL.copy(b.foreL.quaternion).invert();
   }
 
   private aimArm(upper: THREE.Bone, fore: THREE.Bone, sh: THREE.Vector3, el: THREE.Vector3, wr: THREE.Vector3) {
@@ -869,7 +867,6 @@ export class CyclistRig {
     const up = v.rightOnly && s === -1 ? 0 : this.armsUp;
     const vTo = s === -1 && v.toL ? v.toL : v.toR;
     const vPole = s === -1 && v.poleL ? v.poleL : v.poleR;
-    const vTurn = s === -1 && v.turnL !== undefined ? v.turnL : v.turnR;
     const pumpFreq = v.pumpFreq ?? 7;
     const pumpAmp = v.pumpAmp ?? 0.025;
     // A small pump, so nobody freezes on the line
@@ -886,7 +883,9 @@ export class CyclistRig {
     const mid = bend(this.c, from, to, UPPER_ARM, FOREARM, this.pole.set(s * ((0.55 - 0.45 * this.aero) + (vPole[0] - 0.55) * up), -0.6 + (vPole[1] + 0.6) * up, 0.5 + (vPole[2] - 0.5) * up));
     this.aimArm(upper, fore, from, mid, to);
     hand.position.copy(to);
-    hand.rotation.set(-0.42 * this.inDrops + up * vTurn + drink * 0.5, drink * s * 0.5, -s * up * 0.3 - drink * s * 0.5);
+    hand.rotation.set(-0.42 * this.inDrops + drink * 0.5, drink * s * 0.5, -drink * s * 0.5);
+    // Off the bars the wrist is straight: the hand goes where the forearm goes, or the cuff would be wrung
+    if (up > 0.001) hand.quaternion.slerp(this.turned.copy(fore.quaternion).multiply(s === 1 ? this.foreRestR : this.foreRestL), up);
   }
 
   private poseBottle() {
