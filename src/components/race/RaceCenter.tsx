@@ -100,7 +100,7 @@ const PowerTestCard: React.FC<{ cal: NonNullable<HudState['calInfo']>; onFinish:
           ) : (
             <>
               <div className="text-5xl leading-none font-extrabold text-yellow-400">{cal.targetWatts} W</div>
-              <div className="mt-1 text-[13px] text-slate-300">{formatTime(cal.leftSec)} left</div>
+              <div className="mt-1 text-3xl font-bold text-white">{formatTime(cal.leftSec)} left</div>
             </>
           )}
         </div>
