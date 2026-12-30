@@ -11,11 +11,22 @@ interface TrainerModalProps {
   onToggleVirtual: (useVirtual: boolean) => void;
 }
 
-/** Closing the browser's list of devices is not a fault. */
-const errorText = (e: unknown) => {
+const WAKE_IT = 'Wake the device first: pedal, or put the strap on. Then try again.';
+
+/** Closing the browser's list of devices is not a fault, and a browser's own words help nobody. */
+export const errorText = (e: unknown): string => {
   const text = e instanceof Error ? e.message : String(e);
-  return /cancel/i.test(text) ? 'Nothing was picked.' : `The connection did not work: ${text.replace(/\.?$/, '.')}`;
+  if (/cancel/i.test(text)) return `Nothing was picked. Not in the list? ${WAKE_IT}`;
+  if (/adapter|not available|turned off|powered/i.test(text)) return 'Bluetooth is off on this device. Turn it on and try again.';
+  if (/permission|denied|blocked|not allowed|globally disabled/i.test(text)) return 'The browser may not use Bluetooth. Allow it in the browser settings for this page and try again.';
+  return `It did not connect. Close other apps that use the trainer. ${WAKE_IT}`;
 };
+
+/** Every browser on an iPhone or iPad is Safari inside, so another browser is no way out there. */
+export const noBluetoothText = (userAgent: string): string =>
+  /iPhone|iPad|iPod/.test(userAgent)
+    ? 'An iPhone or iPad cannot reach a trainer from the browser. Use a computer or an Android phone with Chrome.'
+    : 'This browser cannot reach a trainer. Open this page in Chrome or Edge.';
 
 export const TrainerModal: React.FC<TrainerModalProps> = ({
   open,
@@ -87,21 +98,24 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
   };
 
   const connected = bleTrainer.connectedTrainerName;
+  // A phone has no keyboard, only the slider on the race screen
+  const isTouch = window.matchMedia('(pointer: coarse)').matches;
+  const byHand = isTouch ? 'the slider on the screen' : 'the keyboard';
   const choice = (active: boolean) =>
-    cx('rounded-lg border-2 px-4 py-3 text-left disabled:cursor-not-allowed transition-colors', active ? 'border-maillot bg-raised' : 'border-rule bg-card enabled:hover:border-mid');
+    cx('rounded-lg border-2 px-4 py-3 text-left transition-colors', active ? 'border-maillot bg-raised' : 'border-rule bg-card hover:border-mid');
 
   return (
     <Modal onClose={onClose} title="Trainer" ariaLabel="Trainer" maxWidth="md">
       {!supported && (
         <p className="border-l-4 border-warn pl-4">
-          This browser cannot reach a trainer over Bluetooth. Open the game in Chrome or Edge, or ride with the keyboard.
+          {noBluetoothText(navigator.userAgent)} You can still ride here with {byHand}.
         </p>
       )}
-      {error && <p role="alert" className="border-l-4 border-bad pl-4">{error} Wake the device first: pedal, or put the strap on. Then try again.</p>}
+      {error && <p role="alert" className="border-l-4 border-bad pl-4">{error}</p>}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+      {supported && <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <Panel title="Smart trainer" aside={bleTrainer.link === 'reconnecting' ? 'Reconnecting' : connected ? 'Connected' : 'Not connected'}>
-          <p className="text-mid mb-3 truncate">{connected ?? 'Pedal for a moment so it wakes up.'}</p>
+          <p className={cx('text-mid mb-3', connected && 'truncate')}>{connected ?? 'Pedal for a moment so it wakes up. Without one you ride with ' + byHand + '.'}</p>
           {connected && (
             <p className="mb-3">
               <span className="font-display text-head font-extrabold tabular-nums">{bleTrainer.powerW} W</span>
@@ -169,22 +183,22 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
             Connect heart rate
           </button>
         </Panel>
-      </div>
+      </div>}
 
-      <Panel title="Ride with">
+      {connected && <Panel title="Ride with">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button type="button" aria-pressed={!useVirtualTrainer && Boolean(connected)} disabled={!connected} onClick={() => onToggleVirtual(false)} className={choice(!useVirtualTrainer && Boolean(connected))}>
+          <button type="button" aria-pressed={!useVirtualTrainer} onClick={() => onToggleVirtual(false)} className={choice(!useVirtualTrainer)}>
             <span className="font-semibold block">Your trainer</span>
-            <span className="text-meta text-mid">{connected ? 'Your own watts move the rider.' : 'Connect one first.'}</span>
+            <span className="text-meta text-mid">Your own watts move the rider.</span>
           </button>
-          <button type="button" aria-pressed={useVirtualTrainer || !connected} onClick={() => onToggleVirtual(true)} className={choice(useVirtualTrainer || !connected)}>
-            <span className="font-semibold block">The keyboard</span>
-            <span className="text-meta text-mid">The up and down arrows change watts, Space sprints, A and D steer.</span>
+          <button type="button" aria-pressed={useVirtualTrainer} onClick={() => onToggleVirtual(true)} className={choice(useVirtualTrainer)}>
+            <span className="font-semibold block">{isTouch ? 'The screen' : 'The keyboard'}</span>
+            <span className="text-meta text-mid">{isTouch ? 'The slider sets your watts.' : 'The up and down arrows change watts, Space sprints, A and D steer.'}</span>
           </button>
         </div>
-      </Panel>
+      </Panel>}
 
-      <Panel title="How much of the hills you feel" aside={`${trainerDifficulty}%`}>
+      {connected && <Panel title="How much of the hills you feel" aside={`${trainerDifficulty}%`}>
         <input
           type="range"
           aria-label="How much of the hills you feel"
@@ -195,9 +209,9 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
           className="w-full h-8 accent-hi"
         />
         <p className="text-mid">Changes the resistance on climbs. Your speed for the same watts stays the same.</p>
-      </Panel>
+      </Panel>}
 
-      <details
+      {supported && <details
         className="panel"
         open={logOpen}
         onToggle={(e) => setLogOpen(e.currentTarget.open)}
@@ -220,7 +234,7 @@ export const TrainerModal: React.FC<TrainerModalProps> = ({
             ))
           )}
         </div>
-      </details>
+      </details>}
     </Modal>
   );
 };

@@ -225,8 +225,8 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
 
           <dl className="grid grid-cols-3 gap-2 mt-3">
             <div className="rounded-lg bg-well border border-maillot/45 px-2.5 py-2 text-center">
-              <dt className="text-[13px] text-mid">Available</dt>
-              <dd className="font-display text-title font-extrabold text-maillot leading-tight tabular-nums">{career.skillPoints} SP</dd>
+              <dt className="text-[13px] text-mid">Skill points</dt>
+              <dd className="font-display text-title font-extrabold text-maillot leading-tight tabular-nums">{career.skillPoints}</dd>
             </div>
             <div className="rounded-lg bg-well border border-rule/50 px-2.5 py-2 text-center">
               <dt className="text-[13px] text-mid">Levels</dt>

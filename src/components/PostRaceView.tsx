@@ -215,7 +215,7 @@ export const PostRaceView: React.FC<PostRaceViewProps> = ({ stage, career, resul
               <button type="button" onClick={goUpgrades} className="btn btn-primary w-full !min-h-16 border-2 border-print flex-col !gap-0.5 py-2">
                 <span>Next: Upgrades &amp; Skills</span>
                 <span className="font-mono text-[13.5px] font-semibold opacity-85">
-                  {career.skillPoints} SP · {formatEuro(career.cash)}
+                  {career.skillPoints} skill points · {formatEuro(career.cash)}
                 </span>
               </button>
               <button type="button" onClick={onNext} className="btn btn-on-paper btn-md w-full">

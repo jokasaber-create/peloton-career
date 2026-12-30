@@ -329,7 +329,7 @@ export const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> =
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className={`text-[12px] font-bold uppercase tracking-widest text-yellow-400 ${SHORT_UPRIGHT_HIDDEN}`}>
-            Start box · Rolling neutral
+            Easy roll-out
           </div>
           <div className="font-display text-2xl sm:text-3xl phone:text-xl font-extrabold text-white leading-tight mt-0.5">
             {sb.stageName}
