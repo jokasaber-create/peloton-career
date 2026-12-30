@@ -93,7 +93,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
                 max={Math.max(1000, Math.round(peakW * 1.05))}
                 value={simWatts}
                 onChange={(e) => onWatts(Number(e.target.value))}
-                className="flex-1 min-w-[90px] accent-yellow-400 h-1.5 pointer-coarse:h-9"
+                className="flex-1 min-w-[90px] phone:min-w-[56px] accent-yellow-400 h-1.5 pointer-coarse:h-9"
               />
               <div className="max-sm:order-2 flex items-center gap-1 shrink-0">
                 {([
@@ -118,7 +118,7 @@ export const RaceDock: React.FC<RaceDockProps> = ({
                 >
                   SPRINT
                 </button>
-                {!isRace && onToggleErg && (
+                {!isRace && onToggleErg && !(phone && hud.woInfo) && (
                   <button
                     type="button"
                     onClick={onToggleErg}

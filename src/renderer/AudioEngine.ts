@@ -6,6 +6,18 @@ export type SoundLevel = 'low' | 'normal' | 'loud';
 const LEVEL_GAIN: Record<SoundLevel, number> = { low: 0.85, normal: 1.9, loud: 2.8 };
 const LEVEL_KEY = 'peloton-race-sound';
 
+/** Straight up to 0.8, then ever flatter, so that nothing reaches the loudspeaker above 1. */
+export function softCeiling(): Float32Array<ArrayBuffer> {
+  const FROM = 0.8;
+  const REACH = 1 - FROM;
+  // The shaper reads -1 to 1 and holds its ends, so the bend has to be over by then
+  return Float32Array.from({ length: 2001 }, (_, i) => {
+    const x = i / 1000 - 1;
+    const over = Math.abs(x) - FROM;
+    return over <= 0 ? x : Math.sign(x) * (FROM + (REACH * over) / (over + REACH));
+  });
+}
+
 const LOOP_RATE = 24000;
 /** The loops every race needs. */
 export const RACE_LOOPS = {
@@ -93,7 +105,10 @@ export class AudioEngine {
       glue.ratio.value = 4;
       glue.attack.value = 0.008;
       glue.release.value = 0.25;
-      master.connect(glue).connect(ctx.destination);
+      // A loud finish straight still ran a hair over the top: only what is above 0.8 is bent, the rest passes as it is
+      const ceiling = ctx.createWaveShaper();
+      ceiling.curve = softCeiling();
+      master.connect(glue).connect(ceiling).connect(ctx.destination);
       this.masterGain = master;
 
       // White noise buffer for wind, road, and crowd

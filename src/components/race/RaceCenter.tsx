@@ -85,45 +85,81 @@ const BreakPill: React.FC<{ hud: HudState }> = ({ hud }) => {
   );
 };
 
-const PowerTestCard: React.FC<{ cal: NonNullable<HudState['calInfo']>; onFinish: () => void }> = ({ cal, onFinish }) => {
+const PowerTestCard: React.FC<{ cal: NonNullable<HudState['calInfo']>; isPhone: boolean; onFinish: () => void }> = ({ cal, isPhone, onFinish }) => {
   const isCounting = cal.countdown !== null;
+  // Upright the rider starts half-way down, so the numbers stand side by side and the words get two lines
+  if (isPhone) {
+    const isSteady = cal.kind === 'steady';
+    return (
+      <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-yellow-400/50 px-3.5 py-2 shadow-2xl">
+        <div className="text-[13px] font-bold text-yellow-400">
+          Part {cal.phaseIdx + 1} of {cal.phaseCount} · {cal.label}{isSteady && !isCounting ? ' · your average' : ''}
+        </div>
+        <div className="my-1 flex items-center justify-between gap-3 font-mono font-extrabold leading-none tabular-nums whitespace-nowrap">
+          {isCounting ? (
+            <>
+              <span className="font-sans text-xl text-white whitespace-normal">{cal.nextLabel} starts in</span>
+              <span className="text-5xl text-yellow-400">{cal.countdown}</span>
+            </>
+          ) : (
+            <>
+              <span className={`text-[40px] ${isSteady ? 'text-orange-400' : 'text-yellow-400'}`}>{isSteady ? cal.blockAvgW : cal.targetWatts} W</span>
+              <span className="text-[34px] text-white">{formatTime(cal.leftSec)}</span>
+            </>
+          )}
+        </div>
+        {!isCounting && (
+          <div className="flex items-center justify-between gap-3 text-sm leading-snug text-slate-200">
+            <span className="line-clamp-2">
+              {cal.kind === 'easy' && cal.nextLabel ? <>Next: <b className="text-white">{cal.nextLabel}</b>, {formatTime(cal.nextSec)}. You set the power</> : cal.cue}
+            </span>
+            {cal.finishText && (
+              <button type="button" onClick={onFinish} className="min-h-11 max-w-[45%] shrink-0 text-yellow-300 font-semibold text-right">
+                {cal.finishText}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
-    <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-yellow-400/50 p-3.5 phone:py-2.5 shadow-2xl">
+    <div className="w-full rounded-2xl pointer-events-auto bg-slate-950/92 border border-yellow-400/50 p-3.5 shadow-2xl">
       <div className="flex items-center justify-between gap-4">
         <div>
           <div className="text-[13px] font-bold text-yellow-400">
             Part {cal.phaseIdx + 1} of {cal.phaseCount} · {cal.label}
           </div>
-          <div className={isCounting ? 'text-2xl font-bold text-white' : 'text-sm phone:leading-snug text-slate-200'}>
+          <div className={isCounting ? 'text-2xl font-bold text-white' : 'text-sm text-slate-200'}>
             {isCounting ? `${cal.nextLabel} starts in` : cal.cue}
           </div>
           {cal.kind === 'easy' && !isCounting && cal.nextLabel && (
-            <div className="mt-1 text-xl phone:text-base phone:leading-snug text-slate-200">
+            <div className="mt-1 text-xl text-slate-200">
               Next: <b className="text-white">{cal.nextLabel}</b>, {formatTime(cal.nextSec)}. You set the power
             </div>
           )}
         </div>
         <div className="text-right font-mono tabular-nums shrink-0">
           {isCounting ? (
-            <div className="text-8xl phone:text-7xl leading-none font-extrabold text-yellow-400">{cal.countdown}</div>
+            <div className="text-8xl leading-none font-extrabold text-yellow-400">{cal.countdown}</div>
           ) : cal.kind === 'steady' ? (
             <>
               <div className="text-[13px] font-sans text-slate-300">Your average</div>
-              <div className="text-6xl phone:text-5xl leading-none font-extrabold text-orange-400">
+              <div className="text-6xl leading-none font-extrabold text-orange-400">
                 {cal.blockAvgW}
                 <span className="text-2xl ml-1">W</span>
               </div>
-              <div className="mt-1 text-3xl phone:text-2xl font-bold text-white">{formatTime(cal.leftSec)} left</div>
+              <div className="mt-1 text-3xl font-bold text-white">{formatTime(cal.leftSec)} left</div>
             </>
           ) : (
             <>
-              <div className="text-5xl phone:text-4xl leading-none font-extrabold text-yellow-400">{cal.targetWatts} W</div>
-              <div className="mt-1 text-3xl phone:text-2xl font-bold text-white">{formatTime(cal.leftSec)} left</div>
+              <div className="text-5xl leading-none font-extrabold text-yellow-400">{cal.targetWatts} W</div>
+              <div className="mt-1 text-3xl font-bold text-white">{formatTime(cal.leftSec)} left</div>
             </>
           )}
         </div>
       </div>
-      <div className="mt-2 phone:mt-0 flex items-center justify-end gap-3 text-[13px]">
+      <div className="mt-2 flex items-center justify-end gap-3 text-[13px]">
         {cal.finishText && !isCounting && (
           <button onClick={onFinish} className="pointer-coarse:min-h-11 text-yellow-300 hover:underline font-semibold text-right">
             {cal.finishText}
@@ -131,7 +167,7 @@ const PowerTestCard: React.FC<{ cal: NonNullable<HudState['calInfo']>; onFinish:
         )}
       </div>
       {cal.kind === 'steady' && cal.blockSec < ESTIMATE_FROM_SEC && (
-        <div className="mt-1 text-[13px] text-slate-400 text-right phone:hidden">From {ESTIMATE_FROM_SEC / 60} minutes on you can stop early and save a conservative estimate.</div>
+        <div className="mt-1 text-[13px] text-slate-400 text-right">From {ESTIMATE_FROM_SEC / 60} minutes on you can stop early and save a conservative estimate.</div>
       )}
     </div>
   );
@@ -146,7 +182,7 @@ interface WorkoutControlsProps {
 }
 
 /** ERG, easier and harder, the next block and the end: under the numbers, and on a phone in a bar of their own. */
-export const WorkoutControls: React.FC<WorkoutControlsProps & { isPhone?: boolean }> = ({ wo, isPhone = false, onFinish, onBias, onSkip, onToggleErg }) => {
+export const WorkoutControls: React.FC<WorkoutControlsProps & { isPhone?: boolean; isOnSide?: boolean }> = ({ wo, isPhone = false, isOnSide = false, onFinish, onBias, onSkip, onToggleErg }) => {
   const [confirmFinish, setConfirmFinish] = React.useState(false);
 
   React.useEffect(() => {
@@ -164,7 +200,7 @@ export const WorkoutControls: React.FC<WorkoutControlsProps & { isPhone?: boolea
     : 'bg-sky-500/20 border-sky-400 text-sky-300';
 
   return (
-    <div className={isPhone ? 'w-full rounded-xl pointer-events-auto bg-slate-950/92 border border-slate-800 px-2 py-1 flex items-center justify-between gap-1.5 text-sm' : 'mt-2 flex flex-wrap items-center justify-between gap-2 text-base'}>
+    <div className={isPhone ? `${isOnSide ? 'w-[calc(100%-280px)] self-end' : 'w-full'} rounded-xl pointer-events-auto bg-slate-950/92 border border-slate-800 px-2 py-1 flex items-center justify-between gap-1.5 text-sm` : 'mt-2 flex flex-wrap items-center justify-between gap-2 text-base'}>
       <div className="flex items-center gap-1.5 font-mono tabular-nums">
         <button
           type="button"
@@ -260,7 +296,7 @@ const WorkoutCard: React.FC<WorkoutControlsProps & {
         <span className="text-xl font-bold text-emerald-300 truncate">{wo.label}</span>
         <span className={`text-lg whitespace-nowrap tabular-nums ${cadMatch ? 'text-emerald-300 font-bold' : 'text-slate-300'}`}>{wo.targetCadence} rpm</span>
       </div>
-      <div className="my-1.5 flex items-center justify-between gap-4 font-mono font-extrabold tabular-nums whitespace-nowrap text-[44px] sm:text-[60px] leading-none">
+      <div className="my-1.5 flex items-center justify-between gap-4 font-mono font-extrabold tabular-nums whitespace-nowrap text-[44px] sm:text-[60px] phone:text-[44px] leading-none">
         <span className={isFree ? 'text-amber-300' : wo.inZone ? 'text-emerald-400' : 'text-amber-400'}>
           {isFree ? 'SPRINT' : `${wo.targetWatts} W`}
         </span>
@@ -421,7 +457,7 @@ export const RaceCenter: React.FC<RaceCenterProps> = ({
       />
     )}
     {hud?.freeRide && <FreeRideCue ride={hud.freeRide} />}
-    {hud?.calInfo && <PowerTestCard cal={hud.calInfo} onFinish={onFinishCalibration} />}
+    {hud?.calInfo && <PowerTestCard cal={hud.calInfo} isPhone={isPhone} onFinish={onFinishCalibration} />}
 
     {hud && lines.has('countdown') && <Countdown hud={hud} />}
     {hud?.situation && lines.has('situation') && (

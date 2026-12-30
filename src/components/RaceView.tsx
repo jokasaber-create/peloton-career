@@ -1516,7 +1516,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
   // An upright phone has room above the player for the start box, and none below
   const isStartBoxOnTop = hudLayout.phone === 'upright' && Boolean(hud?.startBox);
   // Training on a phone: the line beside the pause button does for the top bar, except on a route, which has a finish and a best time
-  const isPhoneTraining = hudLayout.phone === 'upright' && mode !== 'race' && !route;
+  const isPhoneTraining = hudLayout.phone !== null && mode !== 'race' && !route;
   const isSideCard = hudLayout.phone === 'side' && mode !== 'race' && !isFreeRide;
   const centerColumn = (
     <RaceCenter
@@ -1764,6 +1764,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               <WorkoutControls
                 wo={hud.woInfo}
                 isPhone
+                isOnSide={hudLayout.phone === 'side'}
                 onFinish={() => finishWorkoutNowRef.current?.()}
                 onBias={adjustWorkoutBias}
                 onSkip={() => skipWorkoutBlockRef.current?.()}

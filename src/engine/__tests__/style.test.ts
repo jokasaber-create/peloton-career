@@ -55,8 +55,12 @@ describe('fan club', () => {
     expect(fanSupport({ ...c, reputation: 99999 }).share).toBeLessThanOrEqual(0.5);
   });
 
-  it('has an index that fits the model file', () => {
-    const size = readFileSync('public/assets/models/people.bin').byteLength;
-    for (const level of Object.values(PEOPLE_MESHES)) for (const m of Object.values(level)) expect(m.arm + m.n).toBeLessThanOrEqual(size);
+  it('has an index that fits the model files, the close ones in a file of their own', () => {
+    for (const [name, level] of Object.entries(PEOPLE_MESHES)) {
+      const size = readFileSync(`public/assets/models/people${name === 'close' ? '-close' : ''}.bin`).byteLength;
+      const end = Math.max(...Object.values(level).map((m) => m.arm + m.n));
+      expect(end).toBeLessThanOrEqual(size);
+      if (name !== 'near') expect(size - end).toBeLessThan(4);
+    }
   });
 });
