@@ -241,7 +241,7 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
           </dl>
 
           <p className="text-[13.5px] text-mid leading-snug mt-3">
-            Every skill goes to level {OPEN_CAP}. The two of your rider type go to {MAX_ABILITY}.
+            Every skill goes to level {OPEN_CAP}. {activeType || canPickType ? `The two of your rider type go to ${MAX_ABILITY}.` : `After season 1 you pick a rider type, and its two skills go to ${MAX_ABILITY}.`}
           </p>
         </Panel>
 
