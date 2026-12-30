@@ -98,13 +98,13 @@ export interface Placed {
 }
 
 /** Instanced in chunks along the road, so whatever is behind or far ahead is culled. */
-export function placeChunked(ctx: DetailContext, geo: THREE.BufferGeometry, mat: THREE.Material, items: Placed[], decoration = false, castShadow = false): THREE.InstancedMesh[] {
+export function placeChunked(ctx: DetailContext, geo: THREE.BufferGeometry, mat: THREE.Material, items: Placed[], decoration = false, castShadow = false, chunkM = CHUNK_M): THREE.InstancedMesh[] {
   const made: THREE.InstancedMesh[] = [];
   ctx.track.geos.add(geo);
   ctx.track.mats.add(mat);
   const chunks = new Map<number, Placed[]>();
   for (const it of items) {
-    const id = Math.floor(it.distM / CHUNK_M);
+    const id = Math.floor(it.distM / chunkM);
     const list = chunks.get(id);
     if (list) list.push(it);
     else chunks.set(id, [it]);
@@ -113,7 +113,7 @@ export function placeChunked(ctx: DetailContext, geo: THREE.BufferGeometry, mat:
     // The road runs away from the camera, and what is nearest should be drawn first (see drawOrder.ts)
     list.sort((a, b) => a.distM - b.distM);
     const inst = new THREE.InstancedMesh(geo, mat, list.length);
-    inst.userData.midM = (id + 0.5) * CHUNK_M;
+    inst.userData.midM = (id + 0.5) * chunkM;
     list.forEach((it, i) => {
       inst.setMatrixAt(i, it.matrix);
       if (it.color) inst.setColorAt(i, it.color);
@@ -526,10 +526,13 @@ export const barriersFromM = (courseM: number) => courseM - Math.min(420, course
 /** The barriers stand this far outside the edge of the road. */
 const BARRIER_OUT_M = 0.35;
 
-/** Grass clumps and wild flowers on the verges, swaying in the wind. */
-export function addVerge(ctx: DetailContext) {
+const VERGE_CHUNK_M = 100;
+/** Beyond this a blade is thinner than a pixel, and a few wide ones look the same. */
+const FINE_VERGE_M = 170;
+
+/** Grass clumps and wild flowers on the verges, swaying in the wind. Returns what has to run each frame. */
+export function addVerge(ctx: DetailContext): (playerDistM: number) => void {
   const { biome, spline } = ctx;
-  const blades: THREE.BufferGeometry[] = [];
   const blade = (x: number, z: number, h: number, yaw: number, lean: number, w = 0.02) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-w, 0, 0, w, 0, 0, 0, h, lean], 3));
@@ -540,21 +543,27 @@ export function addVerge(ctx: DetailContext) {
     for (let i = 0; i < 3; i++) n.setXYZ(i, 0, 1, 0);
     return g;
   };
-  for (let i = 0; i < 24; i++) {
-    const a = rand(i + 2) * Math.PI * 2;
-    const r = rand(i + 40) * 0.5;
-    blades.push(blade(Math.cos(a) * r, Math.sin(a) * r, 0.13 + rand(i + 9) * 0.24, rand(i + 70) * Math.PI, (rand(i + 5) - 0.5) * 0.24));
-  }
   const root = new THREE.Color('#8a9a55');
   const tip = new THREE.Color('#f0f4c4');
-  const clump = tinted(merge(blades), (_x, y) => root.clone().lerp(tip, Math.min(1, y / 0.34)));
-  const heads: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 9; i++) {
-    const a = rand(i + 300) * Math.PI * 2;
-    const r = rand(i + 340) * 0.6;
-    heads.push(new THREE.OctahedronGeometry(0.035).translate(Math.cos(a) * r, 0.2 + rand(i + 360) * 0.2, Math.sin(a) * r));
-  }
-  const flower = tinted(merge(heads.map((h) => (h.index ? h.toNonIndexed() : h))), '#ffffff');
+  // The far clump keeps one blade in `every`, that much wider
+  const clumpOf = (every: number) => {
+    const blades: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 24; i += every) {
+      const a = rand(i + 2) * Math.PI * 2;
+      const r = rand(i + 40) * 0.5;
+      blades.push(blade(Math.cos(a) * r, Math.sin(a) * r, 0.13 + rand(i + 9) * 0.24, rand(i + 70) * Math.PI, (rand(i + 5) - 0.5) * 0.24, 0.02 * every));
+    }
+    return tinted(merge(blades), (_x, y) => root.clone().lerp(tip, Math.min(1, y / 0.34)));
+  };
+  const flowerOf = (head: () => THREE.BufferGeometry) => {
+    const heads: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 9; i++) {
+      const a = rand(i + 300) * Math.PI * 2;
+      const r = rand(i + 340) * 0.6;
+      heads.push(head().translate(Math.cos(a) * r, 0.2 + rand(i + 360) * 0.2, Math.sin(a) * r));
+    }
+    return tinted(merge(heads.map((h) => (h.index ? h.toNonIndexed() : h))), '#ffffff');
+  };
 
   const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.95 });
   const flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -600,8 +609,16 @@ export function addVerge(ctx: DetailContext) {
       }
     }
   }
-  placeChunked(ctx, clump, grassMat, grass, true);
-  if (!ctx.land?.verge.hasLeaves) placeChunked(ctx, flower, flowerMat, flowers, true);
+  const near = placeChunked(ctx, clumpOf(1), grassMat, grass, true, false, VERGE_CHUNK_M);
+  const far = placeChunked(ctx, clumpOf(3), grassMat, grass, true, false, VERGE_CHUNK_M);
+  if (!ctx.land?.verge.hasLeaves) {
+    near.push(...placeChunked(ctx, flowerOf(() => new THREE.OctahedronGeometry(0.035)), flowerMat, flowers, true, false, VERGE_CHUNK_M));
+    far.push(...placeChunked(ctx, flowerOf(() => new THREE.TetrahedronGeometry(0.044)), flowerMat, flowers, true, false, VERGE_CHUNK_M));
+  }
+  return (playerDistM) => {
+    for (const m of near) m.visible = !m.userData.isDropped && Math.abs(m.userData.midM - playerDistM) < FINE_VERGE_M;
+    for (const m of far) m.visible = !m.userData.isDropped && Math.abs(m.userData.midM - playerDistM) >= FINE_VERGE_M;
+  };
 }
 
 export interface CrowdZone {

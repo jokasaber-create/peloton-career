@@ -937,7 +937,8 @@ export async function buildRaceWorld(
     time.value = t;
     followHorizon(playerDistM);
   });
-  addVerge(detail);
+  const updateVerge = addVerge(detail);
+  spectatorAnimators.push((_t, playerDistM) => updateVerge(playerDistM));
   addRoadFurniture(detail);
   addBendChevrons(detail);
   addSectorSigns(detail, planSectorSigns(spline, Boolean(land?.hasGravel)));
