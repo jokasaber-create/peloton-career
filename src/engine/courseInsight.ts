@@ -287,11 +287,11 @@ export function skillEffectText(key: AbilityKey, level: number, ftp: number): st
     case 'enduranceTank':
       return steps === 0
         ? 'No bonus yet'
-        : `From ${Math.round(ftp * 0.85)} to ${Math.round(ftp * 1.18)} W, your power counts ${pct(1.8)} more`;
+        : `From ${Math.round(ftp * 0.85)} to ${Math.round(ftp * 1.18)} W, your power counts ${pct(1.8)} more, and your reserve is ${pct(8)} bigger`;
     case 'climbingEfficiency':
       return steps === 0 ? 'No bonus yet' : `On climbs of 4% or steeper, your power counts ${pct(2.5)} more`;
     case 'pelotonDrafting':
-      return steps === 0 ? 'No bonus yet' : `Close behind a wheel, you are spared ${pct(3.5)} more of the wind`;
+      return steps === 0 ? 'No bonus yet' : `Close behind a wheel, you are spared up to ${pct(3.5)} more of the wind`;
     case 'aeroDescending':
       return steps === 0 ? 'No bonus yet' : `Your body meets ${pct(2.2)} less air resistance`;
   }

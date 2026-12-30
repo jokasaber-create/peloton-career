@@ -5,7 +5,7 @@ import {
   buyClubItem, clubItem, fanDay, giveLesson, holdFanDay, HOUSE_FORM, houseOfRoute, HOUSES, lessonCost, MAX_LESSONS, mixColour, nameYouthRider,
   turnPro, turnProBlock, YOUTH_STAGES, youthNames,
 } from '../engine/club';
-import { countFans } from '../engine/fans';
+import { countFans, FAN_DAY_FANS, isRoadFull } from '../engine/fans';
 import { firstName } from '../engine/protege';
 import { saveFor } from '../engine/upgrades';
 import { formatOrdinal } from '../utils/format';
@@ -46,7 +46,7 @@ export const ClubPanel: React.FC<Props> = (props) => {
   const day = fanDay(career);
   return (
     <div className="space-y-5">
-      <p className="text-mid max-w-[75ch]">For money the bike no longer needs. You pay once and there are no running costs. Hardly any of it makes you faster.</p>
+      <p className="text-mid max-w-[75ch]">For money the bike no longer needs. You pay once and there are no running costs. Hardly any of it makes you faster: the houses add a little form.</p>
       <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-5 items-start">
         <Panel title="Your youth team" aside={youth.stage > 0 ? `Step ${youth.stage} of ${YOUTH_STAGES.length}` : undefined}>
           <ol className="space-y-3">
@@ -94,7 +94,7 @@ export const ClubPanel: React.FC<Props> = (props) => {
               <p className="text-meta text-mid">Skill points for the team. They finish higher, and whoever turns pro starts with one more race of experience for each lesson.</p>
               {lesson !== null && (
                 <button type="button" className="btn btn-secondary mt-3" disabled={career.skillPoints < lesson} onClick={() => onChange(giveLesson(career))}>
-                  {career.skillPoints < lesson ? `${lesson} skill points, you have ${career.skillPoints}` : `Give a lesson for ${lesson} skill points`}
+                  {career.skillPoints < lesson ? `${lesson} skill points, ${lesson - career.skillPoints} short` : `Give a lesson for ${lesson} skill points`}
                 </button>
               )}
             </div>
@@ -132,7 +132,7 @@ export const ClubPanel: React.FC<Props> = (props) => {
             )}
           </Panel>
           <Panel title="Fan day" aside="Once a season">
-            <p className="text-mid">A ride with everyone who wants to come. {day.rep} reputation, and more people with your name along the road. You have {countFans(career).toLocaleString('en-US')} fans.</p>
+            <p className="text-mid">A ride with everyone who wants to come. {day.rep} reputation and {FAN_DAY_FANS} new fans. You have {countFans(career).toLocaleString('en-US')}{isRoadFull(career) ? ', and as many of them stand along the road as your name can bring' : ', and the more there are, the more of them stand along the road'}.</p>
             <button type="button" className="btn btn-secondary mt-3" disabled={day.isDone || career.cash < day.price} onClick={() => onChange(holdFanDay(career))}>
               {day.isDone ? 'Held this season' : career.cash < day.price ? `${formatEuro(day.price)}, ${formatEuro(day.price - career.cash)} short` : `Hold it for ${formatEuro(day.price)}`}
             </button>
@@ -141,7 +141,7 @@ export const ClubPanel: React.FC<Props> = (props) => {
       </div>
 
       <Panel title="Training houses" aside={`${club.houses.length} of ${HOUSES.length}`}>
-        <p className="text-mid max-w-[75ch]">Each one gives {HOUSE_FORM} more form at the start of every season, and {HOUSE_FORM} the first time each season you finish a route near it.</p>
+        <p className="text-mid max-w-[75ch]">Each one gives {HOUSE_FORM} more form at the start of every season, and {HOUSE_FORM} the first time each season you finish a route near it. Form stops at 100.</p>
         <ul className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {HOUSES.map((h) => {
             const isOwned = club.houses.includes(h.id);
