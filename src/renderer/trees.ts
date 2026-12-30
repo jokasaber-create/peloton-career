@@ -3,6 +3,7 @@ import { landRand as rand, Stretch } from '../engine/landscape';
 import { alphaTexture } from './alphaTexture';
 import { plantLandscape, PutTree } from './landscapePlanting';
 import { buildTree, Foliage, foliageOf, isLow, Species } from './treeShapes';
+import { acrossSun, LEAF_CUT, shadowCards, ShadowPart } from './treeShadowCards';
 import { TreeShadows } from './treeShadows';
 import { animate, DetailContext, NOISE_GLSL, Placed, placeChunked, standAt } from './worldDetails';
 
@@ -67,6 +68,15 @@ function leafTexture(kind: Foliage): THREE.DataTexture {
     g.restore();
   }
   return alphaTexture(g, S, kind === 'sprays' ? [106, 110, 98] : [176, 184, 164]);
+}
+
+/** Where a tree's shadow cards go: its place and size without its turn, every other one mirrored. */
+function facingSun(tree: THREE.Matrix4, sunDir: THREE.Vector3, isMirrored: boolean): THREE.Matrix4 {
+  const size = new THREE.Vector3().setFromMatrixScale(tree);
+  const m = new THREE.Matrix4().makeScale(size.x, size.y, size.z).setPosition(new THREE.Vector3().setFromMatrixPosition(tree));
+  if (!isMirrored) return m;
+  const { x, z } = acrossSun(sunDir).right;
+  return m.multiply(new THREE.Matrix4().set(1 - 2 * x * x, 0, -2 * x * z, 0, 0, 1, 0, 0, -2 * x * z, 0, 1 - 2 * z * z, 0, 0, 0, 0, 1));
 }
 
 /** Woods, avenues, hedges and lone trees along the course, following the plan of its landscape. */
@@ -208,7 +218,7 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
     if (made) return made;
     const map = leafTexture(kind);
     ctx.track.texs.add(map);
-    const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 1.15 });
+    const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: LEAF_CUT, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 1.15 });
     animate(mat, ctx.time, 'float wdSway = sin(wdTime * 1.3 + wdPhase * 25.0 + transformed.y * 0.35) * max(0.0, transformed.y - 1.0) * 0.012; transformed.x += wdSway; transformed.z += wdSway * 0.7;', `leaf-sss-${kind}`);
     const sway = mat.onBeforeCompile;
     mat.onBeforeCompile = (shader, renderer) => {
@@ -239,11 +249,22 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
   const full: THREE.InstancedMesh[] = [];
   const light: THREE.InstancedMesh[] = [];
   const shadows = new TreeShadows(ctx.root, sunDir);
+  ctx.aimShadows = (camera) => shadows.update(camera);
+  const castShadows = (leaves: THREE.BufferGeometry | undefined, wood: THREE.BufferGeometry | undefined, kind: Foliage, items: Placed[]) => {
+    const parts: ShadowPart[] = [];
+    if (wood) parts.push({ geo: wood });
+    if (leaves) parts.push({ geo: leaves, map: { data: leafMat(kind).map!.image.data, size: leafMat(kind).map!.image.width } });
+    const { geo, map } = shadowCards(parts, sunDir);
+    const mat = new THREE.MeshBasicMaterial({ map, alphaTest: LEAF_CUT, side: THREE.DoubleSide });
+    ctx.track.geos.add(geo);
+    ctx.track.texs.add(map);
+    ctx.track.mats.add(mat);
+    shadows.add(geo, mat, items.map((it, i) => ({ distM: it.distM, matrix: facingSun(it.matrix, sunDir, i % 2 === 1) })));
+  };
   const plant = (sp: Species, items: Placed[], share: number, hasShadow = false): THREE.InstancedMesh[] => {
     const { leaves, wood } = buildTree(sp, share);
     const made = leaves ? placeChunked(ctx, leaves, leafMat(foliageOf(sp)), items, false, false) : [];
-    if (hasShadow && leaves) shadows.add(leaves, leafMat(foliageOf(sp)), items);
-    if (hasShadow && wood) shadows.add(wood, bark, items);
+    if (hasShadow) castShadows(leaves, wood, foliageOf(sp), items);
     // Bark keeps its own colour
     if (wood) made.push(...placeChunked(ctx, wood, bark, items.map((i) => ({ distM: i.distM, matrix: i.matrix })), false, false));
     return made;
@@ -259,6 +280,6 @@ export function addTrees(ctx: DetailContext, plan: Stretch[]): (playerDistM: num
   return (playerDistM) => {
     for (let i = 0; i < full.length; i++) full[i].visible = Math.abs(full[i].userData.midM - playerDistM) < fullM.value;
     for (let i = 0; i < light.length; i++) light[i].visible = Math.abs(light[i].userData.midM - playerDistM) >= fullM.value;
-    shadows.update(playerDistM, spline.sampleAtDistanceInto(playerDistM, here).position);
+    shadows.moveTo(playerDistM, spline.sampleAtDistanceInto(playerDistM, here).position);
   };
 }

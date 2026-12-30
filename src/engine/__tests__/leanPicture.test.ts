@@ -48,14 +48,39 @@ describe('tree shadows', () => {
   it('hold the trees beside the rider and those whose shadow falls on the road, no others', () => {
     const root = new THREE.Group();
     const shadows = new TreeShadows(root, new THREE.Vector3(55, 85, 35).normalize());
-    shadows.add(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), [at(10, 500), at(10, 20), at(9, 160), at(-9, 515), at(120, 500)]);
+    const tree = new THREE.BoxGeometry(6, 13, 6).translate(0, 6.5, 0);
+    shadows.add(tree, new THREE.MeshBasicMaterial(), [at(10, 500), at(10, 20), at(9, 160), at(-9, 515), at(120, 500)]);
     const mesh = root.children[0] as THREE.InstancedMesh;
-    shadows.update(500, new THREE.Vector3(0, 0, -500));
+    const ride = (distM: number) => {
+      shadows.moveTo(distM, new THREE.Vector3(0, 0, -distM));
+      shadows.update(null);
+    };
+    ride(500);
     expect(mesh.count).toBe(2);
-    shadows.update(20, new THREE.Vector3(0, 0, -20));
+    ride(20);
     expect(mesh.count).toBe(1);
-    shadows.update(300, new THREE.Vector3(0, 0, -300));
+    ride(300);
     expect(mesh.visible).toBe(false);
+  });
+
+  it('leave out a tree whose shadow falls behind the camera, until the camera turns round', () => {
+    const root = new THREE.Group();
+    const shadows = new TreeShadows(root, new THREE.Vector3(0.6, 0.8, 0).normalize());
+    shadows.add(new THREE.BoxGeometry(6, 13, 6).translate(0, 6.5, 0), new THREE.MeshBasicMaterial(), [at(12, 470), at(12, 515)]);
+    const mesh = root.children[0] as THREE.InstancedMesh;
+    const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.25, 950);
+    camera.position.set(0, 3.5, -492);
+    camera.lookAt(0, 1, -520);
+    shadows.moveTo(500, new THREE.Vector3(0, 0, -500));
+    shadows.update(null);
+    expect(mesh.count).toBe(2);
+    shadows.update(camera);
+    expect(mesh.count).toBe(1);
+    camera.lookAt(0, 1, -470);
+    shadows.update(camera);
+    const held = new THREE.Matrix4();
+    mesh.getMatrixAt(0, held);
+    expect([mesh.count, held.elements[14]]).toEqual([1, -470]);
   });
 });
 

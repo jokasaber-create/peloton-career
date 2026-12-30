@@ -43,6 +43,8 @@ export interface DetailContext {
   sunDir?: THREE.Vector3;
   /** How far from the rider roadside trees keep all their leaves. */
   fullTreesM?: { value: number };
+  /** Picks the trees whose shadows this picture can show; to be called once the camera is in place. */
+  aimShadows?: (camera: THREE.PerspectiveCamera | null) => void;
   /** Signs and birds, drawn only while the rider is near enough to see them. */
   small?: THREE.Object3D[];
 }
@@ -108,6 +110,8 @@ export function placeChunked(ctx: DetailContext, geo: THREE.BufferGeometry, mat:
     else chunks.set(id, [it]);
   }
   for (const [id, list] of chunks) {
+    // The road runs away from the camera, and what is nearest should be drawn first (see drawOrder.ts)
+    list.sort((a, b) => a.distM - b.distM);
     const inst = new THREE.InstancedMesh(geo, mat, list.length);
     inst.userData.midM = (id + 0.5) * CHUNK_M;
     list.forEach((it, i) => {

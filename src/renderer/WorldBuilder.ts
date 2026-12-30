@@ -47,6 +47,8 @@ export interface BuiltWorld {
   sunLight: THREE.DirectionalLight;
   spectatorAnimators: Array<(t: number, playerDistM: number) => void>;
   crowdLineDists: number[];
+  /** To be called once the camera is in place, before the picture is drawn. */
+  aimShadows: (camera: THREE.PerspectiveCamera | null) => void;
   /** What the country sounds like along the course. */
   ambience: Ambience;
   /** Falling rain and the like; call once per frame with the active camera. */
@@ -1399,6 +1401,7 @@ export async function buildRaceWorld(
     sunLight,
     spectatorAnimators,
     crowdLineDists,
+    aimShadows: (camera) => detail.aimShadows?.(camera),
     ambience: planAmbience(stage, spline, plan, places),
     updateWeather: atmosphere.update,
     setShadowMapSize: (size: 1024 | 1536) => {

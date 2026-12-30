@@ -9,6 +9,11 @@ const MIRROR_ROUGHNESS = 0.35;
 const chunk = THREE.ShaderChunk;
 // The sky's light in nine colours (see skyLight.ts) belongs to lean materials alone. For all others the lines are as before
 chunk.lights_fragment_begin = chunk.lights_fragment_begin.replace('irradiance += getLightProbeIrradiance( lightProbe, geometryNormal );', '');
+// So rough that the sky it mirrors is as blurred as the light that falls on it: one look at the sky does for both
+chunk.lights_fragment_maps = chunk.lights_fragment_maps.replace(
+  'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );',
+  'if (material.roughness > 0.84) radiance += iblIrradiance * RECIPROCAL_PI;\n\t\telse radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );'
+);
 chunk.lights_fragment_maps = /* glsl */ `
 #if defined( WD_LEAN ) && defined( USE_LIGHT_PROBES ) && defined( USE_ENVMAP ) && defined( STANDARD )
   iblIrradiance += max(vec3(0.0), getLightProbeIrradiance(lightProbe, geometryNormal)) * envMapIntensity;

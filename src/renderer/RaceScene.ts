@@ -1111,6 +1111,8 @@ export class RaceSceneController {
       this.spray.end(this.smoothTangent, safeDt, this.renderer.domElement.height);
     }
     this.world?.updateWeather(this.camera, this.elapsed, (this.pPos.y - this.lowestM) / this.climbedM);
+    // The small picture looks from elsewhere, and shares the shadows of the large one
+    if (this.shadowsEnabled) this.world?.aimShadows(this.tv ? null : this.camera);
     if (this.postProcessEnabled && this.postProcess) {
       this.camera.updateMatrixWorld();
       this.sunDirScratch.copy(this.sunOffset).normalize();
