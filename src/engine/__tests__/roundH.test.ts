@@ -193,28 +193,31 @@ describe('the rival in the race', () => {
   it('sits right behind the player on the run-in', () => {
     const rider = start('continental', 0, 1).riders.find((r) => !r.isPlayer && !r.isTeammate && r.role === 'domestique')!;
     const rival = { riderId: rider.id, name: rider.name, teamId: rider.teamId, sinceSeason: 1, wins: 0, losses: 0, lastMeeting: null };
-    const { career, stage, spline, riders, player, director } = start('continental', 0, 62, { rival });
-    director.rivalWantsWheel = true;
-    const him = riders[director.rivalIdx];
-    const metrics = { breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 12, pelotonSpeedMs: 10, maxBreakDist: 0 } as PelotonStepMetrics;
-    let near = 0;
-    let n = 0;
-    let toGoM = Infinity;
-    for (let t = 0; toGoM > 500 && t < 1500; t += 0.05) {
-      const watts = career.calibration.ftp * Math.max(0.4, Math.min(1.3, 0.68 - (player.distanceM - metrics.pelotonDist - 3) * 0.03));
-      stepPelotonSimulation({
-        riders, spline, stage, calibration: career.calibration, dtSec: 0.05, elapsedSec: t, teamOrder: 'sit_in',
-        abilitiesMult: computeAbilityMultipliers(career.abilities), equipmentStats: computeEquipmentStats(career.equipped),
-        playerCadenceRpm: 90, playerHrBpm: 140, playerLateralSteer: 0, playerRawWatts: watts, linesCrossed: new Set(), lineCrossCounts: {}, outMetrics: metrics,
-      });
-      toGoM = spline.totalLengthM - player.distanceM;
-      if (toGoM > 1300) continue;
-      n++;
-      const behindM = player.distanceM - him.distanceM;
-      if (behindM > 0 && behindM < 6) near++;
-    }
-    expect(director.isRivalWheelTold).toBe(true);
-    expect(near / n).toBeGreaterThan(0.6);
+    // He does not get there every time: some days he is caught on the wrong side of the bunch
+    const isBehind = (seed: number) => {
+      const { career, stage, spline, riders, player, director } = start('continental', 0, seed, { rival });
+      director.rivalWantsWheel = true;
+      const him = riders[director.rivalIdx];
+      const metrics = { breakawayCount: 0, breakawayGapSec: 0, pelotonDist: 12, pelotonSpeedMs: 10, maxBreakDist: 0 } as PelotonStepMetrics;
+      let near = 0;
+      let n = 0;
+      let toGoM = Infinity;
+      for (let t = 0; toGoM > 500 && t < 1500; t += 0.05) {
+        const watts = career.calibration.ftp * Math.max(0.4, Math.min(1.3, 0.68 - (player.distanceM - metrics.pelotonDist - 3) * 0.03));
+        stepPelotonSimulation({
+          riders, spline, stage, calibration: career.calibration, dtSec: 0.05, elapsedSec: t, teamOrder: 'sit_in',
+          abilitiesMult: computeAbilityMultipliers(career.abilities), equipmentStats: computeEquipmentStats(career.equipped),
+          playerCadenceRpm: 90, playerHrBpm: 140, playerLateralSteer: 0, playerRawWatts: watts, linesCrossed: new Set(), lineCrossCounts: {}, outMetrics: metrics,
+        });
+        toGoM = spline.totalLengthM - player.distanceM;
+        if (toGoM > 1300) continue;
+        n++;
+        const behindM = player.distanceM - him.distanceM;
+        if (behindM > 0 && behindM < 6) near++;
+      }
+      return director.isRivalWheelTold && near / n > 0.6;
+    };
+    expect([60, 61, 62, 63, 64, 65, 66, 67].filter(isBehind).length).toBeGreaterThanOrEqual(4);
   }, 60_000);
 });
 

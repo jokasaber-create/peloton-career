@@ -68,6 +68,11 @@ export function neededClosingMs(gapM: number, toGoM: number, bunchMs: number): n
   return Math.max(0, gapM) / Math.max(20, (toGoM - CATCH_AT_M) / Math.max(5, bunchMs));
 }
 
+/** Back to its own tempo bit by bit: a chase, or no break left to hold off. */
+export function stopEasing(j: ChaseJudge, dtSec: number): void {
+  j.ease = Math.max(0, j.ease - EASE_BACK_PER_SEC * dtSec);
+}
+
 /** Bunch tempo for the catch, or null while there is no hurry. Call it in every step while the break is away. */
 export function stepChaseJudge(j: ChaseJudge, gapM: number, toGoM: number, bunchMs: number, dtSec: number): number | null {
   if (j.lastGapM >= 0) {
@@ -82,7 +87,7 @@ export function stepChaseJudge(j: ChaseJudge, gapM: number, toGoM: number, bunch
     return null;
   }
   j.isOn = true;
-  j.ease = Math.max(0, j.ease - EASE_BACK_PER_SEC * dtSec);
+  stopEasing(j, dtSec);
   const missMs = wantMs - j.closingMs;
   j.push = Math.max(0, Math.min(j.hardest - BASE_TEMPO, j.push + missMs * (missMs > 0 ? PUSH_PER_SEC : PUSH_BACK_PER_SEC) * dtSec));
   return BASE_TEMPO + j.push;

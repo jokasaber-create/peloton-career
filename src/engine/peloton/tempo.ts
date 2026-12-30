@@ -167,7 +167,7 @@ export function setBunchTempo(t: Tick): void {
     pelotonTempoMult = Math.max(pelotonTempoMult, 0.87);
   }
   // Nobody chases yet: the bunch sits up rather than swallow the break by accident
-  if (director && !isTT && !isFinale && !isChasing && !playerIsAway && director.phase === 'settled') pelotonTempoMult -= director.judge.ease;
+  if (director && !isTT && !isFinale && !isChasing && !playerIsAway) pelotonTempoMult -= director.judge.ease;
 
   if (
     !isTT &&

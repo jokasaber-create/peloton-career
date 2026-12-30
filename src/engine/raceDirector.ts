@@ -1,5 +1,5 @@
 import { createRivalTrains, RivalTrains } from './rivalTrains';
-import { ChaseJudge, drawChaseJudge, stepChaseJudge, weakenChase } from './chaseJudge';
+import { ChaseJudge, drawChaseJudge, stepChaseJudge, stopEasing, weakenChase } from './chaseJudge';
 import { ClimbPlay, createClimbPlay } from './climbPlay';
 import { drawOpening, Opening } from './opening';
 import { createSecondEchelon, SecondEchelon } from './peloton/echelon';
@@ -1638,6 +1638,7 @@ export function directRace(
       }
     }
   } else {
+    stopEasing(d.judge, dtSec);
     const isOpening = d.phase === 'attacks';
     // The move that will be let go needs some 40 seconds to get clear
     const stickTime = isOpening && progress > d.settleAt - (42 * BUNCH_MS) / totalDistM;
