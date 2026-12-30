@@ -44,6 +44,7 @@ import { skillCap, trainedSkill } from './riderType';
 import { hasOwnJob } from './roles';
 import { wholeGapSec } from '../utils/format';
 import { generateContractOffers } from './contractOffers';
+import { RouteBest, routeBestKey, routeBestOf } from './routeBest';
 import { careerCalendar, freezeSeason } from './seasonRaces';
 
 export * from './contractOffers';
@@ -102,6 +103,7 @@ export function createInitialCareer(riderName = 'Alex Mercer', nationality = 'DE
     trainingDaysLeft: 2,
     freeRideSpThisBlock: 0,
     routesRidden: {},
+    routeBests: {},
     calendarResults: {},
     seasonCompleted: false,
     calibrated: false,
@@ -666,7 +668,8 @@ export function applyFreeRideCompletion(
   distanceKm: number,
   elevationGainM: number,
   segmentBonusCash = 0,
-  segmentPrs?: Record<string, number>
+  segmentPrs?: Record<string, number>,
+  routeRide?: RouteBest | null
 ): { career: CareerState; log: WorkoutLogRecord; rewards: FreeRideRewards } {
   const rewards = computeFreeRideRewards(career, workout, distanceKm, elevationGainM, durationSec, segmentBonusCash);
   const skill = trainedSkill(career, workout.targetSkill);
@@ -693,6 +696,8 @@ export function applyFreeRideCompletion(
     ? { ...(career.freeRideSegmentPrs ?? {}), ...segmentPrs }
     : career.freeRideSegmentPrs;
 
+  const isBestRide = workout.route && routeRide && rewards.challengeHit && routeRide.timeSec < (routeBestOf(career, workout.route.id)?.timeSec ?? Infinity);
+
   return {
     log,
     rewards,
@@ -704,6 +709,7 @@ export function applyFreeRideCompletion(
       freeRideSpThisBlock: (career.freeRideSpThisBlock ?? 0) + rewards.skillPoints - rewards.routePoints,
       freeRideSegmentPrs: mergedPrs,
       routesRidden: workout.route && rewards.challengeHit ? { ...career.routesRidden, [workout.route.id]: career.seasonNumber } : career.routesRidden,
+      routeBests: isBestRide ? { ...career.routeBests, [routeBestKey(workout.route!.id, career.distanceScale)]: routeRide } : career.routeBests,
       abilities: { ...career.abilities, [skill]: nextLevel },
       skillXp: { ...career.skillXp, [skill]: remXp },
       workoutLogs: [log, ...career.workoutLogs].slice(0, 40),

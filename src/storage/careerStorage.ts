@@ -7,6 +7,7 @@ import { FAN_GEAR, readStyle } from '../data/style';
 import { createInitialCareer, normalizeSeasonContract, withScouting } from '../engine/career';
 import { BUDGET_FEE, hasPerk } from '../engine/teamPerks';
 import { migrateCareerDepth } from '../engine/careerDepth';
+import { readRouteBests } from '../engine/routeBest';
 import { readSpecialty } from '../engine/riderType';
 import { readClub } from '../engine/club';
 import { readProject, readTeamTable } from '../engine/project';
@@ -114,6 +115,7 @@ function mergeWithDefaults(partial: Partial<CareerState>): CareerState {
       }
       return out;
     })(),
+    routeBests: readRouteBests(partial.routeBests),
     routesRidden: Object.fromEntries(Object.entries(partial.routesRidden ?? {}).filter(([, season]) => Number.isInteger(season))),
     calendarResults: partial.calendarResults && typeof partial.calendarResults === 'object' ? partial.calendarResults : {},
     seasonCompleted: Boolean(partial.seasonCompleted),

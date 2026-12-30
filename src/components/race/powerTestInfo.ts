@@ -17,6 +17,7 @@ export function readPowerTestInfo(powerTest: PowerTestRecorder, calibration: Car
     phaseCount: POWER_TEST_PHASES.length,
     countdown,
     nextLabel: POWER_TEST_PHASES[idx + 1]?.label ?? '',
+    nextSec: POWER_TEST_PHASES[idx + 1]?.durationSec ?? 0,
     peak6s: Math.round(powerTest.peak6sW),
     blockAvgW: Math.round(powerTest.blockAvgW),
     blockSec: powerTest.blockSec,

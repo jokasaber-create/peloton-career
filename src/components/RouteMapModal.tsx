@@ -3,8 +3,10 @@ import { Check, MapPin } from 'lucide-react';
 import { ABILITY_META } from '../data/equipmentAndSkills';
 import { LAND, MAP_HEIGHT, MAP_WIDTH, toMap } from '../data/routeMapLand';
 import { TRAINING_ROUTES } from '../data/trainingRoutes';
+import { routeBestOf } from '../engine/routeBest';
 import { isRouteDone, routeInfo, RouteInfo, routesDone, routeWorkout } from '../engine/trainingRoutes';
 import { CareerState, WorkoutDefinition } from '../types/game';
+import { formatTime } from '../utils/format';
 import { cx, Modal, ProgressLine } from './ui';
 
 type RouteFilter = 'all' | 'todo' | 'climbs' | 'flat';
@@ -98,6 +100,7 @@ export const RouteMapModal: React.FC<{
 
   const picked = visibleRoutes.find((r) => r.route.id === pickedId) ?? routes.find((r) => r.route.id === pickedId) ?? routes[0];
   const doneCount = routesDone(career);
+  const best = routeBestOf(career, picked.route.id);
   const isPickedDone = isRouteDone(career, picked.route.id);
   const pickedPos = toMap(picked.route.lat, picked.route.lon);
   const isLabelLeft = pickedPos.x > MAP_WIDTH * 0.55;
@@ -204,6 +207,7 @@ export const RouteMapModal: React.FC<{
             <p className="text-meta font-mono tabular-nums">
               {picked.km.toFixed(1)} km · {picked.climbM} m up · about {picked.minutes} min
             </p>
+            {best && <p className="text-meta">Your best: <b className="font-mono tabular-nums">{formatTime(best.timeSec)}</b>. Ride against it, or just ride.</p>}
             <p className="text-meta text-mid">{picked.route.text}</p>
             <p className={cx('text-meta font-semibold', isPickedDone ? 'text-good' : 'text-maillot')}>
               {isPickedDone ? (

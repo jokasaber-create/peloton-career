@@ -15,6 +15,7 @@ import { RideTelemetryPanel } from './RideTelemetryPanel';
 import { WorkoutProfileSvg } from './WorkoutProfileSvg';
 import { AFTER_RIDE_GUARD_MS, BikeButtonHint } from './bikeButtons';
 import { Change, cx, DoneMark, formatEuro, Page, Panel, ProgressLine, useEnterKey } from './ui';
+import { routeBestOf } from '../engine/routeBest';
 import { careerCalendar } from '../engine/seasonRaces';
 
 export interface WorkoutResult {
@@ -23,6 +24,8 @@ export interface WorkoutResult {
   rewards: WorkoutRewards;
   freeRide?: FreeRideRewards;
   segmentCompletions?: FreeRideSegmentCompletion[];
+  /** A route ridden to the end. */
+  routeSec?: number;
   avgWatts: number;
   compliancePct: number;
   durationSec: number;
@@ -33,6 +36,14 @@ export interface WorkoutResult {
 
 const verdict = (pct: number) =>
   pct >= 85 ? 'You rode it as planned.' : pct >= 60 ? 'Mostly on target.' : 'Often off target. Easier efforts and harder ones both count less then.';
+
+/** A time on a route against the best one before it. */
+export function routeTimeText(sec: number, bestSec: number | null): string {
+  if (bestSec === null) return 'Your first time here. Next time you ride against it.';
+  const gap = Math.round(sec) - Math.round(bestSec);
+  if (gap === 0) return `The same as your best here, ${formatTime(bestSec)}.`;
+  return gap < 0 ? `New best here, ${formatTime(-gap)} faster.` : `Your best here is ${formatTime(bestSec)}, ${formatTime(gap)} faster.`;
+}
 
 /** After a workout: how well it was ridden, what it changed and what comes next. */
 export const WorkoutResultView: React.FC<{
@@ -56,6 +67,7 @@ export const WorkoutResultView: React.FC<{
   const steps = CHALLENGES.map((d) => ({ id: d.id, level: career.challenges[d.id] ?? 0 })).filter((s) => s.level > (before.challenges[s.id] ?? 0));
   const isRaceNext = career.trainingDaysLeft <= 0;
   const next = career.seasonCompleted ? 'Season review' : event.name;
+  const routeBest = workout.route ? routeBestOf(before, workout.route.id) : null;
   const hasNewPr = Boolean(segmentCompletions?.some((s) => s.isNewPr));
 
   useEffect(() => {
@@ -177,6 +189,9 @@ export const WorkoutResultView: React.FC<{
             <p className="text-meta text-mid mt-2">
               {formatTime(durationSec)}. You averaged {Math.round(result.avgWatts)} W.
             </p>
+            {result.routeSec !== undefined && (
+              <p className="text-meta font-semibold mt-2">{routeTimeText(result.routeSec, routeBest?.timeSec ?? null)}</p>
+            )}
             {workout.freeRideChallenge && !workout.route && (
               <p className={`text-meta font-semibold mt-2 ${freeRide!.challengeHit ? 'text-good' : 'text-mid'}`}>
                 {freeRide!.challengeHit ? `Challenge hit: ${workout.freeRideChallenge.label}` : `Challenge target: ${workout.freeRideChallenge.label} (${freeRide!.completedPct}%)`}

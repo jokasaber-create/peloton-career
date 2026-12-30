@@ -171,7 +171,7 @@ export function App() {
       persistRecordedRide(kept.kind, kept.stage, kept.ride, { workout: kept.workout, ftp: data.ftpW, isCutShort: true });
       // A Free Ride may stop anywhere, so what was ridden still pays
       if (kept.workout?.freeRide && kept.slotId === activeSlotId) {
-        const { career: next, rewards } = applyFreeRideCompletion(career, kept.workout, data.avgWatts, data.elapsedSec, data.distanceM / 1000, Math.round(data.ascentM), kept.freeRideExtras?.segmentBonusCash ?? 0, kept.freeRideExtras?.segmentPrs);
+        const { career: next, rewards } = applyFreeRideCompletion(career, kept.workout, data.avgWatts, data.elapsedSec, data.distanceM / 1000, Math.round(data.ascentM), kept.freeRideExtras?.segmentBonusCash ?? 0, kept.freeRideExtras?.segmentPrs, kept.freeRideExtras?.routeRide);
         updateCareer(next);
         notify(`Your Free Ride was cut short. ${formatEuro(rewards.cash)} for ${rewards.distanceKm.toFixed(1)} km is in the bank.`);
         return;
@@ -503,7 +503,8 @@ export function App() {
         distanceKm,
         elevationGainM,
         freeRideExtras?.segmentBonusCash ?? 0,
-        freeRideExtras?.segmentPrs
+        freeRideExtras?.segmentPrs,
+        freeRideExtras?.routeRide
       );
       updateCareer(next);
       const activityId = persistRecordedRide('workout', selectedStage, recorded, {
@@ -516,6 +517,7 @@ export function App() {
         rewards: freeRide,
         freeRide,
         segmentCompletions: freeRideExtras?.segmentCompletions,
+        routeSec: freeRideExtras?.routeRide?.timeSec,
         avgWatts,
         compliancePct: freeRide.completedPct,
         durationSec,
@@ -908,6 +910,11 @@ export function App() {
             result={calibrationResult}
             career={career}
             onContinue={() => setView(career.contract ? 'hub' : 'contracts')}
+            onKeepOld={() => {
+              updateCareer(applyCalibration(career, calibrationResult.before));
+              notify(`Your FTP stays at ${calibrationResult.before.ftp} W.`);
+              setView(career.contract ? 'hub' : 'contracts');
+            }}
             onOpenStrava={() => setStravaModalOpen(true)}
           />
         )}

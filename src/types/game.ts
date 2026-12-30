@@ -1,5 +1,6 @@
 import type { PunchState } from '../engine/playerPunch';
 import type { SeasonRaces } from '../engine/seasonRaces';
+import type { RouteBest } from '../engine/routeBest';
 import type { RiderLook } from '../data/riderLook';
 import type { FanGearId, RiderStyle } from '../data/style';
 
@@ -725,6 +726,8 @@ export interface CareerState {
   freeRideSegmentPrs?: Record<string, number>;
   /** The last season each route on the map was ridden to the end. */
   routesRidden?: Record<string, number>;
+  /** The best ride over each route, per length. */
+  routeBests?: Record<string, RouteBest>;
   calendarResults: Record<string, CalendarRaceResult>;
   seasonCompleted: boolean;
   calibrated: boolean;

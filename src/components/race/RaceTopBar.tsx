@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatClockGap, formatKm, formatTime } from '../../utils/format';
+import { routeGapText } from '../../engine/routeBest';
 import { HudState } from './hudState';
 
 /** From here on the line has its own countdown under the bar. */
@@ -19,6 +20,9 @@ export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT, 
   const showDistance = isRace || isRoute;
   const leftM = Math.max(0, hud.distanceTotalM - hud.player.distanceM);
   const progressPct = Math.max(0, Math.min(100, (hud.player.distanceM / Math.max(1, hud.distanceTotalM)) * 100));
+  const routeGapSec = hud.freeRide?.routeGapSec ?? null;
+  const bestDistM = hud.freeRide?.routeBestDistM ?? null;
+  const bestPct = bestDistM === null ? null : Math.min(100, (bestDistM / Math.max(1, hud.distanceTotalM)) * 100);
   const gradeShown = Math.round(hud.player.gradePct * 10) / 10 || 0;
   const gradeCls =
     hud.player.gradePct >= 6
@@ -71,13 +75,23 @@ export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT, 
       </div>
 
       {showDistance && (
-        <div className="mt-1.5 h-1.5 rounded-full bg-slate-800 overflow-hidden" role="progressbar" aria-valuenow={Math.round(progressPct)} aria-valuemin={0} aria-valuemax={100}>
-          <div className={`h-full transition-[width] duration-200 ${isRoute ? 'bg-emerald-400' : 'bg-sky-400'}`} style={{ width: `${progressPct}%` }} />
+        <div className="relative mt-1.5">
+          <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden" role="progressbar" aria-valuenow={Math.round(progressPct)} aria-valuemin={0} aria-valuemax={100}>
+            <div className={`h-full transition-[width] duration-200 ${isRoute ? 'bg-emerald-400' : 'bg-sky-400'}`} style={{ width: `${progressPct}%` }} />
+          </div>
+          {bestPct !== null && (
+            <span className="absolute -top-0.5 -ml-[3px] w-1.5 h-2.5 rounded-sm bg-yellow-300 border border-slate-950 transition-[left] duration-200" style={{ left: `${bestPct}%` }} title="Your best ride" />
+          )}
         </div>
       )}
 
       {isRoute && !isRace && (
-        <div className="mt-1 text-[13.5px] font-semibold text-emerald-300 truncate">{title}</div>
+        <div className="mt-1 flex items-baseline justify-between gap-3 text-[13.5px] font-semibold">
+          <span className="text-emerald-300 truncate">{title}</span>
+          {routeGapSec !== null && (
+            <span className={`shrink-0 ${routeGapSec < 0.5 ? 'text-yellow-300' : 'text-slate-300'}`}>{routeGapText(routeGapSec)}</span>
+          )}
+        </div>
       )}
 
       {isRace && (

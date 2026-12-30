@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { routeBestOf } from '../../engine/routeBest';
 import { getDistanceScaleFactor } from '../../data/stages';
 import { getStageWeather, StageWeather, WEATHER_LABEL } from '../../data/weather';
 import { getCourse } from '../../engine/courseInsight';
@@ -30,7 +31,10 @@ export const LoadingCard: React.FC<LoadingCardProps> = ({ mode, stage, career, w
     [mode, stage, career.role, career.teamId, career.distanceScale]
   );
   const tip = useMemo(() => {
-    if (workout?.route) return 'Tip: Ride to the finish for the skill points. The clock does not matter.';
+    if (workout?.route)
+      return routeBestOf(career, workout.route.id)
+        ? 'Tip: The yellow mark on the bar at the top is your own best ride here. Any pace gets you to the finish.'
+        : 'Tip: Ride to the finish for the skill points, at any pace. Next time you can ride against your own time.';
     if (isFreeRide) return 'Tip: There is no clock and no target. Ride as long as you like, then finish to collect your money.';
     if (mode === 'workout') return 'Tip: Press [ and ] to make the targets 5% easier or harder. E switches between fixed power and the slope of the road.';
     if (mode === 'calibration') return 'Tip: Keep the 8-minute block even and comfortably hard. You should have something left at the end.';

@@ -131,6 +131,9 @@ export interface HudState {
     sprint: { label: string; sec: number; isNow: boolean } | null;
     segment?: FreeRideSegmentHud | null;
     nextSegment?: { name: string; kind: 'sprint' | 'kom'; distToStartM: number } | null;
+    /** On a route ridden before: seconds behind the best ride, below zero ahead, and where that ride was by now. */
+    routeGapSec: number | null;
+    routeBestDistM: number | null;
   };
   calInfo?: {
     label: string;
@@ -142,6 +145,7 @@ export interface HudState {
     /** 5 to 1 before a hard block that is called `nextLabel`. */
     countdown: number | null;
     nextLabel: string;
+    nextSec: number;
     peak6s: number;
     blockAvgW: number;
     blockSec: number;
