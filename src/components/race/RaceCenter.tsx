@@ -461,7 +461,7 @@ export const RaceCenter: React.FC<RaceCenterProps> = ({
 
     {hud && lines.has('countdown') && <Countdown hud={hud} />}
     {hud?.situation && lines.has('situation') && (
-      <div className={`${PILL} text-sm sm:text-base phone:text-sm flex flex-wrap items-center justify-center gap-x-3 max-sm:whitespace-normal max-sm:rounded-2xl text-center ${SITUATION_CLS[hud.situation.tone]}`}>
+      <div className={`${PILL} text-sm sm:text-base phone:text-sm flex flex-wrap items-center justify-center gap-x-3 max-sm:whitespace-normal max-sm:rounded-2xl phone:whitespace-normal phone:rounded-2xl text-center ${SITUATION_CLS[hud.situation.tone]}`}>
         <span>{hud.situation.lead}</span>
         {hud.situation.detail && <span className="opacity-85 font-semibold">{hud.situation.detail}</span>}
       </div>
