@@ -18,16 +18,19 @@ export const NO_CREW: CrewState = { mates: [], follower: null, comesAlong: null 
  * of an own skill costs at least what the first level of a helper does, so it is a real choice.
  */
 export const CREW_FROM_LEVELS = 20;
-export const MAX_MATE_LEVEL = 3;
+export const MAX_MATE_LEVEL = 4;
 export const MATE_STEPS: { points: number; cash: number }[] = [
   { points: 60, cash: 2000 },
   { points: 110, cash: 4500 },
   { points: 170, cash: 9000 },
+  { points: 240, cash: 18000 },
 ];
 /** The young rider the player brings up learns fast. */
 const YOUNG_SHARE = 0.5;
 /** What comes back when a helper is lost to a move, or gives his job to another. Money does not. */
 export const POINTS_BACK = 0.5;
+/** The last level is a big step, so nothing of what is in him is lost when he goes. */
+const backShare = (m: CrewMate, share: number) => (m.level >= MAX_MATE_LEVEL ? 1 : share);
 /** Riders of a team that start next to the player, the last of them replaced by the young rider. */
 const SQUAD = 5;
 
@@ -112,9 +115,9 @@ export function nextTeaching(career: Owner & Pick<CareerState, 'abilities'>): { 
   }).sort((a, b) => a.points - b.points)[0];
 }
 
-export const pointsBack = (mates: CrewMate[], share = POINTS_BACK): number => Math.ceil(mates.reduce((sum, m) => sum + m.paid, 0) * share);
+export const pointsBack = (mates: CrewMate[], share = POINTS_BACK): number => Math.ceil(mates.reduce((sum, m) => sum + m.paid * backShare(m, share), 0));
 
-/** Takes the job from a rider. `share` of the points in him comes back. */
+/** Takes the job from a rider. `share` of the points in him comes back, or all of them at the top level. */
 export function releaseMate(career: CareerState, riderId: string, share = POINTS_BACK): CareerState {
   const mate = career.crew.mates.find((m) => m.riderId === riderId);
   if (!mate) return career;

@@ -5,12 +5,12 @@ import { HelperJob, LiveRiderSimState, MateLive, TeamOrder } from '../../types/g
  * longer, and he is the first one asked. His energy still decides when it is over.
  */
 
-const STEADY_WORK = [0, 0.12, 0.22, 0.32];
+const STEADY_WORK = [0, 0.12, 0.22, 0.32, 0.4];
 /**
  * Share of the cost he saves at his own job, by level. The lead-out decides so much of a sprint that a little is
  * plenty: with 0.4 there, or always the last wheel, a strong rider won 12 to 20 in 100 flat races more.
  */
-export const MATE_SAVES: Record<HelperJob, number[]> = { leadout: [0, 0.04, 0.07, 0.1], climbs: STEADY_WORK, flat: STEADY_WORK, captain: STEADY_WORK };
+export const MATE_SAVES: Record<HelperJob, number[]> = { leadout: [0, 0.04, 0.07, 0.1, 0.12], climbs: STEADY_WORK, flat: STEADY_WORK, captain: STEADY_WORK };
 /** The order in which they are listed everywhere. */
 export const JOB_ORDER: readonly HelperJob[] = ['leadout', 'climbs', 'flat', 'captain'];
 /** The lead-out man is kept out of a chase, unless the others have this many energy points less. */
@@ -26,6 +26,8 @@ const CAPTAIN_SEC = 15;
 const CAPTAIN_REACH_M = 12;
 /** He knows the way through the bunch, so he gains this much more on it. It is paid from his legs, and the player has to follow. */
 const CAPTAIN_GAIN_MS = 0.15;
+/** Any quicker and the player would have to sprint after him. */
+const CAPTAIN_GAIN_LEVELS = 3;
 /** Steeper than this it is work for the climber. */
 const UPHILL_PCT = 2.5;
 
@@ -45,7 +47,7 @@ export const chaseChoice = (r: Rider): number => firstChoice(r, 'flat') - (level
 export const chaseTurnChoice = (r: Rider): number => (levelAt(r, 'flat') > 0 ? CHASE_STEP : levelAt(r, 'leadout') > 0 ? -CHASE_STEP : 0);
 export const givesMorePct = (r: Rider, job: HelperJob): number => levelAt(r, job) * GIVES_MORE_PCT;
 export const captainExtraSec = (r: Rider): number => levelAt(r, 'captain') * CAPTAIN_SEC;
-export const captainExtraGainMs = (r: Rider): number => levelAt(r, 'captain') * CAPTAIN_GAIN_MS;
+export const captainExtraGainMs = (r: Rider): number => Math.min(CAPTAIN_GAIN_LEVELS, levelAt(r, 'captain')) * CAPTAIN_GAIN_MS;
 export const captainExtraReachM = (r: Rider): number => levelAt(r, 'captain') * CAPTAIN_REACH_M;
 
 /** The share of his effort a helper is spared right now, 0 unless he is doing the job he was taught. */

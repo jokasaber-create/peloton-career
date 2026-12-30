@@ -641,7 +641,7 @@ export type CampKind = 'form' | 'skills' | 'team';
 
 /** The one thing the player is saving for. */
 export interface SavingTarget {
-  kind: 'part' | 'paint' | 'teammate' | 'club';
+  kind: 'part' | 'paint' | 'teammate' | 'club' | 'fan';
   id: string;
 }
 
@@ -667,7 +667,7 @@ export interface CrewMate {
   riderId: string;
   name: string;
   job: HelperJob;
-  level: number; // 1..3
+  level: number; // 1..4
   paid: number; // skill points put into him
   races: number; // ridden together since he has the job
   wins: number; // the player's wins with him in the team
@@ -749,7 +749,7 @@ export interface CareerState {
   protege: Protege | null;
   crew: CrewState;
   titleHolder: { riderId: string; tier: TeamTier; seasonNumber: number } | null; // who won last season, and where
-  camp: { seasonNumber: number; kind: CampKind } | null; // the last winter camp
+  camp: { seasonNumber: number; kind: CampKind; second?: CampKind } | null; // the last winter camp, and the one after it
   bigRaceId: string | null; // the race picked for an extra day and better pay
   demandLevel: number; // 0..3, how much more than usual the team asks for
   recon: { eventId: string; plot: PlotKind } | null; // the kind of day found by driving the course
