@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readRivalWatch } from '../../components/race/hudSnapshot';
-import { computeFinishCameraOrbit, finishCameraOffset } from '../finishCamera';
+import { clearFinishView, computeFinishCameraOrbit, coveredShare, finishCameraOffset } from '../finishCamera';
 import { LiveRiderSimState } from '../../types/game';
 
 function makeRider(overrides: Partial<LiveRiderSimState>): LiveRiderSimState {
@@ -73,6 +73,27 @@ describe('Iteration 81 — Rival Watch & Finish Celebration Camera', () => {
       expect(Math.hypot(forwardM, rightM)).toBeCloseTo(orbit.radM, 5);
       expect(forwardM).toBeGreaterThan(1);
     }
+  });
+
+  it('steps aside or up when others ride between the camera and the player, and stays on the road', () => {
+    const packs = [
+      [{ forwardM: 2.4, rightM: 0 }],
+      [{ forwardM: 2.4, rightM: -0.8 }, { forwardM: 3.5, rightM: 0.7 }, { forwardM: 1, rightM: 1.3 }, { forwardM: 5, rightM: -1.8 }],
+      [{ forwardM: 1.8, rightM: -0.9 }, { forwardM: 3.2, rightM: -0.1 }, { forwardM: 0.3, rightM: -1.3 }],
+    ];
+    for (const celebrate of [true, false]) for (const lateral of [-3, 0, 3]) for (const pack of packs) for (let t = 0; t <= 4.5; t += 0.5) {
+      const orbit = computeFinishCameraOrbit(t, celebrate);
+      const view = clearFinishView(orbit, lateral, pack, { turnRad: 0, liftM: 0 });
+      const at = finishCameraOffset({ angRad: orbit.angRad + view.turnRad, radM: orbit.radM }, lateral);
+      expect(coveredShare({ ...at, upM: orbit.upM + view.liftM }, pack)).toBeLessThan(0.5);
+      expect(Math.abs(lateral + at.rightM)).toBeLessThanOrEqual(4.21);
+      expect(view.liftM).toBeLessThanOrEqual(1.5);
+    }
+  });
+
+  it('leaves the picture alone when the way is free', () => {
+    const orbit = computeFinishCameraOrbit(2, true);
+    expect(clearFinishView(orbit, 0, [{ forwardM: -1.4, rightM: 1.5 }], { turnRad: 0, liftM: 0 })).toEqual({ turnRad: 0, liftM: 0 });
   });
 
   it('frames purchased celebrations closer from the front 3/4 sweep than standard finishes', () => {

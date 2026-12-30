@@ -58,7 +58,7 @@ import { createTrainerControl, TrainerHold } from './race/trainerControl';
 import { createRaceSession } from './race/raceSession';
 import { readGroupLabel, readSituation } from './race/roadSituation';
 import { useRaceShell } from './race/useRaceShell';
-import { RaceCenter } from './race/RaceCenter';
+import { linesToShow, RaceCenter, StartBoxCard } from './race/RaceCenter';
 import { RaceDock } from './race/RaceDock';
 import { RaceLeftColumn } from './race/RaceLeftColumn';
 import { RaceRightColumn } from './race/RaceRightColumn';
@@ -102,7 +102,7 @@ import { getStageWeather, StageWeather } from '../data/weather';
 import { CoachSpeaker, isCoachVoiceOn, setCoachVoiceOn } from '../renderer/CoachSpeaker';
 import { TEAMS_2026 } from '../data/teamsAndRiders';
 import { findClimbs } from '../engine/pacing';
-import { getHudLayout } from '../utils/hudLayout';
+import { getHudLayout, PhoneLine, ROAD_LINES_STYLE } from '../utils/hudLayout';
 import { getRaceDirector, stageNow } from '../engine/raceDirector';
 import { createStaggeredField, updateStaggeredField } from '../engine/ttStart';
 import { riderEnergyPct } from '../engine/teamEnergy';
@@ -539,7 +539,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
       const next = getHudLayout(w, h);
       sceneCtrl.hudScale = next.scale;
       setHudLayout((prev) =>
-        prev.scale === next.scale && prev.narrow === next.narrow && prev.short === next.short ? prev : next
+        prev.scale === next.scale && prev.narrow === next.narrow && prev.short === next.short && prev.phone === next.phone ? prev : next
       );
     };
     window.addEventListener('resize', onResize);
@@ -1504,11 +1504,16 @@ export const RaceView: React.FC<RaceViewProps> = ({
 
   // On a narrow screen the side panels meet in the middle, so race messages sit above the dock instead
   const centerInDock = hudLayout.narrow && mode === 'race';
+  const lines: ReadonlySet<PhoneLine> = hud
+    ? linesToShow(hud, message, mode === 'race', mode === 'race' && stage.format === 'road', hudLayout.phone !== null)
+    : new Set<PhoneLine>(['message']);
+  // An upright phone has room above the player for the start box, and none below
+  const isStartBoxOnTop = hudLayout.phone === 'upright' && Boolean(hud?.startBox);
   const centerColumn = (
     <RaceCenter
       hud={hud}
-      isRace={mode === 'race'}
-      isRoad={mode === 'race' && stage.format === 'road'}
+      showStartBox={!isStartBoxOnTop}
+      lines={lines}
       message={message}
       onFinishWorkout={() => finishWorkoutNowRef.current?.()}
       onFinishCalibration={() => finishCalNowRef.current?.()}
@@ -1666,6 +1671,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               weightKg={career.calibration.weightKg}
               abilities={career.abilities}
               isCompact={hudLayout.narrow}
+              isUpright={hudLayout.phone === 'upright'}
               isFull={isFull}
               teamOrder={teamOrder}
               pendingOrder={pendingOrder}
@@ -1674,6 +1680,9 @@ export const RaceView: React.FC<RaceViewProps> = ({
               onOrder={changeTeamOrder}
               onSteer={(dir) => virtualRef.current.setPointerSteer(dir)}
             />
+            {isStartBoxOnTop && hud.startBox && (
+              <div className="w-[calc(100vw-24px)]"><StartBoxCard sb={hud.startBox} /></div>
+            )}
           </div>
         )}
 
@@ -1693,7 +1702,7 @@ export const RaceView: React.FC<RaceViewProps> = ({
               isFreeRide={isFreeRide}
               freeRideSegments={freeRideSegments}
               isFull={isFull}
-              showNearby={!(hudLayout.narrow && hudLayout.short)}
+              showNearby={!(hudLayout.narrow && hudLayout.short) && !hudLayout.phone}
               cameraMode={cameraMode}
               muted={muted}
               coachVoice={coachVoice}
@@ -1733,13 +1742,19 @@ export const RaceView: React.FC<RaceViewProps> = ({
           >
             {/* On a low screen the left panel reaches down to here, so the messages keep to its right */}
             {centerInDock && (
-              <div className={hudLayout.short && stage.format === 'road' ? 'w-full flex flex-col items-center gap-1.5 sm:pl-[345px]' : 'contents'}>{centerColumn}</div>
+              <div
+                className={hudLayout.phone === 'side' || (hudLayout.short && stage.format === 'road') ? `w-full flex flex-col items-center gap-1.5 ${hudLayout.phone ? '' : 'sm:pl-[345px]'}` : 'contents'}
+                style={hudLayout.phone === 'side' ? ROAD_LINES_STYLE : undefined}
+              >
+                {centerColumn}
+              </div>
             )}
             <RaceDock
               hud={hud}
               stage={stage}
               isRace={mode === 'race'}
               isFull={isFull && mode === 'race'}
+              lines={lines}
               ftp={career.calibration.ftp}
               peakW={career.calibration.power6s}
               weightKg={career.calibration.weightKg}

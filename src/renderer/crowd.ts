@@ -6,7 +6,7 @@ import { flagFor } from './raceDress';
 import type { DetailContext } from './worldDetails';
 
 type Pose = keyof typeof RIGHT_HAND;
-type Level = 'near' | 'far';
+type Level = 'near' | 'far' | 'close';
 
 /** One spectator: where, which way he faces, and whether he is there for the player. */
 export interface Spectator {
@@ -84,6 +84,17 @@ const CROWD_CHUNK_M = 60;
 /** From here on the simple model is enough. */
 const NEAR_M = 48;
 const VISIBLE_M = 620;
+/** Those on this stretch round the line stand beside the finish camera, and get real faces and hands. */
+const CLOSE_FROM_M = 2;
+const CLOSE_TO_M = 6;
+/** Shown once the player is this close to the line. */
+const CLOSE_WHEN_M = 14;
+
+interface Dressed {
+  matrix: THREE.Matrix4;
+  color: THREE.Color;
+  isClose: boolean;
+}
 
 const SHIRTS = ['#e8b91f', '#c93a35', '#2d62b5', '#2b8a61', '#e0722a', '#eef0ec', '#eef0ec', '#c9527f', '#1f2a3a', '#8ba33a', '#5aa3cc', '#d8c9a9', '#6d7480', '#7b2f3d', '#30506b'].map((h) => new THREE.Color(h));
 
@@ -107,9 +118,40 @@ const PERSON_HEAD = /* glsl */ `
   transformed.x += sin(cT * 1.1) * transformed.y * 0.012;
 `;
 
-function personMaterial(ctx: DetailContext, rider: { value: THREE.Vector3 }, pose: Pose): THREE.Material {
+const FAR_FACE = /* glsl */ `
+  vec2 e = vec2(abs(vRest.x) - 0.03, vRest.y - 1.632);
+  if (vRest.z > 0.07) {
+    diffuseColor.rgb *= 1.0 - 0.85 * smoothstep(0.011, 0.007, length(e * vec2(0.8, 1.3)));
+    float mouth = length(vec2(vRest.x, (vRest.y - 1.562) * (vSeed > 0.4 ? 1.1 : 2.6)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.03, 0.03), smoothstep(0.021, 0.016, mouth));
+  }`;
+/** A painted face for the few who are seen from two metres: whites of the eyes, brows, lips, teeth and a little colour. */
+const CLOSE_FACE = /* glsl */ `
+  if (vRest.z > 0.055 && vRest.y > 1.5) {
+    vec2 f = vec2(abs(vRest.x), vRest.y - 1.615);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.05, 0.82, 0.78), max(smoothstep(0.034, 0.0, length(f - vec2(0.043, -0.026))) * 0.6, smoothstep(0.022, 0.0, length(f - vec2(0.0, -0.016))) * 0.5));
+    vec2 e = f - vec2(0.03, 0.016);
+    float gap = 0.0058 - e.x * e.x * 34.0 - abs(e.y);
+    float ball = smoothstep(-0.0004, 0.0006, gap);
+    vec3 eye = mix(vec3(0.52, 0.5, 0.48), cR(8.0) < 0.6 ? vec3(0.07, 0.035, 0.02) : vec3(0.1, 0.17, 0.22), smoothstep(0.0058, 0.0048, length(e)));
+    eye = mix(eye, vec3(0.008), smoothstep(0.003, 0.0022, length(e)));
+    diffuseColor.rgb *= 1.0 - 0.6 * smoothstep(0.002, 0.0003, abs(gap)) * step(0.0, e.y);
+    diffuseColor.rgb = mix(diffuseColor.rgb, eye, ball);
+    float brow = smoothstep(0.0052, 0.0028, abs(f.y - 0.0365 - f.x * 0.08 + f.x * f.x * 1.9)) * smoothstep(0.008, 0.014, f.x) * smoothstep(0.054, 0.045, f.x);
+    diffuseColor.rgb = mix(diffuseColor.rgb, hair * 0.8, brow * 0.8);
+    // Most of them shout
+    float isOpen = step(0.35, vSeed);
+    vec2 m = vec2(f.x, f.y + 0.054 - f.x * f.x * 5.0) / vec2(0.0235, mix(0.0085, 0.0155, isOpen));
+    float lips = smoothstep(1.0, 0.85, length(m));
+    diffuseColor.rgb = mix(diffuseColor.rgb, skin * vec3(0.85, 0.48, 0.46), lips);
+    vec2 inner = m / vec2(0.8, mix(0.12, 0.66, isOpen));
+    float open = smoothstep(1.0, 0.9, length(inner));
+    diffuseColor.rgb = mix(diffuseColor.rgb, inner.y > 0.35 && isOpen > 0.5 ? vec3(0.72, 0.7, 0.66) : vec3(0.09, 0.015, 0.015), open);
+  }`;
+
+function personMaterial(ctx: DetailContext, rider: { value: THREE.Vector3 }, pose: Pose, isClose: boolean): THREE.Material {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-  mat.customProgramCacheKey = () => `crowd-${pose}`;
+  mat.customProgramCacheKey = () => `crowd-${pose}${isClose ? '-close' : ''}`;
   mat.onBeforeCompile = (s) => {
     s.uniforms.wdTime = ctx.time;
     s.uniforms.wdRider = rider;
@@ -131,12 +173,7 @@ function personMaterial(ctx: DetailContext, rider: { value: THREE.Vector3 }, pos
         vec3 cap = cR(4.0) < 0.5 ? shirt * 0.7 : cR(4.0) < 0.75 ? vec3(0.75) : vec3(0.03);
         if (vKind < 0.5) {
           diffuseColor.rgb = skin;
-          vec2 e = vec2(abs(vRest.x) - 0.03, vRest.y - 1.632);
-          if (vRest.z > 0.07) {
-            diffuseColor.rgb *= 1.0 - 0.85 * smoothstep(0.011, 0.007, length(e * vec2(0.8, 1.3)));
-            float mouth = length(vec2(vRest.x, (vRest.y - 1.562) * (vSeed > 0.4 ? 1.1 : 2.6)));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.03, 0.03), smoothstep(0.021, 0.016, mouth));
-          }
+          ${isClose ? CLOSE_FACE : FAR_FACE}
         } else if (vKind < 1.5) {
           float art = cR(5.0);
           float y = vRest.y;
@@ -314,7 +351,7 @@ export function buildCrowd(
 
   const signs: Held[] = [];
   const flags: Held[] = [];
-  const chunks = new Map<number, Map<Pose, { matrix: THREE.Matrix4; color: THREE.Color }[]>>();
+  const chunks = new Map<number, Map<Pose, Dressed[]>>();
   const lift = new THREE.Matrix4();
   for (const p of people) {
     const pick = (n: number) => {
@@ -341,16 +378,18 @@ export function buildCrowd(
     let byPose = chunks.get(id);
     if (!byPose) chunks.set(id, (byPose = new Map()));
     const list = byPose.get(pose);
-    if (list) list.push({ matrix: p.matrix, color });
-    else byPose.set(pose, [{ matrix: p.matrix, color }]);
+    const one = { matrix: p.matrix, color, isClose: p.distM > L + CLOSE_FROM_M && p.distM < L + CLOSE_TO_M };
+    if (list) list.push(one);
+    else byPose.set(pose, [one]);
   }
 
-  const mats = new Map<Pose, THREE.Material>();
+  const mats = new Map<string, THREE.Material>();
   const geos = new Map<string, THREE.BufferGeometry>();
-  const matFor = (pose: Pose) => {
-    let m = mats.get(pose);
+  const matFor = (pose: Pose, isClose: boolean) => {
+    const key = `${pose}-${isClose}`;
+    let m = mats.get(key);
     if (!m) {
-      mats.set(pose, (m = personMaterial(ctx, rider, pose)));
+      mats.set(key, (m = personMaterial(ctx, rider, pose, isClose)));
       ctx.track.mats.add(m);
     }
     return m;
@@ -364,28 +403,44 @@ export function buildCrowd(
     }
     return g;
   };
-  const make = (pose: Pose, level: Level, list: { matrix: THREE.Matrix4; color: THREE.Color }[]) => {
-    const inst = new THREE.InstancedMesh(geoFor(pose, level), matFor(pose), list.length);
+  const make = (pose: Pose, level: Level, list: Dressed[]) => {
+    const inst = new THREE.InstancedMesh(geoFor(pose, level), matFor(pose, level === 'close'), list.length);
     list.forEach((p, i) => {
       inst.setMatrixAt(i, p.matrix);
       inst.setColorAt(i, p.color);
     });
-    inst.receiveShadow = level === 'near';
+    inst.receiveShadow = level !== 'far';
     inst.computeBoundingSphere();
     inst.visible = false;
     group.add(inst);
     return inst;
   };
+  const close = new Map<Pose, Dressed[]>();
+  // Meshes of the ordinary kind that hold some of the close ones, always last, so they can be left out by count
+  const shared: { inst: THREE.InstancedMesh; all: number; others: number }[] = [];
+  const makeNear = (pose: Pose, list: Dressed[]) => {
+    const others = list.filter((p) => !p.isClose);
+    const closest = list.filter((p) => p.isClose);
+    const inst = make(pose, 'near', [...others, ...closest]);
+    if (closest.length) {
+      close.set(pose, [...(close.get(pose) ?? []), ...closest]);
+      shared.push({ inst, all: list.length, others: others.length });
+    }
+    return inst;
+  };
   const blocks = [...chunks].map(([id, byPose]) => {
-    const far = new Map<Pose, { matrix: THREE.Matrix4; color: THREE.Color }[]>();
+    const far = new Map<Pose, Dressed[]>();
     for (const [pose, list] of byPose) far.set(POSES[pose].far, [...(far.get(POSES[pose].far) ?? []), ...list]);
     return {
       from: id * CROWD_CHUNK_M,
-      near: [...byPose].map(([pose, list]) => make(pose, 'near', list)),
+      near: [...byPose].map(([pose, list]) => makeNear(pose, list)),
       far: [...far].map(([pose, list]) => make(pose, 'far', list)),
       shown: '' as '' | Level,
     };
   });
+
+  const closeMeshes = [...close].map(([pose, list]) => make(pose, 'close', list));
+  let isCloseShown = false;
 
   const boardAt = lift.makeTranslation(0, RIGHT_HAND.sign[1] + 0.2, RIGHT_HAND.sign[2] + 0.045);
   placePictures(ctx, new THREE.PlaneGeometry(0.86, 0.54).applyMatrix4(boardAt), signAtlas(fan), signs, 'transformed.y += sin(wdTime * 6.0 + seed * 40.0) * 0.05;', 'crowd-sign', group);
@@ -424,6 +479,12 @@ export function buildCrowd(
     ctx.spline.sampleAtDistanceInto(Math.min(L, playerDistM + 3), scratch);
     rider.value.copy(scratch.position);
     rider.value.y += 1;
+    const wantsClose = playerDistM > L - CLOSE_WHEN_M;
+    if (wantsClose !== isCloseShown) {
+      isCloseShown = wantsClose;
+      for (let i = 0; i < closeMeshes.length; i++) closeMeshes[i].visible = wantsClose;
+      for (let i = 0; i < shared.length; i++) shared[i].inst.count = wantsClose ? shared[i].others : shared[i].all;
+    }
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
       const away = playerDistM < b.from ? b.from - playerDistM : Math.max(0, playerDistM - b.from - CROWD_CHUNK_M);

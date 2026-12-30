@@ -517,6 +517,11 @@ export function addHorizon(ctx: DetailContext): (playerDistM: number) => void {
   };
 }
 
+/** Where the barriers of the finishing straight begin. */
+export const barriersFromM = (courseM: number) => courseM - Math.min(420, courseM * 0.12);
+/** The barriers stand this far outside the edge of the road. */
+const BARRIER_OUT_M = 0.35;
+
 /** Grass clumps and wild flowers on the verges, swaying in the wind. */
 export function addVerge(ctx: DetailContext) {
   const { biome, spline } = ctx;
@@ -582,6 +587,8 @@ export function addVerge(ctx: DetailContext) {
       const lat = side * (ctx.roadHalfWidth + 0.75 + r * r * 8.5);
       if (Math.abs(lat) > ctx.reach(d, side)) continue;
       const sc = 0.65 + rand(k + 0.5) * 0.85;
+      // A clump is a metre wide: this close to the barriers it would grow out through the boards
+      if (d > barriersFromM(spline.totalLengthM) - 5 && Math.abs(lat) < ctx.roadHalfWidth + BARRIER_OUT_M + 0.15 + sc * 0.65) continue;
       grass.push({ distM: d, matrix: standAt(ctx, d, lat, r * 40, new THREE.Vector3(sc * 1.25, sc, sc * 1.25), 0.01), color: tints[k % tints.length] });
       // Flowers gather in drifts
       if (Math.sin(d * 0.021 + side) > 0.35 && rand(k * 3.1 + side) > 0.72) {
@@ -665,7 +672,7 @@ export function addBarriers(ctx: DetailContext, fromM: number, toM: number, race
   const frameMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5 });
   const items: Placed[] = [];
   for (let d = Math.max(4, fromM); d < toM - len / 2; d += len) {
-    for (const side of [-1, 1]) items.push({ distM: d, matrix: standOnSlope(ctx, d, side * (ctx.roadHalfWidth + 0.35), side > 0 ? -Math.PI / 2 : Math.PI / 2) });
+    for (const side of [-1, 1]) items.push({ distM: d, matrix: standOnSlope(ctx, d, side * (ctx.roadHalfWidth + BARRIER_OUT_M), side > 0 ? -Math.PI / 2 : Math.PI / 2) });
   }
   placeChunked(ctx, face, faceMat, items);
   placeChunked(ctx, frame, frameMat, items.map((i) => ({ ...i })));

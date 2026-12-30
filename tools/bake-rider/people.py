@@ -3,6 +3,7 @@
     python3 tools/bake-rider/people.py
 
 A person stands at the origin and faces +Z. Every pose is its own mesh; the game moves arms and heads on the GPU.
+Three versions: near, far, and close with a real face and hands for the few beside the finish camera.
 """
 import json, os
 import numpy as np
@@ -14,14 +15,14 @@ SKIN, SHIRT, LEGS, SHOES, HAIR, DARK, CAP = range(7)
 # hands (right, left), where the elbows point, lean forward, hair
 POSES = {
     'cheer': dict(r=(0.44, 1.93, 0.08), l=(-0.4, 1.97, 0.05), er=(1, -0.2, 0.1), el=(-1, -0.2, 0.1), hair='short'),
-    'fist': dict(r=(0.27, 1.98, 0.16), l=(-0.27, 1.2, 0.3), er=(1, 0, 0.4), el=(-1, -0.5, -0.6), lean=0.04, hair='cap'),
+    'fist': dict(grip='rl', r=(0.27, 1.98, 0.16), l=(-0.27, 1.2, 0.3), er=(1, 0, 0.4), el=(-1, -0.5, -0.6), lean=0.04, hair='cap'),
     'clap': dict(r=(0.035, 1.33, 0.36), l=(-0.035, 1.36, 0.37), er=(1, -0.7, -0.2), el=(-1, -0.7, -0.2), lean=0.03, hair='long'),
     'shout': dict(r=(0.085, 1.57, 0.27), l=(-0.085, 1.57, 0.27), er=(1, -0.6, 0.1), el=(-1, -0.6, 0.1), lean=0.1, hair='cap'),
-    'phone': dict(r=(0.075, 1.6, 0.42), l=(-0.075, 1.59, 0.42), er=(1, -0.8, 0), el=(-1, -0.8, 0), hair='long', prop='phone'),
-    'watch': dict(r=(0.11, 1.1, 0.25), l=(-0.07, 1.15, 0.27), er=(1, -0.5, -0.4), el=(-1, -0.5, -0.4), hair='short'),
-    'pole': dict(r=(0.24, 1.62, 0.26), l=(0.2, 1.22, 0.28), er=(1, -0.6, 0), el=(-1, -0.6, 0.3), hair='short'),
-    'sign': dict(r=(0.3, 1.86, 0.2), l=(-0.3, 1.86, 0.2), er=(1, -0.3, 0.2), el=(-1, -0.3, 0.2), hair='long'),
-    'bell': dict(r=(0.3, 1.62, 0.36), l=(-0.24, 1.12, 0.2), er=(1, -0.6, 0), el=(-1, -0.4, -0.7), lean=0.05, hair='cap', prop='bell'),
+    'phone': dict(grip='rl', r=(0.075, 1.6, 0.42), l=(-0.075, 1.59, 0.42), er=(1, -0.8, 0), el=(-1, -0.8, 0), hair='long', prop='phone'),
+    'watch': dict(grip='rl', r=(0.11, 1.1, 0.25), l=(-0.07, 1.15, 0.27), er=(1, -0.5, -0.4), el=(-1, -0.5, -0.4), hair='short'),
+    'pole': dict(grip='rl', r=(0.24, 1.62, 0.26), l=(0.2, 1.22, 0.28), er=(1, -0.6, 0), el=(-1, -0.6, 0.3), hair='short'),
+    'sign': dict(grip='rl', r=(0.3, 1.86, 0.2), l=(-0.3, 1.86, 0.2), er=(1, -0.3, 0.2), el=(-1, -0.3, 0.2), hair='long'),
+    'bell': dict(grip='rl', r=(0.3, 1.62, 0.36), l=(-0.24, 1.12, 0.2), er=(1, -0.6, 0), el=(-1, -0.4, -0.7), lean=0.05, hair='cap', prop='bell'),
 }
 
 def person(name, po):
@@ -42,6 +43,28 @@ def person(name, po):
             a = path(p, [s, e, h], [0.05, 0.04, 0.028], 0.012)
             dirn = (h - e) / np.linalg.norm(h - e)
             a = smin(a, rc(p, h + dirn * 0.015, h + dirn * 0.075, 0.032, 0.026, (X, 0.75)), 0.02)
+            d = a if d is None else np.minimum(d, a)
+        return d
+    def close_arms(p):
+        # For those right behind the barriers at the line: a forearm with a shape, and real hands
+        d = None
+        for side, (s, e, h) in zip((1, -1), limbs):
+            y = (h - e) / np.linalg.norm(h - e)
+            a = path(p, [s, e, e + (h - e) * 0.35, h], [0.05, 0.041, 0.039, 0.0255], 0.012)
+            # The palm looks at the road, or at the other hand
+            n = V(-side, 0, 0.15) if name in ('clap', 'shout') else V(0, 0, 1) if y[1] > 0.4 else V(-side * 0.6, -0.8, 0)
+            n = n - y * (n @ y); n /= np.linalg.norm(n); w = np.cross(y, n)
+            w = w if w @ V(-side, 0.2, 0.3) > 0 else -w      # towards the thumb
+            q = rc(p, h + y * 0.012, h + y * 0.068, 0.029, 0.036, (tuple(n), 0.45))
+            grips = po.get('grip', '') and ('r' if side == 1 else 'l') in po['grip']
+            for i in range(4):
+                k = h + y * (0.082 - abs(i - 1.3) * 0.005) + w * (1.5 - i) * 0.0185
+                if grips: pts = [k, k + y * 0.022 + n * 0.014, k + y * 0.006 + n * 0.04]
+                else: pts = [k, k + y * 0.034 + w * (1.5 - i) * 0.005, k + y * 0.066 + w * (1.5 - i) * 0.009 + n * 0.009]
+                q = smin(q, path(p, pts, [0.0105, 0.0098, 0.0082], 0.004), 0.007)
+            t = h + y * 0.022 + w * 0.024
+            q = smin(q, path(p, [t, t + y * 0.034 + w * 0.018 + n * 0.006, t + y * 0.062 + w * (0.004 if grips else 0.024) + n * (0.024 if grips else 0.01)], [0.0145, 0.0118, 0.0092], 0.005), 0.012)
+            a = smin(a, q, 0.012)
             d = a if d is None else np.minimum(d, a)
         return d
     def shirt(p):
@@ -69,6 +92,22 @@ def person(name, po):
         d = smin(d, rc(q, (0, 0.0, 0.085), (0, -0.026, 0.104), 0.009, 0.012), 0.014)
         d = smin(d, ell(q, (0.079, -0.004, -0.006), (0.012, 0.028, 0.018)), 0.008)
         return smin(d, rc(p, HD + V(0, -0.04, -0.012), chest(0, 1.42, -0.01), 0.05, 0.056), 0.025)
+    def close_head(p):
+        q = half(p - HD)
+        d = ell(q, (0, 0.034, -0.006), (0.075, 0.091, 0.093))
+        d = smin(d, ell(q, (0, -0.03, 0.03), (0.06, 0.072, 0.058)), 0.03)
+        d = smin(d, rc(q, (0.052, -0.05, -0.002), (0.018, -0.094, 0.062), 0.017, 0.0165), 0.026)      # jaw
+        d = smin(d, ell(q, (0, -0.093, 0.073), (0.02, 0.015, 0.015)), 0.016)                          # chin
+        d = smin(d, ell(q, (0.043, -0.026, 0.055), (0.022, 0.018, 0.021)), 0.025)                     # cheek
+        d = smin(d, rc(q, (0.01, 0.035, 0.083), (0.045, 0.034, 0.064), 0.0105, 0.009), 0.014)         # brow
+        d = smax(d, -ell(q, (0.03, 0.017, 0.099), (0.019, 0.0115, 0.02)), 0.011)                      # eye socket
+        d = smin(d, ell(q, (0.03, 0.016, 0.0735), (0.0125, 0.0115, 0.0115)), 0.002)
+        d = smin(d, rc(q, (0, 0.022, 0.086), (0, -0.016, 0.106), 0.007, 0.0105), 0.012)               # nose
+        d = smin(d, ell(q, (0.0105, -0.021, 0.094), (0.0062, 0.0062, 0.009)), 0.008)
+        d = smin(d, ell(q, (0, -0.053, 0.074), (0.029, 0.019, 0.0165)), 0.012)                        # lips
+        d = smin(d, smax(ell(q, (0.077, 0.0, -0.008), (0.0095, 0.03, 0.018)), -ell(q, (0.086, 0.002, -0.005), (0.007, 0.02, 0.011)), 0.004), 0.006)
+        d = smin(d, rc(p, HD + V(0, -0.04, -0.012), chest(0, 1.42, -0.01), 0.05, 0.056), 0.025)
+        return d
     def hair(p):
         r = p - HD; q = half(r)
         d = ell(q, (0, 0.036, -0.012), (0.085, 0.098, 0.098))
@@ -94,50 +133,52 @@ def person(name, po):
     if po['hair'] == 'cap': parts.append((cap, CAP, [170, 26], 0.0075))
     if po.get('prop') == 'phone': parts.append((phone, DARK, [24, 12], 0.004))
     if po.get('prop') == 'bell': parts.append((bell, DARK, [60, 16], 0.008))
+    close = [(shirt, SHIRT, [620], 0.008), (legs, LEGS, [90], 0.012), (shoes, SHOES, [20], 0.009), (close_head, SKIN, [900], 0.004), (close_arms, SKIN, [1150], 0.0045), (hair, HAIR, [320], 0.006)] + [(f, k, [n[0]], h) for f, k, n, h in parts[6:]]
     every = lambda p: np.minimum(np.minimum(shirt(p), legs(p)), np.minimum(head(p), arms(p)))
     out = []
     baked = []
-    for fn, kind, tris, h in parts:
+    for fn, kind, tris, h in parts + close:
         l, u = lo.copy(), hi.copy()
-        if fn in (head, hair, cap): l, u = HD - V(0.16, 0.26, 0.17), HD + V(0.16, 0.18, 0.24)
+        if fn is close_arms: pts = np.array([x for limb in limbs for x in limb]); l, u = pts.min(0) - 0.17, pts.max(0) + 0.17
+        if fn in (head, close_head, hair, cap): l, u = HD - V(0.16, 0.26, 0.17), HD + V(0.16, 0.18, 0.24)
         if fn in (legs, shoes): u = np.array((0.3, 1.13, 0.26))
         if fn in (legs, shoes): l = np.array((-0.3, -0.01, -0.26))
         if fn is phone: c = (limbs[0][2] + limbs[1][2]) / 2 + V(0, 0.05, 0.05); l, u = c - 0.1, c + 0.1
         baked.append((mesh(fn, tuple(l), tuple(u), h, tris), kind, fn))
-    for li in range(2):
+    for li, some in ((0, baked[:len(parts)]), (1, baked[:len(parts)]), (0, baked[len(parts):])):
         P, N, K, A, O, I, base = [], [], [], [], [], [], 0
-        for m, kind, fn in baked:
+        for m, kind, fn in some:
             v, n, t = m[li]
             arm = np.zeros(len(v), F); best = np.full(len(v), 9.0)
-            if fn in (arms, shirt, phone, bell):
+            if fn in (arms, close_arms, shirt, phone, bell):
                 for side, (s, e, h) in zip((1, -1), limbs):
                     a = np.clip(((v - s) @ (e - s)) / (UPPER ** 2), 0, 1); b = np.clip(((v - e) @ (h - e)) / (LOWER ** 2), 0, 1)
                     pt = np.where((b > 0)[:, None], e + (h - e) * b[:, None], s + (e - s) * a[:, None])
                     near = np.linalg.norm(v - pt, axis=1)
                     # The arms mesh is nothing but arms, fingertips included: every point follows the arm it is closest to
-                    if fn is arms: near = near < best; best = np.where(near, np.linalg.norm(v - pt, axis=1), best)
+                    if fn in (arms, close_arms): near = near < best; best = np.where(near, np.linalg.norm(v - pt, axis=1), best)
                     else: near = near < 0.1
                     if fn in (phone, bell): near = np.full(len(v), side == 1); a = b = np.ones(len(v))
                     w = np.where(near, (a * UPPER + b * LOWER) / (UPPER + LOWER), 0) * side
-                    arm = np.where(near, w, arm) if fn is arms else np.where(np.abs(w) > np.abs(arm), w, arm)
+                    arm = np.where(near, w, arm) if fn in (arms, close_arms) else np.where(np.abs(w) > np.abs(arm), w, arm)
             P.append(v); N.append(n); K.append(np.full(len(v), kind, np.uint8)); A.append(arm)
             O.append(occlusion(every, v, n, (0.015, 0.04, 0.08, 0.14))); I.append(t + base); base += len(v)
         out.append([np.concatenate(x) for x in (P, N, K, A, O, I)])
     return out, [round(float(x), 4) for x in limbs[0][2]]
 
-blob = bytearray(); meta = {'near': {}, 'far': {}}; hands = {}
+blob = bytearray(); meta = {'near': {}, 'far': {}, 'close': {}}; hands = {}
 def put(a):
     while len(blob) % 4: blob.append(0)
     o = len(blob); blob.extend(a.tobytes()); return o
 for name, po in POSES.items():
     levels, hands[name] = person(name, po)
-    for lv, (p, n, k, a, o, i) in zip(('near', 'far'), levels):
+    for lv, (p, n, k, a, o, i) in zip(('near', 'far', 'close'), levels):
         lo = p.min(0); size = float((p.max(0) - lo).max())
         meta[lv][name] = dict(n=len(p), lo=[round(float(x), 5) for x in lo], size=round(size, 5), tris=len(i),
             pos=put(np.round((p - lo) / size * 65535).astype(np.uint16)),
             nor=put(np.round(np.clip(np.concatenate([n, o[:, None] * 2 - 1], 1), -1, 1) * 127).astype(np.int8)),
             index=put(i.astype(np.uint16)), kind=put(k), arm=put(np.round(a * 127).astype(np.int8)))
-    print(name, meta['near'][name]['tris'], meta['far'][name]['tris'])
+    print(name, meta['near'][name]['tris'], meta['far'][name]['tris'], meta['close'][name]['tris'])
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..')
 open(os.path.join(root, 'public/assets/models/people.bin'), 'wb').write(bytes(blob))
 with open(os.path.join(root, 'src/renderer/peopleMeshes.ts'), 'w') as f:

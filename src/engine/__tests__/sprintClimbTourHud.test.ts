@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildStageFromCalendarEvent, getSeasonCalendar } from '../../data/seasonCalendar';
 import { getStageById } from '../../data/stages';
 import { CareerState, LiveRiderSimState, MiniTourState, TeamOrder, TeamTier } from '../../types/game';
-import { getHudLayout, isUnderHud } from '../../utils/hudLayout';
+import { getHudLayout, isUnderHud, pickPhoneLines, PLAYER_ZONE, ROAD_LINES_STYLE } from '../../utils/hudLayout';
 import { applyRaceCompletion, createInitialCareer, rankTourGc, startMiniTour, startNextSeason } from '../career';
 import { CourseSpline } from '../CourseSpline';
 import { PelotonStepMetrics, stepPelotonSimulation } from '../pelotonAI';
@@ -223,6 +223,16 @@ describe('race HUD layout', () => {
     expect(getHudLayout(1920, 1080)).toMatchObject({ scale: 1.35, narrow: false });
     expect(getHudLayout(820, 1180)).toMatchObject({ scale: 1, narrow: true });
     expect(getHudLayout(1920, 760).scale).toBeLessThan(1.1); // no room to grow in height
+  });
+
+  it('knows a phone, and on it shows the two most useful lines so the player stays in view', () => {
+    expect([[390, 844], [844, 390], [820, 1180], [1100, 650], [1920, 1080]].map(([w, h]) => getHudLayout(w, h).phone)).toEqual(['upright', 'side', null, null, null]);
+    const none = { action: false, message: false, pace: false, countdown: false, situation: false, bridge: false, break: false };
+    expect([...pickPhoneLines({ ...none, situation: true, message: true })]).toEqual(['message', 'situation']);
+    expect([...pickPhoneLines({ action: true, message: true, pace: true, countdown: true, situation: true, bridge: true, break: true })]).toEqual(['action', 'message']);
+    expect(pickPhoneLines(none).size).toBe(0);
+    // On its side the lines start where the player's zone ends, behind the 2% edge of the dock
+    expect(parseFloat(ROAD_LINES_STYLE.paddingLeft) / 100 + 0.02).toBeCloseTo(PLAYER_ZONE.side.right);
   });
 
   it('hides nameplates that would touch a panel, more so when scaled', () => {

@@ -6,6 +6,7 @@ import { escortUntilM } from '../../engine/pelotonAI';
 import { EnergyState } from '../../engine/teamEnergy';
 import { formatHrDisplay, getPowerZone } from '../../utils/format';
 import { isAeroPosition } from '../../renderer/riderPose';
+import { SHORT_UPRIGHT_HIDDEN } from '../../utils/hudLayout';
 import { FreeRideCard } from './FreeRideCard';
 import { HudState, TeammateRow } from './hudState';
 
@@ -46,6 +47,9 @@ const jobText = ({ job, aheadM }: TeammateRow): string =>
   job === 'HELPING YOU' && aheadM > WAITS_FROM_M ? `WAITS +${aheadM} m`
   : job === 'PULLING' && aheadM > WAITS_FROM_M ? `PULLING +${aheadM} m`
   : job;
+
+/** Side by side on one line under the orders. */
+const MAX_UPRIGHT_MATES = 2;
 
 const BONUS_SHOW_SEC = 10;
 
@@ -108,7 +112,7 @@ const PowerBox: React.FC<{
   const maxTraceW = Math.max(ftp * 1.45, 250, ...trace, hud.woInfo?.targetWatts ?? 0);
 
   return (
-    <div className={`rounded-2xl border-2 shadow-2xl overflow-hidden tabular-nums w-full transition-colors duration-300 ${shelter ? SHELTER_BOX_CLS[shelter] : 'bg-slate-950/92 border-slate-700/80'}`}>
+    <div className={`rounded-2xl border-2 shadow-2xl overflow-hidden tabular-nums w-full max-sm:max-w-[264px] transition-colors duration-300 ${shelter ? SHELTER_BOX_CLS[shelter] : 'bg-slate-950/92 border-slate-700/80'}`}>
       <div className="px-3 pt-2.5 pb-2 space-y-2">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-baseline gap-1 min-w-0">
@@ -181,7 +185,7 @@ const PowerBox: React.FC<{
         </div>
 
         {hud.gear && (
-          <div className="pt-1 border-t border-slate-800 flex items-center justify-between text-[11px] font-mono">
+          <div className={`pt-1 border-t border-slate-800 flex items-center justify-between text-[11px] font-mono ${SHORT_UPRIGHT_HIDDEN}`}>
             <span className="text-slate-400 uppercase font-bold">Gear</span>
             <span className="text-yellow-300 font-bold">
               {hud.isWaiting ? '–' : hud.gear.frontCount > 1 ? `${hud.gear.front}–${hud.gear.rear}` : `${hud.gear.rear}`}
@@ -191,7 +195,7 @@ const PowerBox: React.FC<{
       </div>
 
       {/* Slim 60s power-zone sparkline ribbon */}
-      <div className="w-full h-4 bg-slate-900/95 border-t border-slate-800/90 px-1 flex items-end" aria-hidden>
+      <div className={`w-full h-4 ${SHORT_UPRIGHT_HIDDEN} bg-slate-900/95 border-t border-slate-800/90 px-1 flex items-end`} aria-hidden>
         <svg viewBox="0 0 360 20" preserveAspectRatio="none" className="w-full h-full block">
           {trace.map((w, i) => {
             const slot = 60 - trace.length + i;
@@ -247,16 +251,16 @@ const MainObjective: React.FC<{ objectives: CoachObjective[]; elapsedSec: number
   });
   if (shown.length === 0) return null;
   return (
-    <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-3 py-2 [@media(max-height:480px)]:py-1 space-y-1.5 w-full">
+    <div className="rounded-xl bg-slate-950/92 border border-slate-800 px-3 py-2 phone:py-1 space-y-1.5 w-full">
       {shown.map((o) => (
-        // A phone on its side has room for one objective, or the teammates' energy falls off the bottom.
-        <div key={o.id} className={`text-sm leading-snug ${main && o !== main ? '[@media(max-height:480px)]:hidden' : ''}`}>
+        // A phone has room for one objective: on its side the teammates' energy would fall off the bottom, upright the panel would cover the player.
+        <div key={o.id} className={`text-sm leading-snug max-sm:flex items-center justify-between gap-2 ${main && o !== main ? 'phone:hidden' : ''}`}>
           <div className={`font-semibold flex items-start gap-1.5 ${o.completed ? 'text-emerald-300' : 'text-white'}`}>
             {o.completed ? <Check className="w-4 h-4 mt-0.5 shrink-0" /> : <Target className="w-4 h-4 mt-0.5 shrink-0 text-yellow-400" />}
             <span>{o.title}</span>
           </div>
           {!o.completed && o.currentDisplay && (
-            <div className="pl-5.5 text-[13px] text-slate-300 tabular-nums">{o.currentDisplay}</div>
+            <div className="pl-5.5 max-sm:pl-0 max-sm:shrink-0 text-[13px] text-slate-300 tabular-nums">{o.currentDisplay}</div>
           )}
         </div>
       ))}
@@ -299,13 +303,16 @@ const TeamPanel: React.FC<{
   onOrder: (order: TeamOrder) => void;
   mates: TeammateRow[];
   isCompact: boolean;
+  isUpright: boolean;
   isMoveUp: boolean;
-}> = ({ order, pendingOrder, onOrder, mates, isCompact, isMoveUp }) => {
-  const rows = isCompact ? mates.filter((m) => ACTIVE_JOBS.has(m.job)) : mates;
-  const idle = isCompact ? mates.filter((m) => !ACTIVE_JOBS.has(m.job)) : [];
+}> = ({ order, pendingOrder, onOrder, mates, isCompact, isUpright, isMoveUp }) => {
+  const active = mates.filter((m) => ACTIVE_JOBS.has(m.job));
+  const rows = !isCompact ? mates : isUpright ? active.slice(0, MAX_UPRIGHT_MATES) : active;
+  // Upright there is one line for the team: those at work if any, or how fresh everyone is
+  const idle = !isCompact || (isUpright && rows.length > 0) ? [] : mates.filter((m) => !ACTIVE_JOBS.has(m.job));
   return (
     <div className="rounded-xl bg-slate-950/92 border border-slate-800 p-1.5 shadow-lg space-y-1.5 tabular-nums w-full">
-      <div className="grid grid-cols-2 gap-1">
+      <div className={`grid gap-1 ${isUpright ? 'grid-cols-4' : 'grid-cols-2'}`}>
         {ORDERS.map(([ord, label, altKey, activeCls], i) => (
           <button
             key={ord}
@@ -316,29 +323,31 @@ const TeamPanel: React.FC<{
               order === ord ? activeCls : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
             } ${pendingOrder === ord ? 'outline-2 outline-white animate-pulse' : ''}`}
           >
-            <span className={`font-mono text-[10px] ${order === ord ? 'text-slate-900/75' : 'text-slate-400'}`}>
+            <span className={`font-mono text-[10px] max-sm:hidden ${order === ord ? 'text-slate-900/75' : 'text-slate-400'}`}>
               {altKey}
             </span>
             <span className="truncate">{ord === 'leadout' && isMoveUp ? 'Move up' : label}</span>
           </button>
         ))}
       </div>
-      {rows.map((m) => (
-        <div key={m.id} className={`flex items-center gap-1.5 whitespace-nowrap text-[13px] leading-tight px-0.5 ${ACTIVE_JOBS.has(m.job) ? '' : 'opacity-65'}`}>
-          <span className="w-[94px] truncate font-menu text-[13.5px] font-semibold text-sky-200">{m.lastName}</span>
-          <span className="flex-1 min-w-[44px] space-y-[2px]" title={`Engine ${m.enginePct}%, punch ${m.punchPct}%`}>
-            <span className="block h-[5px] rounded-full bg-slate-800 overflow-hidden">
-              <span className={`block h-full rounded-full ${ENERGY_BAR_CLS[m.state]}`} style={{ width: `${m.enginePct}%` }} />
+      <div className={isUpright ? 'grid grid-cols-2 gap-x-2' : 'contents'}>
+        {rows.map((m) => (
+          <div key={m.id} className={`flex items-center gap-1.5 whitespace-nowrap text-[13px] leading-tight px-0.5 ${ACTIVE_JOBS.has(m.job) ? '' : 'opacity-65'}`}>
+            <span className="w-[94px] max-sm:w-[80px] truncate font-menu text-[13.5px] font-semibold text-sky-200">{m.lastName}</span>
+            <span className="flex-1 min-w-[44px] max-sm:min-w-[8px] space-y-[2px]" title={`Engine ${m.enginePct}%, punch ${m.punchPct}%`}>
+              <span className="block h-[5px] rounded-full bg-slate-800 overflow-hidden">
+                <span className={`block h-full rounded-full ${ENERGY_BAR_CLS[m.state]}`} style={{ width: `${m.enginePct}%` }} />
+              </span>
+              <span className="block h-[3px] rounded-full bg-slate-800 overflow-hidden">
+                <span className={`block h-full rounded-full ${m.punchPct < 25 ? 'bg-rose-400' : 'bg-violet-400'}`} style={{ width: `${m.punchPct}%` }} />
+              </span>
             </span>
-            <span className="block h-[3px] rounded-full bg-slate-800 overflow-hidden">
-              <span className={`block h-full rounded-full ${m.punchPct < 25 ? 'bg-rose-400' : 'bg-violet-400'}`} style={{ width: `${m.punchPct}%` }} />
+            <span className={`text-right text-[11.5px] font-bold ${ACTIVE_JOBS.has(m.job) ? 'text-white' : 'text-slate-400'}`}>
+              {jobText(m)}
             </span>
-          </span>
-          <span className={`text-right text-[11.5px] font-bold ${ACTIVE_JOBS.has(m.job) ? 'text-white' : 'text-slate-400'}`}>
-            {jobText(m)}
-          </span>
-        </div>
-      ))}
+          </div>
+        ))}
+      </div>
       {idle.length > 0 && (
         <div className="flex items-center gap-1 text-[12px] text-slate-300 px-0.5">
           <span>Team</span>
@@ -362,6 +371,8 @@ interface RaceLeftColumnProps {
   weightKg: number;
   abilities: RiderAbilities;
   isCompact: boolean;
+  /** On a phone held upright the panels below the power box use the full width, to end above the player. */
+  isUpright: boolean;
   isFull: boolean;
   teamOrder: TeamOrder;
   pendingOrder: TeamOrder | null;
@@ -379,6 +390,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
   weightKg,
   abilities,
   isCompact,
+  isUpright,
   isFull,
   teamOrder,
   pendingOrder,
@@ -399,7 +411,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
   const shelter = showDraftPill && stage.format === 'road' ? shelterOf(hud.player.draftFactor) : null;
 
   return (
-    <div className="w-[264px] sm:w-[276px] flex flex-col gap-2 [@media(max-height:480px)]:gap-1">
+    <div className={`${isUpright && isRace ? 'w-[calc(100vw-24px)]' : 'w-[264px] sm:w-[276px]'} flex flex-col gap-2 max-sm:gap-1.5 [@media(max-height:760px)]:max-sm:gap-1 [@media(max-height:480px)]:gap-1`}>
       <PowerBox hud={hud} stage={stage} ftp={ftp} weightKg={weightKg} abilities={abilities} isFull={isFull} shelter={shelter} />
 
       {/* A phone has it under the top bar, which would lie beneath it here */}
@@ -410,7 +422,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
       )}
 
       {showDraftPill && (
-        <div className="flex items-center gap-1.5 w-full">
+        <div className="flex items-center gap-1.5 w-full max-sm:max-w-[264px]">
           {stage.format === 'road' && <SteerButton dir={-1} disabled={steerDisabled} onSteer={onSteer} />}
           {(() => {
             const isTuck = hud.player.effortState === 'tuck';
@@ -462,7 +474,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
 
       {isRace && !hud.startBox && !isSprintFocus && hud.rivalWatch && (
         <div
-          className={`rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 text-[13px] font-mono tabular-nums shadow-md bg-slate-950/92 ${
+          className={`rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 text-[13px] font-mono tabular-nums shadow-md bg-slate-950/92 ${SHORT_UPRIGHT_HIDDEN} ${
             hud.rivalWatch.status === 'ATTACKING'
               ? 'border-rose-400/70 text-rose-200'
               : hud.rivalWatch.status === 'IN BREAK'
@@ -508,6 +520,7 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
           onOrder={onOrder}
           mates={hud.teammates}
           isCompact={isCompact}
+          isUpright={isUpright}
           isMoveUp={leftM > escortUntilM(hud.distanceTotalM)}
         />
       )}

@@ -6,10 +6,11 @@ import { ESTIMATE_FROM_SEC } from '../../engine/powerTest';
 import { ActionTone, SituationTone } from '../../engine/raceHud';
 import { formatClockGap, formatSegmentTime, formatTime } from '../../utils/format';
 import { HudState } from './hudState';
+import { PhoneLine, pickPhoneLines, SHORT_UPRIGHT_HIDDEN } from '../../utils/hudLayout';
 import { LINE_PILL_FROM_M } from './RaceTopBar';
 import { WorkoutProfileSvg } from '../WorkoutProfileSvg';
 
-const PILL = 'px-4 py-1.5 rounded-full border shadow-xl font-mono font-extrabold tracking-wide tabular-nums whitespace-nowrap max-w-full';
+const PILL = 'px-4 py-1.5 phone:py-1 rounded-full border shadow-xl font-mono font-extrabold tracking-wide tabular-nums whitespace-nowrap max-w-full';
 
 const SITUATION_CLS: Record<SituationTone, string> = {
   good: 'bg-emerald-500/95 border-emerald-200 text-slate-950',
@@ -32,13 +33,30 @@ const TrendText: React.FC<{ trend: GapTrendLabel }> = ({ trend }) => (
   </>
 );
 
+const isLineNear = (hud: HudState): boolean =>
+  hud.nextLineDistM > 0 && hud.nextLineDistM <= LINE_PILL_FROM_M && (hud.nextLineType === 'sprint' || hud.nextLineType === 'kom');
+
+/** Which lines over the road want to be seen, and on a phone which of them get the room. */
+export function linesToShow(hud: HudState, message: RaceMessage | null, isRace: boolean, isRoad: boolean, isPhone: boolean): ReadonlySet<PhoneLine> {
+  const isRiding = !hud.startBox;
+  const isQuietRoad = isRiding && isRoad && !hud.situation;
+  const wanted: Record<PhoneLine, boolean> = {
+    action: isRiding && hud.action !== null,
+    message: message !== null,
+    pace: hud.pace !== null && !hud.isWaiting,
+    countdown: isRiding && isRace && isLineNear(hud),
+    situation: isRiding && isRace && hud.situation !== null,
+    bridge: isQuietRoad && !hud.isPlayerInBreak && hud.playerToBreakM !== null,
+    break: isQuietRoad && hud.breakawayCount > 0,
+  };
+  return isPhone ? pickPhoneLines(wanted) : new Set((Object.keys(wanted) as PhoneLine[]).filter((line) => wanted[line]));
+}
+
 /** The next sprint or climb line. The metres to the finish already stand large in the top bar. */
 const Countdown: React.FC<{ hud: HudState }> = ({ hud }) => {
-  const isLineNear = hud.nextLineDistM > 0 && hud.nextLineDistM <= LINE_PILL_FROM_M;
-  if (!isLineNear || (hud.nextLineType !== 'sprint' && hud.nextLineType !== 'kom')) return null;
   const isSprint = hud.nextLineType === 'sprint';
   return (
-    <div className={`${PILL} text-base ${isSprint ? 'bg-emerald-400 border-emerald-200 text-slate-950' : 'bg-rose-500 border-rose-200 text-white'}`}>
+    <div className={`${PILL} text-base phone:text-sm ${isSprint ? 'bg-emerald-400 border-emerald-200 text-slate-950' : 'bg-rose-500 border-rose-200 text-white'}`}>
       {isSprint ? 'SPRINT' : 'KOM'} · {hud.nextLineLabel} · {Math.round(hud.nextLineDistM)} m
     </div>
   );
@@ -56,7 +74,7 @@ const BreakPill: React.FC<{ hud: HudState }> = ({ hud }) => {
       <span className={isUnder10 ? '' : hud.isPlayerInBreak ? 'text-yellow-300' : 'text-sky-400'}>
         {name} ({hud.breakawayCount})
       </span>
-      <span className="text-2xl leading-none">{formatClockGap(hud.gapToBreakSec)}</span>
+      <span className="text-2xl phone:text-lg leading-none phone:leading-none">{formatClockGap(hud.gapToBreakSec)}</span>
       <span className={isUnder10 ? '' : 'text-slate-300'}>
         ◀ {hud.chasingTeamCode ? `${hud.chasingTeamCode} chasing` : 'PELOTON'}
       </span>
@@ -303,17 +321,17 @@ const FreeRideCue: React.FC<{ ride: NonNullable<HudState['freeRide']> }> = ({ ri
   );
 };
 
-const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb }) => {
+export const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb }) => {
   const isCounting = sb.countdown !== null;
   const pct = Math.max(0, Math.min(100, ((sb.totalSec - sb.leftSec) / Math.max(1, sb.totalSec)) * 100));
   return (
-    <div className="w-full max-w-xl rounded-2xl pointer-events-auto bg-slate-950/95 border-2 border-yellow-400/70 p-4 shadow-2xl space-y-3">
+    <div className="w-full max-w-xl rounded-2xl pointer-events-auto bg-slate-950/95 border-2 border-yellow-400/70 p-4 phone:p-3 shadow-2xl space-y-3 phone:space-y-2">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <div className="text-[12px] font-bold uppercase tracking-widest text-yellow-400">
+          <div className={`text-[12px] font-bold uppercase tracking-widest text-yellow-400 ${SHORT_UPRIGHT_HIDDEN}`}>
             Start box · Rolling neutral
           </div>
-          <div className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight mt-0.5">
+          <div className="font-display text-2xl sm:text-3xl phone:text-xl font-extrabold text-white leading-tight mt-0.5">
             {sb.stageName}
           </div>
         </div>
@@ -329,17 +347,18 @@ const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb 
         </div>
       </div>
 
-      <div className="h-2 rounded-full bg-slate-800 overflow-hidden" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+      <div className={`h-2 rounded-full bg-slate-800 overflow-hidden ${SHORT_UPRIGHT_HIDDEN}`} role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full bg-yellow-400 transition-[width] duration-150" style={{ width: `${pct}%` }} />
       </div>
 
-      <div className="rounded-xl bg-slate-900 border border-sky-400/35 px-3 py-2 flex items-start gap-2 text-sm text-sky-100">
+      <div className="rounded-xl bg-slate-900 border border-sky-400/35 px-3 py-2 phone:py-1.5 flex items-start gap-2 text-sm phone:leading-snug text-sky-100">
         <Radio className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" aria-hidden />
         <span>{sb.radioLine}</span>
       </div>
 
+      {/* The briefing said these, and on a phone they would cover the player */}
       {sb.bullets.length > 0 && (
-        <ul className="space-y-1 text-sm text-slate-200">
+        <ul className="phone:hidden space-y-1 text-sm text-slate-200">
           {sb.bullets.map((line, i) => (
             <li key={i} className="flex items-start gap-2">
               <span className="text-yellow-400 font-bold leading-snug">•</span>
@@ -349,7 +368,7 @@ const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb 
         </ul>
       )}
 
-      <div className="pt-2 border-t border-slate-800 text-[13px] text-slate-300 [@media(max-height:480px)]:hidden">
+      <div className="pt-2 border-t border-slate-800 text-[13px] text-slate-300 phone:hidden">
         Warm up and steer with A and D or the buttons on your bars. The race starts by itself.
       </div>
     </div>
@@ -358,8 +377,9 @@ const StartBoxCard: React.FC<{ sb: NonNullable<HudState['startBox']> }> = ({ sb 
 
 interface RaceCenterProps {
   hud: HudState | null;
-  isRace: boolean;
-  isRoad: boolean;
+  showStartBox: boolean;
+  /** From `linesToShow`. */
+  lines: ReadonlySet<PhoneLine>;
   message: RaceMessage | null;
   onFinishWorkout: () => void;
   onFinishCalibration: () => void;
@@ -370,10 +390,10 @@ interface RaceCenterProps {
 
 /** Broadcast pills, the next action and messages share one column, so they stack instead of covering each other. */
 export const RaceCenter: React.FC<RaceCenterProps> = ({
-  hud, isRace, isRoad, message, onFinishWorkout, onFinishCalibration, onWorkoutBias, onWorkoutSkip, onToggleErg,
+  hud, showStartBox, lines, message, onFinishWorkout, onFinishCalibration, onWorkoutBias, onWorkoutSkip, onToggleErg,
 }) => (
   <>
-    {hud?.startBox && <StartBoxCard sb={hud.startBox} />}
+    {showStartBox && hud?.startBox && <StartBoxCard sb={hud.startBox} />}
     {hud?.woInfo && (
       <WorkoutCard
         wo={hud.woInfo}
@@ -388,40 +408,39 @@ export const RaceCenter: React.FC<RaceCenterProps> = ({
     {hud?.freeRide && <FreeRideCue ride={hud.freeRide} />}
     {hud?.calInfo && <PowerTestCard cal={hud.calInfo} onFinish={onFinishCalibration} />}
 
-    {!hud?.startBox && isRace && hud && <Countdown hud={hud} />}
-    {!hud?.startBox && isRace && hud?.situation && (
-      // A phone has no room for both without covering the player, and what to do comes first
-      <div className={`${PILL} ${hud.action ? 'max-sm:hidden' : ''} text-sm sm:text-base flex flex-wrap items-center justify-center gap-x-3 max-sm:whitespace-normal max-sm:rounded-2xl text-center ${SITUATION_CLS[hud.situation.tone]}`}>
+    {hud && lines.has('countdown') && <Countdown hud={hud} />}
+    {hud?.situation && lines.has('situation') && (
+      <div className={`${PILL} text-sm sm:text-base phone:text-sm flex flex-wrap items-center justify-center gap-x-3 max-sm:whitespace-normal max-sm:rounded-2xl text-center ${SITUATION_CLS[hud.situation.tone]}`}>
         <span>{hud.situation.lead}</span>
         {hud.situation.detail && <span className="opacity-85 font-semibold">{hud.situation.detail}</span>}
       </div>
     )}
-    {!hud?.startBox && isRoad && hud && !hud.situation && hud.breakawayCount > 0 && <BreakPill hud={hud} />}
-    {!hud?.startBox && isRoad && hud && !hud.situation && !hud.isPlayerInBreak && hud.playerToBreakM !== null && (
+    {hud && lines.has('break') && <BreakPill hud={hud} />}
+    {hud && hud.playerToBreakM !== null && lines.has('bridge') && (
       <div className={`${PILL} text-sm flex items-center gap-2 border-yellow-400/50 bg-slate-950/92 text-yellow-300`}>
         <span>YOU ▶ BREAK {Math.round(hud.playerToBreakM)} m</span>
         {hud.bridgeTrend && <span className="text-white"><TrendText trend={hud.bridgeTrend} /></span>}
       </div>
     )}
-    {!hud?.startBox && hud?.action && (
+    {hud?.action && lines.has('action') && (
       <div
-        className={`px-6 py-1.5 rounded-2xl border-2 shadow-2xl font-display font-extrabold tracking-wide leading-none max-w-full whitespace-nowrap max-sm:whitespace-normal text-center flex flex-wrap items-baseline justify-center gap-x-3 ${
+        className={`px-6 phone:px-4 py-1.5 phone:py-1 rounded-2xl border-2 shadow-2xl font-display font-extrabold tracking-wide leading-none max-w-full whitespace-nowrap max-sm:whitespace-normal text-center flex flex-wrap items-baseline justify-center gap-x-3 ${
           ACTION_CLS[hud.action.tone]
-        } ${hud.action.text === 'GO!' ? 'text-7xl' : hud.action.isUrgent ? 'text-3xl sm:text-5xl' : 'text-2xl sm:text-4xl'}`}
+        } ${hud.action.text === 'GO!' ? 'text-7xl phone:text-5xl' : hud.action.isUrgent ? 'text-5xl phone:text-2xl' : 'text-4xl phone:text-2xl'}`}
       >
         <span>{hud.action.text}</span>
-        {hud.action.detail && <span className="text-xl sm:text-2xl font-bold opacity-85 tabular-nums">{hud.action.detail}</span>}
+        {hud.action.detail && <span className="text-2xl phone:text-lg font-bold opacity-85 tabular-nums">{hud.action.detail}</span>}
       </div>
     )}
-    {message &&
+    {message && lines.has('message') &&
       (message.tone === 'radio' ? (
-        <div className="px-4 py-1.5 rounded-2xl bg-slate-950/92 border border-sky-400/50 text-sky-100 font-semibold text-base shadow-xl max-w-full text-center flex items-center gap-2">
+        <div className="px-4 py-1.5 rounded-2xl bg-slate-950/92 border border-sky-400/50 text-sky-100 font-semibold text-base phone:text-[13px] phone:leading-tight phone:py-1 shadow-xl max-w-full text-center flex items-center gap-2">
           <Radio className="w-4 h-4 text-sky-400 shrink-0" />
           <span>{message.text}</span>
         </div>
       ) : (
         <div
-          className={`px-6 py-2 rounded-2xl text-slate-950 font-display text-2xl font-extrabold tracking-wide shadow-2xl max-w-full text-center ${
+          className={`px-6 py-2 phone:py-1 rounded-2xl text-slate-950 font-display text-2xl font-extrabold tracking-wide shadow-2xl max-w-full text-center ${
             message.tone === 'good' ? 'bg-emerald-400' : message.tone === 'alert' ? 'bg-orange-400' : 'bg-yellow-400'
           }`}
         >

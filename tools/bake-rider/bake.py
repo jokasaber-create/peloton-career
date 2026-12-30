@@ -86,6 +86,7 @@ def joint(a, b, la, lb, pole):
     return a + d * x + pole * h
 
 ELBOW = joint(SHOULDER, WRIST, L_UP, L_FORE, (0.55, -0.6, 0.5))
+FORE = (ELBOW - WRIST) / np.linalg.norm(ELBOW - WRIST)
 KNEE = joint(HIP, ANKLE, L_THIGH, L_SHIN, (0.03, 0.2, -1))
 
 def frame(a, b, pole):
@@ -128,7 +129,7 @@ def leg(p):
     d = smin(d, rc(p, O(0.3, 0.012, 0.034), O(0.86, 0.016, 0.024), 0.05, 0.025), 0.03)     # vastus, one each side
     d = smin(d, rc(p, O(0.4, 0.012, -0.03), O(0.9, 0.018, -0.024), 0.046, 0.026), 0.028)
     d = smin(d, rc(p, O(0.12, -0.032), O(0.8, -0.018), 0.06, 0.032), 0.04)                 # hamstrings
-    d = smin(d, ell(p, O(1.0, 0.019), (0.031, 0.034, 0.03)), 0.022)                        # kneecap
+    d = smin(d, ell(p, O(0.99, 0.015), (0.03, 0.038, 0.029)), 0.03)                         # kneecap
     S = lambda t, off=0.0, side=0.0: on(KNEE, ANKLE, KP, t, off, side)
     e = rc(p, S(0.0), S(1.0), 0.046, 0.0285)
     e = smin(e, rc(p, S(0.03, 0.012), S(0.8, 0.012), 0.031, 0.02), 0.02)                   # shin bone
@@ -156,6 +157,7 @@ def folds(p):
     q = p - V(0, 1.03, 0.215)
     s = q @ UP; h = q @ BACK
     w = np.exp(-((s - 0.09) / 0.055) ** 2) * np.clip(-h * 14 + 0.35, 0, 1)
+    w = w * ss(0.85, 0.95, p[..., 1])          # the knees lie at the same height along the spine
     a = np.sin(s * 210 + np.abs(p[..., 0]) * 26 + h * 22) * 0.0019 * w
     w2 = np.exp(-((s - 0.4) / 0.06) ** 2) * np.exp(-((np.abs(p[..., 0]) - 0.13) / 0.045) ** 2)
     return a + np.sin(s * 120 - np.abs(p[..., 0]) * 190) * 0.0014 * w2
@@ -233,8 +235,17 @@ def hand(p):
         r = [0.0092, 0.0095, 0.0092, 0.008][i]
         m1 = k + V(0.006, -0.004, -0.027); m2 = m1 + V(-0.02, -0.005, -0.014); m3 = m2 + V(-0.019, -0.002, 0.007)
         d = smin(d, path(p, [k, m1, m2, m3], [r * 1.05, r, r * 0.94, r * 0.86], 0.003), 0.006)
+    # Glove cuff: a little proud of the forearm where the glove ends, and into it further up
+    d = smin(d, path(p, [w + FORE * 0.002, w + FORE * 0.03, w + FORE * 0.052], [0.0245, 0.0262, 0.019]), 0.012)
     t0 = w + V(-0.008, 0.012, -0.02); t1 = w + V(-0.022, 0.008, -0.05); t2 = w + V(-0.024, -0.008, -0.074)
     return smin(d, path(p, [t0, t1, t2], [0.0135, 0.0105, 0.0085], 0.004), 0.01)
+
+def pedal(p):
+    # Clipped to the sole, round the axle at the end of the crank
+    c = BB + V(0.113, 0, 0)
+    q = np.abs(p - c - V(0, 0.001, 0)) - V(0.021, 0.004, 0.027)
+    d = np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(-1), 0) - 0.004
+    return smin(d, rc(p, c + V(0, 0.006, -0.02), c + V(0, 0.01, 0.02), 0.013, 0.013, ((0, 1, 0), 0.8)), 0.004)
 
 def shoe(p):
     a = ANKLE
@@ -245,7 +256,7 @@ def shoe(p):
     d = smax(d, p[..., 1] - (a[1] + 0.018), 0.004)                                          # collar
     d = smax(d, -(p[..., 1] - (a[1] - 0.081 - (p[..., 2] - a[2]) * 0.06)), 0.004)             # flat sole
     d = smin(d, rc(p, a + V(0.03, -0.022, -0.052), a + V(0.036, -0.02, -0.053), 0.0075, 0.0075), 0.001)   # dial
-    return d
+    return np.minimum(d, pedal(p))
 
 # ---------- bike ----------
 BB = V(0, 0.275, 0.085); AXF = V(0, 0.34, -0.5); AXR = V(0, 0.34, 0.5)
@@ -424,11 +435,12 @@ def skin_body(v):
     trunk = 1 - np.maximum(la, ll)
     chest = ss(0.03, 0.27, s); nk = ss(0.475, 0.54, s) * (q[:, 0] < 0.09); 
     W[:, B['hips']] = trunk * (1 - chest); W[:, B['chest']] = trunk * chest * (1 - nk); W[:, B['neck']] = trunk * chest * nk
-    fa = bend(q, SHOULDER, ELBOW, WRIST, 0.035); fl = bend(q, HIP, KNEE, ANKLE, 0.045)
+    fa = bend(q, SHOULDER, ELBOW, WRIST, 0.035); fl = bend(q, HIP, KNEE, ANKLE, 0.06)
     ft = ss(0.0, 0.03, (ANKLE[1] + 0.02) - q[:, 1])
     for name, w in [('arm', la * (1 - fa)), ('fore', la * fa), ('thigh', ll * (1 - fl)), ('shin', ll * fl * (1 - ft)), ('foot', ll * fl * ft)]:
         W[side, B[name + 'R']] = w[side]; W[~side, B[name + 'L']] = w[~side]
-    ta = np.where(la > 0.02, along(q, SHOULDER, ELBOW, WRIST), 0) * ss(0, 0.3, la)
+    # Rises over a few centimetres, so the seam of the sleeve is smooth on a coarse mesh
+    ta = np.where(la > 0.002, along(q, SHOULDER, ELBOW, WRIST), 0) * ss(-0.028, 0.03, dt - da)
     tl = along(q, HIP, KNEE, ANKLE) * ss(0.2, 0.7, ll)
     spine = s - ll * 0.25
     return W, np.stack([ta, tl, spine], -1)
@@ -449,6 +461,12 @@ def rigid(m, bone, kind, ao_fn, region=(0, 0, 0)):
     v, n, t = m; W = np.zeros((len(v), len(BONES)), F); W[:, B[bone]] = 1; bi, bw = pack(W)
     return dict(pos=v, nor=n, bi=bi, bw=bw, reg=np.tile(np.array(region, F), (len(v), 1)), ao=occlusion(ao_fn, v, n), kind=np.full(len(v), kind, F), index=t)
 
+def on_wrist(m, s):
+    """The cuff follows the forearm and the hand stays on the bar."""
+    out = rigid(m, 'hand' + s, 2, hand if s == 'R' else lambda p: hand(p * V(-1, 1, 1)))
+    f = ss(-0.014, 0.016, (half(m[0]) - WRIST) @ FORE); W = np.zeros((len(f), len(BONES)), F)
+    W[:, B['hand' + s]] = 1 - f; W[:, B['fore' + s]] = f; out['bi'], out['bw'] = pack(W); return out
+
 def mirror(m):
     v, n, t = m; s = V(-1, 1, 1); return v * s, n * s, t[:, ::-1]
 
@@ -460,15 +478,15 @@ def main():
     k = 1.6 if FAST else 1.0
     print('body'); bo = mesh(body, (-0.32, 0.36, -0.6), (0.32, 1.5, 0.4), 0.005 * k, [12000, 2900, 900])
     print('head'); he = mesh(head, (-0.1, -0.16, -0.13), (0.1, 0.14, 0.13), 0.0021 * k, [6000, 1200, 300])
-    print('hand'); ha = mesh(hand, (0.14, 0.83, -0.66), (0.26, 0.97, -0.48), 0.002 * k, [1300, 340, 80])
-    print('shoe'); sh = mesh(shoe, (0.04, 0.25, 0.0), (0.18, 0.41, 0.26), 0.0025 * k, [1100, 320, 90])
+    print('hand'); ha = mesh(hand, (0.14, 0.83, -0.66), (0.27, 1.0, -0.45), 0.002 * k, [1700, 620, 80])
+    print('shoe'); sh = mesh(shoe, (0.04, 0.25, 0.0), (0.18, 0.41, 0.26), 0.0025 * k, [1300, 420, 100])
     every = lambda p: np.minimum(body(p), head(p - HEAD))
     out = {l: {} for l in LEVELS}
     for li, lv in enumerate(LEVELS):
         v, n, t = bo[li]; W, reg = skin_body(v); bi, bw = pack(W)
         ps = [dict(pos=v, nor=n, bi=bi, bw=bw, reg=reg, ao=occlusion(every, v, n), kind=np.zeros(len(v), F), index=t)]
         ps.append(rigid(shift(he[li], HEAD), 'head', 1, every))
-        ps.append(rigid(ha[li], 'handR', 2, hand)); ps.append(rigid(mirror(ha[li]), 'handL', 2, lambda p: hand(p * V(-1, 1, 1))))
+        ps.append(on_wrist(ha[li], 'R')); ps.append(on_wrist(mirror(ha[li]), 'L'))
         ps.append(rigid(sh[li], 'footR', 3, shoe)); ps.append(rigid(mirror(sh[li]), 'footL', 3, lambda p: shoe(p * V(-1, 1, 1))))
         out[lv]['body'] = merge(ps)
     # Things worn on the head, and the bike: rigid, one tint class per part

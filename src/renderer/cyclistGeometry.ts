@@ -169,12 +169,8 @@ function buildCranks(isNear: boolean) {
     const a = v3(x * 0.064, 0, 0);
     const b = v3(x * 0.077, -x * 0.17, 0);
     parts.push(tube(a, b, 0.0155, 0.0115, 10, BLACK, 0.55), disc(a, 0.0165, 0.014, 14, BLACK), disc(b, 0.012, 0.014, 12, BLACK));
-    // Clipless pedal
-    parts.push(
-      disc(v3(x * 0.1, -x * 0.17, 0), 0.0065, 0.05, 8, STEEL),
-      part(new THREE.BoxGeometry(0.05, 0.011, 0.062).translate(x * 0.113, -x * 0.17, 0.0), BLACK),
-      part(new THREE.BoxGeometry(0.036, 0.006, 0.016).translate(x * 0.113, -x * 0.17 + 0.006, 0.036), DARK_STEEL)
-    );
+    // The pedal itself turns with the shoe and is part of that mesh; the axle goes round with the crank
+    parts.push(disc(v3(x * 0.1, -x * 0.17, 0), 0.0065, 0.05, 8, STEEL));
   }
   if (isNear) {
     parts.push(ring(v3(0.0455, 0, 0), 0.084, 0.1035, 0.003, 52, DARK_STEEL), ring(v3(0.037, 0, 0), 0.062, 0.0735, 0.003, 36, DARK_STEEL));
