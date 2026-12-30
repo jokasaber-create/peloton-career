@@ -69,7 +69,7 @@ describe('best ride over a route', () => {
   });
 
   it('tells the result in one line', () => {
-    expect(routeTimeText(600, null)).toContain('first time');
+    expect(routeTimeText(600, null)).toContain('time to beat');
     expect(routeTimeText(588, 600)).toBe('New best here, 00:12 faster.');
     expect(routeTimeText(630, 600)).toBe('Your best here is 10:00, 00:30 faster.');
     expect(routeTimeText(600.3, 600)).toBe('The same as your best here, 10:00.');

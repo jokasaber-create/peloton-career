@@ -402,7 +402,12 @@ export const RaceLeftColumn: React.FC<RaceLeftColumnProps> = ({
     <div className="w-[264px] sm:w-[276px] flex flex-col gap-2 [@media(max-height:480px)]:gap-1">
       <PowerBox hud={hud} stage={stage} ftp={ftp} weightKg={weightKg} abilities={abilities} isFull={isFull} shelter={shelter} />
 
-      {hud.freeRide && <FreeRideCard ride={hud.freeRide} onFinish={onFinishWorkout} />}
+      {/* A phone has it under the top bar, which would lie beneath it here */}
+      {hud.freeRide && (
+        <div className="max-sm:hidden">
+          <FreeRideCard ride={hud.freeRide} onFinish={onFinishWorkout} />
+        </div>
+      )}
 
       {showDraftPill && (
         <div className="flex items-center gap-1.5 w-full">

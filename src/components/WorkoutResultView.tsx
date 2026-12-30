@@ -39,7 +39,7 @@ const verdict = (pct: number) =>
 
 /** A time on a route against the best one before it. */
 export function routeTimeText(sec: number, bestSec: number | null): string {
-  if (bestSec === null) return 'Your first time here. Next time you ride against it.';
+  if (bestSec === null) return 'That is your time to beat here. Next time you ride against it.';
   const gap = Math.round(sec) - Math.round(bestSec);
   if (gap === 0) return `The same as your best here, ${formatTime(bestSec)}.`;
   return gap < 0 ? `New best here, ${formatTime(-gap)} faster.` : `Your best here is ${formatTime(bestSec)}, ${formatTime(gap)} faster.`;

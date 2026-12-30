@@ -47,6 +47,7 @@ import { createActionReader } from './race/actionInput';
 import { createMomentReader } from './race/raceMoments';
 import { createPaceReader } from './race/racePace';
 import { createSprintCueReader } from './race/sprintCue';
+import { FreeRideCard } from './race/FreeRideCard';
 import { readPowerTestInfo } from './race/powerTestInfo';
 import { createQuietRadio } from './race/quietRadio';
 import { createBreakawayLog } from './race/breakawayLog';
@@ -1638,6 +1639,11 @@ export const RaceView: React.FC<RaceViewProps> = ({
                 isTT={stage.format === 'tt' && mode === 'race'}
                 isRoute={Boolean(route)}
               />
+            )}
+            {hud?.freeRide && (
+              <div className="sm:hidden w-full pointer-events-auto">
+                <FreeRideCard ride={hud.freeRide} onFinish={() => finishWorkoutNowRef.current?.()} />
+              </div>
             )}
             {centerColumn}
           </div>

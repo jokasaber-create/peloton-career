@@ -89,7 +89,7 @@ export const RaceTopBar: React.FC<RaceTopBarProps> = ({ hud, mode, title, isTT, 
         <div className="mt-1 flex items-baseline justify-between gap-3 text-[13.5px] font-semibold">
           <span className="text-emerald-300 truncate">{title}</span>
           {routeGapSec !== null && (
-            <span className={`shrink-0 ${routeGapSec < 0.5 ? 'text-yellow-300' : 'text-slate-300'}`}>{routeGapText(routeGapSec)}</span>
+            <span className={`shrink-0 text-base sm:text-lg leading-tight ${routeGapSec < 0.5 ? 'text-yellow-300' : 'text-slate-300'}`}>{routeGapText(routeGapSec)}</span>
           )}
         </div>
       )}
