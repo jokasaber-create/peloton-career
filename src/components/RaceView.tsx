@@ -888,6 +888,8 @@ export const RaceView: React.FC<RaceViewProps> = ({
       const loop = (now: number) => {
         if (!alive) return;
         raf = requestAnimationFrame(loop);
+        // One last frame after the tab was hidden would bring back the sound and the load that were just taken away
+        if (document.visibilityState === 'hidden') return;
         const frameDt = Math.min(0.1, (now - lastTime) / 1000);
         // Back from a hidden tab: the load comes in as it does after a pause
         if (now - lastTime > HIDDEN_TAB_MS) session.ergResumeSec = session.elapsedSec;
